@@ -80,6 +80,20 @@ npm run check
   là đạt khi thực sự chạy; test tĩnh không thay thế acceptance.
 - Docs-only thay đổi: kiểm tra Markdown, đường dẫn và lệnh trong tài liệu, không cần test ứng dụng.
 
+### Đọc kết quả kiểm khi review
+
+Với thay đổi có trạng thái dễ nhầm hoặc đi qua API, ghi tại PR/Plan đang dùng: **hành vi và vai · ca thực sự chạy · commit/hash · môi trường và fixture · đích đã đọc · phần chưa kiểm**. Bắt đầu bằng lệnh native ở mục trên. Khi lọc ca Node, mở tên từng test và trạng thái của nó. Node có thể trả mã 0 và báo một tệp đạt dù tên đưa vào không khớp test nào. Dòng cấp tệp, skip và kết quả của commit khác được ghi là chưa kiểm cho ca cần chứng minh.
+
+Ví dụ trong Writing, chạy từ gốc repo:
+
+```bash
+node --test --test-reporter=tap writing-handouts/lesson5-thu/lesson7-transfer.test.mjs
+```
+
+Đọc hai ca có tên `Lesson 7 has no early link, then offers one button under the prompt` và `confirmed, current server state shows a text-only completion notice`. Với thay đổi nút chuyển Lesson 6 → Lesson 7, thêm lần thao tác trên trình duyệt khi phù hợp với phạm vi. Nếu fixture thay entry/API, ghi phần thay và đích đã đọc lại. Khi cần xác nhận bản Pages đang phục vụ, so tài nguyên thật với commit phát hành tương ứng. Native test, browser fixture và Pages mỗi nguồn trả lời một câu hỏi riêng.
+
+Việc nhỏ dùng sửa và đọc lại đúng đích. Hướng dẫn này mang tính tư vấn, dùng với luồng công cụ và quyền hiện hành.
+
 ## 5. Git
 
 `izone-ai-team-pages/` là Git checkout lồng — đây là nơi duy nhất được commit/push khi người dùng
