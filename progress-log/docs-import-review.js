@@ -3,6 +3,15 @@ const sorted=value=>Array.isArray(value)?value.map(sorted):value&&typeof value==
   ?Object.fromEntries(Object.keys(value).sort().map(k=>[k,sorted(value[k])])):value;
 export const reviewContent=(item,key)=>JSON.stringify(sorted({item,answer:key.items[item.itemVersionId]||null,
   reference:key.referenceAnswers?.[item.itemVersionId]||null}));
+export function pendingImportReviews(definition,key){
+  const reviews=key?.importReviews;
+  if(!reviews)return [];
+  return definition.blocks.flatMap(block=>block.items.filter(item=>{
+    const review=reviews[item.itemVersionId];
+    return review&&review.reviewedContent!==reviewContent(item,key);
+  }).map(item=>({item,block})));
+}
+export const reviewJumpLabel=({item,block})=>'Đến câu '+item.position+(block.title?.trim()?' · '+block.title.trim():'');
 function node(tag,text){const result=document.createElement(tag);result.textContent=text;return result;}
 export function importReviewCard(review,{item,gradingKey,onChange,readonly=false}={}){
   const resolved=item&&review.reviewedContent===reviewContent(item,gradingKey);
