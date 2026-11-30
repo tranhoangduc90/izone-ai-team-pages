@@ -201,7 +201,8 @@ if(managementHost){managementHost.className='thuy-assignment-actions';management
 const canManageClass=classId=>state.classes.find(row=>String(row.class_id)===String(classId))?.can_manage!==false;
 const assignmentManagement=THUY_UI?mountAssignmentManagement({host:managementHost,getContext:()=>{
   const context=state.dashboard||{classId:thuyLayout.classes.value,className:state.classes.find(c=>String(c.class_id)===thuyLayout.classes.value)?.class_name||''};
-  return canManageClass(context.classId)?context:null;
+  const classId=context.classId||thuyLayout.classes.value;
+  return canManageClass(classId)?{...context,classId,rosterUpdateEnabled:state.rosterUpdateClasses?.has(String(classId))}:null;
 },
   request:apiRequest,onChanged:async(context,action)=>{
     if(action==='withdraw'){try{history.replaceState(null,'',location.pathname+location.search);}catch{/* URL không được chặn xử lý bài hoặc màn đang xem. */}await loadWorkspace();if(thuyLayout){thuyLayout.classes.value=String(context.classId);elements.overviewClassSelect.value=String(context.classId);refreshAssignmentSelect();}await loadDashboard();
@@ -765,6 +766,7 @@ async function loadWorkspace() {
   state.questionResponses=THUY_UI&&options.capabilities?.questionResponses===true;
   state.submittedPartAnalytics=THUY_UI&&options.capabilities?.submittedPartAnalytics===true;
   state.draftAnalytics=THUY_UI&&options.capabilities?.draftAnalytics===true;
+  state.rosterUpdateClasses=new Set((options.capabilities?.rosterUpdateClasses||[]).map(String));
   state.liveEnabled=false;
   state.library=[];
   if(THUY_UI){fillSelect(thuyLayout.classes,state.classes,'class_id',c=>c.class_name);if(entryAssignment)thuyLayout.classes.value=String(entryAssignment.class_id);}
