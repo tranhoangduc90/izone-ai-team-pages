@@ -1,12 +1,14 @@
 import { lesson5Code } from './lesson-5-parts.js';
 import { lesson6Code } from './lesson-6-parts.js';
 import { lesson7Code } from './lesson-7-parts.js';
+import { lesson8Code } from './lesson-8-parts.js';
 import { lesson9Code } from './lesson-9-parts.js';
 
 const originals = [
   [lesson5Code, 5],
   [lesson6Code, 6],
   [lesson7Code, 7],
+  [lesson8Code, 8],
   [lesson9Code, 9]
 ];
 const routes = new Map(originals.flatMap(([code, lesson]) => [[code, lesson], [`${code}-clone`, lesson]]));
