@@ -1,6 +1,6 @@
 import {mountEditor,closeMenu,closeReviewDialog,dialog} from './review-format.js';
 import {languageCards} from './language-cards.js';
-import {feedbackTextHtml,normalizeRichFeedbackSymbols} from './feedback-format.js?v=20261120-feedback-symbols';
+import {feedbackTextHtml,normalizeRichFeedbackSymbols} from './feedback-format.js?v=20261130-feedback-notation';
 import {highlightHtml} from './text-highlights.js';
 
 const blue='#d8eefc';
