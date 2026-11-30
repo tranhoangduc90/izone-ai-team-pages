@@ -44,6 +44,54 @@ export function mountAssignmentManagement({host,getContext,request,onChanged,sho
   }
   view.open();await view.read();
  }
+ async function updateRoster(){
+  const context=getContext(),run=lifecycle;
+  if(!context?.assignmentId||!context.rosterUpdateEnabled)return;
+  const view=ownDialog('Cập nhật danh sách từ Portal'),path='/teacher/assignments/'+context.assignmentId+'/roster-update';
+  const summary=node('p',`${context.className} · Buổi ${context.sessionNumber} · ${context.title}`);
+  const status=node('p','','notice'),list=node('ul');
+  status.setAttribute('role','status');
+  let preview=null,operation=null,reading=false;
+  const current=()=>view.d.open&&run===lifecycle&&getContext()?.assignmentId===context.assignmentId;
+  const confirm=button('Bổ sung học viên',async()=>{
+   if(!current()||reading||!preview?.additions.length)return;
+   reading=true;confirm.disabled=retry.disabled=true;operation??=crypto.randomUUID();
+   status.textContent='Đang xác nhận…';
+   try{
+    const {receipt}=await request(path,{method:'POST',body:{revision:preview.revision,operationId:operation}});
+    if(!current())return;
+    preview=null;status.textContent=`Đã bổ sung ${receipt.added} học viên. Phiếu hiện có ${receipt.rosterCount} người nhận.`;
+    list.replaceChildren();await onChanged(context,'roster');
+   }catch(error){
+    if(current()){
+     status.textContent=error.message;
+     if(error.code==='ROSTER_PREVIEW_CHANGED'||error.code==='ROSTER_ASSIGNMENT_CLOSED')preview=null;
+    }
+   }finally{reading=false;retry.disabled=false;confirm.disabled=!preview?.additions.length;}
+  });
+  async function read(){
+   if(!current()||reading)return;
+   reading=true;preview=null;operation=null;confirm.disabled=retry.disabled=true;list.replaceChildren();
+   status.textContent='Đang đọc danh sách…';
+   try{
+    const response=await request(path);
+    if(!current())return;
+    if(response.preview.assignmentId!==context.assignmentId||String(response.preview.classId)!==String(context.classId))
+     throw Error('Danh sách trả về chưa khớp lớp và phiếu.');
+    preview=response.preview;
+    status.textContent=preview.additions.length
+      ?`Đã xác minh lúc ${date(preview.checkedAt)}. ${preview.additions.length} học viên đủ điều kiện chưa có trong phiếu.`
+      :`Đã xác minh lúc ${date(preview.checkedAt)}. Phiếu có đủ học viên đang học.`;
+    list.append(...preview.additions.map(person=>node('li',person.name)));
+   }catch(error){if(current())status.textContent=error.message;}
+   finally{reading=false;retry.disabled=false;confirm.disabled=!preview?.additions.length;}
+  }
+  const retry=button('Đọc lại danh sách',()=>void read());
+  const actions=node('div');actions.append(confirm,retry);
+  view.body.append(summary,status,list,actions);
+  view.d.addEventListener('close',()=>{opened.delete(view.d);view.d.remove();},{once:true});
+  view.open();await read();
+ }
  async function history(){
   const run=lifecycle,context=getContext();if(!context?.classId)return;const view=ownDialog('Phiếu đã thu hồi · '+context.className);view.open();view.body.append(node('p','Đang tải…'));
   try{
@@ -66,6 +114,11 @@ export function mountAssignmentManagement({host,getContext,request,onChanged,sho
   }catch(error){view.body.replaceChildren(node('p','Chưa đọc được lịch sử: '+error.message));}
   view.d.addEventListener('close',()=>view.d.remove(),{once:true});
  }
- host.append(button('Gia hạn',()=>void edit('extend')),button('Thu hồi / thay bài',()=>void edit('withdraw')));if(showHistory)host.append(button('Lịch sử thu hồi',()=>void history()));
- return {refresh(){const context=getContext();for(const [index,b]of [...host.querySelectorAll('button')].entries())b.disabled=index===2?!context?.classId:!context?.assignmentId;},dispose(){lifecycle++;for(const view of opened){view.close();view.remove();}opened.clear();pending.clear();busy=false;}};
+ const extend=button('Gia hạn',()=>void edit('extend')),withdraw=button('Thu hồi / thay bài',()=>void edit('withdraw'));
+ const archived=showHistory?button('Lịch sử thu hồi',()=>void history()):null;
+ const roster=button('Cập nhật danh sách từ Portal',()=>void updateRoster());roster.hidden=true;
+ host.append(extend,withdraw);if(archived)host.append(archived);host.append(roster);
+ return {refresh(){const context=getContext();
+  extend.disabled=withdraw.disabled=!context?.assignmentId;if(archived)archived.disabled=!context?.classId;
+  roster.hidden=!context?.rosterUpdateEnabled;roster.disabled=!context?.assignmentId;},dispose(){lifecycle++;for(const view of opened){view.close();view.remove();}opened.clear();pending.clear();busy=false;}};
 }

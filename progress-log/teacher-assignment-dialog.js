@@ -90,17 +90,19 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
         }
         const row=node('div','','thuy-assignment-target'),classLabel=node('label','Chọn lớp'),sessionLabel=node('label','Chọn buổi học'),classes=node('select'),sessions=node('select'),message=node('small');
         const controls=node('div','','thuy-assignment-schedule'),availabilityNote=node('small');availabilityNote.setAttribute('role','status');
-        const retry=button('Thử đọc lại lịch',()=>void readPlan(sessions.value));
+        const retry=button('Đọc lại lịch và danh sách',()=>void readPlan(sessions.value));
         retry.hidden=true;controls.append(availabilityNote,retry);
         classes.setAttribute('aria-label','Chọn lớp nhận bài '+(rows.length+1));sessions.setAttribute('aria-label','Chọn buổi học '+(rows.length+1));
         fillClassChoices(classes,String(preferred||''));
         classLabel.append(classes);sessionLabel.append(sessions);row.append(classLabel,sessionLabel,controls,message);targets.append(row);
         const state={classes,sessions,message,retry,portalTargets:new Map(),generation:0,done:false,loading:false,refresh:readPlan,
-          nextCheckAt:Infinity,renderKey:null};rows.push(state);
+          nextCheckAt:Infinity,renderKey:null,rosterRevision:null,rosterCount:null};rows.push(state);
         async function readPlan(preferredSession='',background=false){
           const generation=++state.generation,classId=classes.value;
           const current=()=>run===lifecycle&&state.generation===generation&&classes.value===classId&&!state.done&&(!background||dialog.open);
           const prior=state.portalTargets.get(preferredSession);
+          const previousRevision=state.rosterRevision,previousCount=state.rosterCount;
+          if(!preferredSession&&!background){state.rosterRevision=null;state.rosterCount=null;}
           state.nextCheckAt=Infinity;
           if(!background){
             state.portalTargets.clear();state.renderKey=null;state.loading=Boolean(classId);
@@ -114,11 +116,13 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
             if(String(availability?.classId)!==classId||!Array.isArray(availability.sessions))throw Error('Lịch trả về chưa khớp lớp.');
             state.nextCheckAt=Date.now()+(Number.isFinite(availability.scheduleRefreshInMs)?availability.scheduleRefreshInMs:30000);
             if(busy&&background)return;
-            const renderKey=JSON.stringify([availability.scheduleStatus,availability.scheduleStale,availability.rosterStatus,availability.rosterSourceStatus,availability.sessions]);
+            const renderKey=JSON.stringify([availability.scheduleStatus,availability.scheduleStale,availability.rosterStatus,availability.rosterSourceStatus,availability.rosterRevision,availability.rosterCount,availability.sessions]);
             if(state.renderKey===renderKey)return;
             state.renderKey=renderKey;
             const currentSelection=background?sessions.value:preferredSession;
             const currentTarget=background?state.portalTargets.get(currentSelection):prior;
+            const rosterChanged=Boolean(currentSelection&&previousRevision&&availability.rosterRevision&&previousRevision!==availability.rosterRevision);
+            state.rosterRevision=availability.rosterRevision||null;state.rosterCount=availability.rosterCount??null;
             state.portalTargets.clear();
             const options=availability.sessions.map(slot=>{
               const time=slot.portalTarget?.startsAt?.slice(11,16);
@@ -129,13 +133,18 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
             });
             const selectable=options.some(option=>!option.disabled);
             const notes=[scheduleLabels[availability.scheduleStatus],rosterSourceLabels[availability.rosterSourceStatus]||rosterLabels[availability.rosterStatus]];
+            if(rosterChanged)notes.push(`Danh sách đã đổi (${previousCount} → ${state.rosterCount} học viên). Hãy chọn lại buổi để xác nhận.`);
+            else if(availability.rosterCheckedAt&&availability.rosterStatus==='verified'){
+              const time=new Date(availability.rosterCheckedAt).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'});
+              notes.push(`Danh sách ${state.rosterCount} học viên đã xác minh lúc ${time}.`);
+            }
             if(!selectable&&!notes.some(Boolean))notes.push('Lớp hiện không còn buổi đủ điều kiện giao.');
             availabilityNote.textContent=notes.filter(Boolean).join(' ');
             const emptyLabel=availability.scheduleStatus==='ready'?'Không còn buổi để giao':'Chưa có buổi chọn được';
             sessions.replaceChildren(new Option(options.length?'Chọn buổi học':emptyLabel,''),...options);
             sessions.disabled=sessions.options.length<=1;
             const selection=currentTarget?[...state.portalTargets].find(([,target])=>currentTarget.id===target.id&&currentTarget.startsAt===target.startsAt)?.[0]:currentSelection;
-            if(state.portalTargets.has(selection))sessions.value=selection;
+            if(!rosterChanged&&state.portalTargets.has(selection))sessions.value=selection;
             retry.hidden=availability.scheduleStatus!=='unavailable'&&!rosterLabels[availability.rosterStatus];
           }catch(error){
             if(!current())return;
@@ -177,7 +186,8 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
       async function assign(){
         if(busy||answerBlocked)return;
         const active=rows.filter(row=>!row.done),choices=active.map(row=>({classId:row.classes.value,
-          sessionNumber:Number(row.sessions.value),portalTarget:row.portalTargets.get(row.sessions.value)}));
+          sessionNumber:Number(row.sessions.value),portalTarget:row.portalTargets.get(row.sessions.value),
+          ...(row.rosterRevision?{rosterRevision:row.rosterRevision}:{})}));
         if(!choices.length)return;
         status.className='notice';
         for(const row of active){row.classes.removeAttribute('aria-invalid');row.sessions.removeAttribute('aria-invalid');}
