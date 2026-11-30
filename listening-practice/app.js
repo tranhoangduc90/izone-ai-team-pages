@@ -52,8 +52,8 @@ let PASSAGE={},HEADINGS=[],MCQ=[],BANK=[],FLOW=[],SUMMARY=[],STUDENTS=[],identit
 let db={students:{}},studentId='',route='',routeParams=new URLSearchParams(),lastTick=0,lastSave=0;
 let saveError=false,simulatedOffline=false,toastTimeout,modalAction=null,fontSize=17,lease=null,queue=Promise.resolve(),debounce,networkFailed=false,busy=false,ready=false;
 let activeMs=0,leaseBaseline=0,lastPulse=0,checkpointKey='',pendingOperation=null,pulsePending=false,activating=false;
-let journalBridge=null,journalReady=null,journalScope=null,journalEpoch=0,journalPending=0,audioJournalTrace='';
-function stopListeningJournal(){journalEpoch++;journalReady=null;journalScope=null;try{journalBridge?.stop();}catch{}journalBridge=null;}
+let journalBridge=null,journalReady=null,journalAbort=null,journalScope=null,journalEpoch=0,journalPending=0,audioJournalTrace='';
+function stopListeningJournal(){journalEpoch++;journalAbort?.abort();journalAbort=null;journalReady=null;journalScope=null;try{journalBridge?.stop();}catch{}journalBridge=null;}
 function configureListeningJournal(context){
  const a=current();
  if(location.pathname.endsWith('/teacher.html')||!identity||!a){if(journalScope)stopListeningJournal();return;}
@@ -62,9 +62,21 @@ function configureListeningJournal(context){
  if(journalScope?.bindingId!==context.bindingId)stopListeningJournal();
  journalScope={bindingId:context.bindingId,studentRef:identity.studentRef,classCode:identity.classCode,attemptId:a.id,attemptNo:a.no};
  const epoch=journalEpoch;
- journalReady=import('../shared/listening-practice-journal.mjs?v=20261105-r1').then(({startListeningPracticeJournal})=>{
+ journalReady=import('./journal.mjs?v=20261201-cloud1').then(({startListeningPracticeJournal})=>{
   if(epoch!==journalEpoch)return null;
-  journalBridge??=startListeningPracticeJournal(API+'/journal-events');
+  if(!journalBridge){
+   const controller=new AbortController();
+   journalAbort=controller;
+   journalBridge=startListeningPracticeJournal(API+'/journal-events',async body=>{
+    const token=sessionToken;
+    if(!token||controller.signal.aborted)return null;
+    const response=await fetch(API+'/journal-context',{method:'POST',credentials:'omit',cache:'no-store',
+     redirect:'error',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`,
+      ...(personalEntry&&entryValidated?{'X-Izone-Document':docId,'X-Izone-Assignment':entryInfo.assignmentCode}:{})},
+     body:JSON.stringify(body),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(5000)])});
+    return response.ok?response.json():null;
+   });
+  }
   return journalBridge.bind(context);
  }).catch(()=>null);
 }
