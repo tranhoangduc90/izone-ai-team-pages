@@ -1,26 +1,85 @@
 // Chỉ dựng các thẻ cố định từ văn bản nhận xét. HTML, ảnh và URL đầu vào không được thực thi.
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const symbolPattern=/(?<![\\$])(\${1,2})[ \t]*\\([a-zA-Z]+)[ \t]*\1(?!\$)/g;
+const symbolPattern=/(?<![\\$])(\${1,2})[ \t]*(\\[a-zA-Z]+|\[[AXB]\](?:[ \t]*(?:\\[a-zA-Z]+|[←→↔↑↓⇒⇐⇔])[ \t]*\[[AXB]\])*)[ \t]*\1(?!\$)/g;
 const feedbackSymbols=new Map(Object.entries({
   to:'→',rightarrow:'→',leftarrow:'←',leftrightarrow:'↔',uparrow:'↑',downarrow:'↓',
   Rightarrow:'⇒',Leftarrow:'⇐',Leftrightarrow:'⇔',implies:'⇒',
   times:'×',div:'÷',pm:'±',le:'≤',leq:'≤',ge:'≥',geq:'≥',ne:'≠',neq:'≠',approx:'≈',
 }));
 
+function notationEdits(text){
+  if(!text.includes('$'))return [];
+  const edits=[];
+  for(const match of text.matchAll(symbolPattern)){
+    const [literal,,body]=match;
+    const start=match.index,end=start+literal.length;
+    if(body.startsWith('\\')){
+      const symbol=feedbackSymbols.get(body.slice(1));
+      if(symbol)edits.push({start,end,text:symbol});
+      continue;
+    }
+    const arrows=Array.from(body.matchAll(/\\([a-zA-Z]+)|[←→↔↑↓⇒⇐⇔]/g));
+    const symbols=arrows.map(arrow=>arrow[1]?feedbackSymbols.get(arrow[1]):arrow[0]);
+    if(symbols.some(symbol=>!symbol||!/[←→↔↑↓⇒⇐⇔]/.test(symbol)))continue;
+    const bodyStart=start+literal.indexOf(body);
+    edits.push({start,end:bodyStart,text:''});
+    for(const [i,arrow] of arrows.entries()){
+      const arrowEnd=arrow.index+arrow[0].length;
+      const before=body[arrow.index-1]===']'?' ':'';
+      const after=body[arrowEnd]==='['?' ':'';
+      edits.push({start:bodyStart+arrow.index,end:bodyStart+arrowEnd,text:before+symbols[i]+after});
+    }
+    edits.push({start:bodyStart+body.length,end,text:''});
+  }
+  return edits;
+}
+
+// Inline formatting can split one expression across multiple text nodes.
+const inlineTags='a, b, del, em, i, mark, s, span, strike, strong, sub, sup, u';
+function normalizeTextRun(nodes){
+  let text='';
+  const locations=nodes.map(node=>{
+    const start=text.length;
+    text+=node.data;
+    return {node,start,end:text.length};
+  });
+  const edits=notationEdits(text);
+  let last=locations.length-1;
+  for(let index=edits.length-1;index>=0;index--){
+    const edit=edits[index];
+    while(locations[last]?.start>=edit.end)last--;
+    for(let i=last;i>=0&&locations[i].end>edit.start;i--){
+      const {node,start}=locations[i];
+      const from=Math.max(0,edit.start-start);
+      const replacement=edit.start>=start?edit.text:'';
+      node.data=node.data.slice(0,from)+replacement+node.data.slice(edit.end-start);
+    }
+  }
+  return edits.length>0;
+}
+
 export function normalizeRichFeedbackSymbols(html){
   if(!html?.includes('$'))return html;
   const template=document.createElement('template');
   template.innerHTML=html;
-  const walker=document.createTreeWalker(template.content,NodeFilter.SHOW_TEXT);
-  let changed=false;
-  while(walker.nextNode()){
-    const node=walker.currentNode;
-    if(node.parentElement?.closest('code, pre'))continue;
-    const symbolText=node.data.replace(symbolPattern,(literal,_delimiter,command)=>feedbackSymbols.get(command)??literal);
-    if(symbolText===node.data)continue;
-    node.data=symbolText;
-    changed=true;
+  let run=[],changed=false;
+  function flush(){
+    if(run.length&&normalizeTextRun(run))changed=true;
+    run=[];
   }
+  function walk(node){
+    if(node.nodeType===Node.TEXT_NODE){
+      if(node.data)run.push(node);
+      return;
+    }
+    const boundary=!node.matches?.(inlineTags);
+    if(boundary)flush();
+    if(!node.matches?.('code, pre, script, style, textarea')){
+      for(const child of node.childNodes)walk(child);
+    }
+    if(boundary)flush();
+  }
+  walk(template.content);
   return changed?template.innerHTML:html;
 }
 
@@ -31,16 +90,16 @@ export function overallFeedback(value){
 }
 function inline(text,depth=0,offset=0,ranges=[],renderSymbols=true){
   if(depth>8)return escape(text);
-  const symbols=renderSymbols&&text.includes('$')?new Map(Array.from(text.matchAll(symbolPattern),m=>[m.index,m])):null;
+  const notation=renderSymbols?new Map(notationEdits(text).map(edit=>[edit.start,edit])):null;
   const render=(value,start,end)=>ranges.some(r=>r.start<offset+end&&r.end>offset+start)
     ?'<mark class="teacher-highlight">'+value+'</mark>':value;
   let out='',i=0;
   while(i<text.length){
     if(text[i]==='\\'&&/[\\`*_#]/.test(text[i+1]||'')){out+=escape(text[i+1]);i+=2;continue;}
-    const match=symbols?.get(i),symbol=feedbackSymbols.get(match?.[2]);
-    if(symbol){
-      const end=i+match[0].length;
-      out+=render(symbol,i,end);i=end;continue;
+    const edit=notation?.get(i);
+    if(edit){
+      if(edit.text)out+=render(edit.text,i,edit.end);
+      i=edit.end;continue;
     }
     const token=text[i]==='`'?text.slice(i).match(/^`+/)[0]:text.startsWith('**',i)?'**':text.startsWith('__',i)?'__':['*','_'].includes(text[i])?text[i]:null;
     if(token){
