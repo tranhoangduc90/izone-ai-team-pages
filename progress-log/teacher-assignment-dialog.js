@@ -1,5 +1,6 @@
 // Giao đúng bản đã xuất bản; giữ từng dòng đích và mã retry khi có lỗi một phần.
 import {bindDialogDismiss,node} from './session-comments.js';
+import {reviewJumpLabel} from './docs-import-review.js?rev=20261130-answer-review-v1';
 import {COPY_STUDENT_LINK_LABEL,decorateCopyStudentLinkButton,studentAssignmentLink} from './student-assignment-link.js';
 const button=(label,action)=>{const b=node('button',label,'button');b.type='button';b.addEventListener('click',action);return b;};
 const scheduleLabels={empty:'Portal chưa có lịch cho lớp này.',unavailable:'Chưa đọc được lịch Portal của lớp.',
@@ -10,7 +11,7 @@ const refreshErrors=new Set(['ERP_SESSION_NOT_CONFIRMED','ERP_SCHEDULE_UNAVAILAB
   'CLASS_STATUS_UNAVAILABLE','CLASS_NOT_ONGOING']);
 const displayDate=date=>date?' · '+date.split('-').reverse().join('/'):'';
 const icClassNumber=name=>Number(String(name??'').trim().match(/^IC\s*(\d+)\b/i)?.[1]??-1);
-export function createAssignmentDialog({request,getClasses,getPreferredClass,getClassStatus=()=> 'ready',onAssigned=()=>{},onSourceUnavailable=()=>{}}){
+export function createAssignmentDialog({request,getClasses,getPreferredClass,getClassStatus=()=> 'ready',onAssigned=()=>{},onSourceUnavailable=()=>{},onAnswerIssue=()=>{}}){
   const pending=new Map();let lifecycle=0;
   return {open(entry){
     if(!entry.publication?.id&&!entry.draft?.id)throw Error('Chưa xác định được phiếu cần giao.');
@@ -29,7 +30,7 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
       const ownDraft=entry.source==='personal'&&entry.draft?.id&&!entry.draft.reviewMode&&!entry.publication;
       body.append(summary,classNotice,targets,add);
       footer.append(status,receipts,back,submit);dialog.append(head,body,footer);bindDialogDismiss(dialog);
-      const rows=[],reads=new Map(),operationId=crypto.randomUUID();let busy=false,opener=null,sourceUnavailable=false;
+      const rows=[],reads=new Map(),operationId=crypto.randomUUID();let busy=false,opener=null,sourceUnavailable=false,answerBlocked=false;
       let scheduleTimer;
       function schedulePoll(){
         clearTimeout(scheduleTimer);
@@ -51,7 +52,7 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
       const canSend=row=>Boolean(row.classes.value&&row.sessions.value&&!row.loading&&!row.sessions.disabled&&!row.sessions.selectedOptions[0]?.disabled);
       function syncSubmit(){
         const active=rows.filter(row=>!row.done);
-        submit.disabled=sourceUnavailable||busy||!active.length||active.some(row=>!canSend(row));
+        submit.disabled=sourceUnavailable||answerBlocked||busy||!active.length||active.some(row=>!canSend(row));
         submit.textContent=busy?'Đang giao…':!active.length?'Đã giao':'Giao bài';
       }
       function getAvailability(classId){
@@ -170,7 +171,7 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
         receipt.append(info,copy,feedback);receipts.append(receipt);
       }
       async function assign(){
-        if(busy)return;
+        if(busy||answerBlocked)return;
         const active=rows.filter(row=>!row.done),choices=active.map(row=>({classId:row.classes.value,
           sessionNumber:Number(row.sessions.value),portalTarget:row.portalTargets.get(row.sessions.value)}));
         if(!choices.length)return;
@@ -205,11 +206,16 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
             if(result.ok&&(key(result.delivery)!==key(choice)||!studentAssignmentLink(result.delivery.publicToken)))
               throw Error('Link học viên chưa khớp lớp và buổi đã giao.');
           }
+          let answerIssue;
           for(const [index,expected]of choices.entries()){
             const row=active[index],result=byTarget.get(key(expected));
             if(result.ok){row.done=true;row.retry.hidden=true;row.message.textContent='Đã giao · '+result.delivery.rosterCount+' học viên';addReceipt(row,result.delivery);onAssigned({...result.delivery,title:entry.title});}
             else {
               row.message.textContent=result.message||'Chưa giao được. Thử lại đích này.';
+              if(ownDraft&&Array.isArray(result.issues)){
+                answerIssue??=result.issues.find(issue=>['answer','importReview'].includes(issue.field)&&
+                  entry.definition.blocks.some(block=>block.items.some(item=>item.itemVersionId===issue.itemVersionId)));
+              }
               if(['LIBRARY_SOURCE_STALE','CATALOG_ARCHIVED'].includes(result.error))sourceUnavailable=true;
               if(refreshErrors.has(result.error))void row.refresh(row.sessions.value);
             }
@@ -218,6 +224,16 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
             ?'Hãy quay lại Kho chung và mở bài hiện hành cho các đích còn lại. Biên nhận của các đích đã giao vẫn ở bên dưới.'
             :'Một số đích chưa giao được. Các lớp đã giao được giữ nguyên. Bấm Giao bài để thử lại đích còn lại.';
           status.classList.add(rows.every(row=>row.done)?'success':'error');
+          if(answerIssue){
+            answerBlocked=true;
+            const block=entry.definition.blocks.find(block=>block.items.some(item=>item.itemVersionId===answerIssue.itemVersionId));
+            const item=block.items.find(item=>item.itemVersionId===answerIssue.itemVersionId);
+            status.textContent='Đã lưu nháp. Chưa giao vì còn đáp án cần kiểm tra.';
+            status.append(' ',button(reviewJumpLabel({item,block}),async()=>{
+              dialog.close();
+              await onAnswerIssue(entry,{...answerIssue,revision:entry.detail.revision,contentHash:entry.detail.contentHash});
+            }));
+          }
           if(sourceUnavailable)void onSourceUnavailable();
         }catch(error){status.classList.add('error');status.textContent='Chưa xác nhận đủ kết quả: '+error.message;}
         finally{

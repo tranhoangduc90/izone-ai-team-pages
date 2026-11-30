@@ -22,7 +22,8 @@ test('Chrome + API: lead xử lý đáp án và sửa lại bài Kho chung đã 
     await initializeLearningDemoDatabase(db);
     for(const migration of ['202609160002_learning_api_mapping_schema_usage.sql','202609160005_publisher_account_lookup.sql',
       '202610010001_progress_log_form_drafts.sql','202610220002_form_library.sql','202610280001_form_publications.sql',
-      '202610300001_worksheet_revisions.sql','202611090002_shared_course_drafts.sql','202611170001_shared_library_revisions.sql',
+      '202610300001_worksheet_revisions.sql','202611090002_shared_course_drafts.sql','202611140001_personal_library_drafts.sql',
+      '202611170001_shared_library_revisions.sql',
       '202611200002_progress_log_shared_draft_actions.sql'])
       await db.exec(await readFile(resolve(backend,'ops','learning-migrations',migration),'utf8'));
     await db.exec(`INSERT INTO mapping.reviewer_account VALUES('lead@example.test','active'),('plain@example.test','active');
@@ -45,6 +46,7 @@ test('Chrome + API: lead xử lý đáp án và sửa lại bài Kho chung đã 
     browser=await chromium.launch({channel:'chrome',headless:true});
     const page=await browser.newPage({viewport:{width:390,height:900}}),errors=[];
     let actor='lead',editCalls=0;
+    const creates=[];
     page.setDefaultTimeout(8000);
     page.on('pageerror',error=>errors.push(error.message));
     await page.route('**/*',async route=>{
@@ -55,14 +57,17 @@ test('Chrome + API: lead xử lý đáp án và sửa lại bài Kho chung đã 
       const call=request(app)[route.request().method().toLowerCase()](url.pathname.replace('/fixture/lead-api','')+url.search).set('x-fixture-role',actor);
       if(url.pathname.endsWith('/edit'))editCalls++;
       const payload=route.request().postDataJSON();
+      if(payload&&url.pathname==='/fixture/lead-api/teacher/form-drafts')creates.push(payload);
       if(payload)call.send(payload);
       const reply=await call;
       return route.fulfill({status:reply.status,json:reply.body});
     });
-    await page.goto(fixture.origin+'/fixture/skills.html');
-    await page.evaluate(async()=>{
+    const loadEditor=async()=>{
+      await page.goto(fixture.origin+'/fixture/skills.html');
+      await page.addStyleTag({url:fixture.origin+'/progress-log/thuy-live/revisions.css'});
+      await page.evaluate(async()=>{
       document.body.className='thuy-live thuy-teacher';
-      document.body.innerHTML='<main id="editorHost"></main>';
+      document.body.innerHTML='<main id="formDraftEditor"></main>';
       const {createFormDraftEditor}=await import('/progress-log/teacher-form-editor.js');
       const apiRequest=async(path,{method='GET',body}={})=>{
         const res=await fetch('/fixture/lead-api'+path,{method,headers:{'content-type':'application/json'},body:JSON.stringify(body)});
@@ -70,11 +75,25 @@ test('Chrome + API: lead xử lý đáp án và sửa lại bài Kho chung đã 
         if(!res.ok)throw Object.assign(new Error(result.message),{status:res.status,code:result.error,issues:result.issues});
         return result;
       };
-      const editor=createFormDraftEditor({host:document.querySelector('#editorHost'),apiRequest,libraryEnabled:true});
-      editor.setWorkspace({classes:[],assignments:[]});
-      window.fixtureEditor=editor;
-    });
+      window.fixtureEditor=createFormDraftEditor({host:document.querySelector('#formDraftEditor'),apiRequest,libraryEnabled:true});
+      window.fixtureEditor.setWorkspace({classes:[],assignments:[]});
+      });
+    };
+    await loadEditor();
     await page.getByRole('button',{name:'Phiếu thử khóa 56',exact:true}).click();
+    const warning=page.locator('.thuy-editor-review-notice');
+    const reviewJump=warning.getByRole('button',{name:'Đến câu 1 · Bài tập kiểm thử'});
+    assert.equal(await warning.isVisible(),true);
+    assert.match(await warning.innerText(),/Còn 1 câu cần xác nhận đáp án/u);
+    const confirm=page.getByRole('button',{name:'Tôi đã xử lý và xác nhận key / chế độ không chấm'});
+    for(const width of [390,1280]){
+      await page.setViewportSize({width,height:900});
+      await reviewJump.press('Enter');
+      assert.ok(await confirm.evaluate(button=>document.activeElement===button));
+      await page.waitForFunction(()=>{const box=document.activeElement.getBoundingClientRect();
+        return box.top>150&&box.bottom<innerHeight&&box.right<=innerWidth;});
+    }
+    await page.setViewportSize({width:390,height:900});
     const approve=page.getByRole('button',{name:'Duyệt bản này',exact:true});
     assert.equal(await page.getByRole('button',{name:'Gửi duyệt',exact:true}).isVisible(),false);
     assert.equal(await page.getByRole('button',{name:'Xuất bản',exact:true}).isVisible(),false);
@@ -84,7 +103,6 @@ test('Chrome + API: lead xử lý đáp án và sửa lại bài Kho chung đã 
     const saved=(await db.query('SELECT status,revision,public_definition FROM learning.form_draft WHERE id=$1',[draft.id])).rows[0];
     assert.equal(saved.public_definition.title,'Phiếu đã sửa');
     assert.equal(saved.status,'draft');assert.equal(Number(saved.revision),2);
-    const confirm=page.getByRole('button',{name:'Tôi đã xử lý và xác nhận key / chế độ không chấm'});
     await page.getByRole('button',{name:/Bài tập kiểm thử.*câu 1.*xác nhận/}).click();
     assert.equal(await confirm.evaluate(button=>document.activeElement===button),true);
     await page.getByRole('button',{name:/Bài tập kiểm thử.*câu 2.*thiếu đáp án/}).click();
@@ -92,6 +110,7 @@ test('Chrome + API: lead xử lý đáp án và sửa lại bài Kho chung đã 
     assert.equal(await missingAnswer.evaluate(input=>document.activeElement===input),true);
     await missingAnswer.check();
     await confirm.click();
+    assert.equal(await warning.isVisible(),false);
     await approve.click();
     await page.getByText('Đã duyệt bản này. Bạn có thể xuất bản.',{exact:true}).waitFor();
     assert.equal((await db.query('SELECT count(*)::int AS n FROM learning.form_publication')).rows[0].n,0);
@@ -151,6 +170,44 @@ test('Chrome + API: lead xử lý đáp án và sửa lại bài Kho chung đã 
     const {body:{entry}}=await request(app).get(`/teacher/form-library/${entries[0].id}`).expect(200);
     assert.equal(entry.definition.blocks[0].items[0].prompt,'Chọn phương án đúng khi nghe');
     assert.equal(editCalls,2);
+
+    await page.evaluate(()=>window.fixtureEditor.setWorkspace({classId:'1294',classes:[
+      {class_id:'1294',class_name:'IC A mẫu'},{class_id:'1295',class_name:'IC B mẫu'}],assignments:[]}));
+    await page.getByRole('tab',{name:/Kho cá nhân/u}).click();
+    await page.getByRole('button',{name:'+ Tạo bài tập',exact:true}).click();
+    const personalTitle='Nháp cá nhân tạo ở lớp A';
+    await page.getByLabel('Tên bài tập',{exact:true}).fill(personalTitle);
+    await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();
+    await page.locator('.thuy-editor-save-state').getByText('Đã lưu nháp',{exact:true}).waitFor();
+    assert.equal(creates.at(-1).scope,'personal');
+    assert.equal('classId' in creates.at(-1)||'sessionNumber' in creates.at(-1),false);
+    const {body:personalFirst}=await request(app).get('/teacher/form-drafts?scope=personal').expect(200);
+    const ownDraft=personalFirst.drafts.find(row=>row.title===personalTitle);
+    assert.equal(ownDraft.classId,null);
+    await loadEditor();
+    await page.evaluate(()=>window.fixtureEditor.setWorkspace({classId:'1295',classes:[
+      {class_id:'1294',class_name:'IC A mẫu'},{class_id:'1295',class_name:'IC B mẫu'}],assignments:[]}));
+    await page.getByRole('tab',{name:/Kho cá nhân/u}).click();
+    const reopened=page.getByRole('button',{name:personalTitle,exact:true});
+    await reopened.waitFor();
+    assert.equal(await reopened.count(),1);
+    assert.equal(await reopened.locator('xpath=ancestor::tr').getAttribute('data-entry-id'),ownDraft.id);
+    const {body:visibleToOther}=await request(app).get('/teacher/form-drafts?scope=personal').set('x-fixture-role','plain').expect(200);
+    assert.equal(visibleToOther.drafts.some(row=>row.id===ownDraft.id),false);
+
+    const needsReview=structuredClone(payload);
+    needsReview.definition.title='Lesson 20 · nháp mẫu';
+    const versionId=randomUUID();
+    needsReview.definition.formVersionId=needsReview.gradingKey.formVersionId=versionId;
+    const {body:{draft:unverified}}=await request(app).post('/teacher/form-drafts')
+      .send({...needsReview,scope:'personal',operationId:randomUUID()}).expect(201);
+    await page.evaluate(()=>window.fixtureEditor.setWorkspace({classes:[],assignments:[]}));
+    const pendingRow=page.locator('[data-entry-id="'+unverified.id+'"]');
+    await pendingRow.getByRole('button',{name:'Giao bài',exact:true}).click();
+    const go=page.getByRole('button',{name:'Đến câu 1 · Bài tập kiểm thử',exact:true});
+    await go.click();
+    assert.ok(await confirm.evaluate(button=>document.activeElement===button));
+    assert.equal(events.some(event=>event.operation.endsWith('/assign-to-classes')),false);
     assert.deepEqual(errors,[]);
   }finally{await browser?.close();await fixture.close();await db.close();}
 });
