@@ -13,6 +13,11 @@ export function windowCanSubmit(window, monotonicNow) {
   return serverNow + Math.max(0, monotonicNow - window.observedAt) < cutoff;
 }
 
+export function scheduleWindowLabel(window){
+  return {not_open:'Chưa đến giờ mở phiếu',schedule_unavailable:'Chưa kiểm được lịch Portal',
+    schedule_needs_review:'Buổi học cần được đối chiếu trên Portal'}[window?.reason]||'';
+}
+
 export function submissionWindowMessage(window, monotonicNow) {
   if (!window) return '';
   const count = Number(window.completeStudents) || 0;
@@ -21,6 +26,14 @@ export function submissionWindowMessage(window, monotonicNow) {
     ? new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short',
       timeStyle: 'short', hour12: false }).format(new Date(cutoff)) : null;
   if (!windowCanSubmit(window, monotonicNow)) {
+    const schedule=scheduleWindowLabel(window);
+    if(schedule){
+      const opens=window.reason==='not_open'&&window.effectiveOpensAt;
+      const when=opens&&Number.isFinite(Date.parse(opens))?' · '+new Intl.DateTimeFormat('vi-VN',{
+        timeZone:'Asia/Ho_Chi_Minh',dateStyle:'short',timeStyle:'short',hour12:false
+      }).format(new Date(opens)):'';
+      return schedule+when+'. Nội dung đã lưu vẫn còn.';
+    }
     return `Phiếu đã khóa nhận bài${date ? ` từ ${date}` : ''}. Bài đã nộp được giữ nguyên; bạn vẫn xem được hành trình.`;
   }
   return date ? `${window.extensionClosesAt?'Đã gia hạn · ':''}Nhận bài đến ${date} (giờ Việt Nam). Đã có ${count} học viên nộp đủ.`

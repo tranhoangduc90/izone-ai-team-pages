@@ -1,3 +1,4 @@
+import {scheduleWindowLabel} from './submission-window.js?rev=20261130-portal-window-v1';
 import {contentTitle,sessionState,startsAt,vietnamDate} from './session-presentation.js';
 import {commentPanel,node} from './session-comments.js';
 
@@ -33,7 +34,7 @@ export function dashboardSessionState(session,now=Date.now()){
     session.assignmentId?{title:session.title,status:session.assignmentStatus}:null,now);
   if(session.assignmentId&&status.kind!=='review'&&session.submissionWindow?.canSubmit===false){
     const reason=session.submissionWindow.reason;
-    return {...status,canLearn:false,kind:'locked',label:reason==='not_open'?'Chưa đến giờ mở phiếu':reason==='deadline_invalid'?'Hạn nhận bài cần được kiểm tra':'Phiếu đã đóng nhận bài',action:session.sessionComment||session.testResult?'Xem kết quả và nhận xét':null,readOnly:true};
+    return {...status,canLearn:false,kind:'locked',label:scheduleWindowLabel(session.submissionWindow)||(reason==='deadline_invalid'?'Hạn nhận bài cần được kiểm tra':'Phiếu đã đóng nhận bài'),action:session.sessionComment||session.testResult?'Xem kết quả và nhận xét':null,readOnly:true};
   }
   return {...status,action:status.canLearn?'Mở phiếu':session.sessionComment||session.testResult?'Xem kết quả và nhận xét':null,readOnly:!status.canLearn};
 }
@@ -81,7 +82,8 @@ export function renderLatestSession(host,sessions,{now=Date.now(),onOpen,availab
   button.addEventListener('click',()=>onOpen?.(session,state));host.replaceChildren(copy,button);
 }
 const signature=session=>JSON.stringify({...session,submissionWindow:session.submissionWindow?{
-  canSubmit:session.submissionWindow.canSubmit,reason:session.submissionWindow.reason,effectiveClosesAt:session.submissionWindow.effectiveClosesAt}:null});
+  canSubmit:session.submissionWindow.canSubmit,reason:session.submissionWindow.reason,
+  effectiveOpensAt:session.submissionWindow.effectiveOpensAt,effectiveClosesAt:session.submissionWindow.effectiveClosesAt}:null});
 export function createStudentSessionDashboard({before,after,onOpen,onJourney,onRetry}){
   const latest=node('section','','student-dashboard-latest'),status=node('p','','muted'),retry=node('button','Thử lại','button');
   status.setAttribute('role','status');retry.type='button';retry.hidden=true;retry.addEventListener('click',onRetry);
