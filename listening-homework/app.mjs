@@ -21,16 +21,20 @@ async function resolveEntry(teacher=false){
 }
 let loginPending=false,teacherReadGeneration=0,view=null,presentation=null,submitting=false,historyGeneration=0,feedbackRevision='',historySignature='';
 let observer=null,observationUnsupported=false,accessRevoked=false,visibleAttempt=null;
-let journal=null,journalBinding=null,journalEpoch=0,gateSignature='';
+let journal=null,journalBinding=null,journalRestore=null,journalEpoch=0,gateSignature='';
 function bindJournal(context){
  const epoch=++journalEpoch;journalBinding=null;gateSignature='';
- if(readonly||!context||context.ownerId!==person?.ownerId||context.courseId!==person?.courseId||context.runNo!==draft?.runNo){journal?.stop();journal=null;return;}
+ if(readonly||!context||context.ownerId!==person?.ownerId||context.courseId!==person?.courseId||context.runNo!==draft?.runNo){journalRestore?.abort();journalRestore=null;journal?.stop();journal=null;return;}
  const apply=()=>{journalBinding=journal.bind(context);gateSignature='';completion();};
  if(journal){apply();return;}
- void import('../shared/listening-homework-journal.mjs?v=20261105-p2').then(module=>{
+ void import('./journal.mjs?v=20261201-cloud1').then(module=>{
   if(epoch!==journalEpoch)return;
   const endpoint=new URL(API+'/journal-events',location.origin);
-  journal=module.startListeningHomeworkJournal(endpoint.href,code);apply();
+  const restore=new AbortController();
+  journalRestore=restore;
+  journal=module.startListeningHomeworkJournal(endpoint.href,code,body=>request('/journal-context',{
+    method:'POST',body,signal:restore.signal
+  }));apply();
  }).catch(()=>{});
 }
 const rosterGeneration={student:0,teacher:0};
