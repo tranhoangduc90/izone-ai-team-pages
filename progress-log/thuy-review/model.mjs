@@ -40,9 +40,14 @@ export function practiceReport(definition, detail, skill) {
   const correct = values.reduce((n,v) => n + v.correct, 0), total = values.reduce((n,v) => n + v.total, 0);
   return {correct, total, percent:correct / total * 100, exercises:values.length};
 }
+export function latestLessonFirst(a,b){
+  const date=value=>/^\d{4}-\d{2}-\d{2}$/u.test(value?.date||'')?value.date:'';
+  const first=date(a),second=date(b);
+  return second.localeCompare(first)||String(b.startTime||'').localeCompare(String(a.startTime||''))||b.sessionNumber-a.sessionNumber;
+}
 export function priority(reports) {
   const valid = reports.filter(r => Number.isFinite(r.percent) && r.percent >= 0 && r.percent <= 100)
-    .sort((a,b) => b.sessionNumber - a.sessionNumber);
+    .sort(latestLessonFirst);
   const recent = valid.slice(0,3), average = valid.length ? valid.reduce((n,r) => n+r.percent,0)/valid.length : null;
   const recentAverage = recent.length === 3 ? recent.reduce((n,r) => n+r.percent,0)/3 : null;
   return {count:valid.length, average, recentAverage, flagged:recentAverage !== null && recentAverage < 60, recent};

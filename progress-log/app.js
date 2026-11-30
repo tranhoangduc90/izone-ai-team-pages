@@ -6,7 +6,7 @@ import {buildDropdownFlowchart} from './dropdown-flowchart.js?rev=20261010-v1';
 import {dropdownOptionLabel} from './dropdown-option-label.js';
 import {buildCompactExercises} from './compact-exercises.js?rev=20261019-quoted-notes-v1';
 import {commentPanel,paintJourneyComments,createCommentPoller,bindDialogDismiss} from './session-comments.js?rev=20261102-the24-v1';
-import {observeSubmissionWindow, windowCanSubmit, submissionWindowMessage} from './submission-window.js?rev=20261022-official-v2';
+import {observeSubmissionWindow, windowCanSubmit, submissionWindowMessage} from './submission-window.js?rev=20261130-portal-window-v1';
 import {createCourseStudentIdentity,requestMappingStudentIdentity} from '../shared/course-student-identity.js?v=20261018-identity-v1';
 import {keywordSelection} from './thuy-live/keyword-selection.js';
 import {renderThuyLearner} from './thuy-live/learner-view.js?rev=20261105-lesson-only-v1';
@@ -409,10 +409,12 @@ setInterval(()=>{
   }
 },30_000);
 setInterval(async () => {
-  if (!state.assignment?.definition || state.submitting || state.journeyOnly) return;
+  if(!state.assignment?.definition||state.submitting||state.journeyOnly&&!observedWindow?.portalSession)return;
+  const token=state.publicToken;
   try {
-    const payload = await apiRequest('/assignments/open', { body: { publicToken: state.publicToken },
+    const payload = await apiRequest('/assignments/open', { body: { publicToken: token },
       signal: AbortSignal.timeout(7000) });
+    if(token!==state.publicToken)return;
     updateSubmissionWindow(payload.assignment.submissionWindow);
     if(THUY_UI&&JSON.stringify(state.assignment.blockReleases)!==JSON.stringify(payload.assignment.blockReleases)){
       state.assignment.blockReleases=payload.assignment.blockReleases||[];

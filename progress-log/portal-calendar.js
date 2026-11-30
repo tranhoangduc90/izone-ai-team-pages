@@ -83,19 +83,19 @@ export function applyCalendarToJourney(journey,calendar){
   if(old?.checkedAt&&calendar.checkedAt&&Date.parse(old.checkedAt)>Date.parse(calendar.checkedAt))return journey;
   if(old?.version===calendar.version&&old?.stale===calendar.stale&&JSON.stringify(old?.links)===JSON.stringify(calendar.links))return journey;
   const entries=new Map(calendar.entries.map(entry=>[entry.id,entry]));
-  const links=new Map((calendar.links||[]).map(entry=>[entry.storageSessionNumber,entry.id]));
+  const links=new Map((calendar.links||[]).map(entry=>[entry.storageSessionNumber,entry]));
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'}).format();
   const sessions=journey.sessions.map(session=>{
-    const id=links.get(session.sessionNumber)||session.erpSessionId;
+    const link=links.get(session.sessionNumber),id=link?.id||session.erpSessionId;
     if(!id)return session;
-    const slot=entries.get(id);
+    const slot=entries.get(id),canDisplayCurrent=slot?.status==='active'&&!link?.reviewRequired;
     const changes={
       erpSessionId:id,
-      portalSessionNumber:slot?.sessionNumber??null,
-      sessionDate:slot?.date??session.sessionDate,
-      sessionStartTime:slot?.startsAt?.slice(11)??session.sessionStartTime,
-      future:Boolean(slot?.status==='active'&&slot.date>today),
-      scheduleStatus:!slot||slot.status==='needs_review'?'needs_review':
+      portalSessionNumber:canDisplayCurrent?slot.sessionNumber??null:null,
+      sessionDate:canDisplayCurrent?slot.date:session.historicalSessionDate??session.sessionDate??slot?.date,
+      sessionStartTime:canDisplayCurrent?slot.startsAt?.slice(11):session.historicalSessionStartTime??session.sessionStartTime,
+      future:Boolean(canDisplayCurrent&&slot.date>today),
+      scheduleStatus:link?.reviewRequired||!slot||slot.status==='needs_review'?'needs_review':
         slot.status==='cancelled'?'cancelled':calendar.stale?'temporarily_unavailable':'connected'
     };
     return Object.entries(changes).some(([key,value])=>session[key]!==value)?{...session,...changes}:session;

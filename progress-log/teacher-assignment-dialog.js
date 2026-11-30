@@ -6,6 +6,10 @@ const button=(label,action)=>{const b=node('button',label,'button');b.type='butt
 const scheduleLabels={empty:'Portal chưa có lịch cho lớp này.',unavailable:'Chưa đọc được lịch Portal của lớp.',
   needs_review:'Lịch trên Portal có buổi chưa rõ thứ tự hoặc trạng thái. Hãy đối chiếu tại Portal.'};
 const rosterLabels={empty:'Lớp chưa có học viên hợp lệ.',unverified:'Danh sách học viên của lớp cần đối chiếu ERP.'};
+const rosterSourceLabels={stale:'Danh sách Portal đang là bản đã xác minh gần nhất. Chưa thể giao bài.',
+  awaiting_sync:'Đang đối chiếu danh sách từ lượt ERP mới. Chưa thể giao bài.',
+  source_changed:'Danh sách đã đổi trong lúc đối chiếu. Hãy đọc lại trước khi giao.',
+  identity_conflict:'Có định danh học viên cần đối chiếu. Chưa thể giao bài.'};
 const refreshErrors=new Set(['ERP_SESSION_NOT_CONFIRMED','ERP_SCHEDULE_UNAVAILABLE','ERP_SESSION_REVIEW_REQUIRED',
   'ASSIGNMENT_SESSION_CONFLICT','DRAFT_ROSTER_UNVERIFIED','DRAFT_ROSTER_CHANGED','CLASS_ACCESS_DENIED',
   'CLASS_STATUS_UNAVAILABLE','CLASS_NOT_ONGOING']);
@@ -110,7 +114,7 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
             if(String(availability?.classId)!==classId||!Array.isArray(availability.sessions))throw Error('Lịch trả về chưa khớp lớp.');
             state.nextCheckAt=Date.now()+(Number.isFinite(availability.scheduleRefreshInMs)?availability.scheduleRefreshInMs:30000);
             if(busy&&background)return;
-            const renderKey=JSON.stringify([availability.scheduleStatus,availability.scheduleStale,availability.rosterStatus,availability.sessions]);
+            const renderKey=JSON.stringify([availability.scheduleStatus,availability.scheduleStale,availability.rosterStatus,availability.rosterSourceStatus,availability.sessions]);
             if(state.renderKey===renderKey)return;
             state.renderKey=renderKey;
             const currentSelection=background?sessions.value:preferredSession;
@@ -124,7 +128,7 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
               return option;
             });
             const selectable=options.some(option=>!option.disabled);
-            const notes=[scheduleLabels[availability.scheduleStatus],rosterLabels[availability.rosterStatus]];
+            const notes=[scheduleLabels[availability.scheduleStatus],rosterSourceLabels[availability.rosterSourceStatus]||rosterLabels[availability.rosterStatus]];
             if(!selectable&&!notes.some(Boolean))notes.push('Lớp hiện không còn buổi đủ điều kiện giao.');
             availabilityNote.textContent=notes.filter(Boolean).join(' ');
             const emptyLabel=availability.scheduleStatus==='ready'?'Không còn buổi để giao':'Chưa có buổi chọn được';

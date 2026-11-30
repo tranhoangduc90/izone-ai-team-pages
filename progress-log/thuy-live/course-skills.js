@@ -1,6 +1,6 @@
 // Chỉ dùng số câu tự báo hợp lệ của bài đã nhận và điểm Test có nguồn.
 // Các hàm thống kê dùng lại đúng quy tắc đã duyệt trong bản Thủy; không gọi AI hoặc sinh dữ liệu.
-import {practiceReport,priority,speakingAnalytics,speakingSummary,publishedSourceFeedback} from '../thuy-review/model.mjs';
+import {practiceReport,priority,latestLessonFirst,speakingAnalytics,speakingSummary,publishedSourceFeedback} from '../thuy-review/model.mjs';
 import {bindDialogDismiss} from '../session-comments.js?rev=20261030-the20-v2';
 import {studentTestRecords,latestSkillTest,safeWritingResultUrl} from '../student-test-results.js?rev=20261030-the22-23-v1';
 const skills={listening:'Listening',reading:'Reading',speaking:'Speaking',writing:'Writing'};
@@ -23,17 +23,22 @@ export function publishedSpeakingComments(course,studentRef){
 }
 
 export function buildSkillCourse(overview,forms){
- const sessions=forms.map(form=>({number:form.sessionNumber,date:overview.sessions.find(s=>s.sessionNumber===form.sessionNumber)?.sessionDate,
-  definition:form.definition,students:form.dashboard.students.map(person=>{
+ const syllabus=new Map(overview.sessions.map(session=>[session.sessionNumber,session]));
+ const sessions=forms.map(form=>{
+  const slot=syllabus.get(form.sessionNumber);
+  return {number:form.sessionNumber,date:slot?.historicalSessionDate||slot?.sessionDate,
+   startTime:slot?.historicalSessionStartTime||slot?.sessionStartTime,
+   definition:form.definition,students:form.dashboard.students.map(person=>{
    const live=form.live.students.find(s=>s.studentRef===person.studentRef),submissionId=live?.submissionId||person.submissionId;
    const detail={submissionId:submissionId||null,responses:submissionId?live?.finalResponses||{}:{}};
    return {...person,submitted:Boolean(submissionId),detail,publishedFeedback:publishedSourceFeedback(person),
     reports:Object.fromEntries(['listening','reading'].map(skill=>[skill,practiceReport(form.definition,detail,skill)]))};
-  })}));
+  })};
+ });
  return {overview,sessions,people:overview.students};
 }
 export function skillReports(course,studentRef,skill){
- return course.sessions.flatMap(session=>{const value=session.students.find(s=>s.studentRef===studentRef)?.reports[skill];return value?[{...value,sessionNumber:session.number,date:session.date}]:[];});
+ return course.sessions.flatMap(session=>{const value=session.students.find(s=>s.studentRef===studentRef)?.reports[skill];return value?[{...value,sessionNumber:session.number,date:session.date,startTime:session.startTime}]:[];});
 }
 export function testRecords(person){
  return [...(person.externalTests||[]),...(person.cells||[]).flatMap(cell=>cell.testResult?[{...cell.testResult,sessionNumber:cell.sessionNumber}]:[])];
@@ -64,7 +69,7 @@ function explanation(){
 function chart(reports){
  const root=node('figure','','thuy-skill-chart');root.append(node('figcaption','Tỷ lệ đúng tự báo theo buổi'));
  if(!reports.length){root.append(node('p','Chưa có số tự báo hợp lệ.'));return root;}
- const ordered=[...reports].sort((a,b)=>a.sessionNumber-b.sessionNumber),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 460 140');svg.setAttribute('role','img');svg.setAttribute('aria-label',ordered.map(r=>`Buổi ${r.sessionNumber}: ${percent(r.percent)}`).join('; '));
+ const ordered=[...reports].sort((a,b)=>latestLessonFirst(b,a)),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 460 140');svg.setAttribute('role','img');svg.setAttribute('aria-label',ordered.map(r=>`Buổi ${r.sessionNumber}: ${percent(r.percent)}`).join('; '));
  const make=(tag,attrs)=>{const el=document.createElementNS(svg.namespaceURI,tag);for(const [key,value]of Object.entries(attrs))el.setAttribute(key,value);return el;};
  for(const value of [0,50,100]){const y=115-value;svg.append(make('line',{x1:30,x2:440,y1:y,y2:y,stroke:'#e2e7eb'}));const label=make('text',{x:0,y:y+4,'font-size':10,fill:'#586477'});label.textContent=String(value);svg.append(label);}
  const points=ordered.map((r,index)=>({x:40+index*390/Math.max(1,ordered.length-1),y:115-r.percent,report:r}));
