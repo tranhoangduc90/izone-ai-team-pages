@@ -70,7 +70,7 @@ const draftFields = new Set();
 const editedDraftFields = new Set();
 const state = {
   studentRef: '', accessToken: '', assignment: null, links: new Map(),
-  practice: new Map(), doctor: null, localFeedback: new Map(),
+  practice: new Map(), doctor: null, doctorLoadFailed: false, localFeedback: new Map(),
   pending: new Set(), submitted: false, finishing: false,
   expanded: false, extraPending: false
 };
@@ -241,7 +241,18 @@ function updateExerciseLinks() {
 }
 function renderDoctor() {
   const doctor = state.doctor;
-  if (!doctor) return;
+  const unavailable = !doctor && state.doctorLoadFailed;
+  $('retry-doctor-catalog').hidden = !unavailable;
+  if (!doctor) {
+    const message = unavailable ? 'Chưa tải được danh sách bài bổ trợ.' : 'Đang tải danh sách bài tập của bạn…';
+    if ($('doctor-sync').textContent !== message) $('doctor-sync').textContent = message;
+    const placeholder = unavailable ? 'Chưa tải được danh sách' : 'Đang tải danh sách…';
+    for (const id of ['practice-1-exercise', 'practice-2-exercise', 'extra-exercise']) {
+      const option = $(id).options[0];
+      if (option?.value === '' && option.text !== placeholder) option.text = placeholder;
+    }
+    return;
+  }
   const items = state.expanded ? doctor.allNeeded : doctor.needed;
   const list = $('doctor-list');
   const listSignature=JSON.stringify([state.studentRef,state.expanded,items.map(item=>[item.exercise_id,item.title,item.exercise_url,item.recommendation_count,item.practice_count]),doctor.neededCount]);
@@ -394,7 +405,10 @@ function applySnapshot(data,doctor,{preserveDocs=false}={}) {
   speakingJournal.observe({open:data});
   state.links = new Map((data.links || []).map(link => [link.part, link]));
   state.practice = new Map((data.practiceLinks || []).map(link => [Number(link.slot), link]));
-  if (doctor) state.doctor = doctor;
+  if (doctor) {
+    state.doctor = doctor;
+    state.doctorLoadFailed = false;
+  }
   if(!preserveDocs&&poller.acceptDocs(data.docsProgress||null,data.documentId||data.assignment?.documentId||documentId||null)){
     state.docsProgress=data.docsProgress||null;renderDocsProgress(state.docsProgress);
   }
@@ -409,11 +423,18 @@ async function refresh() {
   if (!state.accessToken) return;
   const token = state.accessToken;
   const revision = state.refreshRevision = (state.refreshRevision || 0) + 1;
-  const [data, doctor] = await Promise.all([
-    post('/open', identity()), post('/doctor/list', identity()).catch(() => null)
+  const [snapshot, catalog] = await Promise.allSettled([
+    post('/open', identity()), post('/doctor/list', identity())
   ]);
   if (token !== state.accessToken || revision !== state.refreshRevision) return;
-  applySnapshot(data,doctor);poller.observed(data);
+  state.doctorLoadFailed = catalog.status === 'rejected';
+  if (snapshot.status === 'rejected') {
+    state.doctorLoadFailed = true;
+    renderDoctor();
+    throw snapshot.reason;
+  }
+  applySnapshot(snapshot.value, catalog.value);
+  poller.observed(snapshot.value);
 }
 // Nhận kết quả đủ phần của đúng phiên; khóa sửa trong lúc gửi/đọc lại biên nhận.
 // Dữ liệu lỗi mạng vẫn được giữ, nút thử lại dùng cùng bộ chống gửi đôi.
@@ -456,6 +477,19 @@ for (const slot of [1, 2]) {
   section.innerHTML = `<h4>Bài bổ trợ ${slot}</h4><label for="practice-${slot}-exercise">Chọn bài tập</label><select id="practice-${slot}-exercise"><option value="">Đang tải danh sách…</option></select><a id="practice-${slot}-open" class="text-button" target="_blank" rel="noopener noreferrer" hidden>Mở bài đã chọn ↗</a><label for="practice-${slot}-link">Link ChatGPT Share của bài này</label><input id="practice-${slot}-link" type="url" inputmode="url" autocomplete="off" placeholder="https://chatgpt.com/share/..."><button id="practice-${slot}-confirm" class="button button-primary" type="button">Xác nhận bài bổ trợ ${slot} →</button><div id="practice-${slot}-result" class="check-result" role="status" aria-live="polite" hidden></div>`;
   $('practice-slots').append(section);
 }
+const retryDoctorCatalog = document.createElement('button');
+retryDoctorCatalog.id = 'retry-doctor-catalog';
+retryDoctorCatalog.className = 'button button-outline';
+retryDoctorCatalog.type = 'button';
+retryDoctorCatalog.textContent = 'Tải lại danh sách bài bổ trợ';
+retryDoctorCatalog.hidden = true;
+$('practice-slots').before(retryDoctorCatalog);
+retryDoctorCatalog.addEventListener('click', async () => {
+  retryDoctorCatalog.disabled = true;
+  try { await refresh(); }
+  catch { poller.retry(); }
+  finally { retryDoctorCatalog.disabled = false; }
+});
 const guide = $('share-guide-dialog');
 $('open-share-guide').addEventListener('click', () => guide.showModal());
 $('close-share-guide-x').addEventListener('click', () => guide.close());
@@ -628,14 +662,27 @@ const identityController = createSpeakingIdentity({
     poller.stop();
     state.studentRef = ''; state.accessToken = '';
     state.links.clear(); state.practice.clear(); state.doctor = null; state.submitted = false;
+    state.doctorLoadFailed = false;
+    state.expanded = false;
+    $('doctor-list').replaceChildren();
+    delete $('doctor-list').dataset.renderSignature;
+    $('doctor-expand').hidden = true;
+    $('doctor-fallback').hidden = true;
     state.localFeedback.clear();
     draftFields.clear();
     editedDraftFields.clear();
     for (const part of parts) $(`${part.key}-link`).value = '';
     for (const slot of [1, 2]) {
       $(`practice-${slot}-link`).value = '';
-      $(`practice-${slot}-exercise`).value = '';
     }
+    for (const id of ['practice-1-exercise', 'practice-2-exercise', 'extra-exercise']) {
+      const select = $(id);
+      select.replaceChildren(new Option('Đang tải danh sách…', ''));
+      delete select.dataset.optionsSignature;
+      delete select.dataset.draft;
+    }
+    renderDoctor();
+    updateExerciseLinks();
     $('extra-link').value = '';
     state.pending.clear(); state.finishing = false;
     if ('extraPending' in state) state.extraPending = false;
