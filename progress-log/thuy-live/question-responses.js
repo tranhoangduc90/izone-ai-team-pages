@@ -56,10 +56,12 @@ export function createQuestionResponses() {
   let renderedVersion = null;
   let filter = 'all';
   let reconcile;
+  let onDisplay;
   let retryTimer;
   let retries = 0;
   let pendingDetail = null;
   let renderedStatus = '';
+  let lastPresentation;
   const update = node('button', 'Xem câu trả lời mới', 'button secondary');
   update.type = 'button';
   update.hidden = true;
@@ -67,6 +69,7 @@ export function createQuestionResponses() {
   update.addEventListener('click', () => {
     if (!pendingDetail || pendingDetail.responseVersion !== active?.version) return;
     showTable(pendingDetail, true);
+    reportDisplay(pendingDetail,active,'manual');
     pendingDetail = null;
     update.hidden = true;
     renderedStatus = '';
@@ -86,6 +89,7 @@ export function createQuestionResponses() {
     requested = false;
     renderedVersion = null;
     filter = 'all';
+    lastPresentation = undefined;
     pendingDetail = null;
     update.hidden = true;
     status.textContent = '';
@@ -104,6 +108,10 @@ export function createQuestionResponses() {
       (row.responseStatus === 'draft' ? filter === 'draft' : row.verdict === filter));
     const filters = node('div', null, 'thuy-responses-filters');
     const showStatus = Object.hasOwn(detail.counts, 'draftAnswered');
+    const signature=detail.displayTiming ? JSON.stringify([detail.counts,detail.students.length,
+      rows.map(row=>[row.studentRef,row.responseStatus,row.answerState,row.answer,row.verdict])]) : undefined;
+    const outcome=lastPresentation===undefined?'initial':signature===lastPresentation?'unchanged':'rendered';
+    lastPresentation=signature;
     if (detail.objective || showStatus) {
       const totals = {all:detail.students.length, ...(showStatus ? {draft:detail.counts.draftAnswered} : {}),
         ...(detail.objective ? {incorrect:detail.counts.incorrect, correct:detail.counts.correct,
@@ -158,6 +166,18 @@ export function createQuestionResponses() {
       ? detail.counts.correct + ' đúng · ' + detail.counts.incorrect + ' sai · ' + detail.counts.graded + ' đã chấm'
       : detail.counts.answered + '/' + detail.counts.visible + ' đã trả lời · Không chấm điểm';
     status.textContent = renderedStatus;
+    return outcome;
+  }
+
+  function reportDisplay(detail,target,outcome) {
+    if(!detail.displayTiming)return;
+    let appliedAtMs;
+    if(['initial','rendered','recovery','manual'].includes(outcome)){
+      performance.clearMarks('progress-log-question-responses');
+      const mark=performance.mark('progress-log-question-responses',{detail:{revision:detail.displayTiming.revision}});
+      if(mark)appliedAtMs=performance.timeOrigin+mark.startTime;
+    }
+    onDisplay?.({detail,outcome,appliedAtMs,current:()=>active===target&&section.isConnected&&!section.closest('[hidden]')});
   }
 
   function action(label, callback) {
@@ -197,12 +217,14 @@ export function createQuestionResponses() {
       if (detail.assignmentId !== target.assignmentId || detail.formVersionId !== target.formVersionId ||
           detail.itemVersionId !== target.itemId) throw Error('Dữ liệu trả về sai câu.');
       if (detail.responseVersion !== target.version) {
+        reportDisplay(detail,target,'superseded');
         status.textContent = 'Có dữ liệu mới. Đang đối chiếu với thống kê.';
         retry(target);
         return;
       }
       resetRetry();
       if (renderedVersion === detail.responseVersion) {
+        reportDisplay(detail,target,'unchanged');
         status.textContent = pendingDetail ? 'Có câu trả lời mới.' : renderedStatus;
         return;
       }
@@ -216,7 +238,8 @@ export function createQuestionResponses() {
       } else {
         pendingDetail = null;
         update.hidden = true;
-        showTable(detail, Boolean(previous));
+        const outcome=showTable(detail, Boolean(previous));
+        reportDisplay(detail,target,outcome==='rendered'&&force?'recovery':outcome);
       }
     } catch (error) {
       if (active !== target || !section.isConnected) return;
@@ -239,9 +262,10 @@ export function createQuestionResponses() {
     if (requested) void load({force:true});
   }
 
-  function select({assignmentId, formVersionId, item, read, sync, open = false}) {
+  function select({assignmentId, formVersionId, item, read, sync, onDisplay:display, open = false}) {
     if (!read || !item?.responseVersion) {clear();return;}
     reconcile = sync;
+    onDisplay = display;
     const same = active?.itemId === item.itemVersionId && active?.assignmentId === assignmentId &&
       active?.formVersionId === formVersionId;
     if (!same) clear();

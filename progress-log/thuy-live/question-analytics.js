@@ -2,14 +2,15 @@
 import {questionPresentation} from './question-presentation.js?rev=20261022-parity-v1';
 import {questionReview} from './question-review.js?rev=20261030-the17-19-v1';
 const node=(tag,text='',className='')=>{const e=document.createElement(tag);e.textContent=text;e.className=className;return e;};
-import {createQuestionResponses} from './question-responses.js?rev=20261128-live-drafts';
+import {createQuestionResponses} from './question-responses.js?rev=20261201-display-timing';
 const views=new WeakMap();
 
 export function clearThuyAnalytics(root){views.get(root)?.responses.clear();}
 export function refreshThuyResponses(root){views.get(root)?.responses.refresh();}
-export function renderThuyAnalytics(root,analytics,{definition,readResponses,syncResponses}){
+export function renderThuyAnalytics(root,analytics,{definition,readResponses,syncResponses,onDisplay}){
   let view=views.get(root);
-  if(!view||!view.header.isConnected||view.assignmentId!==analytics.assignmentId){
+  const initial=!view||!view.header.isConnected||view.assignmentId!==analytics.assignmentId;
+  if(initial){
     view?.responses.clear();
     const header=node('div','','thuy-analytics-heading'),summary=node('small'),workspace=node('div','','thuy-question-workspace');
     const navigation=node('div','','thuy-question-list'),detail=node('div','','thuy-question-detail');
@@ -18,10 +19,12 @@ export function renderThuyAnalytics(root,analytics,{definition,readResponses,syn
     header.append(node('h2','Tổng quan lớp'),summary);workspace.append(navigation,detail);root.replaceChildren(header,workspace);
     view={header,summary,navigation,review,responses,assignmentId:analytics.assignmentId,rows:new Map(),groups:new Map(),selected:null};views.set(root,view);
   }
+  const overviewVersion={};view.overviewVersion=overviewVersion;
+  let changed=false;
   const liveParts=Array.isArray(analytics.parts);
   const liveDrafts=analytics.draftAnalytics===true;
   const summary=`${analytics.submittedCount}/${analytics.rosterCount} học viên ${liveParts?'đã nộp ít nhất một phần':'có bài nộp hiện hành'}`;
-  if(view.summary.textContent!==summary)view.summary.textContent=summary;
+  if(view.summary.textContent!==summary){view.summary.textContent=summary;changed=true;}
   const blocks=definition?.blocks||[];
   const sourceItems=new Map(blocks.flatMap(part=>part.items.map(item=>[item.itemVersionId,{item,part}])));
   const partCounts=new Map(analytics.parts?.map(part=>[part.blockId,part]));
@@ -35,7 +38,7 @@ export function renderThuyAnalytics(root,analytics,{definition,readResponses,syn
     view.selected=id;root.dataset.selectedItem=id;
     const row=view.rows.get(id);
     if(row&&view.review.firstElementChild!==row.card)view.review.replaceChildren(row.card);
-    view.responses.select({assignmentId:analytics.assignmentId,formVersionId:analytics.formVersionId,item:row?.item,read:readResponses,sync:syncResponses,open});
+    view.responses.select({assignmentId:analytics.assignmentId,formVersionId:analytics.formVersionId,item:row?.item,read:readResponses,sync:syncResponses,onDisplay,open});
     for(const [key,value]of view.rows){
       const pressed=String(key===id);
       if(value.choose.getAttribute('aria-pressed')!==pressed)value.choose.setAttribute('aria-pressed',pressed);
@@ -67,8 +70,8 @@ export function renderThuyAnalytics(root,analytics,{definition,readResponses,syn
       row.primary=node('strong');row.secondary=node('small');
       stats.append(row.primary,row.secondary);row.choose.replaceChildren(copy,stats);row.navLabel=navLabel;
     }
-    if(row.primary.textContent!==primary)row.primary.textContent=primary;
-    if(row.secondary.textContent!==secondary)row.secondary.textContent=secondary;
+    if(row.primary.textContent!==primary){row.primary.textContent=primary;changed=true;}
+    if(row.secondary.textContent!==secondary){row.secondary.textContent=secondary;changed=true;}
     const fingerprint=JSON.stringify([item.correctAnswer,item.referenceAnswer,item.correctOptionIds,item.explanation,item.objective,source]);
     if(row.fingerprint!==fingerprint){
       const card=node('section','','thuy-question-card');
@@ -84,7 +87,7 @@ export function renderThuyAnalytics(root,analytics,{definition,readResponses,syn
     const totals=liveParts?draftLabel+`${submittedLabel} · ${count.submitted} đã nộp phần · ${gradeLabel}`:
       item.objective?`${wrong}/${graded} học viên đã chấm trả lời sai · ${percent||'Chưa có mẫu số'}`:
         `${count.answered}/${count.visible} đã trả lời · Không chấm đúng/sai`;
-    if(row.totals.textContent!==totals)row.totals.textContent=totals;
+    if(row.totals.textContent!==totals){row.totals.textContent=totals;changed=true;}
     const distribution=liveDrafts?(source.options||item.options||[]).map(option=>{
       const choice=item.choices.find(choice=>choice.optionId===option.id);
       return `${option.label} · ${choice?.draftCount||0} đang làm · ${choice?.count||0} đã nộp`;
@@ -93,7 +96,7 @@ export function renderThuyAnalytics(root,analytics,{definition,readResponses,syn
     if(row.distributionKey!==distributionKey||row.distribution.childElementCount!==distribution.length){
       row.distribution.replaceChildren(...distribution.map(text=>node('li',text)));
       row.distribution.hidden=!distribution.length;
-      row.distributionKey=distributionKey;
+      row.distributionKey=distributionKey;changed=true;
     }
   }
   const desired=[];
@@ -108,11 +111,12 @@ export function renderThuyAnalytics(root,analytics,{definition,readResponses,syn
   for(const {key,text,members} of groups){
     if(!members.length)continue;
     let heading=view.groups.get(key);if(!heading){heading=node('h3','','thuy-question-group');view.groups.set(key,heading);}
-    if(heading.textContent!==text)heading.textContent=text;
+    if(heading.textContent!==text){heading.textContent=text;changed=true;}
     desired.push(heading,...members.map(item=>view.rows.get(item.itemVersionId).choose));
   }
   for(const child of [...view.navigation.children])if(!desired.includes(child))child.remove();
   for(const [index,child]of desired.entries())if(view.navigation.children[index]!==child)view.navigation.insertBefore(child,view.navigation.children[index]||null);
   if(view.selected)view.choose(view.selected);
   else {view.responses.clear();if(view.review.textContent!=='Chưa có câu hỏi để thống kê.')view.review.replaceChildren(node('p','Chưa có câu hỏi để thống kê.','muted'));}
+  return {initial,changed,current:()=>views.get(root)?.overviewVersion===overviewVersion};
 }
