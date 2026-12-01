@@ -142,8 +142,8 @@
       "id": "assignment-student-entry"
     },
     {
-      "path": "../substitute-assignment-full/public-sitting-status.mjs?v=sitting-release-20261122",
-      "sha256": "d274af38c8ec86ea4e0dc3bf22f1c30a7be4126db771f7c7e88b012c727b9ec0",
+      "path": "../substitute-assignment-full/public-sitting-status-result-20261201-v1.mjs?v=result-20261201-v1",
+      "sha256": "d387a2afeca77b60492893bbdf07fef256bf15bf0a87e3d260326ed0fb81ad9c",
       "id": "public-sitting-status"
     },
     {
@@ -359,7 +359,7 @@
     {
       "id": "asset_5",
       "path": "index.html",
-      "sha256": "24da511c88e71d72911b2c0a4177d7724f4fd01c08a72eeb118ae2b5a9ea0a88"
+      "sha256": "be72d1d3117655a5fea7d5878f4f8207b95fa457f4073d839ef9545b822e792f"
     },
     {
       "id": "asset_6",
@@ -535,6 +535,41 @@
       "path": "../substitute-assignment-full/assignment-student-entry-journey-v2.mjs?v=preparation-recovery-20261125",
       "id": "journey-106",
       "sha256": "4067fcf09edbd76e99c3173d6e1ead29629127babce2110a52678bc283a92782"
+    },
+    {
+      "path": "../substitute-shared/student-result-legacy-entry.mjs",
+      "sha256": "871ae442cc9c4ffcddba07504a6226a1b8f993bb95911e8ad7a35967329eee75",
+      "id": "student-result-legacy-entry"
+    },
+    {
+      "path": "../substitute-shared/student-result-review.css",
+      "sha256": "b4bd816abf68c62930c542b8fbdc75c6d44fc8d7e5ce889ce9c471aa720422be",
+      "id": "student-result-review-style"
+    },
+    {
+      "path": "../substitute-shared/student-result-entry.mjs",
+      "sha256": "be99a5d73af6613b4eaad06fd8da4a0e037018c0d7374b9141bd7a71f58e2d67",
+      "id": "student-result-entry"
+    },
+    {
+      "path": "../substitute-shared/student-result-lobby.mjs",
+      "sha256": "8474fd418e176350160ee6d0194a5bf1849b4222b86fe398018e693e246862cd",
+      "id": "student-result-lobby"
+    },
+    {
+      "path": "../substitute-shared/student-result-google-auth.mjs",
+      "sha256": "b67a9788d97f20336d5b5fde97979435a3a63e80a438fe0bc2955bbbd9bb7af1",
+      "id": "student-result-google-auth"
+    },
+    {
+      "path": "../substitute-shared/student-result-review.mjs",
+      "sha256": "255558afbd2dafce98c3cb7ec75514a929779b312b6c5c1ba952a122cb1b698d",
+      "id": "student-result-review"
+    },
+    {
+      "path": "../substitute-shared/feedback-renderer.js?rev=20261009-results-v2",
+      "sha256": "9944c57ea967218ad0be6fde126a54e9b6b522656c0913e96ebb1234b9dc6cb7",
+      "id": "feedback-renderer"
     }
   ]
 }
