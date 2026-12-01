@@ -4,10 +4,19 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Phiếu điểm danh và ghi nhận tiến bộ trong buổi học">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ducizone.ddns.net; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'self'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ducizone.ddns.net; img-src 'self' data:; style-src 'self'; script-src 'self' 'sha256-O5K+AjqCoETJX8S1HPbw/nbblDtJiotFu2t6SErph6Q='; base-uri 'none'; form-action 'self'">
     <title>IZONE · Progress Log</title>
     <link rel="preconnect" href="https://ducizone.ddns.net" crossorigin>
-    <script src="release-loader.js?bootstrap=2" data-progress-entry="thuy.html" data-app="app.js" data-fallback="68ccef175df73f01"></script>
+    <script data-progress-shell-redirect="thuy.html" data-fallback="9dbc5e4c19dfe818">(() => {
+  const entry = document.currentScript.dataset;
+  const localPreview = ['localhost', '127.0.0.1'].includes(location.hostname)
+    && !new URLSearchParams(location.search).has('release-test');
+  if (localPreview || !/^[a-f0-9]{16}$/.test(entry.fallback || '')) return;
+  const target = new URL('./releases/' + entry.fallback + '/progress-log/' + entry.progressShellRedirect, location.href);
+  target.search = location.search;
+  target.hash = location.hash;
+  location.replace(target);
+})();</script><script defer src="release-loader.js?bootstrap=2" data-progress-entry="thuy.html" data-app="app.js" data-fallback="9dbc5e4c19dfe818"></script>
     <link rel="stylesheet" href="../shared/teacher-entry.css?v=20261019-v1">
     <link rel="icon" type="image/svg+xml" href="../shared/izone-favicon.svg?v=20261105">
     <link rel="stylesheet" href="styles.css?rev=20261025-docs-import-v1">

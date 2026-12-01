@@ -13,8 +13,46 @@ async function walk(dir){for(const entry of await readdir(path.join(repo,dir),{w
 await walk('progress-log');await walk('shared');files.sort();
 const source=new Map(await Promise.all(files.map(async f=>{const bytes=await readFile(path.join(repo,f));return [f,/\.(?:js|mjs|html|css|json|svg)$/.test(f)?Buffer.from(bytes.toString().replaceAll('\r\n','\n')):bytes];})));
 const entries=['index.html','thuy.html','teacher.html','teacher-thuy.html','student.html','journey.html'];
+
+const worksheetEntries = new Set(['index.html', 'thuy.html']);
+const worksheetRedirect = `(() => {
+  const entry = document.currentScript.dataset;
+  const localPreview = ['localhost', '127.0.0.1'].includes(location.hostname)
+    && !new URLSearchParams(location.search).has('release-test');
+  if (localPreview || !/^[a-f0-9]{16}$/.test(entry.fallback || '')) return;
+  const target = new URL('./releases/' + entry.fallback + '/progress-log/' + entry.progressShellRedirect, location.href);
+  target.search = location.search;
+  target.hash = location.hash;
+  location.replace(target);
+})();`;
+const worksheetRedirectHash = createHash('sha256').update(worksheetRedirect).digest('base64');
+const generatedRedirect = /<script data-progress-shell-redirect=[^>]*>[\s\S]*?<\/script>/;
+const worksheetLoader = /<script [^>]*data-progress-entry[^>]*><\/script>/;
+
+function worksheetEntryTemplate(html) {
+  if (!generatedRedirect.test(html)) return html;
+  return html.replace(generatedRedirect, '')
+    .replace(/script-src 'self' 'sha256-[A-Za-z0-9+/]+={0,2}';/, "script-src 'self';")
+    .replace('<script defer src="release-loader.js?bootstrap=2"', '<script src="release-loader.js?bootstrap=2"');
+}
+
+function withWorksheetRedirect(html, entry, release) {
+  const stable = worksheetEntryTemplate(html);
+  if (!worksheetLoader.test(stable) || !stable.includes("script-src 'self';")) {
+    throw Error('Worksheet entry is missing its loader or script policy: ' + entry);
+  }
+  const script = '<script data-progress-shell-redirect="' + entry + '" data-fallback="' + release + '">'
+    + worksheetRedirect + '</script>';
+  return stable.replace("script-src 'self';", "script-src 'self' 'sha256-" + worksheetRedirectHash + "';")
+    .replace(worksheetLoader, tag => script + tag.replace('<script ', '<script defer '));
+}
+
 // The loader's fallback is generated output, excluded from the source identity.
-for(const entry of entries){const f='progress-log/'+entry;if(source.has(f))source.set(f,Buffer.from(source.get(f).toString().replace(/data-fallback="[a-f0-9]*"/g,'data-fallback=""')));}
+for(const entry of entries){const f='progress-log/'+entry;if(source.has(f)){
+  let html=source.get(f).toString();
+  if(worksheetEntries.has(entry))html=worksheetEntryTemplate(html);
+  source.set(f,Buffer.from(html.replace(/data-fallback="[a-f0-9]*"/g,'data-fallback=""')));
+}}
 // Include the runtime dependency graph, never old review snapshots or test datasets.
 const requiredRuntime=['progress-log/release-runtime.js','progress-log/release-updater.js'];
 const included=new Set(),queue=[...entries.map(entry=>'progress-log/'+entry),'progress-log/demo/index.html','progress-log/demo/thuy.html',...requiredRuntime];
@@ -82,6 +120,6 @@ for(const file of files){
  try{if(!bytes.equals(await readFile(target)))throw Error('Immutable release changed: '+file);}catch(e){if(e.code!=='ENOENT')throw e;await writeFile(target,bytes);}
  assets.push({path:base+file,sha256:hash(bytes),bytes:bytes.length});
 }
-for(const entry of entries){const f=path.join(repo,'progress-log',entry);let html=await readFile(f,'utf8');html=html.replace(/data-fallback="[a-f0-9]*"/g,'data-fallback="'+version+'"');await writeFile(f,html);}
+for(const entry of entries){const f=path.join(repo,'progress-log',entry);let html=await readFile(f,'utf8');html=html.replace(/data-fallback="[a-f0-9]*"/g,'data-fallback="'+version+'"');await writeFile(f,worksheetEntries.has(entry)?withWorksheetRedirect(html,entry,version):html);}
 await writeFile(path.join(repo,'progress-log/release.json'),JSON.stringify({version,assets},null,2)+'\n');
 console.log(JSON.stringify({version,files:assets.length,bytes:assets.reduce((n,a)=>n+a.bytes,0)}));
