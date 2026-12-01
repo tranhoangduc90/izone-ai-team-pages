@@ -3,17 +3,10 @@ import {openDraftRecovery,changedDraftResponses,applyDraftResponses} from './dra
 import {applyCalendarToJourney,renderPortalCalendar,watchPortalCalendar} from './portal-calendar.js';
 import {createReadCoordinator} from './read-coordinator.js';
 import {pilotEntry} from './pilot-entry.js?rev=20261022-official-v2';
-import {buildDropdownFlowchart} from './dropdown-flowchart.js?rev=20261010-v1';
 import {dropdownOptionLabel} from './dropdown-option-label.js';
-import {buildCompactExercises} from './compact-exercises.js?rev=20261019-quoted-notes-v1';
 import {commentPanel,paintJourneyComments,createCommentPoller,bindDialogDismiss} from './session-comments.js?rev=20261102-the24-v1';
 import {observeSubmissionWindow, windowCanSubmit, submissionWindowMessage} from './submission-window.js?rev=20261130-portal-window-v1';
 import {createCourseStudentIdentity,requestMappingStudentIdentity} from '../shared/course-student-identity.js?v=20261018-identity-v1';
-import {keywordSelection} from './thuy-live/keyword-selection.js';
-import {renderThuyLearner} from './thuy-live/learner-view.js?rev=20261105-lesson-only-v1';
-import {comparisonTable} from './thuy-live/comparison-table.js?rev=20261022-parity-v1';
-import {docsSourceTable} from './docs-source-table.js?rev=20261025-docs-import-v1';
-import {questionPresentation,buildKeywordGroup} from './thuy-live/question-presentation.js?rev=20261022-parity-v1';
 import {legacyFeedbackForView} from './thuy-live/feedback-policy.js';
 import {assignmentAllowsEntry,createStudentSessionDashboard,dashboardSessionState,latestAssignedSession,preserveSessionComments,renderLatestSession,studentEntryState,visibleStudentSessions} from './student-session-dashboard.js?rev=20261104-the25-v1';
 import {stampProgressStudent,markProgressLogout,progressPinWasLoggedOut,consumeProgressStudentHandoff} from './student-session-memory.js?rev=20261102-the24-v1';
@@ -858,7 +851,7 @@ function buildSentenceCompletion(item) {
   const expected = Number(item.interactionConfig?.responseCount || 0);
   if (!templates || templates.reduce((count, line) => count + line.parts.length - 1, 0) !== expected) return null;
   const existing = Array.isArray(responseFor(item)) ? responseFor(item) : [];
-  if(item.interactionConfig?.tableLayout)return docsSourceTable(item,{values:existing,
+  if(item.interactionConfig?.tableLayout)return worksheetQuestionViews.docsSourceTable(item,{values:existing,
     onChange:value=>recordResponse(item.itemVersionId,value),resizeInput:resizeSentenceBlank,required:itemIsRequired(item)});
   const group = document.createElement('div');
   group.className = 'sentence-group';
@@ -1158,7 +1151,7 @@ function buildQuestion(item) {
   wrapper.hidden = !itemIsVisible(item);
   const number = document.createElement('span');
   number.className = 'question-number';
-  const presentation=THUY_UI?questionPresentation(item):null;
+  const presentation=THUY_UI?worksheetQuestionViews.questionPresentation(item):null;
   number.textContent = presentation?'Câu '+presentation.number:item.displayNumber || String(item.position);
   const content = document.createElement('div');
   content.className = 'question-content';
@@ -1203,7 +1196,7 @@ function buildQuestion(item) {
   }
   if (buildSingleSentenceCompletion(item, label)) return wrapper;
   if(item.layoutType==='keyword_selection'&&item.interactionType==='multi_choice_group'){
-    content.append(keywordSelection(item,responseFor(item),recordResponse));return wrapper;
+    content.append(worksheetQuestionViews.keywordSelection(item,responseFor(item),recordResponse));return wrapper;
   }
   if(item.layoutType==='matching_pairs'){
     const existing=Array.isArray(responseFor(item))?responseFor(item):[],group=document.createElement('div');
@@ -1328,20 +1321,20 @@ function buildQuestion(item) {
 function buildCheckpointQuestions(items) {
   if(THUY_UI){
     const comparison=items.filter(i=>i.groupId==='comparison-reading'&&i.layoutType==='numbered_short_texts');
-    if(comparison.length===2)return [comparisonTable(comparison,{valueFor:responseFor,onChange:recordResponse,resizeInput:resizeSentenceBlank}),...buildCheckpointQuestions(items.filter(i=>!comparison.includes(i)))];
+    if(comparison.length===2)return [worksheetQuestionViews.comparisonTable(comparison,{valueFor:responseFor,onChange:recordResponse,resizeInput:resizeSentenceBlank}),...buildCheckpointQuestions(items.filter(i=>!comparison.includes(i)))];
   }
-  const compact = buildCompactExercises(items, {
+  const compact = worksheetQuestionViews.buildCompactExercises(items, {
     valueFor: responseFor, requiredFor: itemIsRequired, onChange: recordResponse, resizeInput: resizeSentenceBlank
   });
   if (compact) return compact;
-  const flowchart = buildDropdownFlowchart(items, {
+  const flowchart = worksheetQuestionViews.buildDropdownFlowchart(items, {
     valueFor: responseFor, requiredFor: itemIsRequired, onChange: recordResponse
   });
   if (flowchart) return flowchart;
   const questions = [];
   for (let index = 0; index < items.length; index += 1) {
     const first = items[index];
-    if(THUY_UI){const keywordGroup=buildKeywordGroup(items.slice(index),buildQuestion);if(keywordGroup){questions.push(keywordGroup.element);index+=keywordGroup.count-1;continue;}}
+    if(THUY_UI){const keywordGroup=worksheetQuestionViews.buildKeywordGroup(items.slice(index),buildQuestion);if(keywordGroup){questions.push(keywordGroup.element);index+=keywordGroup.count-1;continue;}}
     const group = [first];
     // Chỉ gộp các ô chọn cùng nhóm và nguyên văn câu hỏi/lựa chọn giống nhau.
     // Mỗi ô vẫn dùng item riêng để giữ nháp, required và phản hồi chấm hiện hành.
@@ -1518,7 +1511,7 @@ function renderCheckpoint() {
     }
     delete elements.questionList.dataset.reviewSubmission;
     elements.questionList.classList.remove('referenceRegion','student-review-compact');
-    renderThuyLearner({state,elements,blocks:allBlocks(),buildQuestions:buildCheckpointQuestions,
+    worksheetQuestionViews.renderThuyLearner({state,elements,blocks:allBlocks(),buildQuestions:buildCheckpointQuestions,
       canSubmit:!state.dashboardDenied&&!state.thuyReadOnly&&windowCanSubmit(observedWindow,performance.now()),releaseFor,onSubmit:index=>{if(!state.dashboardDenied)void submitThuyPart(index);},
       onRetry:()=>void completeThuyForm(),onRefresh:renderCheckpoint});
     const comments=document.createElement('div');comments.id='thuyComments';const comment=commentPanel(state.thuyComments?.find(n=>n.sessionNumber===state.assignment.sessionNumber));if(comment)comments.append(comment);elements.questionList.append(comments);
@@ -2082,6 +2075,19 @@ async function openAssignment() {
   }
 }
 
+let worksheetQuestionViews, worksheetQuestionViewsPromise;
+function loadWorksheetQuestionViews() {
+  if (!worksheetQuestionViewsPromise) {
+    worksheetQuestionViewsPromise = import('./worksheet-question-views.js')
+      .then(views => { worksheetQuestionViews = views; })
+      .catch(error => {
+        worksheetQuestionViewsPromise = null;
+        throw error;
+      });
+  }
+  return worksheetQuestionViewsPromise;
+}
+
 async function startAttempt({selection=null,pinned=false}={}) {
   try {
     if (!state.confirmedStudent || state.startingAttempt || state.journeyOnly) return;
@@ -2095,6 +2101,13 @@ async function startAttempt({selection=null,pinned=false}={}) {
     elements.confirmButton.disabled = true;
     elements.backToNamesButton.disabled = true;
     setNotice('Đang mở phần ghi nhận…');
+    // Load worksheet controls after the learner confirms the name and before creating an attempt.
+    try {
+      await loadWorksheetQuestionViews();
+    } catch {
+      throw new Error('Chưa tải được phần làm bài. Kiểm tra kết nối và thử lại.');
+    }
+    if (state.confirmedStudent !== chosenStudent) return;
     if(THUY_UI&&!config.DEMO_MODE){
       // Đọc bài đã nộp trên thiết bị khác trước; đường đọc này không tạo lượt hay điểm danh.
       let previous;
