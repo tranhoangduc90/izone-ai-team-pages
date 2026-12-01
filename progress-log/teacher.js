@@ -3,6 +3,7 @@ import {commentPanel,bindDialogDismiss} from './session-comments.js?rev=20261007
 import {commentEditor,journeyLinkManager,openStudentJourney,clearCommentDrafts} from './teacher-session-comments.js?rev=20261102-the24-v1';
 import {contentTitle,sessionHeading} from './session-presentation.js';
 import {createTeacherLiveUpdates,paintConnection} from './teacher-live-updates.js?rev=20261023-read-recovery-v2';
+import {createDraftDisplayTimings} from './teacher-draft-display-timings.js?rev=20261201-display-timing';
 import {writingResultLink} from './student-test-results.js?rev=20261030-the22-23-v1';
 import {readLearningResponse} from './api-response.js?rev=20261030-the22-23-v1';
 import {answerOptionLabel} from './answer-option-label.js';
@@ -115,8 +116,19 @@ const thuyLayout=THUY_UI?mountThuyTeacherLayout(elements,{onMode:showThuyMode,on
 }}):null;
 document.body.classList.remove('progress-starting');
 const connectionHost=document.getElementById('teacherConnectionStatus');
+const draftDisplayTimings=createDraftDisplayTimings({
+  send:(body,signal)=>fetch(`${config.API_BASE_URL}/api/learning/teacher/draft-display-timings`,teacherSessionRequestOptions({
+    method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify(body),signal
+  })),
+  active:()=>state.authenticated,
+  generation:()=>state.authGeneration
+});
 const liveUpdates=createTeacherLiveUpdates({
-  read:async({assignmentId,after,force,signal})=>(await apiRequest('/teacher/assignments/'+encodeURIComponent(assignmentId)+'/live-updates?after='+after+'&force='+(force?'1':'0')+(state.questionResponses?'&view='+thuyReadView():'')+(state.submittedPartAnalytics?'&submittedParts=1':'')+(state.draftAnalytics?'&draftAnalytics=1':''),{signal})).update,
+  read:async({assignmentId,after,force,signal})=>{
+    const path='/teacher/assignments/'+encodeURIComponent(assignmentId)+'/live-updates?after='+after+'&force='+(force?'1':'0')+(state.questionResponses?'&view='+thuyReadView():'')+(state.submittedPartAnalytics?'&submittedParts=1':'')+(state.draftAnalytics?'&draftAnalytics=1':'');
+    if (!state.draftAnalytics) return (await apiRequest(path,{signal})).update;
+    return draftDisplayTimings.read(()=>apiRequest(path,{signal}),payload=>payload.update);
+  },
   apply:applyLiveUpdate,url:id=>config.API_BASE_URL+'/api/learning/teacher/assignments/'+encodeURIComponent(id)+'/events',
   active:()=>state.authenticated&&!document.hidden&&!elements.dashboardPanel.hidden,
   onState:value=>paintConnection(connectionHost,elements.refreshDashboardButton,value),
@@ -576,7 +588,7 @@ async function openJourneyDetail(target) {
 
 function paintQuestionAnalytics(analytics,assignmentId){
   const assignment=state.assignments.find(item=>item.assignment_id===assignmentId);
-  (THUY_UI?renderThuyAnalytics:renderQuestionAnalytics)(elements.questionAnalytics,analytics,{definition:state.dashboard?.definition,
+  const changed=(THUY_UI?renderThuyAnalytics:renderQuestionAnalytics)(elements.questionAnalytics,analytics,{definition:state.dashboard?.definition,
     syncResponses:state.questionResponses?()=>{
       if(elements.assignmentSelect.value!==assignmentId||thuyReadView()!=='overview')return;
       return state.liveEnabled?liveUpdates.refresh({force:true}):loadQuestionAnalytics(assignmentId,{quiet:true});
@@ -586,12 +598,19 @@ function paintQuestionAnalytics(analytics,assignmentId){
       if(analytics.parts)query.set('submittedParts','1');
       if(analytics.draftAnalytics)query.set('draftAnalytics','1');
       const path='/teacher/assignments/'+encodeURIComponent(assignmentId)+'/question-analytics/'+encodeURIComponent(itemVersionId)+'/responses'+(query.size?'?'+query:'');
-      try{return (await apiRequest(path,{signal})).detail;}
+      try{
+        if(!analytics.draftAnalytics)return (await apiRequest(path,{signal})).detail;
+        return draftDisplayTimings.read(()=>apiRequest(path,{signal}),payload=>payload.detail);
+      }
       catch(error){if(error.code==='ASSIGNMENT_ACCESS_DENIED'&&elements.assignmentSelect.value===assignmentId&&!signal.aborted){showClassPortal();setNotice(error.message,'error');}throw error;}
-    }:null,onStudent:(student,focusItem)=>void openJourneyDetail({
+    }:null,
+    onDisplay:({detail,outcome,current,appliedAtMs})=>draftDisplayTimings.observe({assignmentId,timing:detail.displayTiming,outcome,appliedAtMs,
+      current:()=>current()&&elements.assignmentSelect.value===assignmentId&&thuyReadView()==='overview'&&!elements.dashboardPanel.hidden}),
+    onStudent:(student,focusItem)=>void openJourneyDetail({
     classId:String(assignment.class_id),sessionNumber:Number(assignment.session_number),studentRef:student.studentRef,focusItem})});
   elements.questionAnalyticsStatus.textContent=THUY_UI?'':analytics.submittedCount+'/'+analytics.rosterCount
     +' học viên có bài nộp hiện hành. Mỗi học viên chỉ được đếm một lần.';
+  return changed;
 }
 async function loadQuestionAnalytics(assignmentId,{quiet=false}={}) {
   const generation=++state.analyticsGeneration;
@@ -1810,10 +1829,18 @@ function applyLiveUpdate(update){
     for(const student of state.dashboard.students){const live=state.liveByStudent.get(student.studentRef);if(live&&Object.hasOwn(live,'sessionComment'))student.sessionComment=live.sessionComment;}
   }
   if(update.analytics&&(!state.questionResponses||thuyReadView()==='overview')){
-    paintQuestionAnalytics(update.analytics,update.assignmentId);
+    const presentation=paintQuestionAnalytics(update.analytics,update.assignmentId);
     if(update.analytics.parts){
       performance.clearMarks('progress-log-question-analytics');
-      performance.mark('progress-log-question-analytics',{detail:{revision:update.revision}});
+      const mark=performance.mark('progress-log-question-analytics',{detail:{revision:update.revision}});
+      if(update.displayTiming&&presentation){
+        const root=elements.questionAnalytics;
+        const outcome=presentation.initial?'initial':update.full?'recovery':presentation.changed?'rendered':'unchanged';
+        draftDisplayTimings.observe({assignmentId:update.assignmentId,timing:update.displayTiming,outcome,
+          appliedAtMs:mark?performance.timeOrigin+mark.startTime:undefined,
+          current:()=>presentation.current()&&root.isConnected&&!root.closest('[hidden]')&&
+            elements.assignmentSelect.value===update.assignmentId&&thuyReadView()==='overview'});
+      }
     }
   }
   if(update.dashboard||update.live){renderStudentList();paintOpenDraft();}
