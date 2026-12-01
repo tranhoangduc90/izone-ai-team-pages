@@ -6,10 +6,18 @@ window.addEventListener('scroll',()=>{for(const [root,update]of scrollCues){if(r
 window.addEventListener('resize',()=>{for(const update of scrollCues.values())update();},{passive:true});
 export function attendancePresentation(student){
   const portal=student.portalSync;
-  if(portal?.status==='complete'&&portal.readbackAt&&['synced','already_present'].includes(portal.portalStatus)&&!portal.reviewRequired)
+  const portalConfirmed=portal?.status==='complete'&&portal.readbackAt&&['synced','already_present'].includes(portal.portalStatus)&&!portal.reviewRequired;
+  if(student.attendanceStatus==='pending_teacher')
+    return {label:'Chờ xác nhận',detail:portalConfirmed?'Đang chờ giảng viên xác nhận. Portal đã có kết quả trước đó.':'Đang chờ giảng viên xác nhận trong Progress Log.',kind:''};
+  if(portalConfirmed)
     return {label:'Đã điểm danh',detail:'Đã ghi Có mặt và đọc lại trên Portal',kind:'green'};
   const received=Boolean(student.checkpoints?.length||student.submissionId);
-  return {label:received?'Đã nhận bài':'Chưa nhận bài',detail:portal?.reviewRequired||portal?.status==='review_required'?'Portal cần đối chiếu':portal?.status==='failed'?'Portal chưa đồng bộ thành công':received?'Đã nhận ở Progress Log · Portal chưa xác nhận':'Chưa có bài nộp ở Progress Log',kind:received?'blue':''};
+  const teacherConfirmed=student.attendanceStatus==='teacher_confirmed';
+  return {label:teacherConfirmed?'Đã xác nhận':received?'Đã nhận bài':'Chưa nhận bài',
+    detail:portal?.reviewRequired||portal?.status==='review_required'?'Portal cần đối chiếu':
+      portal?.status==='failed'?'Portal chưa đồng bộ thành công':
+      teacherConfirmed||received?'Đã ghi nhận ở Progress Log · Portal chưa xác nhận':'Chưa có bài nộp ở Progress Log',
+    kind:teacherConfirmed||received?'blue':''};
 }
 export function renderThuyRoster(root,{dashboard,liveByStudent,mode='progress',query='',filter='all',onQuery,onFilter,onOpen,onAttendance}){
   const searchFocus=root.querySelector('input')===document.activeElement;
@@ -31,7 +39,7 @@ export function renderThuyRoster(root,{dashboard,liveByStudent,mode='progress',q
     return s.name.toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi'))&&(filter==='all'||filter==='submitted'&&s.submissionId||filter==='unfinished'&&!s.submissionId||filter==='notstarted'&&!started);
   });
   for(const student of people){
-    const row=node('tr');row.dataset.student=student.studentRef;row._student=student;row._open=mode==='results'?onOpen:()=>{};
+    const row=node('tr');row.dataset.student=student.studentRef;row._student=student;row._open=mode==='results'?onOpen:()=>{};row._attendance=onAttendance;
     if(mode==='results'){row.tabIndex=0;row.setAttribute('aria-label','Xem bài '+student.name);}
     const name=node('td',student.name,'person-name');if(student.discriminator)name.append(node('small',student.discriminator));row.append(name);
     const live=liveByStudent.get(student.studentRef);
@@ -50,7 +58,14 @@ export function renderThuyRoster(root,{dashboard,liveByStudent,mode='progress',q
       const writing=block.items.some(i=>{const value=live?.draftResponses?.[i.itemVersionId];return Array.isArray(value)?value.some(v=>String(v||'').trim()):value!==undefined&&String(value).trim();});
       const cell=node('td');cell.append(node('span',submitted?'Đã nộp':writing?'Đang làm':'Chưa bắt đầu',submitted?'badge green':writing?'badge blue':'badge'));row.append(cell);
     }
-    const attendance=attendancePresentation(student),cell=node('td');cell.append(node('span',attendance.label,'badge '+attendance.kind));cell.title=attendance.detail;row.append(cell);
+    const attendance=attendancePresentation(student),cell=node('td');cell.append(node('span',attendance.label,'badge '+attendance.kind));cell.title=attendance.detail;
+    if(onAttendance){
+      const adjust=node('button','Điều chỉnh','button');
+      adjust.type='button';
+      adjust.addEventListener('click',()=>row._attendance?.(row._student));
+      cell.append(adjust);
+    }
+    row.append(cell);
     }
     row.addEventListener('click',event=>{if(event.target.closest('button,a,input,select')||window.getSelection()?.toString())return;row._open(row._student);});
     row.addEventListener('keydown',event=>{if(event.target===row&&['Enter',' '].includes(event.key)){event.preventDefault();row._open(row._student);}});tbody.append(row);
@@ -67,7 +82,7 @@ export function renderThuyRoster(root,{dashboard,liveByStudent,mode='progress',q
       const old=oldRows.get(next.dataset.student);oldRows.delete(next.dataset.student);
       const current=old&&old.innerHTML===next.innerHTML?old:next;
       if(old&&current!==old)old.replaceWith(current);
-      current._student=next._student;current._open=next._open;
+      current._student=next._student;current._open=next._open;current._attendance=next._attendance;
       if(previous.tbody.rows[index]!==current)previous.tbody.insertBefore(current,previous.tbody.rows[index]||null);
     }
     for(const row of oldRows.values())row.remove();
