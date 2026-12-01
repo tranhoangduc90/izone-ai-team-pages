@@ -1,3 +1,4 @@
+import {isProgressTermResultSlug} from '../shared/progress-log-test-slugs.js';
 // Dữ liệu Test đã qua kiểm quyền: khử bản trùng và chọn mốc làm bài thật, không dùng ngày nhập Portal.
 export function resultTime(result, skill) {
   const value = result?.[skill]?.completedAt || result?.completedAt;
@@ -38,7 +39,7 @@ export function safeWritingResultUrl(value) {
 }
 
 export function writingResultLink(result,task,identity){
-  if(!/^term-test-[1-9]\d*$/u.test(result?.testSlug||'')||!/^[0-9a-f]{64}$/u.test(result?.resultRef||'')||![1,2].includes(task))return null;
+  if(!isProgressTermResultSlug(result?.testSlug)||!/^[0-9a-f]{64}$/u.test(result?.resultRef||'')||![1,2].includes(task))return null;
   const params={test:result.testSlug,result:result.resultRef,task:String(task)};
   if(identity?.teacherClassId&&/^[1-9]\d{0,18}$/u.test(String(identity.teacherClassId))&&/^[0-9a-f-]{36}$/iu.test(identity.studentRef||'')){
     params.teacherClass=String(identity.teacherClassId);params.student=identity.studentRef;

@@ -1,3 +1,4 @@
+import {isProgressTermResultSlug} from '../../shared/progress-log-test-slugs.js';
 // Chỉ đọc bản kết quả đã công bố qua quyền Journey; không có token/nút/API tạo, sửa hoặc nộp lượt thi.
 import {stampProgressStudent,progressPinWasLoggedOut} from '../../progress-log/student-session-memory.js?rev=20261030-the20-v2';
 const node=(tag,text='',className='')=>{const e=document.createElement(tag);e.textContent=text;e.className=className;return e;};
@@ -5,7 +6,7 @@ const status=document.getElementById('resultStatus'),retry=document.getElementBy
 let controller=null,generation=0,loaded=null,loadedKey='';
 function input(){
   const p=new URLSearchParams(location.hash.slice(1)),testSlug=p.get('test'),resultRef=p.get('result'),task=Number(p.get('task')||1);
-  if(!/^term-test-[1-9]\d*$/u.test(testSlug||'')||!/^[0-9a-f]{64}$/u.test(resultRef||'')||![1,2].includes(task))throw Error('Đường dẫn kết quả chưa hợp lệ.');
+  if(!isProgressTermResultSlug(testSlug)||!/^[0-9a-f]{64}$/u.test(resultRef||'')||![1,2].includes(task))throw Error('Đường dẫn kết quả chưa hợp lệ.');
   const accessToken=p.get('access');let identity;
   const teacherClass=p.get('teacherClass');
   if(teacherClass){if(!/^[1-9]\d{0,18}$/u.test(teacherClass)||!/^[0-9a-f-]{36}$/iu.test(p.get('student')||''))throw Error('Đường dẫn giảng viên chưa hợp lệ.');identity={teacher:true,classId:teacherClass,studentRef:p.get('student')};}
