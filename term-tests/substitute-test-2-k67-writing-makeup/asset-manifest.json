@@ -260,7 +260,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "57bac89ce2e2c134e88dbd71a45349d7a2c63336142d51ea1ec7cdc8783cc3f8"
+      "sha256": "cfec805bc78f9af2ade1f1e6cd7a34e9ef6240654a81b70a1513b8ecb9a5debe"
     },
     {
       "path": "sw.js",
@@ -279,28 +279,28 @@
       "sha256": "850b360adf4d79796906df68d84ce048dd2325df7f718834d9158a431c482aea"
     },
     {
-      "path": "../substitute-assignment-full/public-sitting-status-result-20261201-v1.mjs?v=result-20261201-v1",
+      "path": "../substitute-assignment-full/public-sitting-status-result-20261201-v1.mjs?v=result-20261201-email-v1",
       "sha256": "d387a2afeca77b60492893bbdf07fef256bf15bf0a87e3d260326ed0fb81ad9c"
     },
     {
-      "path": "../substitute-shared/student-result-skill-entry.mjs",
-      "sha256": "c39f27143ea22fd78e1d8f405580f849a7e0bd990a38d391ccf8538fc61d0c96"
+      "path": "../substitute-shared/student-result-skill-entry-20261201-email-v1.mjs",
+      "sha256": "1b33d4b3398505a1ca4fbc77c5dc9dab7e1a92f43bcda74fb19ff183cff93ec9"
     },
     {
-      "path": "../substitute-shared/student-result-entry.mjs",
-      "sha256": "be99a5d73af6613b4eaad06fd8da4a0e037018c0d7374b9141bd7a71f58e2d67"
+      "path": "../substitute-shared/student-result-entry-20261201-email-v1.mjs",
+      "sha256": "31491ded89b42cc5fe5470808d60a3810afc5b3ac352e8c710a9dc273245d9cb"
     },
     {
-      "path": "../substitute-shared/student-result-lobby.mjs",
-      "sha256": "8474fd418e176350160ee6d0194a5bf1849b4222b86fe398018e693e246862cd"
+      "path": "../substitute-shared/student-result-lobby-20261201-email-v1.mjs",
+      "sha256": "17dc55c383b709470ed06312978a567845b26832ecf19d1c5aa3a69b094195ed"
     },
     {
-      "path": "../substitute-shared/student-result-review.mjs",
-      "sha256": "255558afbd2dafce98c3cb7ec75514a929779b312b6c5c1ba952a122cb1b698d"
+      "path": "../substitute-shared/student-result-review-20261201-email-v1.mjs",
+      "sha256": "b170a704e15d47e8b9d057e7be70692a890b20c12c4b2f0931377f00f4b09e33"
     },
     {
-      "path": "../substitute-shared/student-result-review.css",
-      "sha256": "b4bd816abf68c62930c542b8fbdc75c6d44fc8d7e5ce889ce9c471aa720422be"
+      "path": "../substitute-shared/student-result-review-20261201-email-v1.css",
+      "sha256": "e40545a4502675effd04cab800e0b4303d407052e5a1338156461885bd16dff4"
     },
     {
       "path": "../substitute-shared/student-result-google-auth.mjs",
