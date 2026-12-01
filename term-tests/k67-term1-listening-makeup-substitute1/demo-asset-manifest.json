@@ -1,6 +1,6 @@
 {
   "testId": "substitute-test-1-k67-listening-makeup",
-  "build": "issue611-99d7019420debbbb",
+  "build": "issue611-d07e80fdd9e9097d",
   "scopePath": "/term-tests/k67-term1-listening-makeup-substitute1/",
   "assets": [
     {
@@ -224,8 +224,8 @@
       "sha256": "9796c964f609be780e441c87d81ffd571cc2feae3cec261930165f29c7c5a2ae"
     },
     {
-      "path": "../substitute-assignment-full/public-sitting-status.mjs?v=sitting-release-20261122",
-      "sha256": "d274af38c8ec86ea4e0dc3bf22f1c30a7be4126db771f7c7e88b012c727b9ec0"
+      "path": "../substitute-assignment-full/public-sitting-status-result-20261201-v1.mjs?v=result-20261201-v1",
+      "sha256": "d387a2afeca77b60492893bbdf07fef256bf15bf0a87e3d260326ed0fb81ad9c"
     },
     {
       "path": "../substitute-k67-shared/semantic-layout.css?v=20260922-reset-layout",
@@ -409,7 +409,7 @@
     },
     {
       "path": "./",
-      "sha256": "4ac042a1dbd5de9cd3c9c32ed2ed009e487ddbbdc61833d168b39b6fc9882e43"
+      "sha256": "51a0bbe6b915c62c6e025237a9e4b58ce364a117feb90e7aecb9050155e3ae3b"
     },
     {
       "path": "app-listening-report-v1.mjs?v=20261116-listening-report-v1",
@@ -437,7 +437,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "4ac042a1dbd5de9cd3c9c32ed2ed009e487ddbbdc61833d168b39b6fc9882e43"
+      "sha256": "51a0bbe6b915c62c6e025237a9e4b58ce364a117feb90e7aecb9050155e3ae3b"
     },
     {
       "path": "offline-sw-listening-report-v1.js",
@@ -458,6 +458,34 @@
     {
       "path": "telemetry.mjs?v=20261112-submission-reconciliation",
       "sha256": "7f97a7b71d3bf8944414cd8aaf85849bd20aa8c400c9b765b70301e7797c1ec4"
+    },
+    {
+      "path": "../substitute-shared/student-result-legacy-entry.mjs",
+      "sha256": "871ae442cc9c4ffcddba07504a6226a1b8f993bb95911e8ad7a35967329eee75"
+    },
+    {
+      "path": "../substitute-shared/student-result-review.css",
+      "sha256": "b4bd816abf68c62930c542b8fbdc75c6d44fc8d7e5ce889ce9c471aa720422be"
+    },
+    {
+      "path": "../substitute-shared/student-result-entry.mjs",
+      "sha256": "be99a5d73af6613b4eaad06fd8da4a0e037018c0d7374b9141bd7a71f58e2d67"
+    },
+    {
+      "path": "../substitute-shared/student-result-lobby.mjs",
+      "sha256": "8474fd418e176350160ee6d0194a5bf1849b4222b86fe398018e693e246862cd"
+    },
+    {
+      "path": "../substitute-shared/student-result-google-auth.mjs",
+      "sha256": "b67a9788d97f20336d5b5fde97979435a3a63e80a438fe0bc2955bbbd9bb7af1"
+    },
+    {
+      "path": "../substitute-shared/student-result-review.mjs",
+      "sha256": "255558afbd2dafce98c3cb7ec75514a929779b312b6c5c1ba952a122cb1b698d"
+    },
+    {
+      "path": "../substitute-shared/feedback-renderer.js?rev=20261009-results-v2",
+      "sha256": "9944c57ea967218ad0be6fde126a54e9b6b522656c0913e96ebb1234b9dc6cb7"
     }
   ]
 }

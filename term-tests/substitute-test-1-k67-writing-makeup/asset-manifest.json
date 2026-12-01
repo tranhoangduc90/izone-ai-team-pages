@@ -1,6 +1,6 @@
 {
   "testId": "substitute-test-1-k67-writing-makeup",
-  "build": "issue611-a59447c74eedf390",
+  "build": "issue611-43b091d8eeb8411c",
   "assets": [
     {
       "path": "../../recordings/assets/fonts/SourceSansPro-Bold.ttf",
@@ -117,10 +117,6 @@
     {
       "path": "../substitute-assignment-full/assignment-student-entry-journey-v2.mjs?v=sitting-release-20261122",
       "sha256": "4067fcf09edbd76e99c3173d6e1ead29629127babce2110a52678bc283a92782"
-    },
-    {
-      "path": "../substitute-assignment-full/public-sitting-status.mjs?v=sitting-release-20261122",
-      "sha256": "d274af38c8ec86ea4e0dc3bf22f1c30a7be4126db771f7c7e88b012c727b9ec0"
     },
     {
       "path": "../substitute-k67-shared/semantic-layout.css?v=20260922-reset-layout",
@@ -264,7 +260,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "071f992e3aac1d8eb7088d4fe61c5905763da22d2f50243a39a4682b1043d216"
+      "sha256": "b3b4ee20dc255736b92808725f004047a37f93d809afb45b68c9fc88e09f21bf"
     },
     {
       "path": "sw.js",
@@ -281,6 +277,38 @@
     {
       "path": "../substitute-assignment-full/assignment-browser.mjs?v=sitting-release-20261122",
       "sha256": "850b360adf4d79796906df68d84ce048dd2325df7f718834d9158a431c482aea"
+    },
+    {
+      "path": "../substitute-assignment-full/public-sitting-status-result-20261201-v1.mjs?v=result-20261201-v1",
+      "sha256": "d387a2afeca77b60492893bbdf07fef256bf15bf0a87e3d260326ed0fb81ad9c"
+    },
+    {
+      "path": "../substitute-shared/student-result-skill-entry.mjs",
+      "sha256": "c39f27143ea22fd78e1d8f405580f849a7e0bd990a38d391ccf8538fc61d0c96"
+    },
+    {
+      "path": "../substitute-shared/student-result-entry.mjs",
+      "sha256": "be99a5d73af6613b4eaad06fd8da4a0e037018c0d7374b9141bd7a71f58e2d67"
+    },
+    {
+      "path": "../substitute-shared/student-result-lobby.mjs",
+      "sha256": "8474fd418e176350160ee6d0194a5bf1849b4222b86fe398018e693e246862cd"
+    },
+    {
+      "path": "../substitute-shared/student-result-review.mjs",
+      "sha256": "255558afbd2dafce98c3cb7ec75514a929779b312b6c5c1ba952a122cb1b698d"
+    },
+    {
+      "path": "../substitute-shared/student-result-review.css",
+      "sha256": "b4bd816abf68c62930c542b8fbdc75c6d44fc8d7e5ce889ce9c471aa720422be"
+    },
+    {
+      "path": "../substitute-shared/student-result-google-auth.mjs",
+      "sha256": "b67a9788d97f20336d5b5fde97979435a3a63e80a438fe0bc2955bbbd9bb7af1"
+    },
+    {
+      "path": "../substitute-shared/feedback-renderer.js?rev=20261009-results-v2",
+      "sha256": "9944c57ea967218ad0be6fde126a54e9b6b522656c0913e96ebb1234b9dc6cb7"
     }
   ],
   "preparationRelease": "skills-journey-20261127-v1"
