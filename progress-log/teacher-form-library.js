@@ -270,7 +270,7 @@ export function createFormLibrary({host,request,onCopy,onCreate=()=>{},onOpenDra
       const full=await readEntry(entry);if(run!==lifecycle||!dialog.open)return;
       if(entry.source==='used'&&entry.assignment.can_manage!==false){
         const host=node('div','','thuy-assignment-actions');body.append(host);
-        const a=entry.assignment;const management=mountAssignmentManagement({host,getContext:()=>({assignmentId:entry.id,classId:String(a.class_id),className:a.class_name,sessionNumber:Number(a.session_number),title:entry.title}),request,onChanged:onManagementChanged,showHistory:false});managers.add(management);management.refresh();
+        const a=entry.assignment;const management=mountAssignmentManagement({host,getContext:()=>({assignmentId:entry.id,classId:String(a.class_id),className:a.class_name,sessionNumber:Number(a.session_number),title:entry.title,rosterUpdateEnabled:a.rosterUpdateEnabled===true}),request,onChanged:onManagementChanged,showHistory:false});managers.add(management);management.refresh();
       }
       const reply=await request(entry.draft?'/teacher/form-drafts/'+entry.id+'/preview-grant':entry.source==='used'?'/teacher/demo-grants':'/teacher/form-library/'+entry.id+'/preview-grant',
         {method:'POST',body:entry.draft?{expectedRevision:full.detail.revision}:entry.source==='used'?{assignmentId:entry.id}:{}});

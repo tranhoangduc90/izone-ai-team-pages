@@ -108,8 +108,7 @@ const classPortal=document.createElement('section');classPortal.id='teacherClass
 const thuyLayout=THUY_UI?mountThuyTeacherLayout(elements,{onMode:showThuyMode,onResultTab:refreshThuyResults,onHome:()=>{
   if(state.activePanel==='create'&&['dashboard','overview'].includes(state.classPanel))switchPanel(state.classPanel,{returning:true});else showClassPortal();
 },onClass:classId=>{
-  elements.overviewClassSelect.value=elements.teacherClassSelect.value=classId;
-  refreshAssignmentSelect();for(const dialog of [elements.draftDialog,elements.journeyDetailDialog])if(dialog.open)dialog.close();
+  selectThuyClass(classId);
   if(!elements.overviewPanel.hidden)void loadCourseOverview();else void loadDashboard();
 }}):null;
 document.body.classList.remove('progress-starting');
@@ -237,17 +236,39 @@ function showClassPortal(){
   renderTeacherClassPortal(classPortal,{classes:state.classes,assignments:state.assignments,onOpen:openClass});
   switchPanel('classes');
 }
-function openClass(classId){
-  thuyLayout.classes.value=elements.teacherClassSelect.value=elements.overviewClassSelect.value=classId;
-  refreshAssignmentSelect();switchPanel('dashboard');
+function clearThuyAssignmentLink(){
+  thuyLayout.learner.href=new URL('./',location.href).href;
+  if(new URLSearchParams(location.hash.slice(1)).has('assignment')){
+    try{history.replaceState(null,'',location.pathname+location.search);}catch{/* Keep the view usable if history is unavailable. */}
+  }
 }
 
+function selectThuyClass(classId){
+  thuyLayout.classes.value=elements.teacherClassSelect.value=elements.overviewClassSelect.value=classId;
+  refreshAssignmentSelect();
+  thuyLayout.setPanel(state.activePanel);
+  for(const dialog of [elements.draftDialog,elements.journeyDetailDialog])if(dialog.open)dialog.close();
+  if(state.dashboard?.assignmentId!==elements.assignmentSelect.value){
+    liveUpdates.stop();
+    state.dashboardGeneration++;
+    state.dashboard=null;
+    state.liveByStudent.clear();
+    syncCopyStudentLink();
+    clearThuyAssignmentLink();
+    thuyLayout.count.textContent=elements.assignmentSelect.value?'':'Chưa có phiếu';
+  }
+}
+function openClass(classId){
+  selectThuyClass(classId);
+  switchPanel('dashboard');
+}
 const formEditor=createFormDraftEditor({host:document.getElementById('formDraftEditor'),apiRequest,libraryEnabled:THUY_UI,
   onManagementChanged:async()=>{await loadWorkspace();await loadDashboard();},
   onPublished:published=>{
-    if(!state.assignments.some(row=>row.assignment_id===published.assignmentId))state.assignments.unshift({assignment_id:published.assignmentId,public_token:published.publicToken,
+    if(!state.assignments.some(row=>row.assignment_id===published.assignmentId))state.assignments.unshift(withRosterUpdateCapability({
+      assignment_id:published.assignmentId,public_token:published.publicToken,
       class_id:published.classId,class_name:state.classes.find(row=>String(row.class_id)===String(published.classId))?.class_name||'',
-      session_number:published.sessionNumber,title:published.title,status:'published'});
+      session_number:published.sessionNumber,title:published.title,status:'published'}));
     refreshAssignmentSelect(published.assignmentId);
   }});
 window.progressLogUpdateGuard=()=>state.authenticated&&!document.querySelector('dialog[open]')&&!getSelection()?.toString()
@@ -752,6 +773,10 @@ function refreshAssignmentSelect(selectedId = '') {
   elements.assignmentSelect.value = selectedId || assignments[0].assignment_id;
 }
 
+function withRosterUpdateCapability(assignment){
+  return {...assignment,rosterUpdateEnabled:state.rosterUpdateClasses?.has(String(assignment.class_id))===true};
+}
+
 async function loadWorkspace() {
   const generation = state.authGeneration;
   setNotice('Đang tải lớp của bạn…');
@@ -760,13 +785,13 @@ async function loadWorkspace() {
   state.reviewer = options.reviewer;
   // Chỉ đưa lớp có mã ERP hợp lệ vào bộ chọn; lớp thử mã âm không thuộc API lớp thật.
   state.classes = (options.classes || []).filter(item => /^[1-9]\d{0,17}$/u.test(String(item.class_id)));
-  state.assignments = options.assignments || [];
+  state.rosterUpdateClasses=new Set((options.capabilities?.rosterUpdateClasses||[]).map(String));
+  state.assignments = (options.assignments || []).map(withRosterUpdateCapability);
   const entryAssignment = resolveTeacherAssignment(state.assignments,state.classes,location.href);
   state.liveAvailable=THUY_UI&&options.capabilities?.liveUpdates===true;
   state.questionResponses=THUY_UI&&options.capabilities?.questionResponses===true;
   state.submittedPartAnalytics=THUY_UI&&options.capabilities?.submittedPartAnalytics===true;
   state.draftAnalytics=THUY_UI&&options.capabilities?.draftAnalytics===true;
-  state.rosterUpdateClasses=new Set((options.capabilities?.rosterUpdateClasses||[]).map(String));
   state.liveEnabled=false;
   state.library=[];
   if(THUY_UI){fillSelect(thuyLayout.classes,state.classes,'class_id',c=>c.class_name);if(entryAssignment)thuyLayout.classes.value=String(entryAssignment.class_id);}
@@ -780,7 +805,7 @@ async function loadWorkspace() {
   const refreshClasses = () => {
     const current = elements.overviewClassSelect.value;
     const withForms=state.classes.filter(c=>state.assignments.some(a=>String(a.class_id)===String(c.class_id)));
-    const visible = showAll.checked || !withForms.length ? state.classes : withForms;
+    const visible = THUY_UI || showAll.checked || !withForms.length ? state.classes : withForms;
     fillSelect(elements.overviewClassSelect, visible, 'class_id', item=>item.class_name);
     if (visible.some(c=>String(c.class_id)===current)) elements.overviewClassSelect.value=current;
   };
@@ -1799,7 +1824,10 @@ async function loadDashboard({ quiet = false } = {}) {
     state.liveByStudent.clear();
     elements.dashboardTitle.textContent = 'Chưa có phiếu để theo dõi';
     renderTeacherSubmissionWindow(null);
-    if(thuyLayout)thuyLayout.count.textContent='Chưa có phiếu';
+    if(thuyLayout){
+      thuyLayout.count.textContent='Chưa có phiếu';
+      clearThuyAssignmentLink();
+    }
     elements.dashboardSummary.replaceChildren();
     elements.studentList.replaceChildren();
     return;
@@ -1807,9 +1835,8 @@ async function loadDashboard({ quiet = false } = {}) {
   if(state.liveEnabled){await liveUpdates.start(assignmentId);return;}
   if (!quiet) setNotice('Đang tải tình hình lớp…');
   state.dashboardLoading += 1;
+  const generation = ++state.dashboardGeneration;
   try {
-    state.dashboardGeneration += 1;
-    const generation = state.dashboardGeneration;
     const payload = await apiRequest(`/teacher/dashboard?assignment=${encodeURIComponent(assignmentId)}`);
     if (generation !== state.dashboardGeneration) return;
     const previousAssignmentId = state.dashboard?.assignmentId;
@@ -1836,6 +1863,7 @@ async function loadDashboard({ quiet = false } = {}) {
     if(generation!==state.dashboardGeneration)return;
     paintConnection(connectionHost,elements.refreshDashboardButton,{kind:results.every(Boolean)?'fallback':'partial',lastRead:results.every(Boolean)?Date.now():0});
   } catch (error) {
+    if(generation!==state.dashboardGeneration)return;
     if(state.questionResponses&&error.code==='ASSIGNMENT_ACCESS_DENIED'&&elements.assignmentSelect.value===assignmentId)showClassPortal();
     setNotice(`Chưa cập nhật được tình hình lớp: ${error.message}`, 'error');
   } finally {
