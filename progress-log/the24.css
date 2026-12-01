@@ -84,7 +84,7 @@ body:has(#journeyDetailDialog[open]) #studentUpcoming{visibility:hidden}
 .thuy-student :is(#journeySessions,#sessionList)>.studentSessionCard>.studentSessionBottom{padding-top:2px;margin-top:0}
 .thuy-student #journeyBackButton,.thuy-student #thuyJourneyNav{display:none!important}
 .thuy-student .context-bar{display:none}
-.thuy-student .context-bar.has-save-error{display:flex}
+.thuy-student .context-bar.has-save-error,.thuy-student .context-bar.has-draft-recovery{display:flex}
 .thuy-student .context-bar.has-save-error>div:first-child{display:none}
 .thuy-student .topbar .brand[role=button]{cursor:pointer}
 .thuy-student .thuy-lesson-home{margin:0 0 12px}
