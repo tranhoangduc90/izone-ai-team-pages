@@ -71,7 +71,8 @@ const state = {
   journeyTestSources: null,
   journeyTestSourcesAssignmentId: '',
   journeyTestSourcesGeneration: 0,
-  attendanceStudent: null,
+  attendanceContext: null,
+  pendingAttendance: new Map(),
   attendanceOperationId: null,
   reportStudent: null,
   studentJourneyLink: '',
@@ -104,6 +105,7 @@ const elements = Object.fromEntries([
 ].map(id => [id, document.getElementById(id)]));
 const authView = createTeacherAuthState({panel:elements.teacherAccessView,notice:elements.teacherNotice,badge:elements.teacherName,retry:initializeAuthentication});
 
+elements.attendanceDialog.addEventListener('close',()=>{if(!elements.attendanceDialog.open)state.attendanceContext=null;});
 const classPortal=document.createElement('section');classPortal.id='teacherClassPortal';classPortal.hidden=true;elements.teacherWorkspace.prepend(classPortal);
 const thuyLayout=THUY_UI?mountThuyTeacherLayout(elements,{onMode:showThuyMode,onResultTab:refreshThuyResults,onHome:()=>{
   if(state.activePanel==='create'&&['dashboard','overview'].includes(state.classPanel))switchPanel(state.classPanel,{returning:true});else showClassPortal();
@@ -248,6 +250,7 @@ function selectThuyClass(classId){
   refreshAssignmentSelect();
   thuyLayout.setPanel(state.activePanel);
   for(const dialog of [elements.draftDialog,elements.journeyDetailDialog])if(dialog.open)dialog.close();
+  if(state.attendanceContext?.assignmentId!==elements.assignmentSelect.value&&elements.attendanceDialog.open)elements.attendanceDialog.close();
   if(state.dashboard?.assignmentId!==elements.assignmentSelect.value){
     liveUpdates.stop();
     state.dashboardGeneration++;
@@ -995,16 +998,25 @@ function buildSummary(students) {
   });
 }
 
+function canAdjustAttendance(dashboard=state.dashboard){
+  return Boolean(dashboard && state.classes.some(row=>String(row.class_id)===String(dashboard.classId)&&row.can_manage!==false));
+}
+
 function openAttendance(student) {
-  if(!canManageClass(state.dashboard?.classId))return;
-  state.attendanceStudent = student;
-  state.attendanceOperationId = crypto.randomUUID();
+  const dashboard = state.dashboard;
+  if(!canAdjustAttendance(dashboard) || !dashboard.students.some(row=>row.studentRef===student.studentRef))return;
+  const key = dashboard.assignmentId+':'+student.studentRef;
+  const pending = state.pendingAttendance.get(key);
+  state.attendanceContext = {key,assignmentId:dashboard.assignmentId,studentRef:student.studentRef,
+    authGeneration:state.authGeneration,operationId:pending?.operationId||crypto.randomUUID(),saving:false};
   elements.attendanceStudentName.textContent = student.discriminator
     ? `${student.name} · ${student.discriminator}`
     : student.name;
-  elements.attendanceStatus.value = student.attendanceStatus || 'teacher_confirmed';
+  elements.attendanceStatus.value = pending?.status || student.attendanceStatus || 'teacher_confirmed';
+  elements.attendanceReason.value = pending?.reason ?? student.attendanceReason ?? '';
+  elements.attendanceStatus.disabled = elements.attendanceReason.disabled = Boolean(pending);
+  elements.saveAttendanceButton.disabled = false;
   updateAttendanceSyncHint();
-  elements.attendanceReason.value = student.attendanceReason || '';
   elements.attendanceDialog.showModal();
 }
 
@@ -1287,7 +1299,7 @@ function renderStudentList() {
   if(THUY_UI&&state.dashboard){renderThuyRoster(elements.studentList,{dashboard:state.dashboard,liveByStudent:state.liveByStudent,
     mode:state.thuyMode||'progress',
     query:state.thuySearch||'',filter:state.thuyFilter||'all',onQuery:value=>{state.thuySearch=value;renderStudentList();},
-    onFilter:value=>{state.thuyFilter=value;renderStudentList();},onOpen:openDraft,onAttendance:openAttendance});return;}
+    onFilter:value=>{state.thuyFilter=value;renderStudentList();},onOpen:openDraft,onAttendance:canAdjustAttendance()?openAttendance:null});return;}
   elements.studentList.replaceChildren(...(state.dashboard?.students || []).map(buildStudentRow));
 }
 
@@ -1813,6 +1825,7 @@ async function loadDashboard({ quiet = false } = {}) {
   const selected=state.assignments.find(a=>a.assignment_id===assignmentId);
   state.liveEnabled=state.liveAvailable&&selected?.live_updates_enabled!==false;
   if(selected)try{history.replaceState(null,'',location.pathname+location.search+'#assignment='+encodeURIComponent(selected.public_token));}catch{/* URL không được chặn xử lý bài hoặc màn đang xem. */}
+  if(state.attendanceContext?.assignmentId!==assignmentId&&elements.attendanceDialog.open)elements.attendanceDialog.close();
   if(state.dashboard?.assignmentId!==assignmentId){
     liveUpdates.stop();state.dashboardGeneration++;state.analyticsGeneration++;state.analyticsController?.abort();
     if(elements.draftDialog.open)elements.draftDialog.close();
@@ -1877,29 +1890,38 @@ async function saveAttendance(event) {
     elements.attendanceDialog.close();
     return;
   }
-  if (!state.attendanceStudent || !elements.attendanceReason.reportValidity()) return;
+  const context = state.attendanceContext;
+  if (!context || context.saving || !canAdjustAttendance() || context.assignmentId !== state.dashboard.assignmentId ||
+      context.assignmentId !== elements.assignmentSelect.value || context.authGeneration !== state.authGeneration) return;
+  const pending = state.pendingAttendance.get(context.key);
+  if (!pending && (!elements.attendanceReason.reportValidity() || !elements.attendanceReason.value.trim())) return;
+  const request = pending || { assignmentId: context.assignmentId, studentRef: context.studentRef,
+    status: elements.attendanceStatus.value, reason: elements.attendanceReason.value.trim(), operationId: context.operationId };
+  const authStillValid = () => context.authGeneration === state.authGeneration;
+  const isCurrent = () => authStillValid() && state.attendanceContext === context && context.assignmentId === elements.assignmentSelect.value;
+  state.pendingAttendance.set(context.key,request);
+  context.saving = true;
+  elements.attendanceStatus.disabled = elements.attendanceReason.disabled = true;
   elements.saveAttendanceButton.disabled = true;
   try {
-    const response = await apiRequest('/teacher/attendance/override', {
-      method: 'POST',
-      body: {
-        assignmentId: state.dashboard.assignmentId,
-        studentRef: state.attendanceStudent.studentRef,
-        status: elements.attendanceStatus.value,
-        reason: elements.attendanceReason.value.trim(),
-        operationId: state.attendanceOperationId
-      }
-    });
+    const response = await apiRequest('/teacher/attendance/override', { method:'POST',body:request });
+    if (authStillValid() && state.pendingAttendance.get(context.key) === request) state.pendingAttendance.delete(context.key);
+    if (!isCurrent()) return;
     elements.attendanceDialog.close();
-    state.attendanceOperationId = null;
     await loadDashboard();
-    setNotice(response.attendance.portalSyncQueued
+    if (authStillValid() && context.assignmentId === elements.assignmentSelect.value) setNotice(response.attendance.portalSyncQueued
       ? 'Đã lưu xác nhận. Portal đang được đồng bộ; xem trạng thái trong danh sách học viên.'
-      : 'Đã lưu trong Progress Log. Trạng thái này không tự thay đổi Portal.');
+      : 'Đã lưu trong Progress Log.');
   } catch (error) {
-    setNotice(error.message, 'error');
+    if ([400,401,403,404,422].includes(error.status) && authStillValid() && state.pendingAttendance.get(context.key) === request) {
+      state.pendingAttendance.delete(context.key);
+      context.operationId=crypto.randomUUID();
+      if(isCurrent()) elements.attendanceStatus.disabled = elements.attendanceReason.disabled = false;
+    }
+    if (isCurrent()) setNotice(error.message, 'error');
   } finally {
-    elements.saveAttendanceButton.disabled = false;
+    context.saving=false;
+    if(isCurrent()) elements.saveAttendanceButton.disabled = false;
   }
 }
 
@@ -2044,6 +2066,8 @@ function clearTeacherLogin() {
   elements.teacherAccessView.hidden = false;
   elements.teacherWorkspace.hidden = true;
   for (const id of ['studentList', 'questionLibrary', 'classInsights', 'dashboardSummary', 'draftAnswers']) elements[id].replaceChildren();
+  state.pendingAttendance.clear();
+  state.attendanceContext=null;
   for (const id of ['attendanceDialog', 'reportDialog', 'draftDialog']) if (elements[id].open) elements[id].close();
 }
 
