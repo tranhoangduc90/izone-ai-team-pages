@@ -1,6 +1,6 @@
 {
   "testId": "substitute-test-1-k56-reading-makeup",
-  "build": "issue611-24f71862a4a1168b",
+  "build": "issue611-4c5dfc0bd64a8ac3",
   "scopePath": "/term-tests/ic2311-reading-retake-substitute1-k56/",
   "assets": [
     {
@@ -273,7 +273,7 @@
     },
     {
       "path": "./",
-      "sha256": "d8e39b60fa8fbae8e870b5828b0f7f2958badf9ccfb8fb2957a378390ad325fe"
+      "sha256": "4e278f2462f2d213f440422614fb057af34dae430a9f61c2011e74afdb32eb7f"
     },
     {
       "path": "app.mjs",
@@ -289,7 +289,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "d8e39b60fa8fbae8e870b5828b0f7f2958badf9ccfb8fb2957a378390ad325fe"
+      "sha256": "4e278f2462f2d213f440422614fb057af34dae430a9f61c2011e74afdb32eb7f"
     },
     {
       "path": "log-contract.mjs",
@@ -382,6 +382,10 @@
     {
       "path": "../substitute-shared/feedback-renderer.js?rev=20261009-results-v2",
       "sha256": "9944c57ea967218ad0be6fde126a54e9b6b522656c0913e96ebb1234b9dc6cb7"
+    },
+    {
+      "path": "boot-journey-20261127-v1-journal-cloud-v1.js?v=departure-20261125-v2",
+      "sha256": "b7e4afb9b9dfb0300fdb74f5ad2e88bd8b6d639f027d30173a95f8c8825c290e"
     }
   ]
 }
