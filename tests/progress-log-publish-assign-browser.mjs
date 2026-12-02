@@ -23,7 +23,7 @@ test('Chrome: chỉ chọn buổi Portal từ hôm nay, giao một lớp và nhi
   try{
     await initializeLearningDemoDatabase(sourceDb);await initializeLearningDemoDatabase(demoDb);
     await sourceDb.exec("ALTER TABLE mapping.reviewer_account ADD COLUMN role text DEFAULT 'teacher', ADD COLUMN can_access_all_classes boolean DEFAULT false;");
-    for(const file of ['202609160002_learning_api_mapping_schema_usage.sql','202609160005_publisher_account_lookup.sql','202610010001_progress_log_form_drafts.sql','202610090001_journey_schedule_changes.sql','202610220002_form_library.sql','202610280001_form_publications.sql','202610300001_worksheet_revisions.sql','202611040001_form_assignment_portal_target.sql','202611050001_progress_log_course_viewer.sql','202611090001_class_draft_delivery.sql','202611090002_shared_course_drafts.sql'])
+    for(const file of ['202609160002_learning_api_mapping_schema_usage.sql','202609160005_publisher_account_lookup.sql','202610010001_progress_log_form_drafts.sql','202610090001_journey_schedule_changes.sql','202610220002_form_library.sql','202610280001_form_publications.sql','202610300001_worksheet_revisions.sql','202611040001_form_assignment_portal_target.sql','202611050001_progress_log_course_viewer.sql','202611090001_class_draft_delivery.sql','202611090002_shared_course_drafts.sql','202611140001_personal_library_drafts.sql'])
       await sourceDb.exec(await readFile(resolve(backend,'ops/learning-migrations',file),'utf8'));
     await sourceDb.exec(`INSERT INTO mapping.classroom_course_mapping VALUES(1294,'IC1000','approved',NULL,NULL),(1295,'Lớp mẫu B','approved',NULL,NULL),
       (1296,'Lớp mẫu trống','approved',NULL,NULL),(1298,'IC999','approved',NULL,NULL),(1299,'Lớp mẫu cần đối chiếu','approved',NULL,NULL),
@@ -58,8 +58,10 @@ test('Chrome: chỉ chọn buổi Portal từ hôm nay, giao một lớp và nhi
         return {course_class_id:Number(classId),class_session_id:Number(slot.id),
           session_start_datetime:classId==='1294'&&index===3&&laterStart||slot.startsAt.replace(' ','T'),
           session_end_datetime:classId==='1294'&&index===1?'2026-10-29T21:00:00':slot.startsAt.slice(0,10)+'T21:00:00',
-          status:classId==='1299'&&index===0?4:0};
+          status:classId==='1299'&&index===0?99:0};
       });
+      if(classId==='1294')rows.push({course_class_id:1294,class_session_id:99999,status:4,
+        session_start_datetime:'2026-11-05T10:00:00',session_end_datetime:'2026-11-05T12:00:00'});
       return Response.json(rows.reverse());
     }});
     const catalog=[
@@ -87,6 +89,10 @@ test('Chrome: chỉ chọn buổi Portal từ hôm nay, giao một lớp và nhi
       assert.equal(availability.classId,id);assert.equal(availability.scheduleStatus,status);assert.equal(availability.rosterStatus,'empty');
       assert.deepEqual(availability.proposals,[]);
     }
+    const {body:{availability:withHoliday}}=await supertest(sourceApp).get('/api/learning/teacher/assignment-sessions')
+      .query({classId:'1294',source:'portal'}).expect(200);
+    assert.equal(withHoliday.scheduleStatus,'ready');
+    assert.equal(withHoliday.proposals.some(row=>row.portalSessionId==='99999'||row.portalTarget?.id==='99999'),false);
     const app=express();app.use('/source',sourceApp);
     server=app.listen(0,'127.0.0.1');await new Promise(done=>server.once('listening',done));const origin='http://127.0.0.1:'+server.address().port;
     const demo=createLearningDemoApp({pool:createPGlitePool(demoDb),allowedOrigin:origin,grantSecret:secret,fetchSource:async value=>{
