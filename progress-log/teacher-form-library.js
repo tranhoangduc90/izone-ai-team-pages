@@ -61,7 +61,7 @@ export function createFormLibrary({host,request,onCopy,onCreate=()=>{},onOpenDra
     peer.show(viewingPeer);
     historyTools.hidden=scope!=='used';historyManagement.refresh();
     const values=all(),selected=values.filter(entry=>entry.source===scope&&fold(entry.title).includes(fold(search.value)));
-    for(const [id,b]of tabs){b.setAttribute('aria-selected',String(scope===id));b.tabIndex=scope===id?0:-1;b.querySelector('span').textContent=String(values.filter(e=>e.source===id).length);}
+    for(const [id,b]of tabs){b.setAttribute('aria-selected',String(scope===id));b.tabIndex=scope===id?0:-1;if(id!=='peer')b.querySelector('span').textContent=String(values.filter(e=>e.source===id).length);}
     if(tabs.has('peer'))tabs.get('peer').hidden=!canBrowsePeerLibrary;
     status.textContent=selected.length+' bài tập';
     create.hidden=viewingPeer||scope==='used'||scope==='izone'&&!shared.createCourses.length;
@@ -324,7 +324,7 @@ export function createFormLibrary({host,request,onCopy,onCreate=()=>{},onOpenDra
     dialog.showModal();input.select();
   }
   for(const [value,label]of [['izone','Kho chung'],['personal','Kho cá nhân'],['used','Phiếu đã giao']]){const b=button('',()=>{scope=value;paint();});b.setAttribute('role','tab');b.append(document.createTextNode(label+' '),node('span','0'));tabs.set(value,b);nav.append(b);}
-  const peerTab=button('Kho giảng viên',()=>{scope='peer';paint();});peerTab.append(node('span'));peerTab.setAttribute('role','tab');peerTab.hidden=true;tabs.set('peer',peerTab);nav.append(peerTab);
+  const peerTab=button('Kho giảng viên',()=>{scope='peer';paint();});peerTab.setAttribute('role','tab');peerTab.hidden=true;tabs.set('peer',peerTab);nav.append(peerTab);
   nav.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;const keys=[...tabs.keys()].filter(key=>!tabs.get(key).hidden),index=keys.indexOf(scope);scope=keys[event.key==='Home'?0:event.key==='End'?keys.length-1:(index+(event.key==='ArrowRight'?1:keys.length-1))%keys.length];event.preventDefault();paint();tabs.get(scope).focus();});
   search.addEventListener('input',paint);tools.append(search,status);panel.append(nav,publicationNotice,tools,historyTools,list,peer.host);host.append(heading,panel);paint();
   return {refresh:load,openDraftIssue:(entry,answerIssue)=>onOpenDraft({...entry,answerIssue,

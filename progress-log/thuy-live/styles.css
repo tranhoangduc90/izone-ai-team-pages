@@ -192,6 +192,9 @@
 .thuy-peer-filters :is(input,select){width:100%;min-height:40px;padding:6px 9px}
 .thuy-peer-courses{display:flex;flex-wrap:wrap;gap:8px;grid-column:1/-1}
 .thuy-peer-courses [aria-pressed=true]{color:var(--red);border-color:var(--red);background:#fff0f3}
+.thuy-peer-status{color:var(--muted);font-size:12px;margin:8px 0}
+.thuy-peer-library table{width:100%}.thuy-peer-library td strong,.thuy-peer-library td small{display:block}
+.thuy-peer-library td strong{color:var(--navy)}
 .thuy-peer-library td:last-child{text-align:right}.thuy-peer-pages{display:flex;gap:8px;margin-top:10px}
 .thuy-peer-worksheet{display:grid;gap:9px;margin:14px 0}.thuy-peer-worksheet summary{cursor:pointer}
 .thuy-peer-worksheet .question-content{padding:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}

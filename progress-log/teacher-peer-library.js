@@ -96,7 +96,7 @@ export function createTeacherPeerLibrary({request,getCourse,onRevoked,openDraft}
   owner.setAttribute('aria-label','Lọc theo giảng viên');
   owner.append(node('option','Tất cả giảng viên'));
   owner.firstChild.value='';
-  const status=node('p','','notice');
+  const status=node('p','','thuy-peer-status');
   status.setAttribute('role','status');
   const rows=node('div'),dialogs=new Set(),operations=new Map(),filters=new Map();
   let course=null,visible=false,sequence=0,session=0,timer,offset=0;
