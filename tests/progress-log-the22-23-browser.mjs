@@ -53,7 +53,13 @@ test('Thẻ 22–23 Chrome: cùng phiếu, lỗi cạnh ô, Speaking đầy đ�
   assert.equal(await row.locator('td').nth(2).locator('p').count(),2);
   await row.getByRole('button',{name:'Học viên giả A',exact:true}).click();
   await page.locator('#thuyCourseResults.has-inline-detail').waitFor();assert.equal(await page.locator('#journeyDetailContent .thuy-four-skills>.card').count(),4);
-  const widths=await page.locator('#thuyCourseResults').evaluate(el=>[...el.children].map(e=>e.getBoundingClientRect().width));assert.ok(Math.abs(widths[0]-widths[1])<2);
+  const layout=await page.locator('#thuyCourseResults > :is(#courseOverview,#journeyDetailDialog)').evaluateAll(panels=>panels.map(panel=>{
+    const {x,y,width}=panel.getBoundingClientRect();return {id:panel.id,x,y,width};
+  }));
+  assert.equal(layout.length,2);
+  const [overviewPane,detailPane]=layout;
+  assert.ok(overviewPane.width>0&&Math.abs(overviewPane.width-detailPane.width)<2,JSON.stringify(layout));
+  assert.ok(overviewPane.x<detailPane.x&&Math.abs(overviewPane.y-detailPane.y)<2,JSON.stringify(layout));
   assert.equal(await page.locator('#journeyDetailDialog').evaluate(el=>getComputedStyle(el).position),'static');
   await page.evaluate(()=>{const dialog=document.querySelector('#journeyDetailDialog');dialog.scrollTop=300;window.savedSkillNode=document.querySelector('#journeyDetailContent .thuy-four-skills');window.savedPanelScroll=dialog.scrollTop;});
   for(let pass=0;pass<3;pass++){

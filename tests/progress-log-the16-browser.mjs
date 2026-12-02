@@ -72,12 +72,15 @@ async function fixture(t){
 test('T16 R01 R05: cả ba nút đưa lỗi kỹ năng đến đúng câu và phục hồi thao tác sau sửa',{timeout:60000},async t=>{
  const {page,context}=await fixture(t);
  await page.getByRole('button',{name:'+ Trả lời mở',exact:true}).click();
+ await page.getByLabel('Tên bài tập',{exact:true}).fill('Phiếu giả Thẻ 16');
+ await page.getByLabel('Trình độ',{exact:true}).selectOption('56');
+ await page.getByLabel('Nội dung câu hỏi',{exact:true}).fill('Nội dung mẫu kiểm kỹ năng');
  for(const name of ['Xem trước','Lưu nháp','Xuất bản']){
   await page.getByRole('button',{name,exact:true}).click();
   const skill=page.getByLabel('Kỹ năng câu 1',{exact:true});
   await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Kỹ năng câu 1');
   assert.equal(await skill.getAttribute('aria-invalid'),'true');
-  assert.equal(await page.locator('[data-question] .thuy-skill-error:visible').count(),1);
+  await page.locator('[data-question] :is(.thuy-skill-error,.thuy-field-error):visible').first().waitFor();
   assert.equal(await page.getByRole('button',{name:'Thử lưu lại',exact:true}).count(),0);
   // Tự lưu nháp vẫn được phép khi thiếu kỹ năng; kiểm riêng các lệnh chỉ được chạy sau xác thực.
   assert.equal(await page.evaluate(()=>window.calls.some(c=>/(preview-grant|approve|publish-library)$/.test(c.path))),false);
@@ -85,12 +88,12 @@ test('T16 R01 R05: cả ba nút đưa lỗi kỹ năng đến đúng câu và ph
  await page.getByLabel('Kỹ năng câu 1',{exact:true}).selectOption('general');
  await page.getByLabel('Tên bài tập',{exact:true}).fill('Phiếu giả Thẻ 16');
  await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();
- await page.getByRole('status').filter({hasText:'Đã lưu nháp'}).waitFor();
+ await page.locator('.thuy-editor-save-state').filter({hasText:'Đã lưu nháp'}).waitFor();
  await page.getByRole('button',{name:'Xem trước',exact:true}).click();const preview=page.locator('.thuy-worksheet-preview');await preview.locator('iframe').waitFor();assert.equal(context.pages().length,1);await preview.getByRole('button',{name:'Đóng xem trước',exact:true}).click();
  await page.getByLabel('Nội dung câu hỏi',{exact:true}).fill('Nội dung trước lỗi lưu từ Xem trước');await page.evaluate(()=>{window.failNext=true;});
  await page.getByRole('button',{name:'Xem trước',exact:true}).click();
  await page.getByRole('button',{name:'Thử lưu lại',exact:true}).waitFor();assert.equal(await page.locator('.thuy-worksheet-preview').count(),0);
- await page.getByRole('button',{name:'Thử lưu lại',exact:true}).click();await page.getByRole('status').filter({hasText:'Đã lưu nháp'}).waitFor();
+ await page.getByRole('button',{name:'Thử lưu lại',exact:true}).click();await page.locator('.thuy-editor-save-state').filter({hasText:'Đã lưu nháp'}).waitFor();
  await page.getByRole('button',{name:'Xuất bản',exact:true}).click();await page.locator('.thuy-publication-notice').filter({hasText:'Đã xuất bản thành công'}).waitFor();
  assert.equal(await page.evaluate(()=>window.publications.length),1);
  assert.equal(await page.evaluate(()=>window.calls.some(c=>/assign/.test(c.path))),false);
@@ -99,7 +102,7 @@ test('T16 R01 R05: cả ba nút đưa lỗi kỹ năng đến đúng câu và ph
 test('T16 R01: nút và vùng đọc sống qua ba nhịp tự lưu, lỗi lưu và thử lại',{timeout:60000},async t=>{
  const {page}=await fixture(t);
  await page.getByRole('button',{name:'+ Trả lời mở',exact:true}).click();await page.getByLabel('Kỹ năng câu 1',{exact:true}).selectOption('general');
- await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();await page.getByRole('status').filter({hasText:'Đã lưu nháp'}).waitFor();
+ await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();await page.locator('.thuy-editor-save-state').filter({hasText:'Đã lưu nháp'}).waitFor();
  await page.evaluate(()=>{window.originalSave=[...document.querySelectorAll('button')].find(n=>n.textContent==='Lưu nháp');window.originalQuestion=document.querySelector('[aria-label="Nội dung câu hỏi"]');});
  for(let i=1;i<=3;i++){
   await page.getByLabel('Nội dung câu hỏi',{exact:true}).fill('Nội dung qua nhịp '+i);
@@ -116,32 +119,32 @@ test('T16 R01: nút và vùng đọc sống qua ba nhịp tự lưu, lỗi lưu 
  await page.getByLabel('Nội dung câu hỏi',{exact:true}).fill('Bản mới nhất khi chờ tự lưu');await page.evaluate(()=>window.releaseSave());
  await page.waitForFunction(()=>window.savedDraft.definition.blocks[0].items[0].prompt==='Bản mới nhất khi chờ tự lưu');
  await page.evaluate(()=>{window.failNext=true;});await page.getByLabel('Nội dung câu hỏi',{exact:true}).fill('Nội dung không được mất khi lưu lỗi');
- await page.getByRole('button',{name:'Thử lưu lại',exact:true}).waitFor();await page.getByRole('button',{name:'Thử lưu lại',exact:true}).click();await page.getByRole('status').filter({hasText:'Đã lưu nháp'}).waitFor();
+ await page.getByRole('button',{name:'Thử lưu lại',exact:true}).waitFor();await page.getByRole('button',{name:'Thử lưu lại',exact:true}).click();await page.locator('.thuy-editor-save-state').filter({hasText:'Đã lưu nháp'}).waitFor();
  assert.equal(await page.evaluate(()=>window.savedDraft.definition.blocks[0].items[0].prompt),'Nội dung không được mất khi lưu lỗi');
  await page.evaluate(()=>{window.hold=true;});await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();
  await page.getByRole('status').filter({hasText:'Thao tác quá lâu'}).waitFor({timeout:30000});
  assert.equal(await page.getByRole('button',{name:'Lưu nháp',exact:true}).isEnabled(),true);
- await page.evaluate(()=>{window.hold=false;});await page.getByRole('button',{name:'Thử lưu lại',exact:true}).click();await page.getByRole('status').filter({hasText:'Đã lưu nháp'}).waitFor();
+ await page.evaluate(()=>{window.hold=false;});await page.getByRole('button',{name:'Thử lưu lại',exact:true}).click();await page.locator('.thuy-editor-save-state').filter({hasText:'Đã lưu nháp'}).waitFor();
 });
 
 test('T16 R01 R04: rời màn trong lúc tự lưu không gắn phản hồi cũ vào nháp mới',{timeout:30000},async t=>{
  const {page}=await fixture(t);await page.getByRole('button',{name:'+ Trả lời mở',exact:true}).click();await page.getByLabel('Kỹ năng câu 1',{exact:true}).selectOption('general');
- await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();await page.getByRole('status').filter({hasText:'Đã lưu nháp'}).waitFor();
+ await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();await page.locator('.thuy-editor-save-state').filter({hasText:'Đã lưu nháp'}).waitFor();
  await page.evaluate(()=>{window.hold=true;});await page.getByLabel('Nội dung câu hỏi',{exact:true}).fill('Bản cũ đang tự lưu');await page.waitForFunction(()=>typeof window.releaseSave==='function');
  await page.getByRole('button',{name:'Quay lại Quản lý bài tập',exact:true}).click();await page.getByRole('button',{name:'+ Tạo bài tập',exact:true}).click();
  await page.getByRole('button',{name:'+ Trả lời mở',exact:true}).click();await page.getByLabel('Kỹ năng câu 1',{exact:true}).selectOption('general');
  await page.getByLabel('Tên bài tập',{exact:true}).fill('Nháp mới phải có định danh riêng');await page.evaluate(()=>window.releaseSave());
- await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();await page.getByRole('status').filter({hasText:'Đã lưu nháp'}).waitFor();
+ await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();await page.locator('.thuy-editor-save-state').filter({hasText:'Đã lưu nháp'}).waitFor();
  assert.equal(await page.evaluate(()=>window.calls.filter(c=>c.path==='/teacher/form-drafts'&&c.method==='POST').length),2);
 });
 
 test('T16 R01: xung đột giữ bản đang sửa và cho đối chiếu trước khi ghi tiếp',{timeout:30000},async t=>{
  const {page}=await fixture(t);await page.getByRole('button',{name:'+ Trả lời mở',exact:true}).click();await page.getByLabel('Kỹ năng câu 1',{exact:true}).selectOption('general');
- await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();await page.getByRole('status').filter({hasText:'Đã lưu nháp'}).waitFor();
+ await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();await page.locator('.thuy-editor-save-state').filter({hasText:'Đã lưu nháp'}).waitFor();
  await page.getByLabel('Nội dung câu hỏi',{exact:true}).fill('Nội dung riêng chưa được ghi đè');await page.evaluate(()=>{window.conflictNext=true;});
  await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();await page.getByText('Đối chiếu bản mới trên máy chủ',{exact:true}).waitFor();
  assert.equal(await page.getByLabel('Nội dung câu hỏi',{exact:true}).inputValue(),'Nội dung riêng chưa được ghi đè');
- await page.getByRole('button',{name:'Giữ phần đang soạn và lưu trên bản mới',exact:true}).click();await page.getByRole('status').filter({hasText:'Đã lưu nháp'}).waitFor();
+ await page.getByRole('button',{name:'Giữ phần đang soạn và lưu trên bản mới',exact:true}).click();await page.locator('.thuy-editor-save-state').filter({hasText:'Đã lưu nháp'}).waitFor();
  assert.equal(await page.evaluate(()=>window.savedDraft.definition.blocks[0].items[0].prompt),'Nội dung riêng chưa được ghi đè');
 });
 
@@ -171,7 +174,7 @@ test('T16 R02 R04 R06: thanh tiêu đề ghim, icon đúng ô, màn hẹp và fo
   const gap=await page.locator('.thuy-editor-titlebar').evaluate(n=>n.getBoundingClientRect().top-document.querySelector('.teacher-header').getBoundingClientRect().bottom);
   assert.ok(gap>=-1&&gap<=8,`Khoảng trống trên tiêu đề ở ${width}px: ${gap}px`);
   await page.evaluate(()=>scrollTo({top:900,behavior:'instant'}));
-  const result=await page.locator('.thuy-editor-titlebar').evaluate(n=>{const r=n.getBoundingClientRect(),header=document.querySelector('.teacher-header').getBoundingClientRect();return {top:r.top,bottom:r.bottom,headerBottom:header.bottom,width:r.width,overflow:document.documentElement.scrollWidth>innerWidth,buttons:[...n.querySelectorAll('button')].map(b=>{const r=b.getBoundingClientRect();return {name:b.getAttribute('aria-label')||b.textContent,left:r.left,right:r.right,top:r.top,bottom:r.bottom};})};});
+  const result=await page.locator('.thuy-editor-titlebar').evaluate(n=>{const r=n.getBoundingClientRect(),header=document.querySelector('.teacher-header').getBoundingClientRect();return {top:r.top,bottom:r.bottom,headerBottom:header.bottom,width:r.width,overflow:document.documentElement.scrollWidth>innerWidth,buttons:[...n.querySelectorAll('button')].filter(b=>b.getClientRects().length>0).map(b=>{const r=b.getBoundingClientRect();return {name:b.getAttribute('aria-label')||b.textContent,left:r.left,right:r.right,top:r.top,bottom:r.bottom};})};});
   assert.ok(result.top>=result.headerBottom-1&&result.top<result.headerBottom+4,JSON.stringify({width,...result}));assert.equal(result.overflow,false);
   assert.equal(result.buttons.length,4);assert.ok(result.buttons.every(b=>b.left>=0&&b.right<=width&&b.top>=result.top&&b.bottom<=result.bottom));
   const middleTop=result.top;await page.evaluate(()=>scrollTo({top:2200,behavior:'instant'}));

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -42,9 +43,21 @@ test('giao diện mới có responsive mobile và không thêm khối Việc ti�
   assert.doesNotMatch(studentHtml, /VIỆC TIẾP THEO/i);
 });
 
-test('asset thay đổi có revision mới để trình duyệt không giữ giao diện cũ', () => {
-  assert.match(studentHtml, /styles\.css\?rev=[A-Za-z0-9-]+/);
-  assert.match(studentHtml, /app\.js\?(?:rev|v)=[A-Za-z0-9-]+/);
-  assert.match(teacherHtml, /styles\.css\?rev=[A-Za-z0-9-]+/);
-  assert.match(teacherHtml, /teacher\.js\?rev=[A-Za-z0-9-]+/);
+test('mỗi cửa vào dùng JavaScript và CSS cùng gói bất biến với manifest', () => {
+  const {version,assets}=JSON.parse(read('progress-log/release.json'));
+  assert.match(version,/^[a-f0-9]{16}$/);
+  const release=`progress-log/releases/${version}/progress-log`;
+  const prefix=`/izone-ai-team-pages/${release}`;
+  for(const [entry,html,script] of [['index.html',studentHtml,'app.js'],['teacher.html',teacherHtml,'teacher.js']]){
+    assert.ok(html.includes(`data-fallback="${version}"`));
+    const immutable=read(`${release}/${entry}`);
+    for(const asset of [script,'styles.css']){
+      assert.ok(immutable.includes(`${prefix}/${asset}`));
+      const listed=assets.find(row=>row.path===`${prefix}/${asset}`);
+      assert.ok(listed,`${entry} phải dùng asset đã đăng ký`);
+      const bytes=fs.readFileSync(path.join(root,release,asset));
+      assert.equal(bytes.length,listed.bytes);
+      assert.equal(createHash('sha256').update(bytes).digest('hex'),listed.sha256);
+    }
+  }
 });

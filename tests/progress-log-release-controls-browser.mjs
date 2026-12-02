@@ -65,6 +65,7 @@ test('Gia hạn giữ chữ khi lỗi/đóng; kho cả hàng, sửa ở đầu; 
    qa.requests.push({path,...options});
    if(path==='/teacher/form-library?scope=izone')return {entries:[qa.published?next:existing],shared:{createCourses:['56'],reviewCourses:['56']}};
    if(path==='/teacher/form-library?scope=personal')return {entries:[]};
+   if(path==='/teacher/form-drafts?scope=personal')return {drafts:[]};
    if(path==='/teacher/form-drafts?scope=izone')return {drafts:qa.archived||qa.published?[]:[d]};
    if(path.includes('review-queue'))return {drafts:[{...d,id:'other-draft',canUseSharedDraftActions:false}]};
    if(path==='/teacher/form-drafts/'+d.id)return {draft:d};
