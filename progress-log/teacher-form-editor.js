@@ -1013,7 +1013,7 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
     // Ngữ cảnh lớp/buổi vẫn phục vụ quyền và lưu nháp, chỉ chọn đích giao trong Giao bài.
     header.hidden=true;
     const copies=new Map();library=createFormLibrary({host:libraryRoot,request,onAssign:entry=>assignmentDialog.open(entry),onRefresh:refreshList,
-      getClassContext:()=>({classId:classSelect.value,className:classes.find(c=>String(c.class_id)===classSelect.value)?.class_name||''}),onManagementChanged,onCreate:scope=>{
+      getClassContext:()=>{const selected=classes.find(c=>String(c.class_id)===classSelect.value);return {classId:classSelect.value,className:selected?.class_name||'',courseCode:selected?.course_code};},onManagementChanged,onCreate:scope=>{
     if(!canDiscard())return;const value=newEditorPayload('Bài tập chưa đặt tên');value.definition.blocks[0].title='Bài tập';value.definition.blocks[0].kind='exercise';value.definition.blocks[0].items=[];
     const shared=scope==='izone',courses=library.sharedAccess().createCourses;
     if(shared&&courses.length===1)value.definition.courseCode=courses[0];
@@ -1038,7 +1038,8 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
     return opened;
   },onOpenDraft:async entry=>{
     if(!canDiscard())return false;let opened=false;await run(async current=>{const review=Boolean(entry.draft?.reviewMode);let result=await request('/teacher/form-drafts/'+entry.id+(review?'/review':''));
-      if(!review&&result.draft.scope!=='izone'){
+      if(entry.peerCopy&&result.draft.scope!=='personal')throw Error('Chưa xác nhận được nháp trong Kho cá nhân.');
+      if(!review&&!entry.peerCopy&&result.draft.scope!=='izone'){
         const key='published:'+entry.id+':'+classSelect.value+':'+session.value;if(!copies.has(key))copies.set(key,uuid());
         result=await request('/teacher/form-drafts/'+entry.id+'/edit',{method:'POST',body:{operationId:copies.get(key)}});copies.delete(key);
       }if(current===generation){adopt(result.draft,{review});opened=true;if(entry.assignmentPrompt)notice(entry.assignmentPrompt);
