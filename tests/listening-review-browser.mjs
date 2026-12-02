@@ -25,7 +25,7 @@ before(async()=>{
 });
 after(async()=>{await fs.writeFile(path.join(out,'browser-results.json'),JSON.stringify(records,null,2));await browser?.close();await site?.close();});
 
-async function fixture(t,{lessonNumber=8,teacher=false,delay=0,denied=false,submitted=true,nativeContext}={}){
+async function fixture(t,{lessonNumber=8,teacher=false,delay=0,denied=false,submitted=true,nativeContext,overlap=false}={}){
   const file=lessonNumber===8?'science-experiment-0454a5b56ce8e764.mp3':'inclusive-design-b0220f6be93db9e2.mp3';
   const bytes=await fs.readFile(path.join(root,'listening-practice/audio-assets',file)),sha256=hash(bytes);
   const code=lessonNumber===8?'67-practice-listening_mcq_flowchart':'67-practice-listening_c20_t3_p4_inclusive_design';
@@ -51,8 +51,15 @@ async function fixture(t,{lessonNumber=8,teacher=false,delay=0,denied=false,subm
       reason:[paragraph('Lý do minh họa')],evidence:[paragraph('Dẫn chứng giả')]})):undefined}]));
   const segment=(n,id)=>({id,question:n,startMs:1000,endMs:1400,wordStart:0,wordEnd:1,marks:{},paragraphs:[paragraph('Dẫn chứng minh họa')],option:'A'});
   const questions=Object.fromEntries(ids.map(n=>[n,{replay:[segment(n,'clip-'+n)],optionReplay:lessonNumber===8&&n<=25?{B:[{...segment(n,'wrong-'+n),option:'B'}]}:{}}]));
+  const words=[{word:'Transcript minh họa',start:1,end:1.4}];
+  if(overlap){
+    words.splice(0,1,{word:'Đoạn đầu ',start:1,end:1.1},
+      {word:'Vùng clip con',start:1.1,end:1.3},{word:' Đoạn cuối',start:1.3,end:1.4});
+    questions[ids[0]].replay=[{...segment(ids[0],'parent'),wordEnd:3},
+      {...segment(ids[0],'nested'),wordStart:1,wordEnd:2,startMs:1100,endMs:1370}];
+  }
   const review={audioSha256:sha256,audioDurationMs:lessonNumber===8?459207:486322,contentVersion:'fixture-v1',
-    words:[{word:'Transcript minh họa',start:1,end:1.4}],segments:[{id:'s1',start:1,wordStart:0,wordEnd:1}],questions};
+    words,segments:[{id:'s1',start:1,wordStart:0,wordEnd:words.length}],questions};
   const state={identity,attempts:[attempt],events:[{type:'completed',attempt:1,docs:'verified'}],firstCompleted:1,lesson};
   const result={...state,attempt,contentVersion:'fixture-v1',key,review,
     reviewAudioUrl:(teacher?'teacher/':'')+'review-audio/'+(teacher?attempt.submissionId:attempt.id),
@@ -158,6 +165,15 @@ for(const lessonNumber of [8,10])for(const teacher of [false,true]){
     assert.ok(f.requests.every(r=>r.method==='GET'),'Viewing results must not mutate attempts');
   });
 }
+test('overlapping clips highlight the selected nested range in the transcript',async t=>{
+  const f=await fixture(t,{overlap:true});
+  await f.enter();await f.ready();await f.open();
+  await f.play('[data-replay="nested"]');
+  const transcript=f.page.locator('.explanation-dialog-passage-scroll');
+  assert.equal(await transcript.locator('[data-evidence-id="nested"]').allTextContents().then(words=>words.join('')), 'Vùng clip con');
+  assert.equal(await transcript.locator('[data-evidence-id="parent"]').count(),2);
+  assert.deepEqual(f.errors,[]);
+});
 test('click during background load joins it; changing question discards the old play intent',async t=>{
   const f=await fixture(t,{delay:450});await f.enter();await f.open();
   await f.page.locator('[data-replay]').first().click();
