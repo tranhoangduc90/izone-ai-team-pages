@@ -127,3 +127,26 @@ export function dialogHtml(lesson,data,a,n,paragraphs){
  const passage=data.definition.passage,row=a.result.rows.find(r=>r.number===n);
  return `<div class="explanation-dialog-shell"><header class="explanation-dialog-header"><div><span class="kicker">BUỔI ${lesson.lesson} · ĐÁP ÁN VÀ GIẢI THÍCH</span><h2 id="explanation-dialog-title">Câu ${n} · ${esc(kind)}</h2></div><button type="button" class="explanation-dialog-close" data-action="explanation-close" aria-label="Đóng giải thích">×</button></header><div class="explanation-dialog-columns"><section class="explanation-dialog-passage" aria-label="Toàn bài đọc"><div class="explanation-dialog-pane-head"><strong>Bài đọc · ${esc(lesson.title)}</strong></div><div class="explanation-dialog-passage-scroll">${passageHtml(passage,e.evidenceGroups)}</div></section><section class="explanation-dialog-detail" aria-label="Đáp án và giải thích"><div class="explanation-dialog-detail-scroll"><div class="explanation-dialog-answer"><span>Đáp án đúng <strong>${esc(e.answer.join(' / '))}</strong></span><span>Bài làm của bạn <strong>${esc(a.answers[n]||'—')}</strong></span><span class="result-${row.state}">${row.state==='correct'?'Đúng':row.state==='blank'?'Bỏ trống':'Sai'}</span></div><h3>Đối chiếu ý trong đề và bài đọc</h3><div class="explanation-dialog-compare"><section><h4>Nội dung đề bài</h4>${paragraphs([e.prompt])}</section><section><h4>Bằng chứng</h4>${e.evidenceGroups.map(g=>paragraphs(g.paragraphs)).join('')}</section></div><section class="explanation-dialog-analysis"><h3>Giải thích chi tiết</h3>${analysisHtml(e,paragraphs)}</section></div></section></div><footer class="explanation-dialog-footer"><span>Câu ${index+1}/${ids.length}</span><nav aria-label="Chuyển câu giải thích"><button type="button" class="button outline" data-action="explanation-prev" ${index===0?'disabled':''}>← Câu trước</button><button type="button" class="button outline" data-action="explanation-next" ${index===ids.length-1?'disabled':''}>Câu sau →</button></nav></footer></div>`;
 }
+
+// Correct a source label without rewriting the pinned result or its answer key.
+export function correctPublishedExplanationLabels(result) {
+  if (result.contentVersion !== 'c20-t1-full-listening-20261203-v2' ||
+      result.definition?.lesson?.code !== '67-practice-listening_c20_t1_full_test') return result;
+  const entries = result.explanations?.entries;
+  if (!entries) return result;
+
+  const correctedEntries = {};
+  for (const number of [17, 18]) {
+    const entry = entries[number];
+    const index = entry?.reason?.findIndex(paragraph =>
+      paragraph.runs[0]?.text === 'A.' &&
+      paragraph.runs.map(run => run.text).join('').trim() === 'A. When they were invented');
+    if (index === undefined || index === -1) continue;
+    const paragraph = entry.reason[index];
+    const [label, ...rest] = paragraph.runs;
+    const corrected = {...paragraph, runs: [{...label, text: 'B.'}, ...rest]};
+    correctedEntries[number] = {...entry, reason: entry.reason.map((item, i) => i === index ? corrected : item)};
+  }
+  if (!Object.keys(correctedEntries).length) return result;
+  return {...result, explanations: {...result.explanations, entries: {...entries, ...correctedEntries}}};
+}
