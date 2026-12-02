@@ -7,7 +7,7 @@ const query=new URLSearchParams(location.search);
 const transferred=query.get('from')==='lesson6';
 const assignment=query.get('assignment'),documentId=query.get('documentId');
 const writing=query.get('mode')==='student'&&query.get('workspace')==='k67'&&/^hw-k67-writing-lesson7-[1-9]\d{0,17}$/.test(assignment||'');
-const loadEditor=()=>import('../shared/loader.mjs?v=20261128-lesson7-writing&startup=20261026-v2');
+const loadEditor=()=>import('../shared/loader.mjs?v=20261202-lesson7-fixed-cta&startup=20261026-v2');
 if(writing&&!transferred){
   const card=document.getElementById('lesson-access');
   const accessStyle=document.createElement('link');
@@ -51,6 +51,7 @@ if(writing&&!transferred){
     }
     globalThis.handout67WritingHandoff=Object.freeze({
       apiBase,request,verifiedDocsStudent:studentRef,writingUrl:writingUrl.href,openingHost:card,showOpeningError,
+      fixedWritingBar:true,
       reviewOutline:query.get('outline')==='review',
       finishOpening(){card.hidden=true;accessStyle.remove();}
     });
