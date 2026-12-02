@@ -8,7 +8,9 @@ window.ListeningReview = (() => {
   const dialog = () => document.querySelector('#explanation-dialog');
   const allSegments = () => {
     const q=context.data.review.questions[number];
-    return [...new Map([...q.replay,...Object.values(q.optionReplay).flat()].map(r=>[r.id,r])).values()];
+    const optionClips=Object.entries(q.optionReplay).flatMap(([option,clips])=>
+      clips.map(clip=>({...clip,option})));
+    return [...new Map([...q.replay,...optionClips].map(clip=>[clip.id,clip])).values()];
   };
   function scrollEvidence(id) {
     const pane=dialog().querySelector('.explanation-dialog-passage-scroll');

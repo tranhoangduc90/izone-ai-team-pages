@@ -53,7 +53,9 @@ async function fixture(t,{lessonNumber=8,teacher=false,delay=0,denied=false,subm
   const questions=Object.fromEntries(ids.map(n=>[n,{replay:[segment(n,'clip-'+n)],optionReplay:lessonNumber===8&&n<=25?{B:[{...segment(n,'wrong-'+n),option:'B'}]}:{}}]));
   if(authoredOptions){
     entries[ids[0]].kind='mcq';
-    questions[ids[0]].optionReplay={A:[segment(ids[0],'correct-authored')],B:[{...segment(ids[0],'wrong-authored'),option:'B'}]};
+    const wrong=segment(ids[0],'wrong-authored');
+    delete wrong.option; // Authored review files identify the option by the enclosing map key.
+    questions[ids[0]].optionReplay={A:[segment(ids[0],'correct-authored')],B:[wrong]};
   }
   const words=[{word:'Transcript minh họa',start:1,end:1.4}];
   if(overlap){
