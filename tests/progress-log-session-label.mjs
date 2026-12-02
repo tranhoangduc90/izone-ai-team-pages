@@ -37,7 +37,7 @@ test('nhận xét trên hành trình học viên không lặp số buổi', asyn
   elements.reportList = { replaceChildren() {} };
   const render = vm.runInNewContext(`${source}\nrenderJourney`, {
     config:{},elements,commentPoller:null,isThuy:()=>false,document:{querySelector:box},displayedSessions:()=>[],paintSessionCards(){},
-    paintJourneyComments(){}, renderLatestReport() {}, buildReport() { return {}; }
+    accessToken:'fixture-only',calendarWatcher:{set(){}},paintJourneyComments(){}, renderLatestReport() {}, buildReport() { return {}; }
   });
   render({
     student: { name: 'Học viên giả' }, class: { name: 'IC2305' },

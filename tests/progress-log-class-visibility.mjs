@@ -2,15 +2,15 @@
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFile} from 'node:fs/promises';
 import {resolveTeacherAssignment} from '../progress-log/teacher-entry-context.js';
 const source=await readFile(new URL('../progress-log/teacher.js',import.meta.url),'utf8');
-test('Thủy: Hành trình mặc định chỉ lớp có Progress Log, vẫn có lựa chọn đọc lớp được cấp khác',async()=>{
+test('Giao diện chuẩn: Hành trình mặc định hiện lớp có Progress Log, có thể đọc lớp được cấp khác',async()=>{
  const showAll={checked:false},elements={overviewClassSelect:{value:''},teacherClassSelect:{},teacherName:{},teacherAccessView:{},teacherWorkspace:{}};
  const state={authGeneration:1},selected=new Map();let editorClasses,loaded=0;
  const classes=[{class_id:'1294',class_name:'IC2305'},{class_id:'1200',class_name:'IC2264'},{class_id:'1000',class_name:'Lớp đã dạy'}];
- const context={state,elements,THUY_UI:false,resolveTeacherAssignment,location:{href:'https://example.test/progress-log/teacher.html'},document:{getElementById(){return showAll;}},setNotice(){},renderLibrary(){},switchPanel(){},refreshAssignmentSelect(){},
+ const context={state,elements,window:{},THUY_UI:false,resolveTeacherAssignment,location:{href:'https://example.test/progress-log/teacher.html'},document:{getElementById(){return showAll;}},setNotice(){},renderLibrary(){},switchPanel(){},refreshAssignmentSelect(){},
   formEditor:{setWorkspace(value){editorClasses=value.classes;}},loadCourseOverview(){loaded++;},
   fillSelect(element,rows){selected.set(element,rows);element.value=rows[0]?.class_id || '';},
-  apiRequest:async path=>path.endsWith('/options')?{reviewer:{name:'Giảng viên giả'},classes,assignments:[{class_id:'1294',session_number:8}]}:{items:[]}};
- vm.createContext(context);vm.runInContext(source.slice(source.indexOf('async function loadWorkspace()'),source.indexOf('async function publishReflection(')),context);
+  apiRequest:async path=>{assert.equal(path,'/teacher/options?includeOrigins=1');return {reviewer:{name:'Giảng viên giả'},classes,assignments:[{class_id:'1294',session_number:8}]};}};
+ vm.createContext(context);vm.runInContext(source.slice(source.indexOf('function withRosterUpdateCapability('),source.indexOf('async function publishReflection(')),context);
  await context.loadWorkspace();assert.deepEqual(selected.get(elements.overviewClassSelect).map(c=>c.class_name),['IC2305']);
  assert.equal(editorClasses.length,3);assert.equal(selected.get(elements.teacherClassSelect).length,3);
  showAll.checked=true;showAll.onchange();assert.equal(selected.get(elements.overviewClassSelect).length,3);assert.equal(loaded,1);

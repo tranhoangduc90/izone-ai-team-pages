@@ -109,6 +109,7 @@ for (const preview of [false, true]) {
       }
       const view = preview ? page.frameLocator('iframe.thuy-library-preview') : page;
       const enterStudent = async () => {
+        await view.locator('body:not(.progress-starting)').waitFor();
         await view.locator('#studentSelect:visible, #formView:visible').first().waitFor();
         if (await view.locator('#formView').isVisible()) return;
         await view.locator('#studentSelect').selectOption(id(60));

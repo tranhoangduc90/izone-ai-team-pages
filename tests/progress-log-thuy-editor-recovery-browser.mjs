@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 const {chromium}=createRequire('C:/Users/ADMIN/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json')('playwright');
 const root=fileURLToPath(new URL('../',import.meta.url));
-test('Thủy editor: đúng lớp, tự lưu, mất phản hồi, giữ node qua ba nhịp và mở lại Kho cá nhân',{timeout:60000},async()=>{
+test('Thủy editor: nháp cá nhân chưa gắn lớp, tự lưu, mất phản hồi và giữ vùng soạn qua ba nhịp',{timeout:60000},async()=>{
  const server=createServer(async(req,res)=>{try{const path=new URL(req.url,'http://local').pathname;
   if(path==='/fixture'){res.setHeader('content-type','text/html; charset=utf-8');return res.end('<!doctype html><link rel="stylesheet" href="/progress-log/thuy-live/styles.css"><body class="thuy-live thuy-teacher"><main id="formDraftEditor"></main>');}
   const file=resolve(root,'.'+path);if(!file.startsWith(resolve(root)+sep))throw Error('Denied');res.setHeader('content-type',{'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.woff2':'font/woff2'}[extname(file)]||'text/plain');res.end(await readFile(file));
@@ -27,7 +27,7 @@ test('Thủy editor: đúng lớp, tự lưu, mất phản hồi, giữ node qua
     if(path.startsWith('/teacher/form-drafts/review-queue'))return {drafts:[]};
     if(path.startsWith('/teacher/form-drafts?'))return {drafts:window.savedDraft?[{id:window.savedDraft.id,title:window.savedDraft.definition.title,sessionNumber:window.savedDraft.sessionNumber,revision:window.savedDraft.revision,status:window.savedDraft.status}]:[]};
     if(path==='/teacher/form-drafts'&&options.method==='POST'){
-     window.savedDraft??={...body,id:'draft-a',revision:1,status:'draft'};
+     window.savedDraft??={...body,classId:null,sessionNumber:null,id:'draft-a',revision:1,status:'draft'};
      if(window.lost){window.lost=false;throw Error('Mất phản hồi sau khi máy chủ đã lưu');}return {draft:structuredClone(window.savedDraft)};
     }
     if(path==='/teacher/form-drafts/draft-a/ai-import-preview'){
@@ -55,8 +55,10 @@ test('Thủy editor: đúng lớp, tự lưu, mất phản hồi, giữ node qua
   await page.waitForFunction(()=>window.savedDraft.definition.blocks[0].items[0].prompt==='Nội dung mới sau khi mất phản hồi');
   assert.equal(await page.locator('.thuy-editor-save-state').textContent(),'Đã lưu nháp');
   const state=await page.evaluate(()=>({draft:window.savedDraft,calls:window.calls.map(c=>({path:c.path,body:c.body,method:c.method})),keys:[...Object.keys(localStorage),...Object.keys(sessionStorage)]}));
-  assert.equal(state.draft.classId,'1294');assert.equal(state.draft.sessionNumber,11);assert.equal(state.draft.definition.blocks[0].items[0].prompt,'Nội dung mới sau khi mất phản hồi');
+  assert.equal(state.draft.scope,'personal');assert.equal(state.draft.classId,null);assert.equal(state.draft.sessionNumber,null);
+  assert.equal(state.draft.definition.blocks[0].items[0].prompt,'Nội dung mới sau khi mất phản hồi');
   const creates=state.calls.filter(c=>c.path==='/teacher/form-drafts'&&c.method==='POST');assert.equal(creates.length,2);assert.deepEqual(creates[0].body,creates[1].body);assert.deepEqual(state.keys,[]);
+  assert.ok(creates.every(({body})=>!('classId' in body)&&!('sessionNumber' in body)));
   await page.getByRole('button',{name:'Quay lại Quản lý bài tập',exact:true}).click();await page.getByRole('tab',{name:/Kho cá nhân/}).click();
   await page.getByRole('button',{name:'Phiếu nháp cần phục hồi',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Sửa bài',exact:true}).click();
   assert.equal(await page.getByLabel('Nội dung câu hỏi',{exact:true}).inputValue(),'Nội dung mới sau khi mất phản hồi');

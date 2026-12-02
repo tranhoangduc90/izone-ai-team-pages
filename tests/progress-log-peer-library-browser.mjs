@@ -69,11 +69,11 @@ test('Kho giảng viên: lọc đúng nguồn, bảo toàn phiên và sao chép 
     server=app.listen(0,'127.0.0.1');
     await new Promise(resolve=>server.once('listening',resolve));
     const base='http://127.0.0.1:'+server.address().port;
-    async function seedDraft(code,title){
+    async function seedDraft(code,title,author='author'){
       const {payload}=previewFormImport('type,prompt,options,answer,skill\nmcq,"Chọn A","[{""id"":""A"",""label"":""Đúng""},{""id"":""B"",""label"":""Sai""}]",A,listening');
       Object.assign(payload.definition,{courseCode:code,title});
       const response=await fetch(base+'/teacher/form-drafts',{method:'POST',
-        headers:{'x-fixture-actor':'author','content-type':'application/json'},
+        headers:{'x-fixture-actor':author,'content-type':'application/json'},
         body:JSON.stringify({...payload,scope:'personal',operationId:randomUUID()})});
       assert.equal(response.status,201,await response.text());
     }
@@ -83,9 +83,13 @@ test('Kho giảng viên: lọc đúng nguồn, bảo toàn phiên và sao chép 
     const desktop=await browser.newPage({viewport:{width:1366,height:880}});
     const errors=[];
     desktop.on('pageerror',error=>errors.push(error.message));
+    const listUrl=/\/teacher\/peer-library\?/u;
+    const listRequests=[];
+    desktop.on('request',request=>{if(listUrl.test(request.url()))listRequests.push(request.url());});
     await desktop.goto(base);
     await desktop.waitForFunction(()=>window.ready);
     assert.equal(await desktop.evaluate(()=>window.ready),true);
+    assert.equal(listRequests.length,0);
     const peer=desktop.getByRole('tab',{name:/Kho giảng viên/});
     await peer.click();
     await desktop.getByRole('button',{name:'Xem trước Nghe hiểu Khóa 67'}).waitFor();
@@ -183,7 +187,6 @@ test('Kho giảng viên: lọc đúng nguồn, bảo toàn phiên và sao chép 
     const slowSearchStarted=new Promise(resolve=>{notifySlowSearch=resolve;});
     let notifySlowResponse;
     const slowResponseSent=new Promise(resolve=>{notifySlowResponse=resolve;});
-    const listUrl=/\/teacher\/peer-library\?/u;
     await desktop.route(listUrl,async route=>{
       if(new URL(route.request().url()).searchParams.get('query')!=='Nhóm phân trang 08')return route.continue();
       const response=await route.fetch();
@@ -204,6 +207,32 @@ test('Kho giảng viên: lọc đúng nguồn, bảo toàn phiên và sao chép 
     assert.equal(await desktop.getByRole('button',{name:'Xem trước Nhóm phân trang 08',exact:true}).count(),0);
     await desktop.getByRole('searchbox').fill('phieu khong co trong kho');
     await desktop.getByText('Không tìm thấy bài phù hợp.',{exact:true}).waitFor();
+
+    await seedDraft('56','Đề riêng của giảng viên khác','other');
+    const allCourses=desktop.getByRole('button',{name:/^Tất cả/});
+    await allCourses.click();
+    const nameSearch=desktop.getByRole('searchbox');
+    await nameSearch.fill('');
+    const owner=desktop.getByRole('combobox',{name:'Lọc theo giảng viên'});
+    await owner.selectOption({label:'Giảng viên khác'});
+    const otherAuthor=desktop.getByRole('button',{name:'Xem trước Đề riêng của giảng viên khác',exact:true});
+    await otherAuthor.waitFor();
+    assert.equal(await fixtures.count(),0);
+
+    const retryQuery='Đề riêng của giảng viên khác';
+    let retryRequests=0;
+    await desktop.route(listUrl,route=>{
+      if(new URL(route.request().url()).searchParams.get('query')!==retryQuery)return route.fallback();
+      if(++retryRequests>1)return route.continue();
+      return route.fulfill({status:503,json:{ok:false,message:'Kho mẫu tạm lỗi'}});
+    });
+    await nameSearch.fill(retryQuery);
+    const retry=desktop.getByRole('button',{name:'Thử lại',exact:true});
+    await retry.waitFor();
+    await retry.click();
+    await otherAuthor.waitFor();
+    assert.equal(retryRequests,2);
+    assert.equal(await owner.locator('option:checked').textContent(),'Giảng viên khác');
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({passed:true,desktop:1366,mobile:390,cases:['KHO-01','KHO-02','KHO-03'],source:'isolated router and Pages',browserErrors:errors}));
   }finally{
