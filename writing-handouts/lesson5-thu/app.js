@@ -40,9 +40,9 @@ if(isOpinion(lesson)){labels.agreementLevel='Mức độ đồng ý với nhận
 const outline=isBodyOutline(lesson);
 const lesson6=lesson.activity==='lesson6';
 const lesson7=lesson.activity==='lesson7';
-const fixedLesson7WritingBar=lesson7&&writingHandoff?.fixedWritingBar===true;
 const sharePractice=lesson.activity==='lesson4'||lesson6;
 const lesson5=lesson.activity==='lesson5';
+const fixedWritingBar=(lesson5||lesson7)&&writingHandoff?.fixedWritingBar===true;
 const homeworkTransferKey='izone-handout67:lesson5-homework-transfer';
 const homeworkResumeKey='izone-handout67:lesson5-homework-resume';
 const homeworkHelp='Mở Homework Lesson 4 từ Docs cá nhân và chọn “Đưa idea sang lesson 5”.';
@@ -138,8 +138,8 @@ function render(){
   $('journey-nav').innerHTML=[['prompt','Đề bài','Đọc đề','?',false,true],['topic','Ý tưởng & Topic','Chốt cả hai idea','1',topicDone,true],['idea1','Lập luận ý 1',isWhole(lesson)?'Check cả chuỗi':'B → A → X','2',oneDone,topicDone],['idea2','Lập luận ý 2',isWhole(lesson)?'Check cả chuỗi':'B → A → X','3',twoDone,state.idea2Open]].map(([id,title,sub,num,done,enabled])=>`<button class="nav-item ${done?'done':''} ${id==='topic'&&!topicDone||id==='idea1'&&topicDone&&!oneDone||id==='idea2'&&state.idea2Open?'active':''}" data-target="${id}" ${enabled?'':'disabled'}><span>${done?'✓':num}</span><span>${title}<small>${sub}</small></span></button>`).join('');
   $('completion').hidden=!twoDone;
   if(twoDone)$('completion').innerHTML=renderRecap({...state,body:lesson.body||2});
-  if(fixedLesson7WritingBar)syncLesson7WritingBar(twoDone&&!!writingHandoff?.writingUrl);
-  if(!fixedLesson7WritingBar&&twoDone&&(lesson5||lesson7)&&writingHandoff?.writingUrl)$('completion').insertAdjacentHTML('afterbegin',lesson7?
+  if(fixedWritingBar)syncFixedWritingBar(twoDone&&!!writingHandoff?.writingUrl);
+  if(!fixedWritingBar&&twoDone&&(lesson5||lesson7)&&writingHandoff?.writingUrl)$('completion').insertAdjacentHTML('afterbegin',lesson7?
    '<section class="next-idea"><div><strong>Dàn ý Thân bài 2 đã đạt.</strong><p>Dùng các ý đã chốt để viết Mở bài và Thân bài 2.</p><p id="lesson5-writing-error" role="status"></p></div><button type="button" id="lesson5-continue-writing" class="primary">Xác nhận dàn ý và sang viết →</button></section>':
    '<section class="next-idea"><div><strong>Dàn ý Thân bài 2 đã đạt.</strong><p>Em hãy viết đoạn văn dựa trên các ý đã chốt.</p><p id="lesson5-writing-error" role="status"></p></div><button type="button" id="lesson5-continue-writing" class="primary">Tiếp tục viết Thân bài 2 →</button></section>');
   if(isWhole(lesson))$('journey-nav').insertAdjacentHTML('beforeend',`<button class="nav-item ${twoDone?'done':''}" data-target="completion" ${twoDone?'':'disabled'}><span>${twoDone?'✓':'4'}</span><span>Bảng cuối<small>Nội dung & từ vựng chung</small></span></button>`);
@@ -316,40 +316,42 @@ async function readLesson4Docs(ref,epoch) {
 }
 let writingPrompt,acknowledgedWriting,writingHandoffInFlight=false;
 let triedLesson5Writing='';
-let lesson7WritingBar;
-let lesson7WritingRef;
-function syncLesson7WritingBar(visible){
- if(!lesson7WritingBar){
+let writingBar;
+let writingBarRef;
+function syncFixedWritingBar(visible){
+ if(!writingBar){
   if(!visible)return;
-  lesson7WritingBar=document.createElement('section');
-  lesson7WritingBar.className='lesson7-writing-bar';
-  lesson7WritingBar.setAttribute('aria-labelledby','lesson7-writing-title');
-  lesson7WritingBar.innerHTML=`
+  const nextStep=lesson5?'Tiếp theo, viết Thân bài 2.':'Tiếp theo, viết Mở bài và Thân bài 2.';
+  const label=lesson5?'Tiếp tục viết Thân bài 2':'Xác nhận dàn ý và sang viết';
+  writingBar=document.createElement('section');
+  writingBar.className='lesson7-writing-bar';
+  writingBar.setAttribute('aria-labelledby','lesson7-writing-title');
+  writingBar.innerHTML=`
    <div class="lesson7-writing-inner">
     <div class="lesson7-writing-message">
      <span class="lesson7-writing-check" aria-hidden="true">✓</span>
      <div>
       <p id="lesson7-writing-title">Dàn ý Thân bài 2 đã đạt</p>
-      <p class="lesson7-writing-detail">Tiếp theo, viết Mở bài và Thân bài 2.</p>
+      <p class="lesson7-writing-detail">${nextStep}</p>
       <p id="lesson5-writing-error" role="status"></p>
      </div>
     </div>
     <button type="button" id="lesson5-continue-writing" class="primary">
-     Xác nhận dàn ý và sang viết <span aria-hidden="true">→</span>
+     ${label} <span aria-hidden="true">→</span>
     </button>
    </div>`;
-  $('workspace').append(lesson7WritingBar);
+  $('workspace').append(writingBar);
   new ResizeObserver(()=>{
-   document.documentElement.style.setProperty('--lesson7-writing-height',Math.ceil(lesson7WritingBar.getBoundingClientRect().height)+'px');
-  }).observe(lesson7WritingBar);
+   document.documentElement.style.setProperty('--lesson7-writing-height',Math.ceil(writingBar.getBoundingClientRect().height)+'px');
+  }).observe(writingBar);
  }
- if(!visible||lesson7WritingRef!==state.ref)$('lesson5-writing-error').textContent='';
- lesson7WritingRef=state.ref;
- lesson7WritingBar.hidden=!visible;
+ if(!visible||writingBarRef!==state.ref)$('lesson5-writing-error').textContent='';
+ writingBarRef=state.ref;
+ writingBar.hidden=!visible;
 }
 function syncLesson5Writing(){
  const button=$('lesson5-continue-writing');
- if(!button||!(lesson5||lesson7)||!writingHandoff?.writingUrl)return;
+ if(!button||!(lesson5||lesson7)||!writingHandoff?.writingUrl||!ideaPassed(state,2))return;
  button.onclick=()=>void continueLesson5Writing();
  const key=state.ref+':'+state.version;
  if(lesson7||writingHandoff.reviewOutline||triedLesson5Writing===key||conflict||Object.keys(dirty).length)return;
@@ -368,7 +370,7 @@ async function continueLesson5Writing(){
   location.assign(result.url);
  }catch{
   const error=$('lesson5-writing-error');
-  if(epoch===generation&&error)error.textContent=fixedLesson7WritingBar
+  if(epoch===generation&&error)error.textContent=fixedWritingBar
    ? 'Chưa mở được màn viết. Hãy bấm lại để thử.'
    : 'Chưa mở được màn viết. Em hãy bấm Tiếp tục viết để thử lại.';
  }finally{writingHandoffInFlight=false;}

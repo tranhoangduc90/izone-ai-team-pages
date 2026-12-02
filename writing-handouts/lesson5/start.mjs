@@ -4,7 +4,7 @@ import {frontendConfiguration,createOnlineAccess} from '../../homework-writing/o
 const query=new URLSearchParams(location.search);
 const assignment=query.get('assignment');
 const documentId=query.get('documentId');
-const loadEditor=()=>import('../shared/loader.mjs?v=20261118-lesson5-writing&startup=20261026-v2');
+const loadEditor=()=>import('../shared/loader.mjs?v=20261202-lesson5-fixed-cta&startup=20261026-v2');
 
 if(query.get('workspace')==='k67'&&query.get('mode')==='student'&&/^hw-k67-writing-lesson5-[1-9]\d{0,17}$/.test(assignment||'')){
   const opening=document.querySelector('#lesson-loading');
@@ -53,6 +53,8 @@ if(query.get('workspace')==='k67'&&query.get('mode')==='student'&&/^hw-k67-writi
     }
     globalThis.handout67WritingHandoff=Object.freeze({
       apiBase,request,verifiedDocsStudent:studentRef,writingUrl:writingUrl.href,openingHost:card,showOpeningError,
+      fixedWritingBar:true,
+      fixedWritingBar:true,
       reviewOutline:query.get('outline')==='review',
       finishOpening(){card.hidden=true;accessStyle.remove();}
     });
