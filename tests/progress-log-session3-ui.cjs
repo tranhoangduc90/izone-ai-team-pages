@@ -95,6 +95,7 @@ const check=async (page,{origin}={}) => {
   };
   let draftRevision = 0;
   let lastDraft = {};
+  let started = false;
   const checkpoints = [];
   const pageErrors = [];
   const blocked = [];
@@ -122,11 +123,17 @@ const check=async (page,{origin}={}) => {
       definition,
       blockReleases: blockIds.map((blockId, index) => ({ blockId, checkpoint: index + 1, status: 'open' })),
     } });
-    if (path === 'attempts/start') return send({ attempt: {
-      attemptId: attemptToken, attemptToken, draftRevision, draft: lastDraft,
-      checkpointSubmissions: checkpoints,
-      identity: { studentRef,classId:'1294',studentName: 'Học viên giả', className: 'IC2305', sessionNumber: 3 },
-    } });
+    if (path === 'attempts/start' || path === 'attempts/resume') {
+      if (path === 'attempts/resume' && !started) {
+        return route.fulfill({ status: 404, json: { ok: false, error: 'ATTEMPT_NOT_FOUND' } });
+      }
+      started = true;
+      return send({ attempt: {
+        attemptId: attemptToken, attemptToken, draftRevision, draft: lastDraft,
+        checkpointSubmissions: checkpoints,
+        identity: { studentRef,classId:'1294',studentName: 'Học viên giả', className: 'IC2305', sessionNumber: 3 },
+      } });
+    }
     if (path === 'attempts/draft') {
       draftRevision = Number(body.revision);
       lastDraft = body.responses || {};

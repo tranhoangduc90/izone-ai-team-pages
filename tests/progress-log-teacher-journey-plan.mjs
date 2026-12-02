@@ -45,6 +45,7 @@ test('giảng viên xác nhận số buổi và Test của lớp qua dashboard',
     crypto:globalThis.crypto,
     AbortController, setTimeout, clearTimeout,
     sessionHeading,elements, state, window: { confirm: () => true },
+    canManageClass: classId => classId === '123',
     document: { createElement: tag => ({
       tag, dataset: {}, children: [], append(...children) {
         for (const child of children) { child.parentElement = this; this.children.push(child); }
