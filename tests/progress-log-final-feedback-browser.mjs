@@ -77,6 +77,7 @@ for(const mode of ['one','multi','hidden','lost-receipt','reload','closed-after-
     });
     const selectStudent=async()=>{
       // Tải lại tab đã ghim sẽ tự khôi phục; lần đầu vẫn chọn người như trước.
+      await page.locator('body:not(.progress-starting)').waitFor();
       await page.locator('#identityView:visible, #formView:visible').first().waitFor();
       if(await page.locator('#formView').isVisible())return;
       await page.locator('#studentSelect').selectOption(uid(400));
