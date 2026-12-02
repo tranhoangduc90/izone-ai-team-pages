@@ -296,7 +296,7 @@ function setNotice(message, kind = '') {
   elements.teacherNotice.toggleAttribute('data-idle',message==='Sẵn sàng.');
 }
 
-async function apiRequest(path, { method = 'GET', body, signal } = {}) {
+async function apiRequest(path, { method = 'GET', body, signal, keepSessionOnClassDenied = false } = {}) {
   if (!config.API_BASE_URL) throw new Error('Chưa cấu hình địa chỉ API.');
   if (!state.authenticated) throw new Error('Bạn chưa đăng nhập Google.');
   const generation = state.authGeneration;
@@ -312,7 +312,7 @@ async function apiRequest(path, { method = 'GET', body, signal } = {}) {
   try{payload=await readLearningResponse(response,{signal});}
   catch(error){
     if (generation !== state.authGeneration) throw new Error('Lượt đăng nhập đã thay đổi.');
-    const deniedAssignmentClass=path.startsWith('/teacher/assignment-sessions?')&&error.code==='CLASS_ACCESS_DENIED';
+    const deniedAssignmentClass=error.code==='CLASS_ACCESS_DENIED'&&(keepSessionOnClassDenied||path.startsWith('/teacher/assignment-sessions?'));
     if (error.status === 401 || (error.status === 403 && !/^\/teacher\/form-(drafts|library|catalog|publications)/.test(path)&&!deniedAssignmentClass)) {
       clearTeacherLogin();
       setNotice(error.message, 'error');
@@ -359,7 +359,9 @@ const teacherCalendarWatcher=watchPortalCalendar({
 });
 
 function switchPanel(panel,{returning=false}={}) {
-  const previous=state.activePanel;state.panelScroll??=new Map();if(previous)state.panelScroll.set(previous,window.scrollY);
+  const previous=state.activePanel;
+  if(THUY_UI&&previous!==panel)closeThuyCommentDialogs();
+  state.panelScroll??=new Map();if(previous)state.panelScroll.set(previous,window.scrollY);
   if(THUY_UI&&panel==='create'&&previous!=='create'){
     state.classPanel=previous;state.suspendedDialogs=[elements.draftDialog,elements.journeyDetailDialog].filter(dialog=>dialog.open);
     for(const dialog of state.suspendedDialogs)dialog.hidden=true;document.body.classList.remove('has-thuy-detail');
@@ -428,14 +430,22 @@ function manageJourney(target,studentName) {
   const generation=state.authGeneration;
   journeyLinkManager({request:apiRequest,target,studentName,current:()=>state.authenticated&&generation===state.authGeneration});
 }
+function closeThuyCommentDialogs(host=document) {
+  for(const dialog of host.querySelectorAll('.thuy-comment-action-dialog[open]'))dialog.close();
+}
 function mountCommentEditor(root,dialog,target,studentName,comment,focus=false) {
-  if(!canManageClass(target.classId)){
+  const classOption=state.classes.find(row=>String(row.class_id)===String(target.classId));
+  dialog.querySelector('.thuy-person-link')?.remove();
+  if(!canManageClass(target.classId)||(THUY_UI&&!classOption)){
     const note=commentPanel(comment,{compact:true});if(note)root.prepend(note);
     return;
   }
-  const generation=state.authGeneration;
-  const editor=commentEditor({target,studentName,comment,reviewerKey:state.reviewer.email,request:apiRequest,compact:THUY_UI,
-    current:()=>dialog.open&&state.authenticated&&generation===state.authGeneration,
+  const generation=state.authGeneration,detailGeneration=dialog.dataset.thuyGeneration;
+  const current=()=>dialog.open&&state.authenticated&&generation===state.authGeneration&&
+    (!THUY_UI||(dialog.dataset.thuyGeneration===detailGeneration&&root.contains(editor.element)));
+  const actionRequest=(path,options)=>apiRequest(path,{...options,keepSessionOnClassDenied:true});
+  const editor=commentEditor({target,studentName,comment,reviewerKey:state.reviewer.email,
+    request:apiRequest,historyRequest:actionRequest,compact:THUY_UI,host:dialog,className:classOption?.class_name,current,
     onSaved:note=>{
       const person=state.dashboard?.classId===target.classId&&state.dashboard?.sessionNumber===target.sessionNumber
         ?state.dashboard.students.find(s=>s.studentRef===target.studentRef):null;
@@ -446,10 +456,29 @@ function mountCommentEditor(root,dialog,target,studentName,comment,focus=false) 
       if(coursePerson){coursePerson.sessionComment=note;coursePerson.publishedFeedback=note.visibility==='visible'?note.noteText:'';}
       renderStudentList();paintCourseOverview();
     }});
-  const links=document.createElement('button');links.type='button';links.className='mini-action';links.textContent='Quản lý link Hành trình riêng';
-  links.addEventListener('click',()=>manageJourney({classId:target.classId,studentRef:target.studentRef},studentName));if(!THUY_UI)editor.element.append(links);
-  if(THUY_UI){root.prepend(editor.element);editor.element.querySelector('h3').textContent='Nhận xét Speaking';}
-  else root.append(editor.element);if(focus)editor.focus();return editor;
+  const links=document.createElement('button');links.type='button';links.className='mini-action';
+  const linkTarget={classId:target.classId,studentRef:target.studentRef};
+  if(THUY_UI){
+    links.classList.add('thuy-person-link');links.textContent='Quản lý link Hành trình';
+    links.addEventListener('click',()=>{
+      const actionCurrent=()=>current()&&!dialog.hidden;
+      if(actionCurrent())journeyLinkManager({request:actionRequest,target:linkTarget,studentName,current:actionCurrent,
+        host:dialog,opener:links,className:classOption.class_name});
+    });
+    root.prepend(editor.element);
+    editor.element.querySelector('h3').textContent='Nhận xét Speaking';
+    if(dialog===elements.draftDialog)elements.draftStudentName.after(links);
+    else{
+      const person=document.createElement('div'),name=document.createElement('strong');
+      person.className='thuy-comment-person';name.textContent=studentName;
+      person.append(name,links);editor.element.before(person);
+    }
+  }else{
+    links.textContent='Quản lý link Hành trình riêng';
+    links.addEventListener('click',()=>manageJourney(linkTarget,studentName));
+    editor.element.append(links);root.append(editor.element);
+  }
+  if(focus)editor.focus();return editor;
 }
 
 async function loadCourseOverview({preserve=true}={}) {
@@ -550,6 +579,7 @@ async function openJourneyDetail(target) {
   delete elements.journeyDetailDialog.dataset.summaryStudent;
   elements.journeyDetailDialog.querySelector('.thuy-summary-nav')?.remove();
   elements.journeyDetailDialog.querySelector('.report-heading>b').textContent='Chi tiết buổi học';
+  if(THUY_UI)closeThuyCommentDialogs(elements.journeyDetailDialog);
   if(THUY_UI&&!elements.overviewPanel.hidden){const nav=document.createElement('span'),back=document.createElement('button');nav.className='thuy-summary-nav';back.type='button';back.className='button';back.textContent='← Tổng quan học viên';back.addEventListener('click',()=>{const person=state.thuyCourse?.people.find(p=>p.studentRef===target.studentRef);if(person)showThuyPersonSummary(person);});nav.append(back);elements.journeyDetailDialog.querySelector('.report-heading').append(nav);}
   state.detailController?.abort();
   const generation=++state.detailGeneration;
@@ -983,6 +1013,7 @@ function openDraft(student,focusComment=false) {
   elements.draftFeedbackStatus.textContent = student.teacherSessionFeedback
     ? `Đã gửi nhận xét · bản ${student.teacherSessionFeedback.revision}. Chỉnh sửa rồi gửi lại để cập nhật.`
     : 'Chưa gửi nhận xét.';
+  elements.draftDialog.querySelector('.thuy-person-link')?.remove();
   elements.draftStudentName.textContent = student.discriminator
     ? `${student.name} · ${student.discriminator}`
     : student.name;
@@ -2056,7 +2087,8 @@ function clearTeacherLogin() {
   for(const dialog of [elements.draftDialog,elements.journeyDetailDialog]){if(dialog.open)dialog.close();dialog.hidden=false;}
   liveUpdates.stop();classPortal.replaceChildren();classPortal.hidden=true;
   if(state.reviewer?.email)clearCommentDrafts(state.reviewer.email);
-  document.querySelectorAll('.journey-link-dialog').forEach(dialog=>dialog.close());
+  document.querySelectorAll('.journey-link-dialog[open]').forEach(dialog=>dialog.close());
+  closeThuyCommentDialogs();
   formEditor.clear();
   assignmentManagement?.dispose();
   state.journeyPlanDrafts.clear();state.journeyPlanConflict=null;elements.journeyPlanConflict.hidden=true;
@@ -2203,7 +2235,13 @@ if(THUY_UI){
     const people=state.dashboard?.students||[],index=people.findIndex(s=>s.studentRef===state.draftStudent?.studentRef);
     if(index+step>=0&&index+step<people.length)openDraft(people[index+step]);
   });
-  document.addEventListener('keydown',event=>{if(event.key==='Escape')for(const dialog of [elements.draftDialog,elements.journeyDetailDialog])if(dialog.open&&!dialog.hidden)dialog.close();});
+  for(const detail of [elements.draftDialog,elements.journeyDetailDialog]){
+    detail.addEventListener('close',()=>{if(!detail.open)closeThuyCommentDialogs(detail);});
+  }
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&!document.querySelector('.thuy-comment-action-dialog[open]'))
+      for(const dialog of [elements.draftDialog,elements.journeyDetailDialog])if(dialog.open&&!dialog.hidden)dialog.close();
+  });
   let outside=null;
   document.addEventListener('pointerdown',event=>{if(event.target.closest('.thuy-header-actions')){outside=null;return;}const dialog=[elements.draftDialog,elements.journeyDetailDialog].find(d=>d.open&&!d.hidden&&!d.contains(event.target));outside=dialog?{dialog,generation:dialog.dataset.thuyGeneration}:null;});
   document.addEventListener('click',event=>{if(outside?.dialog.open&&!outside.dialog.hidden&&outside.generation===outside.dialog.dataset.thuyGeneration&&!outside.dialog.contains(event.target))outside.dialog.close();outside=null;});

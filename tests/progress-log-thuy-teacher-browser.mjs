@@ -6,16 +6,19 @@ import {readFile,mkdir} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
-const {chromium}=createRequire('C:/Users/ADMIN/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json')('playwright');
+const {chromium}=(process.env.QA_PLAYWRIGHT_PATH ? createRequire(import.meta.url)(process.env.QA_PLAYWRIGHT_PATH)
+ : createRequire('C:/Users/ADMIN/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/package.json')('playwright'));
 const root=fileURLToPath(new URL('../',import.meta.url)),uid=n=>`b0000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 
 test('Thủy GV: bảng một cột điểm danh, đổi người giữ nháp, công bố, X/Esc/ngoài khung và không nhầm popup mới',{timeout:180000},async()=>{
  const server=createServer(async(req,res)=>{try{const file=resolve(root,'.'+new URL(req.url,'http://local').pathname);if(!file.startsWith(resolve(root)+sep))throw Error('Denied');res.setHeader('content-type',{'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.woff2':'font/woff2'}[extname(file)]||'application/octet-stream');res.end(await readFile(file));}catch{res.writeHead(404);res.end();}});
  await new Promise(done=>server.listen(0,'127.0.0.1',done));const origin=`http://127.0.0.1:${server.address().port}`;
- const browser=await chromium.launch({channel:'chrome',headless:true}),ctx=await browser.newContext({serviceWorkers:'block',viewport:{width:1440,height:1000}}),page=await ctx.newPage(),errors=[],writes=[],unexpected=[];
+ const browser=await chromium.launch({...(process.env.QA_CHROMIUM_PATH ?
+   {executablePath:process.env.QA_CHROMIUM_PATH,args:['--disable-dev-shm-usage','--no-zygote']} : {channel:'chrome'}),headless:true}),ctx=await browser.newContext({serviceWorkers:'block',viewport:{width:1440,height:1000}}),page=await ctx.newPage(),errors=[],writes=[],unexpected=[];
  page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(8000);
  await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{window.copiedAssignment=value;}}}));
  const A=uid(1),B=uid(2),id=uid(3),block=uid(4),item=uid(5),comments=new Map();
+ const actionCalls=[];
  let savedDraft=null;
  const definition={title:'Phiếu từ khóa thử',blocks:[{blockId:block,checkpoint:1,title:'Từ khóa',items:[{itemVersionId:item,position:1,prompt:'Câu 1 · Câu hỏi',displayNumber:'1',skillCodes:['reflection'],interactionType:'multi_choice_group',layoutType:'keyword_selection',options:[{id:'w1',label:'go'},{id:'w2',label:'go'},{id:'w3',label:'home?'}],interactionConfig:{maxSelections:3}}]}]};
  definition.blocks[0].items.push(...['Scanning','Skimming'].map((prompt,i)=>({itemVersionId:uid(50+i),position:2+i,displayNumber:'2',prompt,interactionType:'short_text_array',layoutType:'numbered_short_texts',groupId:'comparison-reading',interactionConfig:{responseCount:1,sentenceLines:[{title:'Mục đích',parts:['Tìm ','.']}]}})));
@@ -50,6 +53,15 @@ test('Thủy GV: bảng một cột điểm danh, đổi người giữ nháp, c
   if(path==='/teacher/journey-plan')return send({ok:true,plan:{classId:'1294',className:'IC2305',totalSessions:11,highestKnownSession:11,revision:1,testSessionNumbers:[],testSources:[],sessionDates:[{sessionNumber:11,date:'2026-10-22',erpSessionId:'35822'}]}});
   if(path==='/teacher/classes/1294/overview')return send({ok:true,overview:{classId:'1294',className:'IC2305',totalSessions:11,counts:{currentStudents:2,complete:0},sessions:[{sessionNumber:11,sessionDate:'2026-10-22'}],students:students().map(student=>({...student,cells:[{sessionNumber:11,status:'not_submitted',sessionComment:student.sessionComment}]}))}});
   if(path.endsWith('/question-analytics'))return send({ok:true,analytics:{assignmentId:id,submittedCount:1,rosterCount:2,items:[{itemVersionId:item,position:1,prompt:'Câu hỏi gạch chân',objective:false,counts:{roster:2,submitted:1,visible:1,hidden:0,unanswered:0,answered:1,graded:0,correct:0,incorrect:0},choices:[{label:'go',count:1}],students:[{studentRef:A,name:'Học viên A',verdict:'ungraded'}]}]}});
+  if(path==='/teacher/session-comments/history'){
+   actionCalls.push({action:'history',...Object.fromEntries(u.searchParams)});
+   const comment=comments.get(u.searchParams.get('studentRef'));
+   return send({ok:true,history:comment?[{...comment,action:'publish',authorDisplayName:'Giảng viên mẫu'}]:[]});
+  }
+  if(path==='/teacher/student-progress-links/resolve'){
+   actionCalls.push({action:'resolve',classId:body.classId,studentRef:body.studentRef});
+   return send({ok:true,link:{classId:body.classId,studentRef:body.studentRef,accessId:uid(48),status:'active',accessToken:'fixture-journey-link'}});
+  }
   if(path==='/teacher/session-comments/editor')return send({ok:true,classId:u.searchParams.get('classId'),studentRef:u.searchParams.get('studentRef'),sessionNumber:Number(u.searchParams.get('sessionNumber')),comment:comments.get(u.searchParams.get('studentRef'))||null,draft:null});
   if(path==='/teacher/session-comments/send'&&req.method()==='POST'){
    assert.equal(req.headers()['x-izone-csrf'],'1');const note={...body,revision:body.expectedRevision+1,draftRevision:0,visibility:'visible',teacherName:'Giảng viên mẫu',updatedAt:new Date().toISOString()};comments.set(body.studentRef,note);return send({ok:true,comment:note});
@@ -104,14 +116,34 @@ test('Thủy GV: bảng một cột điểm danh, đổi người giữ nháp, c
   assert.equal(await draft.inputValue(),'Nháp riêng của A');assert.equal(await page.locator('#assignmentSelect').inputValue(),id);
   assert.equal(await page.evaluate(()=>window.commentReadingNode===document.querySelector('#draftDialog .session-comment-editor textarea')),true);
   assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('has-thuy-detail')),false,'Trở về từ kho không được co cả trang theo panel cũ');
-  assert.equal(await page.locator('#draftDialog').getByRole('button',{name:'Xem lịch sử',exact:true}).count(),0);
-  assert.equal(await page.locator('#draftDialog').getByRole('button',{name:'Quản lý link Hành trình riêng',exact:true}).count(),0);
+  const detail=page.locator('#draftDialog');
+  const manage=detail.getByRole('button',{name:'Quản lý link Hành trình',exact:true});
+  assert.equal(await manage.isVisible(),true,'R01: Thủy phải có nút quản lý link cạnh tên học viên');
+  const menu=detail.getByRole('button',{name:'Tùy chọn nhận xét',exact:true});
+  await menu.click();
+  assert.deepEqual(actionCalls,[]);
+  await detail.getByRole('button',{name:'Xem lịch sử nhận xét',exact:true}).click();
+  const history=page.getByRole('dialog',{name:'Lịch sử nhận xét',exact:true});
+  await history.getByText('Chưa có nhận xét đã gửi trong buổi này.',{exact:true}).waitFor();
+  assert.deepEqual(actionCalls,[{action:'history',classId:'1294',studentRef:A,sessionNumber:'11'}]);
+  await page.keyboard.press('Escape');
+  await history.waitFor({state:'hidden'});
+  assert.equal(await detail.isVisible(),true);
+  assert.equal(await draft.inputValue(),'Nháp riêng của A');
+  assert.equal(await menu.evaluate(element=>element===document.activeElement),true);
+  await manage.click();
+  const link=page.getByRole('dialog',{name:/Hành trình riêng/});
+  await link.getByText(/Link không hết hạn/).waitFor();
+  assert.deepEqual(actionCalls[1],{action:'resolve',classId:'1294',studentRef:A});
+  await link.getByRole('button',{name:'Đóng',exact:true}).click();
+  assert.equal(await detail.isVisible(),true);
+  writes.splice(writes.findIndex(write=>write.path==='/teacher/student-progress-links/resolve'),1);
   await page.locator('#thuyNextStudent').click();assert.match(await page.locator('#draftStudentName').innerText(),/Học viên B/);assert.equal(await draft.inputValue(),'');
   await page.locator('#thuyPreviousStudent').click();assert.equal(await draft.inputValue(),'Nháp riêng của A');assert.equal(writes.length,0);
   await page.locator(`[data-student="${B}"]`).click();assert.equal(await page.locator('#draftDialog').isVisible(),true);assert.match(await page.locator('#draftStudentName').innerText(),/Học viên B/);
   await page.locator(`[data-student="${A}"]`).click();await page.locator('#draftDialog .session-comment-editor').getByRole('button',{name:'Gửi cho học viên',exact:true}).click();
   await page.getByText('Đã gửi. Học viên đọc được khi mở hoặc làm mới Progress log.',{exact:true}).waitFor();assert.equal(comments.get(A).noteText,'Nháp riêng của A');assert.equal(writes.length,1);
-  await page.getByRole('button',{name:'Lựa chọn khác',exact:true}).click();await page.getByRole('button',{name:'Chỉnh sửa',exact:true}).click();await draft.fill('Sửa chưa công bố');await page.keyboard.press('Escape');assert.equal(await page.locator('#draftDialog').isVisible(),false);assert.equal(comments.get(A).noteText,'Nháp riêng của A');
+  await page.getByRole('button',{name:'Tùy chọn nhận xét',exact:true}).click();await page.getByRole('button',{name:'Chỉnh sửa',exact:true}).click();await draft.fill('Sửa chưa công bố');await page.keyboard.press('Escape');assert.equal(await page.locator('#draftDialog').isVisible(),false);assert.equal(comments.get(A).noteText,'Nháp riêng của A');
   await page.locator(`[data-student="${A}"]`).click();assert.equal(await draft.inputValue(),'Sửa chưa công bố');
   await page.locator('#dashboardTitle').click();assert.equal(await page.locator('#draftDialog').isVisible(),false);
   await page.locator(`[data-student="${A}"]`).click();await page.locator('#draftDialog button[aria-label="Đóng chi tiết"]').click();assert.equal(await page.locator('#draftDialog').isVisible(),false);

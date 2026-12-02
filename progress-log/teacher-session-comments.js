@@ -7,7 +7,7 @@ export function clearCommentDrafts(teacherEmail) {
   const storage=draftStorage();for(let i=storage.length-1;i>=0;i--){const key=storage.key(i);if(key.startsWith(prefix+teacherEmail+':'))storage.removeItem(key);}
 }
 // Nháp máy chủ theo tài khoản/lớp/người/buổi; bộ đệm trình duyệt giữ chữ khi lỗi mạng.
-export function commentEditor({target,studentName,comment,reviewerKey,request,current,onSaved,compact=false}) {
+export function commentEditor({target,studentName,comment,reviewerKey,request,historyRequest=request,current,onSaved,compact=false,host,className}) {
   const key=prefix+reviewerKey+':'+target.classId+':'+target.studentRef+':'+target.sessionNumber;
   const local=stored(key);
   let saved=comment,revision=Number(comment?.revision||0),draftRevision=0,ready=false,busy=false;
@@ -19,22 +19,23 @@ export function commentEditor({target,studentName,comment,reviewerKey,request,cu
   const count=node('small'),status=node('p','','notice');status.setAttribute('role','status');
   const hint=node('p','','comment-published-hint');
   const actions=node('div','','comment-actions'),save=node('button','Lưu nháp','button'),send=node('button','Gửi cho học viên','button primary');
-  const more=node('button','⋮','mini-action comment-more');more.title='Lựa chọn khác';more.setAttribute('aria-label','Lựa chọn khác');more.setAttribute('aria-expanded','false');
-  const menu=node('div','','comment-menu');menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label','Tùy chọn nhận xét đã gửi');
+  const more=node('button','⋮','mini-action comment-more');more.title=compact?'Tùy chọn nhận xét':'Lựa chọn khác';more.setAttribute('aria-label',more.title);more.setAttribute('aria-expanded','false');
+  const menu=node('div','','comment-menu');menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label',compact?'Tùy chọn nhận xét':'Tùy chọn nhận xét đã gửi');
   const edit=node('button','Chỉnh sửa','mini-action'),remove=node('button','Xóa','mini-action comment-delete');menu.append(edit,remove);
-  const history=node('button','Xem lịch sử','mini-action'),historyBox=node('div');
+  const history=node('button',compact?'Xem lịch sử nhận xét':'Xem lịch sử','mini-action'),historyBox=node('div');
   for(const button of [save,send,more,edit,remove,history])button.type='button';
   const visible=()=>saved?.visibility==='visible';
   const active=()=>current()&&section.isConnected;
   const persist=()=>{const ok=store(key,{noteText:input.value,expectedRevision:revision,expectedDraftRevision:draftRevision,pending});if(!ok)status.textContent='Chưa giữ được bộ đệm trên trình duyệt. Giữ trang đang mở hoặc sao chép nội dung trước khi chuyển người.';return ok;};
   const recount=()=>{count.textContent=[...input.value.trim()].length+' / 1.000 ký tự';};recount();
   function buttons(){
-    save.disabled=send.disabled=!ready||busy||!editing;more.disabled=!ready||busy;more.hidden=!visible();
+    save.disabled=send.disabled=!ready||busy||!editing;more.disabled=!compact&&(!ready||busy);more.hidden=!compact&&!visible();
+    if(compact)edit.hidden=remove.hidden=!visible();
     edit.disabled=remove.disabled=!ready||busy;input.readOnly=!editing;
-    hint.textContent=visible()?(editing?'Học viên vẫn đang thấy nhận xét đã gửi trước đó cho đến khi bạn gửi lại.':'Nhận xét này đã gửi cho học viên. Chọn Chỉnh sửa trong Lựa chọn khác để sửa.'):'Nháp chỉ có giảng viên đang soạn đọc được.';
+    hint.textContent=visible()?(editing?'Học viên vẫn đang thấy nhận xét đã gửi trước đó cho đến khi bạn gửi lại.':compact?'Nhận xét này đã gửi cho học viên. Chọn Chỉnh sửa trong menu ⋮ để sửa.':'Nhận xét này đã gửi cho học viên. Chọn Chỉnh sửa trong Lựa chọn khác để sửa.'):'Nháp chỉ có giảng viên đang soạn đọc được.';
   }
   const closeMenu=()=>{menu.hidden=true;more.setAttribute('aria-expanded','false');};
-  more.addEventListener('click',()=>{menu.hidden=!menu.hidden;more.setAttribute('aria-expanded',String(!menu.hidden));if(!menu.hidden)edit.focus();});
+  more.addEventListener('click',()=>{menu.hidden=!menu.hidden;more.setAttribute('aria-expanded',String(!menu.hidden));if(!menu.hidden)(compact?history:edit).focus({preventScroll:compact});});
   section.addEventListener('keydown',event=>{if(event.key==='Escape'&&!menu.hidden){event.stopPropagation();closeMenu();more.focus();}});
   section.addEventListener('focusout',event=>{if(!section.contains(event.relatedTarget))closeMenu();});
   const outside=event=>{if(!section.isConnected){document.removeEventListener('pointerdown',outside);return;}if(!actions.contains(event.target))closeMenu();};
@@ -114,44 +115,154 @@ export function commentEditor({target,studentName,comment,reviewerKey,request,cu
     }}finally{clearTimeout(timeout);busy=false;buttons();}
   }
   save.addEventListener('click',()=>void mutate('draft'));send.addEventListener('click',()=>void mutate('send'));remove.addEventListener('click',()=>void mutate('delete'));
-  history.addEventListener('click',async()=>{try{const data=await request('/teacher/session-comments/history?'+new URLSearchParams(target));if(!current())return;
-    historyBox.replaceChildren(...data.history.map(note=>{const box=commentPanel({...note,visibility:'visible'});box.prepend(node('small',`Bản ${note.revision} · ${note.action==='hide'?'Đã ẩn':'Đã lưu'}`));return box;}));
-  }catch(error){status.textContent=error.message;}});
-  actions.append(save,send,more,menu);if(!compact)actions.append(history);section.append(hint,input,count,actions,status,historyBox);buttons();
+  if(compact){
+    menu.prepend(history);
+    history.addEventListener('click',()=>{
+      if(!active())return;
+      closeMenu();more.focus({preventScroll:true});
+      openCommentHistory({request:historyRequest,target,studentName,className,host,opener:more,current:()=>active()&&!host.hidden});
+    });
+  }else{
+    history.addEventListener('click',async()=>{try{
+      const data=await request('/teacher/session-comments/history?'+new URLSearchParams(target));
+      if(current())historyBox.replaceChildren(...historyEntries(data.history));
+    }catch(error){status.textContent=error.message;}});
+    actions.append(history);
+  }
+  actions.prepend(save,send,more,menu);section.append(hint,input,count,actions,status,historyBox);buttons();
   queueMicrotask(()=>void load());
   return {element:section,focus(){focusWhenReady=true;if(ready&&editing)input.focus();input.scrollIntoView({block:'center',behavior:'smooth'});}};
 }
-export function journeyLinkManager({request,target,studentName,current}) {
-  const dialog=node('dialog','','draft-dialog journey-link-dialog'),close=node('button','Đóng','mini-action');close.type='button';
-  close.addEventListener('click',()=>dialog.close());dialog.append(close,node('h2','Hành trình riêng · '+studentName));
-  const status=node('p','Đang lấy link…'),input=node('input');input.readOnly=true;input.setAttribute('aria-label','Link Hành trình riêng');
-  const actions=node('div','','comment-actions');let link,busy=false,operation;
-  const url=token=>{const value=new URL('journey.html',location.href);value.hash=new URLSearchParams({access:token});return value.href;};
-  const copy=node('button','Sao chép link','mini-action'),open=node('button','Mở hành trình ↗','mini-action'),rotate=node('button','Thay link','mini-action'),revoke=node('button','Thu hồi link','mini-action');
-  for(const button of [copy,open,rotate,revoke])button.type='button';
-  async function resolve(action='resolve'){
-    if(busy||!current())return;busy=true;status.textContent='Đang lấy trạng thái link…';
-    const body={...target,operationId:operation?.action===action?operation.id:crypto.randomUUID(),...(action==='resolve'?{}:{expectedAccessId:link?.accessId||null})};
-    operation={action,id:body.operationId};const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),25000);
-    try{const data=await request('/teacher/student-progress-links/'+action,{method:'POST',body,signal:controller.signal});if(!current()||!dialog.open)return;
-      if(data.link.studentRef!==target.studentRef||String(data.link.classId)!==String(target.classId))throw Error('Link không khớp học viên.');
-      link=data.link;input.value=link.accessToken?url(link.accessToken):'';copy.disabled=open.disabled=!input.value;
-      revoke.disabled=link.status==='revoked';status.textContent=link.status==='legacy'?'Link cũ vẫn hoạt động. Server không giữ bản gốc để sao chép; dùng link đã gửi hoặc chủ động thay link rồi gửi lại.':
-        link.status==='revoked'?'Link đã thu hồi. Chỉ tạo lại khi bạn chủ động chọn Thay link.':link.status==='expired'?'Link cũ đã hết hạn; chủ động Thay link để tạo link không hết hạn.':'Link không hết hạn, chỉ mất hiệu lực khi được thay hoặc thu hồi.';
-      operation=null;
-    }catch(error){if(current()){
-      if(error.status===409){operation=null;status.textContent=error.message+' Bấm Thử lại để đọc trạng thái hiện hành, rồi chọn thao tác.';}
-      else status.textContent=controller.signal.aborted?'Chưa xác định kết quả. Bấm Thử lại để kiểm tra cùng thao tác.':error.message;
-    }}
-    finally{clearTimeout(timeout);busy=false;}
+function historyEntries(notes,compact=false) {
+  const labels=compact?{publish:'Đã gửi',edit:'Đã sửa',hide:'Đã ẩn'}:{hide:'Đã ẩn'};
+  return notes.map(note=>{
+    const box=commentPanel({...note,visibility:'visible'});
+    if(box)box.prepend(node('small',`Bản ${note.revision} · ${labels[note.action]||'Đã lưu'}`));
+    return box;
+  }).filter(Boolean);
+}
+
+function showCommentDialog(dialog,{title,host,opener,current,onClose}) {
+  dialog.setAttribute('aria-label',title);
+  if(host){
+    dialog.classList.add('thuy-comment-action-dialog');
+    // Backdrop clicks affect the child. Thủy's document listener owns only the outer detail.
+    for(const type of ['pointerdown','click'])dialog.addEventListener(type,event=>event.stopPropagation());
   }
-  copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(input.value);status.textContent='Đã sao chép link. Gửi đúng học viên này.';}catch{input.select();status.textContent='Chọn link rồi sao chép bằng Ctrl+C.';}});
-  open.addEventListener('click',()=>{if(input.value)window.open(input.value,'_blank','noopener,noreferrer');});
+  (host||document.body).append(dialog);
+  bindDialogDismiss(dialog);
+  dialog.addEventListener('close',()=>{
+    onClose();
+    dialog.remove();
+    if(opener?.isConnected&&current())opener.focus({preventScroll:true});
+  },{once:true});
+  dialog.showModal();
+}
+
+function openCommentHistory({request,target,studentName,className,host,opener,current}) {
+  const title='Lịch sử nhận xét';
+  const dialog=node('dialog','','draft-dialog comment-history-dialog');
+  const close=node('button','Đóng','mini-action'),retry=node('button','Thử lại','mini-action');
+  close.type=retry.type='button';retry.hidden=true;
+  const status=node('p','','comment-action-status'),list=node('div');
+  status.setAttribute('role','status');
+  close.addEventListener('click',()=>dialog.close());
+  retry.addEventListener('click',()=>void load());
+  dialog.append(close,node('h2',title),
+    node('p',`${studentName} · ${className} · Buổi ${target.sessionNumber}`,'muted'),status,retry,list);
+  let controller;
+  const active=()=>dialog.open&&current();
+  async function load(){
+    if(controller||!active())return;
+    controller=new AbortController();
+    const {signal}=controller,timeout=setTimeout(()=>controller.abort(),25000);
+    status.textContent='Đang tải lịch sử nhận xét…';retry.hidden=true;list.replaceChildren();
+    try{
+      const data=await request('/teacher/session-comments/history?'+new URLSearchParams(target),{signal});
+      if(!active())return;
+      if(!Array.isArray(data.history)||data.history.some(note=>
+        note.studentRef!==target.studentRef||Number(note.sessionNumber)!==Number(target.sessionNumber)))
+        throw Error('Lịch sử không khớp học viên hoặc buổi học.');
+      list.replaceChildren(...historyEntries(data.history,true));
+      status.textContent=list.children.length?'':'Chưa có nhận xét đã gửi trong buổi này.';
+    }catch(error){
+      if(active()){status.textContent=signal.aborted?'Chưa đọc được lịch sử trong thời gian chờ.':error.message;retry.hidden=false;}
+    }finally{clearTimeout(timeout);controller=null;}
+  }
+  showCommentDialog(dialog,{title,host,opener,current,onClose:()=>controller?.abort()});
+  void load();
+}
+
+export function journeyLinkManager({request,target,studentName,current,host,opener,className}) {
+  const title='Hành trình riêng · '+studentName;
+  const dialog=node('dialog','','draft-dialog journey-link-dialog'),close=node('button','Đóng','mini-action');
+  close.type='button';close.addEventListener('click',()=>dialog.close());
+  dialog.append(close,node('h2',title));
+  if(className)dialog.append(node('p',className,'muted'));
+  const status=node('p','','comment-action-status'),input=node('input');
+  status.setAttribute('role','status');input.readOnly=true;input.setAttribute('aria-label','Link Hành trình riêng');
+  const actions=node('div','','comment-actions');
+  const copy=node('button','Sao chép link','mini-action'),open=node('button','Mở hành trình ↗','mini-action');
+  const rotate=node('button','Thay link','mini-action'),revoke=node('button','Thu hồi link','mini-action');
+  const retry=node('button','Thử lại','mini-action');
+  for(const button of [copy,open,rotate,revoke,retry])button.type='button';
+  let link,operation,controller;
+  const active=()=>dialog.open&&current();
+  function paint(){
+    const ready=Boolean(link&&!operation);
+    copy.disabled=open.disabled=!ready||!input.value;
+    rotate.disabled=!ready;revoke.disabled=!ready||link.status==='revoked';
+  }
+  async function resolve(action='resolve'){
+    if(controller||!active())return;
+    if(!operation||operation.action!==action){
+      operation={action,body:{...target,operationId:crypto.randomUUID(),
+        ...(action==='resolve'?{}:{expectedAccessId:link?.accessId||null})}};
+    }
+    controller=new AbortController();
+    const {signal}=controller,timeout=setTimeout(()=>controller.abort(),25000);
+    input.value='';retry.hidden=true;status.textContent='Đang lấy trạng thái link…';paint();
+    try{
+      const data=await request('/teacher/student-progress-links/'+action,{method:'POST',body:operation.body,signal});
+      if(!active())return;
+      if(data.link.studentRef!==target.studentRef||String(data.link.classId)!==String(target.classId))
+        throw Error('Link không khớp học viên.');
+      link=data.link;
+      if(link.status==='active'&&link.accessToken){
+        const address=new URL('journey.html',location.href);
+        address.hash=new URLSearchParams({access:link.accessToken});input.value=address.href;
+      }
+      status.textContent=link.status==='legacy'?'Link cũ vẫn hoạt động. Server không giữ bản gốc để sao chép; dùng link đã gửi hoặc chủ động thay link rồi gửi lại.':
+        link.status==='revoked'?'Link đã thu hồi. Chỉ tạo lại khi bạn chủ động chọn Thay link.':
+        link.status==='expired'?'Link cũ đã hết hạn; chủ động Thay link để tạo link không hết hạn.':
+        'Link không hết hạn, chỉ mất hiệu lực khi được thay hoặc thu hồi.';
+      operation=null;
+    }catch(error){
+      if(!active())return;
+      if(error.status===409){
+        link=operation=null;
+        status.textContent=error.message+' Bấm Thử lại để đọc trạng thái hiện hành, rồi chọn thao tác.';
+      }else status.textContent=signal.aborted?'Chưa xác định kết quả. Bấm Thử lại để kiểm tra cùng thao tác.':error.message;
+      retry.hidden=false;
+    }finally{clearTimeout(timeout);controller=null;if(active())paint();}
+  }
+  copy.addEventListener('click',async()=>{
+    const address=input.value;
+    if(!active()||!address)return;
+    try{
+      await navigator.clipboard.writeText(address);
+      if(active()&&input.value===address)status.textContent='Đã sao chép link. Gửi đúng học viên này.';
+    }catch{
+      if(active()&&input.value===address){input.select();status.textContent='Chọn link rồi sao chép bằng Ctrl+C.';}
+    }
+  });
+  open.addEventListener('click',()=>{if(active()&&input.value)window.open(input.value,'_blank','noopener,noreferrer');});
   rotate.addEventListener('click',()=>{if(window.confirm('Thay link của '+studentName+'? Link đã gửi sẽ mất hiệu lực; cần gửi lại link mới.'))void resolve('rotate');});
   revoke.addEventListener('click',()=>{if(window.confirm('Thu hồi link của '+studentName+'? Học viên sẽ không mở được bằng link cũ.'))void resolve('revoke');});
-  const retry=node('button','Thử lại','mini-action');retry.type='button';retry.addEventListener('click',()=>void resolve(operation?.action||'resolve'));
-  actions.append(copy,open,rotate,revoke,retry);dialog.append(status,input,actions);document.body.append(dialog);bindDialogDismiss(dialog);
-  dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();void resolve();
+  retry.addEventListener('click',()=>void resolve(operation?.action||'resolve'));
+  actions.append(copy,open,rotate,revoke,retry);dialog.append(status,input,actions);
+  showCommentDialog(dialog,{title,host,opener,current,onClose:()=>{controller?.abort();input.value='';link=null;}});
+  void resolve();
 }
 // Mở tab ngay trong thao tác bấm để trình duyệt cho phép; server lấy lại đúng link đang dùng.
 export async function openStudentJourney({request,target,studentName,current}) {

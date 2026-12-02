@@ -204,3 +204,17 @@
 
 .thuy-peer-worksheet .question{margin:0;padding:9px 0;min-width:0}
 .thuy-peer-worksheet .question-content{min-width:0}
+
+.thuy-teacher .thuy-person-link{margin:6px 0;color:var(--navy);white-space:normal;text-align:left}
+.thuy-teacher .thuy-comment-person{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;margin-bottom:8px;color:var(--navy)}
+.thuy-teacher .session-comment-editor .comment-menu{box-sizing:border-box;min-width:195px;max-width:calc(100vw - 40px)}
+.thuy-teacher .session-comment-editor .comment-menu .mini-action{justify-content:flex-start;text-align:left}
+.thuy-teacher .thuy-comment-action-dialog{width:540px;max-width:calc(100% - 24px);padding:16px}
+.thuy-teacher .thuy-comment-action-dialog>button:first-child{float:right;margin-left:8px}
+.thuy-teacher .thuy-comment-action-dialog>h2{margin:4px 0 12px;overflow-wrap:anywhere}
+.thuy-teacher .thuy-comment-action-dialog input{box-sizing:border-box;min-width:0}
+.thuy-teacher .comment-action-status:empty{display:none}
+@media(max-width:650px){
+  .thuy-teacher .session-comment-editor :is(.comment-more,.comment-menu .mini-action),.thuy-teacher .thuy-person-link{min-height:44px}
+  .thuy-teacher .thuy-comment-action-dialog .mini-action{min-height:44px}
+}

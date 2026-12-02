@@ -155,6 +155,7 @@ export function mountThuyTeacherLayout(elements,{onMode,onClass,onHome,onResultT
 }
 
 export function showThuyDetail(dialog){
+  for(const child of dialog.querySelectorAll('.thuy-comment-action-dialog[open]'))child.close();
   dialog.dataset.thuyGeneration=String(Number(dialog.dataset.thuyGeneration||0)+1);
   const opener=document.activeElement;
   for(const other of document.querySelectorAll('#draftDialog,#journeyDetailDialog'))if(other!==dialog&&other.open)other.close();
