@@ -1,4 +1,4 @@
-import {LESSON6_STANCES,OUTLINE_DIRECTIONS,bodyKey,outlineRelation} from './workflow.mjs?v=20261120-lesson6-writing';
+import {LESSON6_STANCES,OUTLINE_DIRECTIONS,bodyKey,outlineRelation} from './workflow.mjs?v=20261202-fashion';
 
 const lesson6Dimensions={access:'truy cập thông tin',exchange:'trao đổi thông tin',rapid:'tốc độ tiếp cận hoặc lan truyền',uncontrolled:'thiếu kiểm soát'};
 
@@ -12,7 +12,8 @@ export const relationMessages={
 const heading=(title,number,description)=>`<div class="group-header"><div><span class="group-number" aria-hidden="true">${number}</span><h2>${title}</h2><p>${description}</p></div></div>`;
 
 export function outlineSections(state,{field,comments,statusLabels,canContinueWriting=false}){
- const twoQuestions=state.activity==='lesson4';
+ const fashion=state.activity==='lesson8';
+ const twoQuestions=state.activity==='lesson4'||fashion;
  const lesson6=state.activity==='lesson6';
  const directions=lesson6?LESSON6_STANCES:OUTLINE_DIRECTIONS;
  const stanceQuestion=lesson6?'Bạn đồng ý đến mức nào với nhận định việc truy cập và trao đổi thông tin nhanh, thiếu kiểm soát là một mối nguy?':'Bạn nghĩ sao về nhận định cấm hoàn toàn fast food là giải pháp duy nhất?';
@@ -23,7 +24,7 @@ export function outlineSections(state,{field,comments,statusLabels,canContinueWr
  const bodies=[1,2].map(n=>{
   const key=bodyKey(n,'topic'),step=state.steps[key],locked=['passed','pending'].includes(step.status);
   return `<section class="section-group step" id="body${n}" data-status="${step.status}" data-body-index="${n}">
-   ${heading('Thân bài '+n,twoQuestions?n:n+1,twoQuestions?(n===1?'Giải thích vì sao người ta mua đồ họ không cần.':'Nêu việc mua đồ không cần thiết là tốt hay xấu.'):lesson6?'Chốt thông điệp của đoạn và 1–2 idea bạn sẽ dùng.':'Chốt thông điệp của đoạn và hai idea bạn sẽ dùng.')}
+   ${heading('Thân bài '+n,twoQuestions?n:n+1,twoQuestions?(fashion?(n===1?'Giải thích vì sao người ta chạy theo mốt.':'Đánh giá xu hướng chạy theo mốt là tích cực hay tiêu cực.'):(n===1?'Giải thích vì sao người ta mua đồ họ không cần.':'Nêu việc mua đồ không cần thiết là tốt hay xấu.')):lesson6?'Chốt thông điệp của đoạn và 1–2 idea bạn sẽ dùng.':'Chốt thông điệp của đoạn và hai idea bạn sẽ dùng.')}
    <div class="step-grid"><article class="answer-card"><div class="step-heading"><div><p class="kicker">Chuẩn bị nội dung</p><h3>${lesson6?'Chốt thông điệp và idea':'Chốt thông điệp và hai idea'}</h3></div><span class="badge ${step.status}">${statusLabels[step.status]}</span></div>
    <p class="instruction">${lesson6?'Viết một câu thông điệp hoàn chỉnh. Chọn 1–2 idea làm rõ tác động của việc tiếp cận hoặc trao đổi thông tin.':twoQuestions?'Viết một câu thông điệp hoàn chỉnh. Hai idea cần cùng làm rõ thông điệp của đoạn.':'Hai idea có thể cùng chiều hoặc trái chiều. Hãy cho thấy chúng cùng làm rõ một thông điệp.'}</p>
    ${field(bodyKey(n,'topicSentence'),false)}<div class="field-grid">${field(bodyKey(n,'idea1'),false)}${field(bodyKey(n,'idea2'),false)}</div>
@@ -31,6 +32,12 @@ export function outlineSections(state,{field,comments,statusLabels,canContinueWr
    <div class="section-actions"><span class="word-count">${lesson6?'Check thông điệp và các idea của thân bài này':'Check cả ba ô của thân bài này'}</span><button class="primary" data-check="${key}" ${locked?'disabled':''}>${locked?statusLabels[step.status]:'Check'}</button></div></article>${comments(key)}</div></section>`;
  }).join('');
  const relation=outlineRelation(state);
+ if(fashion){
+  const count=[1,2].filter(n=>state.steps[bodyKey(n,'topic')]?.status==='passed').length;
+  const message=state.completed?'Cả hai thân đã đạt. Lập trường của Thân bài 2 khớp phần luyện.':
+   state.relation==='fashion_stance'?'Thân bài 2 đang khác lập trường bạn đã chốt trong chat. Hãy sửa thông điệp và các ý tác động hoặc cập nhật link Share rồi Check lại.':count+'/2 thân bài đạt.';
+  return bodies+'<section class="answer-card" id="relation"><h2>Đối chiếu hai thân bài</h2><p role="status">'+message+'</p></section>';
+ }
  if(twoQuestions){
   const count=[1,2].filter(n=>state.steps[bodyKey(n,'topic')]?.status==='passed').length;
   return bodies+`<section class="answer-card" id="relation"><h2>${count===2?'Bạn đã hoàn thành Writing Lesson 4':'Kết quả dàn ý'}</h2><p>${count}/2 thân bài đạt.</p></section>`;
@@ -44,7 +51,7 @@ export function outlineSections(state,{field,comments,statusLabels,canContinueWr
 }
 
 export function outlineJourney(state){
- if(state.activity==='lesson4')return [['prompt','Đề bài','?',false],...[1,2].map(n=>['body'+n,'Thân bài '+n,n,state.steps[bodyKey(n,'topic')]?.status==='passed']),['relation','Kết quả',3,[1,2].every(n=>state.steps[bodyKey(n,'topic')]?.status==='passed')]]
+ if(['lesson4','lesson8'].includes(state.activity))return [['prompt','Đề bài','?',false],...[1,2].map(n=>['body'+n,'Thân bài '+n,n,state.steps[bodyKey(n,'topic')]?.status==='passed']),['relation','Kết quả',3,state.activity==='lesson8'?state.completed===true:[1,2].every(n=>state.steps[bodyKey(n,'topic')]?.status==='passed')]]
   .map(([target,title,number,done])=>`<button class="nav-item ${done?'done':''}" data-target="${target}"><span>${done?'✓':number}</span><span>${title}</span></button>`).join('');
  return [['prompt','Đề bài','?',false],['position','Quan điểm',1,!!state.responses.stance],
   ...[1,2].map(n=>['body'+n,'Thân bài '+n,n+1,state.steps[bodyKey(n,'topic')]?.status==='passed']),

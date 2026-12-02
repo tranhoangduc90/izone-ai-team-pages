@@ -9,8 +9,8 @@ const apiBase=handoff?.apiBase||(localPreview?location.origin+'/api/handout67/v1
 if(localPreview)globalThis.handout67ApiBase=apiBase;
 async function boot(){
  const activity=document.body.dataset.activity,view=document.body.dataset.view;
- const shareHomework=['lesson4','lesson6'].includes(activity);
- const fromVerifiedDocs=['lesson3','lesson4','lesson5','lesson6','lesson7'].includes(activity)&&view==='student'&&!!handoff?.verifiedDocsStudent;
+ const shareHomework=['lesson4','lesson6','lesson8'].includes(activity);
+ const fromVerifiedDocs=['lesson3','lesson4','lesson5','lesson6','lesson7','lesson8','lesson9'].includes(activity)&&view==='student'&&!!handoff?.verifiedDocsStudent;
  try{
   if(!/^lesson[1-9]\d*$/.test(activity)||!['student','teacher'].includes(view))throw new Error('ROUTE_INVALID');
   const [response,template]=await Promise.all([(handoff?.request||fetch)(apiBase+'/lessons/'+encodeURIComponent(activity),{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)}),fetch(new URL('./'+view+'.html?v=20261026-startup2',import.meta.url),{redirect:'error',signal:AbortSignal.timeout(15000)})]);
@@ -86,7 +86,7 @@ async function boot(){
   for(const el of document.querySelectorAll('[data-lesson-text]'))el.textContent=texts[el.dataset.lessonText];
   document.querySelector('[data-lesson-brand]')?.setAttribute('aria-label','IZONE Writing Lesson '+lesson.number);
   document.title=view==='teacher'?'Theo dõi Lesson '+lesson.number+' · IZONE Writing':shareHomework?lesson.title:'Lesson '+lesson.number+' · Writing · IZONE';
-  const editorVersion=activity==='lesson3'&&handoff?.fixedWritingBar?'20261202-lesson3-fixed-cta':activity==='lesson6'?'20261128-lesson6-completion':activity==='lesson7'?'20261202-lesson7-fixed-cta':shareHomework?'20261128-lesson7-writing':activity==='lesson5'?'20261202-lesson5-fixed-cta':lesson.outlineOnly||['opinion-v1','discussion-v1'].includes(lesson.preparationKind)
+  const editorVersion=activity==='lesson8'||activity==='lesson9'&&handoff?'20261202-fashion':activity==='lesson3'&&handoff?.fixedWritingBar?'20261202-lesson3-fixed-cta':activity==='lesson6'?'20261128-lesson6-completion':activity==='lesson7'?'20261202-lesson7-fixed-cta':shareHomework?'20261128-lesson7-writing':activity==='lesson5'?'20261202-lesson5-fixed-cta':lesson.outlineOnly||['opinion-v1','discussion-v1'].includes(lesson.preparationKind)
    ?'20261113-save-log-v1':'20261109-l3-v1&check=20261101-v1&poll=20261104-v1';
   const teacherVersion=activity==='lesson7'?'20261125-lesson7':activity==='lesson5'?'20261118-lesson5-writing':activity==='lesson4'?'20261117-teacher-library67':'20261109-l3-v1';
   await import(view==='teacher'?'../lesson5/teacher.js?v='+teacherVersion+'&startup=20261026-v2':'../lesson5-thu/app.js?v='+editorVersion);

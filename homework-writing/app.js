@@ -4,7 +4,7 @@ import {setupRichReview} from './rich-review.js';
 import {mountIntegratedReview,equalReview} from './integrated-review.js?v=20261130-feedback-notation';
 import {basicSubmissionError} from './submission-check.js';
 import {vietnameseWritingError} from './submission-language.js';
-import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentViewHtml, teacherListHtml, teacherReviewHtml, operatorViewHtml, operatorLibraryHtml, operatorReviewHtml } from './views.js?v=20261128-lesson7&prior=20261130-feedback-notation';
+import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentViewHtml, teacherListHtml, teacherReviewHtml, operatorViewHtml, operatorLibraryHtml, operatorReviewHtml } from './views.js?v=20261202-fashion&prior=20261130-feedback-notation';
 import { setupLoginForm } from './login-form.js';
 import { draftKey, loadBackup, saveBackup, flushBackups, listBackups } from './drafts.js';
 import { setupFeedbackCards } from './feedback-cards.js?v=20261130-feedback-notation';
@@ -20,14 +20,14 @@ import {handoutReadOnlyHtml,setupReadOnlyHandout} from './handout-view.js';
 import {setupStudentAlignment,alignmentTeacherQueueHtml,alignmentTeacherViewHtml} from './handout-alignment.js';
 import {setWriting67Scope} from './master170-writing67.js';
 import {setupSplitPanes} from './split-panes.js';
-import {approvedOutlineVersion,devHandoutUrl,isDevWritingEntry,linkedHandoutUrl} from './fast-food-dev-entry.js?v=20261128-lesson7&prior=20261118-lesson5';
+import {approvedOutlineVersion,devHandoutUrl,isDevWritingEntry,linkedHandoutUrl} from './fast-food-dev-entry.js?v=20261202-fashion&prior=20261118-lesson5';
 import {languageCards} from './language-cards.js';
 import {setupReviewHighlights} from './review-highlights.js';
 import {initialRevisionText,shouldRestoreRevisionBackup} from './revision-draft.js';
 import {highlightHtml} from './text-highlights.js';
 
 const $ = selector => document.querySelector(selector);
-import {guidedWritingExperience,splitWritingParts,joinWritingParts,wordCount} from './guided-writing.js?v=20261128-lesson7';
+import {guidedWritingExperience,splitWritingParts,splitFashionParts,joinWritingParts,wordCount} from './guided-writing.js?v=20261202-fashion';
 const lesson3Experience = assignment => assignment?.experience==='fast-food-introduction-v1'||guidedWritingExperience(assignment);
 function setLesson3Chrome(enabled){
   document.body.classList.toggle('fast-food-demo',enabled);
@@ -327,8 +327,8 @@ function renderStudent() {
   $('#refresh').onclick = () => openStudent(model.id, { resultSubmissionId: model.resultSubmissionId }).catch(showPageError);
   if ($('#student-home')) $('#student-home').onclick = () => studentWorkspace().catch(editorError);
   if (!locked()) {
-    const edit = () => { const current = model;const body2=$('#essay-body2');current.text=body2?joinWritingParts($('#essay').value,body2.value):$('#essay').value;studentAlignment?.draw(null);$('#essay').removeAttribute('aria-invalid');body2?.removeAttribute('aria-invalid'); if($('#editor-error').dataset.errorCode==='SUBMISSION_INVALID')$('#editor-error').replaceChildren(); updateWordCounts(current.text); persist().then(() => { if (model === current && !current.backupError) setSaveStatus('Đã lưu trên thiết bị này · chờ đồng bộ'); }); clearTimeout(saveTimer); saveTimer = setTimeout(() => saveDraft().catch(editorError), 1500); };
-    for(const field of document.querySelectorAll('#essay,#essay-body2'))field.oninput=edit;
+    const edit = () => { const current = model;const body2=$('#essay-body2');const conclusion=$('#essay-conclusion');current.text=body2?joinWritingParts($('#essay').value,body2.value,...(conclusion?[conclusion.value]:[])):$('#essay').value;conclusion?.removeAttribute('aria-invalid');studentAlignment?.draw(null);$('#essay').removeAttribute('aria-invalid');body2?.removeAttribute('aria-invalid'); if($('#editor-error').dataset.errorCode==='SUBMISSION_INVALID')$('#editor-error').replaceChildren(); updateWordCounts(current.text); persist().then(() => { if (model === current && !current.backupError) setSaveStatus('Đã lưu trên thiết bị này · chờ đồng bộ'); }); clearTimeout(saveTimer); saveTimer = setTimeout(() => saveDraft().catch(editorError), 1500); };
+    for(const field of document.querySelectorAll('#essay,#essay-body2,#essay-conclusion'))field.oninput=edit;
     $('#save').onclick = () => saveDraft().catch(editorError);
     $('#submit').onclick = () => submitDraft().catch(editorError);
     if(onlineAccess)$('#sample')?.closest('.demo-tool').remove();else $('#sample').onclick = () => { $('#essay').value = a.writingPart==='introduction' ? 'People is eating fast food more often, and it cause health problems when consumed too frequently. Some argue that banning it completely is the only solution. I disagree because a total ban would be hard to enforce and clearer nutrition labels could help people make healthier choices.' : 'People is interested in learning together. Students can share their ideas and support each other.'; $('#essay').dispatchEvent(new Event('input')); };
@@ -348,7 +348,7 @@ function renderStudent() {
 }
 function setEssayText(text){
   const body2=$('#essay-body2');
-  if(body2){const [intro,body]=splitWritingParts(text);$('#essay').value=intro;body2.value=body;}
+  if(body2){const conclusion=$('#essay-conclusion');const [intro,body,last]=conclusion?splitFashionParts(text):splitWritingParts(text);$('#essay').value=intro;body2.value=body;if(conclusion)conclusion.value=last;}
   else $('#essay').value=text;
   updateWordCounts(text);
 }
@@ -359,6 +359,8 @@ function updateWordCounts(text){
   if(body){
     $('#intro-word-count').textContent=wordCount($('#essay').value)+' từ';
     $('#body-word-count').textContent=wordCount(body.value)+' từ';
+    const conclusion=$('#essay-conclusion');
+    if(conclusion)$('#conclusion-word-count').textContent=wordCount(conclusion.value)+' từ';
   }
 }
 function deliveryHtml(rows) {
@@ -383,7 +385,7 @@ function editorError(e) {
   const panel=$('#editor-error');if(!panel)return;
   panel.dataset.errorCode=e.code||'';const progress=$('#submit-progress');if(progress)progress.textContent='';
   panel.innerHTML = `<div class="error-panel"><strong>${esc(e.message)}</strong>${e.details?.errors ? '<ul>' + e.details.errors.map(x => `<li>${esc(x.message)}</li>`).join('') + '</ul>' : ''}</div>`;
-  if(e.code==='SUBMISSION_INVALID'){panel.tabIndex=-1;panel.focus({preventScroll:true});panel.scrollIntoView({block:'nearest'});for(const field of document.querySelectorAll('#essay,#essay-body2'))field.setAttribute('aria-invalid','true');}
+  if(e.code==='SUBMISSION_INVALID'){panel.tabIndex=-1;panel.focus({preventScroll:true});panel.scrollIntoView({block:'nearest'});for(const field of document.querySelectorAll('#essay,#essay-body2,#essay-conclusion'))field.setAttribute('aria-invalid','true');}
 }
 function showConflict() {
   const current = model.conflict;
@@ -433,6 +435,13 @@ async function submitDraft() {
   const button = $('#submit'); button.disabled = true;
   try {
     await handoutEditor?.flush();await saveDraft(); if (gen !== generation || !model) return; const m = model;
+    const conclusion=$('#essay-conclusion');
+    const missing=conclusion&&[$('#essay'),$('#essay-body2'),conclusion].find(field=>!field.value.trim());
+    if(missing){
+      missing.setAttribute('aria-invalid','true');
+      missing.focus();
+      throw Error('Em hãy điền đủ Mở bài, Thân bài 1 và Kết bài.');
+    }
     const directError=vietnameseWritingError(m.text)||basicSubmissionError(m.text);
     if(directError)throw Object.assign(Error('Bài chưa được nhận.'),{code:'SUBMISSION_INVALID',details:{errors:[directError]}});
     if (m.text !== m.lastSavedText) throw Error('Hãy lưu hết nội dung trước khi nộp.');
@@ -456,8 +465,8 @@ async function submitDraft() {
     if (!compact) notice(m.kind === 'revision' ? 'Đã nhận bản sửa của em.' : 'Đã nhận bài hợp lệ và xếp hàng chấm.');
     await openStudent(m.id);
   } catch (e) {
-    if(['SUBMISSION_INVALID','HANDOUT_CHECK_REQUIRED','HANDOUT_CHECK_STALE','LESSON3_OUTLINE_NOT_CONFIRMED','LESSON5_OUTLINE_NOT_CONFIRMED','LESSON7_OUTLINE_NOT_CONFIRMED'].includes(e.code)&&gen===generation&&model){model.pendingSubmit=null;await persist();}
-    if((e.code==='LESSON3_OUTLINE_NOT_CONFIRMED'&&onlineAccess?.personal||e.code==='LESSON7_OUTLINE_NOT_CONFIRMED'&&onlineAccess)&&gen===generation&&model){
+    if(['SUBMISSION_INVALID','HANDOUT_CHECK_REQUIRED','HANDOUT_CHECK_STALE','LESSON3_OUTLINE_NOT_CONFIRMED','LESSON5_OUTLINE_NOT_CONFIRMED','LESSON7_OUTLINE_NOT_CONFIRMED','LESSON9_OUTLINE_NOT_CONFIRMED'].includes(e.code)&&gen===generation&&model){model.pendingSubmit=null;await persist();}
+    if((e.code==='LESSON3_OUTLINE_NOT_CONFIRMED'&&onlineAccess?.personal||['LESSON7_OUTLINE_NOT_CONFIRMED','LESSON9_OUTLINE_NOT_CONFIRMED'].includes(e.code)&&onlineAccess)&&gen===generation&&model){
       await persist();
       location.assign(linkedHandoutUrl(model.id,new URLSearchParams(location.search).get('documentId')));
       return;

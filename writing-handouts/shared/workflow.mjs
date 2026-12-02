@@ -14,7 +14,7 @@ export const validOutlineDirection=value=>typeof value==='string'&&Object.hasOwn
 export const LESSON6_STANCES={agree:'Đồng ý',disagree:'Không đồng ý',partly_agree:'Đồng ý một phần'};
 export const validOutlineStance=(s,value)=>s.activity==='lesson6'?typeof value==='string'&&Object.hasOwn(LESSON6_STANCES,value):validOutlineDirection(value);
 export function outlineRelation(s){
- if(s.activity==='lesson6')return s.relation||'waiting';
+ if(['lesson6','lesson8'].includes(s.activity))return s.relation||'waiting';
  const steps=[s.steps?.body1_topic,s.steps?.body2_topic];
  const stance=s.responses?.stance;
  if(!validOutlineDirection(stance)||steps.some(step=>step?.status!=='passed'||!validOutlineDirection(step.direction)))return 'waiting';

@@ -7,11 +7,11 @@ export function lesson7TransferEligible(offer, completed, version) {
   return completed && offer?.eligible === true && !offer.suspended && offer.version === version;
 }
 
-export function mountLesson6Completion(container) {
+export function mountLesson6Completion(container,number=6) {
   const notice = document.createElement('section');
   notice.className = 'answer-card homework-completion';
   const title = document.createElement('h2');
-  title.textContent = 'Bạn đã hoàn thành Homework Writing Lesson 6';
+  title.textContent = 'Bạn đã hoàn thành Homework Writing Lesson '+number;
   const detail = document.createElement('p');
   detail.textContent = 'Bài của bạn đã được lưu. Bạn có thể đóng trang này.';
   notice.append(title, detail);
@@ -19,37 +19,40 @@ export function mountLesson6Completion(container) {
 }
 
 // Keep the only Lesson 7 action immediately below the question, including on mobile.
-export function mountLesson7Transfer(prompt, transfer) {
+export const mountLesson7Transfer = (prompt,transfer) => mountOutlineTransfer(prompt,transfer,7);
+export const mountLesson9Transfer = (prompt,transfer) => mountOutlineTransfer(prompt,transfer,9);
+
+function mountOutlineTransfer(prompt, transfer, number) {
   const region = document.createElement('div');
   region.className = 'lesson5-bridge';
-  region.id = 'lesson7-transfer';
+  region.id = 'lesson'+number+'-transfer';
   region.hidden = true;
   const description = document.createElement('div');
   const title = document.createElement('strong');
-  title.textContent = 'Tiếp tục với Handout Lesson 7';
+  title.textContent = 'Tiếp tục với Handout Lesson '+number;
   const help = document.createElement('p');
-  help.textContent = 'Dùng các ý của Thân bài 2 để xây dàn ý A–X–B.';
+  help.textContent = 'Dùng các ý của Thân bài '+(number===9?1:2)+' để xây dàn ý A–X–B.';
   const status = document.createElement('span');
   status.setAttribute('role', 'status');
   description.append(title, help, status);
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'primary';
-  button.textContent = 'Luyện tập Handout Writing Lesson 7 →';
+  button.textContent = 'Luyện tập Handout Writing Lesson '+number+' →';
   region.append(description, button);
   prompt.after(region);
 
   button.addEventListener('click', async () => {
     if (region.hidden || button.disabled) return;
     button.disabled = true;
-    status.textContent = 'Đang chuyển ý sang Lesson 7…';
+    status.textContent = 'Đang chuyển ý sang Lesson '+number+'…';
     try { await transfer(); }
     catch (error) {
-      status.textContent = error.message === 'LESSON7_SOURCE_CHANGED'
+      status.textContent = error.message === 'LESSON'+number+'_SOURCE_CHANGED'
         ? 'Dàn ý Homework vừa thay đổi. Hãy xem lại rồi bấm chuyển lần nữa.'
-        : error.message === 'LESSON7_SOURCE_INCOMPLETE'
+        : error.message === 'LESSON'+number+'_SOURCE_INCOMPLETE'
           ? 'Dàn ý cần đạt lại phần đối chiếu trước khi chuyển.'
-          : 'Chưa chuyển được ý. Bài Lesson 6 đã lưu vẫn được giữ.';
+          : 'Chưa chuyển được ý. Bài Lesson '+(number-1)+' đã lưu vẫn được giữ.';
     } finally { button.disabled = false; }
   });
 

@@ -40,7 +40,7 @@ function showOpening() {
 
 async function start() {
   if (query.get('mode') !== 'student' || query.get('workspace') !== 'k67' ||
-      !['lesson4','lesson6','lesson7'].includes(activity) || !/^hw-k67-writing-lesson[46]-\d+$/.test(assignment || '') ||
+      !['lesson4','lesson6','lesson7','lesson8','lesson9'].includes(activity) || !/^hw-k67-writing-lesson[4689]-\d+$/.test(assignment || '') ||
       !(activity==='lesson7' ? docsContext : assignment.startsWith('hw-k67-writing-'+activity+'-')) || !/^[\w-]{20,200}$/.test(documentId || '')) {
     throw Object.assign(Error('WRITING_ENTRY_REQUIRED'), { status: 403 });
   }
@@ -70,18 +70,22 @@ async function start() {
       headers.set('X-HW-Csrf', session.csrf);
       return fetch(url, { ...options, headers });
     }
+    const writingUrl=new URL('../../homework-writing/',import.meta.url);
+    writingUrl.search=new URLSearchParams({mode:'student',assignment,documentId,workspace:'k67'});
     globalThis.handout67WritingHandoff = Object.freeze({
       apiBase, request, verifiedDocsStudent: studentRef, showOpeningError,
       lesson5Entry:selection=>access.lesson5Entry(selection),
       ...(activity==='lesson6'?{prepareLesson7}:{}),
       ...(activity==='lesson7'?{writingUrl:sourceUrl.href}:{}),
+      ...(activity==='lesson9'?{writingUrl:writingUrl.href,fixedWritingBar:true,reviewOutline:true,isCurrent:()=>access.isCurrent(stamp)}:{}),
       openingHost: root,
       finishOpening() {
         card.hidden = true;
         document.getElementById('lesson-access-style')?.remove();
       },
     });
-    await import(activity==='lesson6'?'../shared/loader.mjs?v=20261128-lesson6-completion':'../shared/loader.mjs?v=20261125-lesson7');
+    if(['lesson8','lesson9'].includes(activity))await import('../shared/loader.mjs?v=20261202-fashion');
+    else await import(activity==='lesson6'?'../shared/loader.mjs?v=20261128-lesson6-completion':'../shared/loader.mjs?v=20261125-lesson7');
   }
   await enter(await access.open(root));
 }
