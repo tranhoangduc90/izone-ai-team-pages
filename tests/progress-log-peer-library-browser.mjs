@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {randomInt,randomUUID} from 'node:crypto';
+import {once} from 'node:events';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -66,8 +67,13 @@ test('Kho giảng viên: lọc đúng nguồn, bảo toàn phiên và sao chép 
         window.switchAccount=next=>{library.clear();actor=next;return library.refresh()};
         window.ready=library.refresh();
       </script></body></html>`));
-    server=app.listen(0,'127.0.0.1');
-    await new Promise(resolve=>server.once('listening',resolve));
+    for(let attempt=0;attempt<5;attempt+=1){
+      // Windows đôi khi cấp cổng bị trình duyệt và fetch chặn khi dùng port 0.
+      const port=process.platform==='win32'?randomInt(49152,65536):0;
+      server=app.listen(port,'127.0.0.1');
+      try{await once(server,'listening');break;}
+      catch(error){if(error.code!=='EADDRINUSE'||attempt===4)throw error;}
+    }
     const base='http://127.0.0.1:'+server.address().port;
     async function seedDraft(code,title,author='author'){
       const {payload}=previewFormImport('type,prompt,options,answer,skill\nmcq,"Chọn A","[{""id"":""A"",""label"":""Đúng""},{""id"":""B"",""label"":""Sai""}]",A,listening');
