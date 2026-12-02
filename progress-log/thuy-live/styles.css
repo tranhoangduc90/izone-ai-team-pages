@@ -201,3 +201,6 @@
 .thuy-peer-worksheet .question-content h3{font-size:14px}.thuy-peer-worksheet .question-content+.question-content{border-top:1px solid var(--line)}
 @media(max-width:630px){.thuy-peer-library{padding:12px}.thuy-peer-filters{grid-template-columns:1fr}
 .thuy-peer-library table :is(thead th,td):nth-child(3){display:none}.thuy-peer-library td:last-child{padding-inline:4px}}
+
+.thuy-peer-worksheet .question{margin:0;padding:9px 0;min-width:0}
+.thuy-peer-worksheet .question-content{min-width:0}
