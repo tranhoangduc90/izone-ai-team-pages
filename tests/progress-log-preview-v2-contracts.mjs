@@ -31,9 +31,10 @@ test('V2 review: giữ prompt/help/options/inline/array/multiline/tự khai/đi�
   const detail=demoDetail('demo-student-0',5),html=reviewItems(detail);
   assert.equal((html.match(/data-review-item=/g)||[]).length,10);
   for(const text of ['The benefits of reading','A change in learning habits','Em cần tìm','trước khi quyết định','Câu chủ đề phải nêu ý chính.','Ý chính','Lựa chọn của em','6/10','Em cần đọc lại cả câu chứa bằng chứng.','Chưa chấm đúng/sai'])assert.ok(html.includes(text),text);
-  const first=detail.definition.blocks[0].items[0];first.helpText='Giữ nguyên <chỉ dẫn> & dấu.';first.displayNumber='1a';
-  detail.responses[first.itemVersionId]='<img src=x onerror=alert(1)>\nDòng thứ hai có dấu.';
-  const escaped=reviewItems(detail);assert.ok(escaped.includes('&lt;img'));assert.ok(!escaped.includes('<img'));
+  const freeText=detail.definition.blocks.flatMap(block=>block.items).find(item=>item.itemVersionId==='demo-reflection');
+  freeText.helpText='Giữ nguyên <chỉ dẫn> & dấu.';freeText.displayNumber='1a';
+  detail.responses[freeText.itemVersionId]='<ghi-chu> & nội dung\nDòng thứ hai có dấu.';
+  const escaped=reviewItems(detail);assert.ok(escaped.includes('&lt;ghi-chu&gt; &amp; nội dung'));assert.ok(!escaped.includes('<ghi-chu>'));
   assert.ok(escaped.includes('Giữ nguyên &lt;chỉ dẫn&gt; &amp; dấu.'));assert.ok(escaped.includes('1a'));
   detail.responses['demo-speaking']=['vocab'];
   assert.match(reviewItems(detail),/Không áp dụng cho lựa chọn của em/);

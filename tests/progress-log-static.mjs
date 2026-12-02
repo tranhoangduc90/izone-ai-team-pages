@@ -53,9 +53,10 @@ test('trang giảng viên chỉ soạn từ thư viện và override phải có 
   // Kho câu hỏi được tải tại bộ soạn, không còn chặn tải cổng lớp.
   assert.match(await source('teacher-form-library.js'), /\/teacher\/form-library/);
   assert.match(app, /\/teacher\/reflection-forms\/publish/);
-  assert.match(app, /attendanceOperationId = crypto\.randomUUID\(\)/);
-  assert.match(app, /operationId:\s*state\.attendanceOperationId/);
-  assert.match(app, /url\.hash = new URLSearchParams/);
+  assert.match(app, /operationId:\s*context\.operationId/);
+  assert.match(app, /const request = pending \|\|/);
+  assert.match(app, /state\.pendingAttendance\.set\(context\.key,request\)/);
+  assert.match(await source('student-assignment-link.js'), /url\.hash = new URLSearchParams/);
   assert.match(html, /PHÂN TÍCH CỦA HỆ THỐNG/);
   assert.match(html, /LỜI NHẮN THẬT TỪ GIẢNG VIÊN/);
   assert.match(app, /student\.latestReport/);
@@ -86,13 +87,13 @@ test('link học viên thiếu mã phiếu mở cổng chọn lớp và tên hi�
 });
 
 test('link sao chép từ dashboard mang mã phiếu để trang học viên mở được', async () => {
-  const [teacher, app] = await Promise.all([source('teacher.js'), source('app.js')]);
+  const [links, app] = await Promise.all([source('student-assignment-link.js'), source('app.js')]);
   const token = '00000000-0000-4000-8000-000000000001';
   const makeLink = vm.runInNewContext(
-    `${teacher.slice(teacher.indexOf('function studentLink('), teacher.indexOf('function selectedLibraryItems('))}\nstudentLink`,
-    { URL, URLSearchParams, THUY_UI:false, window: { location: { href: 'https://example.test/progress-log/teacher.html' } } }
+    `${links.slice(links.indexOf('function studentAssignmentLink('))}\nstudentAssignmentLink`,
+    { URL, URLSearchParams, window: { location: { href: 'https://example.test/progress-log/teacher.html' } } }
   );
-  const link = new URL(makeLink(token));
+  const link = new URL(makeLink(token,{thuy:false}));
   assert.equal(link.pathname, '/progress-log/');
   assert.equal(link.hash, `#assignment=${token}`);
   const readToken = vm.runInNewContext(
