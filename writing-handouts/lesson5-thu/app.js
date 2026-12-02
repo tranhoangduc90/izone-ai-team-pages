@@ -1,14 +1,14 @@
 import {createCheckFeedback,missingCheckFields} from '../../shared/writing-check-feedback.mjs?v=20261101-v1';
 import {createState,canEdit,available,ideaPassed} from '../lesson5-demo/core.mjs?v=20261109-l3-v1';
-import {createClient} from './client.mjs?v=20261125-lesson7';
-import {lesson6CompletionConfirmed,lesson7TransferEligible,mountLesson6Completion,mountLesson7Transfer} from '../shared/lesson7-transfer-ui.mjs?v=20261128-lesson6-completion';
+import {createClient} from './client.mjs?v=20261202-fashion';
+import {lesson6CompletionConfirmed,lesson7TransferEligible,mountLesson6Completion,mountLesson7Transfer,mountLesson9Transfer} from '../shared/lesson7-transfer-ui.mjs?v=20261202-fashion';
 import {renderJourney,renderProcessing,renderRecap} from './recovery-ui.mjs?v=20261109-l3-v1';
 import {savedContent,threadsView,approvalLabel,installStyles} from './features.mjs?v=20261007-1';
-import {workflowFor,isWhole,isMulti,isPrepared,isOpinion,isDiscussion,planFields,solutionsFor,AGREEMENT_LEVELS,requiredFields,preparationError,bodyView,bodyKey,bodyIndexOf,localKey} from '../shared/workflow.mjs?v=20261120-lesson6-writing';
+import {workflowFor,isWhole,isMulti,isPrepared,isOpinion,isDiscussion,planFields,solutionsFor,AGREEMENT_LEVELS,requiredFields,preparationError,bodyView,bodyKey,bodyIndexOf,localKey} from '../shared/workflow.mjs?v=20261202-fashion';
 import {renderMultiBodies,multiJourney} from '../shared/multi-body-ui.mjs?v=20261109-l3-v1';
-import {outlineSections,outlineJourney} from '../shared/body-outline-ui.mjs?v=20261120-lesson6-writing';
-import {mountLesson4Practice} from '../shared/lesson4-practice.mjs?v=20261120-lesson6-writing';
-import {isBodyOutline,outlineRelation,validOutlineStance} from '../shared/workflow.mjs?v=20261120-lesson6-writing';
+import {outlineSections,outlineJourney} from '../shared/body-outline-ui.mjs?v=20261202-fashion';
+import {mountLesson4Practice} from '../shared/lesson4-practice.mjs?v=20261202-fashion';
+import {isBodyOutline,outlineRelation,validOutlineStance} from '../shared/workflow.mjs?v=20261202-fashion';
 import {wholeSections} from '../shared/whole-chain-ui.mjs';
 import {createCourseStudentIdentity,requestMappingStudentIdentity} from '../../shared/course-student-identity.js?v=20261018-identity-v1';
 import {patchReadingView} from '../../shared/reading-view.mjs?v=20261113-outline-save-v1';
@@ -40,10 +40,12 @@ if(isOpinion(lesson)){labels.agreementLevel='Mức độ đồng ý với nhận
 const outline=isBodyOutline(lesson);
 const lesson6=lesson.activity==='lesson6';
 const lesson7=lesson.activity==='lesson7';
-const sharePractice=lesson.activity==='lesson4'||lesson6;
+const lesson8=lesson.activity==='lesson8';
+const lesson9=lesson.activity==='lesson9';
+const sharePractice=lesson.activity==='lesson4'||lesson6||lesson8;
 const lesson5=lesson.activity==='lesson5';
 const fixedOutlineWritingBar=lesson.activity==='lesson3'&&outline&&writingHandoff?.fixedWritingBar===true;
-const fixedWritingBar=fixedOutlineWritingBar||((lesson5||lesson7)&&writingHandoff?.fixedWritingBar===true);
+const fixedWritingBar=fixedOutlineWritingBar||((lesson5||lesson7||lesson9)&&writingHandoff?.fixedWritingBar===true);
 const homeworkTransferKey='izone-handout67:lesson5-homework-transfer';
 const homeworkResumeKey='izone-handout67:lesson5-homework-resume';
 const homeworkHelp='Mở Homework Lesson 4 từ Docs cá nhân và chọn “Đưa idea sang lesson 5”.';
@@ -118,8 +120,9 @@ function vocabulary(n){
 }
 
 // Chỉ biến thể mới vá vùng thay đổi; giữ node đang đọc khi kết quả nền cập nhật.
-function renderRegion(id,html){const node=$(id);if(!outline&&!isOpinion(lesson)&&!isDiscussion(lesson)&&!lesson7){node.innerHTML=html;return;}const template=document.createElement('template');template.innerHTML=html;patchReadingView(node,template.content);}
+function renderRegion(id,html){const node=$(id);if(!outline&&!isOpinion(lesson)&&!isDiscussion(lesson)&&!lesson7&&!lesson9){node.innerHTML=html;return;}const template=document.createElement('template');template.innerHTML=html;patchReadingView(node,template.content);}
 let docsProgress, docsRead, showLesson7Bridge;
+let fashionTargetReady=false,fashionTargetRead=null,fashionTransferRegion,fashionTargetCheckedAt=0,fashionChangedSourceRef;
 function render(){
   const replyDrafts=new Map([...document.querySelectorAll('[data-thread-reply]')].map(f=>[f.dataset.threadReply,{body:f.elements.body.value,id:f.dataset.replyId,sentBody:f.dataset.replyBody}]));
   const openSteps=[...document.querySelectorAll('details.prior-step[open]')].map(d=>d.id);
@@ -139,7 +142,7 @@ function render(){
   $('journey-nav').innerHTML=[['prompt','Đề bài','Đọc đề','?',false,true],['topic','Ý tưởng & Topic','Chốt cả hai idea','1',topicDone,true],['idea1','Lập luận ý 1',isWhole(lesson)?'Check cả chuỗi':'B → A → X','2',oneDone,topicDone],['idea2','Lập luận ý 2',isWhole(lesson)?'Check cả chuỗi':'B → A → X','3',twoDone,state.idea2Open]].map(([id,title,sub,num,done,enabled])=>`<button class="nav-item ${done?'done':''} ${id==='topic'&&!topicDone||id==='idea1'&&topicDone&&!oneDone||id==='idea2'&&state.idea2Open?'active':''}" data-target="${id}" ${enabled?'':'disabled'}><span>${done?'✓':num}</span><span>${title}<small>${sub}</small></span></button>`).join('');
   $('completion').hidden=!twoDone;
   if(twoDone)$('completion').innerHTML=renderRecap({...state,body:lesson.body||2});
-  if(fixedWritingBar)syncFixedWritingBar(twoDone&&!!writingHandoff?.writingUrl);
+  if(fixedWritingBar)syncFixedWritingBar(twoDone&&!!writingHandoff?.writingUrl&&(!lesson9||!outlineWritingAccessLost&&!conflict&&!Object.keys(dirty).length));
   if(!fixedWritingBar&&twoDone&&(lesson5||lesson7)&&writingHandoff?.writingUrl)$('completion').insertAdjacentHTML('afterbegin',lesson7?
    '<section class="next-idea"><div><strong>Dàn ý Thân bài 2 đã đạt.</strong><p>Dùng các ý đã chốt để viết Mở bài và Thân bài 2.</p><p id="lesson5-writing-error" role="status"></p></div><button type="button" id="lesson5-continue-writing" class="primary">Xác nhận dàn ý và sang viết →</button></section>':
    '<section class="next-idea"><div><strong>Dàn ý Thân bài 2 đã đạt.</strong><p>Em hãy viết đoạn văn dựa trên các ý đã chốt.</p><p id="lesson5-writing-error" role="status"></p></div><button type="button" id="lesson5-continue-writing" class="primary">Tiếp tục viết Thân bài 2 →</button></section>');
@@ -157,6 +160,65 @@ function render(){
   renderLesson4Progress();
   renderHomeworkIdeas();
   renderLesson7Transfer();
+  if(lesson.activity==='lesson8')renderFashionTransfer();
+  if(lesson.activity==='lesson9')renderFashionContext();
+}
+function renderFashionTransfer(){
+ const complete=lesson6CompletionConfirmed(state,conflict||Object.keys(dirty).length>0);
+ if(complete&&!fashionTargetRead&&Date.now()-fashionTargetCheckedAt>15000){
+  const ref=state.ref,epoch=generation;
+  const current=()=>ref===state.ref&&epoch===generation;
+  fashionTargetCheckedAt=Date.now();
+  fashionTargetRead=api.fashionTarget().then(result=>{
+   if(current())fashionTargetReady=result.available===true;
+  }).catch(()=>{
+   if(current())fashionTargetReady=false;
+  }).finally(()=>{
+   if(current()){fashionTargetRead=null;renderFashionTransfer();}
+  });
+ }
+ $('completion').hidden=!complete;
+ if(complete&&!$('completion').childElementCount)mountLesson6Completion($('completion'),8);
+ if(!fashionTransferRegion&&fashionTargetReady&&complete)fashionTransferRegion=mountLesson9Transfer($('prompt'),async()=>{
+  const ref=state.ref,epoch=generation,sourceVersion=state.version;
+  const current=()=>epoch===generation&&ref===state.ref&&sourceVersion===state.version&&
+    lesson6CompletionConfirmed(state,conflict||Object.keys(dirty).length>0);
+  if(!current())throw Error('LESSON9_SOURCE_CHANGED');
+  const reply=await api.transferFashion(ref,{sourceVersion,requestId:crypto.randomUUID()});
+  const url=new URL(reply.url);
+  const target=url.searchParams,source=new URLSearchParams(location.search).get('assignment');
+  if(url.origin!==location.origin||!url.pathname.endsWith('/writing-handouts/lesson9/')||
+    target.get('assignment')!==source.replace('writing-lesson8-','writing-lesson9-')||target.get('mode')!=='student'||
+    target.get('workspace')!=='k67'||!/^[-\w]{20,200}$/.test(target.get('documentId')||''))throw Error('HANDOFF_TARGET_CHANGED');
+  if(current())location.assign(url.href);
+ });
+ fashionTransferRegion?.({eligible:fashionTargetReady,version:state.version},complete,state.version);
+}
+function renderFashionContext(){
+ let region=$('fashion-ideas-source');
+ const context=state.fashionIdeas; if(!context){region?.remove();return;}
+ if(context.sourceChanged)fashionChangedSourceRef=state.ref;
+ if(!region){
+  region=document.createElement('aside');
+  region.id='fashion-ideas-source';
+  region.className='answer-card';
+  $('prompt').after(region);
+ }
+ const paragraphs=[
+  ['Thông điệp Why từ Lesson 8',context.whyMessage],
+  ['Tham chiếu cho Mở bài và Kết bài',[({positive:'Tích cực',negative:'Tiêu cực'})[context.effects?.stance],context.effects?.message,...(context.effects?.ideas||[])].filter(Boolean).join(' · ')],
+  ...(fashionChangedSourceRef===state.ref?[['Dàn ý đang xem','Lesson 8 đã thay đổi sau lần chuyển. Bài đang làm giữ các ý đã chuyển lúc đầu.']]:[]),
+ ];
+ for(const [index,[label,value]] of paragraphs.entries()){
+  if(!region.children[index]){
+   const line=document.createElement('p'),title=document.createElement('strong');
+   title.textContent=label+' · ';
+   line.append(title,document.createTextNode(''));
+   region.append(line);
+  }
+  const text=region.children[index].lastChild;
+  if(text.data!==value)text.data=value;
+ }
 }
 function renderLesson7Transfer(){
  if(!lesson6||!state.ref)return;
@@ -280,8 +342,8 @@ function renderLesson4Progress() {
  const steps=[state.steps.body1_topic,state.steps.body2_topic];
  const passed=steps.map(step=>step?.status==='passed');
  const count=passed.filter(Boolean).length;
- const complete=count===2&&(!lesson6||state.completed===true);
- const current=docsProgress?.ref===state.ref&&docsProgress.version===state.version&&(!lesson6||docsProgress.completed===complete)&&
+ const complete=count===2&&(!(lesson6||lesson8)||state.completed===true);
+ const current=docsProgress?.ref===state.ref&&docsProgress.version===state.version&&(!(lesson6||lesson8)||docsProgress.completed===complete)&&
   passed.every((value,n)=>docsProgress.passed?.[n]===value&&docsProgress.jobs?.[n]===(steps[n]?.history?.at(-1)?.jobRef||null));
  const synced=current&&docsProgress.state==='applied';
  const message=complete?(lesson6?'':'Bạn đã hoàn thành Writing Lesson '+lesson.number+'. Cả hai thân bài đều đạt.'):
@@ -323,8 +385,8 @@ let outlineWritingAccessLost=false;
 function syncFixedWritingBar(visible){
  if(!writingBar){
   if(!visible)return;
-  const title=fixedOutlineWritingBar?'Dàn ý hai thân bài đã đạt':'Dàn ý Thân bài 2 đã đạt';
-  const nextStep=fixedOutlineWritingBar?'Tiếp theo, viết Mở bài.':lesson5?'Tiếp theo, viết Thân bài 2.':'Tiếp theo, viết Mở bài và Thân bài 2.';
+  const title=fixedOutlineWritingBar?'Dàn ý hai thân bài đã đạt':lesson9?'Dàn ý Thân bài 1 đã đạt':'Dàn ý Thân bài 2 đã đạt';
+  const nextStep=fixedOutlineWritingBar?'Tiếp theo, viết Mở bài.':lesson5?'Tiếp theo, viết Thân bài 2.':lesson9?'Tiếp theo, viết Mở bài, Thân bài 1 và Kết bài.':'Tiếp theo, viết Mở bài và Thân bài 2.';
   const label=fixedOutlineWritingBar?'Xác nhận dàn ý và viết Mở bài':lesson5?'Tiếp tục viết Thân bài 2':'Xác nhận dàn ý và sang viết';
   writingBar=document.createElement('section');
   writingBar.className='lesson7-writing-bar';
@@ -354,10 +416,10 @@ function syncFixedWritingBar(visible){
 }
 function syncLesson5Writing(){
  const button=$('lesson5-continue-writing');
- if(!button||!(lesson5||lesson7)||!writingHandoff?.writingUrl||!ideaPassed(state,2))return;
+ if(!button||!(lesson5||lesson7||lesson9)||!writingHandoff?.writingUrl||!ideaPassed(state,2))return;
  button.onclick=()=>void continueLesson5Writing();
  const key=state.ref+':'+state.version;
- if(lesson7||writingHandoff.reviewOutline||triedLesson5Writing===key||conflict||Object.keys(dirty).length)return;
+ if(lesson7||lesson9||writingHandoff.reviewOutline||triedLesson5Writing===key||conflict||Object.keys(dirty).length)return;
  triedLesson5Writing=key;
  queueMicrotask(()=>void continueLesson5Writing());
 }
@@ -367,11 +429,13 @@ async function continueLesson5Writing(){
  writingHandoffInFlight=true;
  try{
   if(!await flush()||epoch!==generation||ref!==state.ref||!ideaPassed(state,2))return;
-  const result=await api.handoff(ref,{baseVersion:state.version});
-  if(epoch!==generation||ref!==state.ref)return;
+  const baseVersion=state.version,mutation=mutationVersion;
+  const result=await api.handoff(ref,{baseVersion});
+  if(epoch!==generation||ref!==state.ref||lesson9&&(state.version!==baseVersion||mutationVersion!==mutation||Object.keys(dirty).length||conflict||outlineWritingAccessLost||!writingHandoff.isCurrent()))return;
   if(result.url!==writingHandoff.writingUrl)throw Error('HANDOFF_TARGET_CHANGED');
   location.assign(result.url);
- }catch{
+ }catch(failure){
+  if(lesson9&&[401,403].includes(failure.status)){outlineWritingAccessLost=true;syncFixedWritingBar(false);return;}
   const error=$('lesson5-writing-error');
   if(epoch===generation&&error)error.textContent=fixedWritingBar
    ? 'Chưa mở được màn viết. Hãy bấm lại để thử.'
@@ -484,6 +548,7 @@ function handoutAccessLost(){
   generation++;clearTimeout(pollTimer);clearTimeout(saveTimer);api.setToken('');
   window.dispatchEvent(new Event('reading67:access-revoked'));
   if(lesson6){$('completion').hidden=true;showLesson7Bridge?.(null,false);}
+  if(lesson8){$('completion').hidden=true;fashionTargetReady=false;fashionTransferRegion?.(null,false);}
   const workspace=$('workspace');
   workspace.querySelector('.share-practice')?.setAttribute('hidden','');
   workspace.querySelector('.reading-practice-gate')?.setAttribute('hidden','');
@@ -492,6 +557,7 @@ function handoutAccessLost(){
   return;
  }
  if(fixedOutlineWritingBar){outlineWritingAccessLost=true;syncWritingPrompt();}
+ if(lesson9){outlineWritingAccessLost=true;syncFixedWritingBar(false);}
  const link=document.createElement('a');
  link.href=writingHandoff.writingUrl;link.textContent='Về cửa vào Writing';
  note('Phiên không còn quyền mở dàn ý. Bài đã lưu vẫn được giữ. ');
@@ -583,6 +649,7 @@ async function startLesson5Verified(classRef,studentRef,isCurrent){
 }
 function displayHandout(result){
  outlineWritingAccessLost=false;
+ if(lesson8){fashionTargetCheckedAt=0;fashionTargetReady=false;fashionTargetRead=null;fashionTransferRegion?.(null,false);}
  api.setToken(result.token);pollEtag=undefined;docsProgress=null;docsRead=null;dirty={};conflict=false;busy=false;saveInFlight=false;editingLocked=false;serial=Promise.resolve();state=result.session;
  $('learner-label').textContent=names[student];show('workspace');render();note('');$('read-latest').hidden=true;
  if(sharePractice){
@@ -596,7 +663,14 @@ function displayHandout(result){
    }
   };
   mountLesson4Practice($('workspace'),{ref,flush,
-   practice:()=>scoped(()=>api.practice(ref)),savePractice:body=>scoped(()=>api.savePractice(ref,body))},lesson.activity);
+   practice:()=>scoped(()=>api.practice(ref)),savePractice:body=>scoped(async()=>{
+    const result=await api.savePractice(ref,body);
+    if(lesson8&&epoch===generation&&state.ref===ref&&result.status!=='accepted'){
+     apply({...state,practice:result,completed:false,relation:'waiting'});
+     schedulePoll();
+    }
+    return result;
+   })},lesson.activity);
  }
  $('save-state').textContent='Đã mở bài từ máy chủ';
  try{$('restore-draft').hidden=!readDraft();}catch{$('restore-draft').hidden=true;}
@@ -734,6 +808,8 @@ $('workspace').addEventListener('input',event=>{
  const field=event.target.dataset.field,key=ORDER.find(k=>FIELDS[k].includes(field));if(!field||editingLocked||conflict||!canChangeField(field))return;
  state.responses[field]=event.target.value;dirty[field]=event.target.value;keepDraft();checkFeedback.sync(state.responses,state.ref);$('save-state').textContent='Đang lưu…';clearTimeout(saveTimer);saveTimer=setTimeout(()=>void flush(),600);
  if(lesson6)renderLesson7Transfer();
+  if(lesson8)renderFashionTransfer();
+  if(lesson9&&outlineWritingAccessLost)syncFixedWritingBar(false);
  if(fixedOutlineWritingBar)syncWritingPrompt();
  const count=document.querySelector(`[data-count="${key}"]`);if(count)count.textContent=FIELDS[key].reduce((total,f)=>total+state.responses[f].trim().split(/\s+/).filter(Boolean).length,0)+' từ';
 });

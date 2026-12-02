@@ -1,5 +1,6 @@
 export const lesson7Experience = assignment => assignment?.experience==='lesson7-information-writing-v1';
-export const guidedWritingExperience = assignment => assignment?.experience==='lesson5-consumerism-body-v1'||lesson7Experience(assignment);
+export const lesson9Experience = assignment => assignment?.experience==='lesson9-fashion-writing-v1';
+export const guidedWritingExperience = assignment => assignment?.experience==='lesson5-consumerism-body-v1'||lesson7Experience(assignment)||lesson9Experience(assignment);
 
 export const wordCount=text=>text.trim()?text.trim().split(/\s+/u).length:0;
 
@@ -8,7 +9,12 @@ export function splitWritingParts(text) {
   return separator<0?[text,'']:[text.slice(0,separator),text.slice(separator+2)];
 }
 
-export function joinWritingParts(intro,body2) {
+export function splitFashionParts(text) {
+  const [intro,rest]=splitWritingParts(text);
+  return [intro,...splitWritingParts(rest)];
+}
+
+export function joinWritingParts(...parts) {
   const paragraph=value=>value.replace(/\r\n/g,'\n').replace(/\n[\t ]*\n+/g,'\n').trim();
-  return paragraph(intro)+'\n\n'+paragraph(body2);
+  return parts.map(paragraph).join('\n\n');
 }

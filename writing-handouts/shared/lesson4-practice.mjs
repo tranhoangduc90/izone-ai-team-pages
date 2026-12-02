@@ -14,7 +14,7 @@ const card = (number,starter) => `<section class="share-practice" aria-labelledb
 </section>`;
 
 export function mountLesson4Practice(workspace, client, activity = 'lesson4') {
-  const number = activity === 'lesson6' ? 6 : 4;
+  const number = activity === 'lesson8' ? 8 : activity === 'lesson6' ? 6 : 4;
   const starter = 'https://ducizone.short.gy/writing_lesson_' + number;
   if (!workspace.querySelector('.reading-practice-gate')) {
     const layout = workspace.querySelector('.layout');
