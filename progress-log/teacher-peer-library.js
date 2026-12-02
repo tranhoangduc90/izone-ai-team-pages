@@ -19,8 +19,10 @@ const titleFor=entry=>entry.title||'Phiếu chưa đặt tên';
 const scopeTitle=entry=>'Khóa '+entry.courseCode;
 
 function question(item){
-  const parsed=questionPresentation(item),container=node('div','','question-content');
-  container.append(node('h3','Câu '+parsed.number+' · '+parsed.title));
+  const parsed=questionPresentation(item),wrapper=node('div','','question thuy-peer-question');
+  const container=node('div','','question-content');
+  wrapper.append(node('span','Câu '+parsed.number,'question-number'),container);
+  container.append(node('h3',parsed.title));
   if(item.helpText)container.append(node('p',item.helpText,'help'));
   if(item.interactionConfig?.hintText){
     const hint=node('details');
@@ -29,10 +31,14 @@ function question(item){
   }
   if(item.layoutType==='keyword_selection'){
     container.append(keywordSelection(item,undefined,controls.onChange));
-    return container;
+    return wrapper;
   }
-  if(item.interactionConfig?.tableLayout){container.append(docsSourceTable(item,controls));return container;}
+  if(item.interactionConfig?.tableLayout){container.append(docsSourceTable(item,controls));return wrapper;}
   const config=item.interactionConfig||{};
+  if(item.interactionType==='number_score'&&Number.isFinite(config.max))
+    container.append(node('p','Số câu tối đa: '+config.max+(config.unit?' '+config.unit:''),'help'));
+  if(item.layoutType==='reasoning_chain_completion')
+    container.append(node('p',config.beforeText+' → ______ → '+config.afterText,'help'));
   for(const line of config.sentenceLines||[]){
     const parts=line.parts||[];
     container.append(node('p',parts.join(' ______ '),'help'));
@@ -45,7 +51,7 @@ function question(item){
     for(const option of item.options)options.append(node('li',option.label));
     container.append(options);
   }
-  return container;
+  return wrapper;
 }
 
 function renderItems(items){
@@ -189,8 +195,13 @@ export function createTeacherPeerLibrary({request,getCourse,onRevoked,openDraft}
       body.replaceChildren(node('h3',titleFor(detail)),node('p',
         [detail.teacher.name,scopeTitle(detail),'Bản '+detail.revision,'Chỉ đọc'].join(' · '),'help'),
         worksheet(detail.definition));
-      const copy=button('Sao chép vào Kho cá nhân',()=>copyDialog(detail,copy,modal,opener),'button primary');
-      body.append(copy);
+      const historical=detail.definition.blocks.some(block=>block.items.some(item=>item.layoutType==='keyword_selection'));
+      if(historical){
+        body.append(node('p','Bài có dạng Gạch chân từ khóa đã ngừng hỗ trợ soạn. Bản gốc vẫn có thể xem.','help'));
+      }else{
+        const copy=button('Sao chép vào Kho cá nhân',()=>copyDialog(detail,copy,modal,opener),'button primary');
+        body.append(copy);
+      }
     }catch(error){
       if(!modal.open||current!==session||fail(error))return;
       message.textContent='Chưa mở được bài: '+error.message;
