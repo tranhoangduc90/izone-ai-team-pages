@@ -75,12 +75,28 @@ window.ListeningReview = (() => {
     const renderReplay=q.optionReplay[selected?.option]||q.replay;
     raw.innerHTML=context.renderContent(e);
     const analysis=raw.content.querySelector('.explanation-analysis');
-    // Cả trích dẫn phương án sai vẫn giữ nguyên lời giải và có đúng đoạn nghe riêng.
+    // Reuse existing option blocks. Authored explanations keep their rich analysis and receive the replay links below it.
+    const placed=new Set();
     for(const option of e.options||[]){
       if(option.correct)continue;
       const groups=q.optionReplay[option.letter]||[];
       const quote=analysis.querySelector(`[data-option="${option.letter}"] blockquote`);
-      if(quote&&groups.length)quote.innerHTML=pieces(groups);
+      if(quote&&groups.length){
+        quote.innerHTML=pieces(groups);
+        placed.add(option.letter);
+      }
+    }
+    const unplaced=Object.entries(q.optionReplay).filter(([letter,clips])=>
+      clips.length&&!placed.has(letter)&&!e.answer.includes(letter));
+    if(unplaced.length){
+      const group=data.definition.groups?.find(item=>number>=item.start&&number<=item.end);
+      const question=group?.questions?.find(item=>Number(item.n)===number);
+      const options=question?.options||group?.options||[];
+      const evidence=unplaced.map(([letter,clips])=>{
+        const label=options.find(option=>option.value===letter)?.text;
+        return `<section class="explanation-option" data-option="${escape(letter)}"><header><span class="cbt-choice-letter">${escape(letter)}</span><strong>${escape(label||`Phương án ${letter}`)}</strong></header><div class="explanation-option-body">${pieces(clips)}</div></section>`;
+      }).join('');
+      analysis.insertAdjacentHTML('beforeend',`<h4>Nghe dẫn chứng loại phương án</h4><div class="explanation-options">${evidence}</div>`);
     }
     const prompt=[e.prompt];if(e.kind==='mcq'&&e.options?.find(o=>o.correct))prompt.push(e.options.find(o=>o.correct).label);
     const answer=e.answer.join(' / '),row=a.result.rows.find(r=>r.number===number);

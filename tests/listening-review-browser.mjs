@@ -25,14 +25,14 @@ before(async()=>{
 });
 after(async()=>{await fs.writeFile(path.join(out,'browser-results.json'),JSON.stringify(records,null,2));await browser?.close();await site?.close();});
 
-async function fixture(t,{lessonNumber=8,teacher=false,delay=0,denied=false,submitted=true,nativeContext,overlap=false}={}){
+async function fixture(t,{lessonNumber=8,teacher=false,delay=0,denied=false,submitted=true,nativeContext,overlap=false,authoredOptions=false}={}){
   const file=lessonNumber===8?'science-experiment-0454a5b56ce8e764.mp3':'inclusive-design-b0220f6be93db9e2.mp3';
   const bytes=await fs.readFile(path.join(root,'listening-practice/audio-assets',file)),sha256=hash(bytes);
   const code=lessonNumber===8?'67-practice-listening_mcq_flowchart':'67-practice-listening_c20_t3_p4_inclusive_design';
   const ids=Array.from({length:10},(_,i)=>i+(lessonNumber===8?21:31));
   const lesson=lessonNumber===10?{authored:true,code,lesson:10,title:'Inclusive design',book:20,test:3,part:4,
     questionIds:ids.map(String),audioMs:486322,reviewMs:120000,totalMs:606322,
-    groups:[{id:'notes',kind:'completion',label:'Note Completion',start:31,end:40,instruction:'ONE WORD ONLY'}]}:undefined;
+    groups:[{id:'notes',kind:authoredOptions?'mcq':'completion',label:authoredOptions?'Multiple Choice':'Note Completion',start:31,end:40,instruction:'ONE WORD ONLY'}]}:undefined;
   const manifest={envelopeVersion:'MP3',assetVersion:'sha256-'+sha256,sha256,byteLength:bytes.length,
     encryptedByteLength:bytes.length,chunkSize:1048576,
     url:`https://tranhoangduc90.github.io/izone-ai-team-pages/listening-practice/audio-assets/${file}`,
@@ -51,6 +51,10 @@ async function fixture(t,{lessonNumber=8,teacher=false,delay=0,denied=false,subm
       reason:[paragraph('Lý do minh họa')],evidence:[paragraph('Dẫn chứng giả')]})):undefined}]));
   const segment=(n,id)=>({id,question:n,startMs:1000,endMs:1400,wordStart:0,wordEnd:1,marks:{},paragraphs:[paragraph('Dẫn chứng minh họa')],option:'A'});
   const questions=Object.fromEntries(ids.map(n=>[n,{replay:[segment(n,'clip-'+n)],optionReplay:lessonNumber===8&&n<=25?{B:[{...segment(n,'wrong-'+n),option:'B'}]}:{}}]));
+  if(authoredOptions){
+    entries[ids[0]].kind='mcq';
+    questions[ids[0]].optionReplay={A:[segment(ids[0],'correct-authored')],B:[{...segment(ids[0],'wrong-authored'),option:'B'}]};
+  }
   const words=[{word:'Transcript minh họa',start:1,end:1.4}];
   if(overlap){
     words.splice(0,1,{word:'Đoạn đầu ',start:1,end:1.1},
@@ -65,7 +69,8 @@ async function fixture(t,{lessonNumber=8,teacher=false,delay=0,denied=false,subm
     reviewAudioUrl:(teacher?'teacher/':'')+'review-audio/'+(teacher?attempt.submissionId:attempt.id),
     definition:{authored:lessonNumber===10,audio:{sha256},lesson,
       mcq:ids.filter(n=>n<=25).map(n=>({n,text:'Câu hỏi giả',options:['Một','Hai','Ba']})),bank:[['A','Lựa chọn A']],flow:[],
-      groups:lesson?.groups.map(g=>({...g,questions:ids.map(n=>({n,text:'Câu hỏi giả'}))}))},explanations:{entries}};
+      groups:lesson?.groups.map(g=>({...g,questions:ids.map(n=>({n,text:'Câu hỏi giả',
+        options:authoredOptions?[{value:'A',text:'Phương án đúng'},{value:'B',text:'Phương án cần loại'}]:undefined}))}))},explanations:{entries}};
   const ctx=nativeContext||await browser.newContext({viewport:{width:1440,height:1000}}),page=await ctx.newPage();
   t.after(()=>nativeContext?page.close():ctx.close());page.setDefaultTimeout(10000);const errors=[],requests=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -172,6 +177,19 @@ test('overlapping clips highlight the selected nested range in the transcript',a
   const transcript=f.page.locator('.explanation-dialog-passage-scroll');
   assert.equal(await transcript.locator('[data-evidence-id="nested"]').allTextContents().then(words=>words.join('')), 'Vùng clip con');
   assert.equal(await transcript.locator('[data-evidence-id="parent"]').count(),2);
+  assert.deepEqual(f.errors,[]);
+});
+test('authored explanations link the available wrong option to its own playable evidence',async t=>{
+  const f=await fixture(t,{lessonNumber:10,authoredOptions:true});
+  await f.enter();await f.ready();await f.open();
+  const panel=f.page.locator('.explanation-dialog-analysis');
+  const wrongOption=panel.locator('[data-option="B"]');
+  assert.equal(await wrongOption.count(),1);
+  assert.equal(await wrongOption.locator('header strong').textContent(),'Phương án cần loại');
+  assert.match(await panel.innerText(),/Giải thích minh họa/);
+  assert.equal(await panel.locator('[data-replay="correct-authored"]').count(),0);
+  await f.play('[data-replay="wrong-authored"]');
+  assert.equal(await f.page.locator('.explanation-dialog-passage-scroll [data-evidence-id="wrong-authored"]').count(),1);
   assert.deepEqual(f.errors,[]);
 });
 test('click during background load joins it; changing question discards the old play intent',async t=>{
