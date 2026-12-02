@@ -42,7 +42,8 @@ const lesson6=lesson.activity==='lesson6';
 const lesson7=lesson.activity==='lesson7';
 const sharePractice=lesson.activity==='lesson4'||lesson6;
 const lesson5=lesson.activity==='lesson5';
-const fixedWritingBar=(lesson5||lesson7)&&writingHandoff?.fixedWritingBar===true;
+const fixedOutlineWritingBar=lesson.activity==='lesson3'&&outline&&writingHandoff?.fixedWritingBar===true;
+const fixedWritingBar=fixedOutlineWritingBar||((lesson5||lesson7)&&writingHandoff?.fixedWritingBar===true);
 const homeworkTransferKey='izone-handout67:lesson5-homework-transfer';
 const homeworkResumeKey='izone-handout67:lesson5-homework-resume';
 const homeworkHelp='Mở Homework Lesson 4 từ Docs cá nhân và chọn “Đưa idea sang lesson 5”.';
@@ -124,7 +125,7 @@ function render(){
   const openSteps=[...document.querySelectorAll('details.prior-step[open]')].map(d=>d.id);
   const historyStates=new Map([...document.querySelectorAll('details.comment.history[data-history]')].map(d=>[d.dataset.history,d.open]));
   if(outline){
-   renderRegion('sections',outlineSections(state,{field,comments,statusLabels,canContinueWriting:!!writingHandoff&&!sharePractice}));
+   renderRegion('sections',outlineSections(state,{field,comments,statusLabels,canContinueWriting:!!writingHandoff&&!sharePractice&&!fixedOutlineWritingBar}));
    renderRegion('journey-nav',outlineJourney(state));
    if(!lesson6)$('completion').hidden=true;
   }else if(isMulti(lesson)){
@@ -318,11 +319,13 @@ let writingPrompt,acknowledgedWriting,writingHandoffInFlight=false;
 let triedLesson5Writing='';
 let writingBar;
 let writingBarRef;
+let outlineWritingAccessLost=false;
 function syncFixedWritingBar(visible){
  if(!writingBar){
   if(!visible)return;
-  const nextStep=lesson5?'Tiếp theo, viết Thân bài 2.':'Tiếp theo, viết Mở bài và Thân bài 2.';
-  const label=lesson5?'Tiếp tục viết Thân bài 2':'Xác nhận dàn ý và sang viết';
+  const title=fixedOutlineWritingBar?'Dàn ý hai thân bài đã đạt':'Dàn ý Thân bài 2 đã đạt';
+  const nextStep=fixedOutlineWritingBar?'Tiếp theo, viết Mở bài.':lesson5?'Tiếp theo, viết Thân bài 2.':'Tiếp theo, viết Mở bài và Thân bài 2.';
+  const label=fixedOutlineWritingBar?'Xác nhận dàn ý và viết Mở bài':lesson5?'Tiếp tục viết Thân bài 2':'Xác nhận dàn ý và sang viết';
   writingBar=document.createElement('section');
   writingBar.className='lesson7-writing-bar';
   writingBar.setAttribute('aria-labelledby','lesson7-writing-title');
@@ -331,12 +334,12 @@ function syncFixedWritingBar(visible){
     <div class="lesson7-writing-message">
      <span class="lesson7-writing-check" aria-hidden="true">✓</span>
      <div>
-      <p id="lesson7-writing-title">Dàn ý Thân bài 2 đã đạt</p>
+      <p id="lesson7-writing-title">${title}</p>
       <p class="lesson7-writing-detail">${nextStep}</p>
       <p id="lesson5-writing-error" role="status"></p>
      </div>
     </div>
-    <button type="button" id="lesson5-continue-writing" class="primary">
+    <button type="button" id="lesson5-continue-writing" class="primary" ${fixedOutlineWritingBar?'data-continue-writing':''}>
      ${label} <span aria-hidden="true">→</span>
     </button>
    </div>`;
@@ -375,9 +378,16 @@ async function continueLesson5Writing(){
    : 'Chưa mở được màn viết. Em hãy bấm Tiếp tục viết để thử lại.';
  }finally{writingHandoffInFlight=false;}
 }
+function outlineWritingReady(){
+ return state.ref&&outlineRelation(state)==='passed'&&!Object.keys(dirty).length&&!conflict&&!outlineWritingAccessLost;
+}
 function syncWritingPrompt(force=false){
  if(!outline||!writingHandoff||sharePractice)return;
- const ready=state.ref&&outlineRelation(state)==='passed'&&!Object.keys(dirty).length&&!conflict;
+ const ready=outlineWritingReady();
+ if(fixedOutlineWritingBar){
+  syncFixedWritingBar(ready&&!!writingHandoff.writingUrl);
+  return;
+ }
  if(!ready){
   if(writingPrompt?.open&&!writingHandoffInFlight)writingPrompt.close();
   return;
@@ -392,7 +402,8 @@ function syncWritingPrompt(force=false){
   writingPrompt.setAttribute('aria-labelledby','outline-writing-prompt-title');
   writingPrompt.innerHTML='<h2 id="outline-writing-prompt-title">Nội dung 2 thân bài đã đạt chuẩn. Hãy viết mở bài dựa trên các nội dung này.</h2><p role="alert" hidden></p><button type="button" class="primary" autofocus>Xác nhận</button>';
   writingPrompt.addEventListener('cancel',event=>event.preventDefault());
-  writingPrompt.querySelector('button').addEventListener('click',confirmWritingHandoff);
+  const button=writingPrompt.querySelector('button'),error=writingPrompt.querySelector('[role="alert"]');
+  button.addEventListener('click',()=>void confirmWritingHandoff(button,error));
   document.body.append(writingPrompt);
  }
  if(!writingPrompt.open){
@@ -400,23 +411,29 @@ function syncWritingPrompt(force=false){
   writingPrompt.showModal();
  }
 }
-async function confirmWritingHandoff(){
- if(writingHandoffInFlight)return;
- const epoch=generation,button=writingPrompt.querySelector('button'),error=writingPrompt.querySelector('[role="alert"]');
+async function confirmWritingHandoff(button,error){
+ if(writingHandoffInFlight||(fixedOutlineWritingBar&&!outlineWritingReady()))return;
+ const epoch=generation,ref=state.ref;
+ let approvedVersion,approvedMutation;
+ const sameSession=()=>epoch===generation&&ref===state.ref;
+ const sameOutline=()=>!fixedOutlineWritingBar||(outlineWritingReady()&&
+  (approvedVersion===undefined||(state.version===approvedVersion&&mutationVersion===approvedMutation)));
  writingHandoffInFlight=true;button.disabled=true;error.hidden=true;
  try{
-  if(!await flush()||epoch!==generation||outlineRelation(state)!=='passed')throw Error('OUTLINE_NOT_READY');
-  const approvedVersion=state.version;
-  const result=await api.handoff(state.ref,{baseVersion:approvedVersion});
-  if(epoch!==generation)return;
+  if(!await flush()||!sameSession()||outlineRelation(state)!=='passed'||!sameOutline())throw Error('OUTLINE_NOT_READY');
+  approvedVersion=state.version;approvedMutation=mutationVersion;
+  const result=await api.handoff(ref,{baseVersion:approvedVersion});
+  if(!sameSession()||!sameOutline())return;
   if(result.url!==writingHandoff.writingUrl)throw Error('HANDOFF_TARGET_CHANGED');
   writingHandoff.rememberVersion?.(approvedVersion);
   acknowledgedWriting='handout-writing-ack:'+state.ref+':'+approvedVersion;
   try{sessionStorage.setItem(acknowledgedWriting,'1');}catch{}
   location.assign(result.url);
- }catch{
-  if(epoch!==generation)return;
-  error.textContent='Chưa mở được màn viết. Hãy bấm Xác nhận để thử lại.';
+ }catch(cause){
+  if(!sameSession())return;
+  if(fixedOutlineWritingBar&&[401,403].includes(cause.status)){handoutAccessLost();return;}
+  if(!sameOutline())return;
+  error.textContent=fixedOutlineWritingBar?'Chưa mở được màn viết. Hãy bấm lại để thử.':'Chưa mở được màn viết. Hãy bấm Xác nhận để thử lại.';
   error.hidden=false;
  }finally{writingHandoffInFlight=false;button.disabled=false;}
 }
@@ -474,6 +491,7 @@ function handoutAccessLost(){
   note('Phiên không còn quyền mở dàn ý. Hãy mở lại từ Docs cá nhân của bạn.');
   return;
  }
+ if(fixedOutlineWritingBar){outlineWritingAccessLost=true;syncWritingPrompt();}
  const link=document.createElement('a');
  link.href=writingHandoff.writingUrl;link.textContent='Về cửa vào Writing';
  note('Phiên không còn quyền mở dàn ý. Bài đã lưu vẫn được giữ. ');
@@ -493,6 +511,7 @@ function failure(error){
  else if(error.status===401){note('Phiên đã hết hạn. Hãy chọn lại tên để mở bài đã lưu.');message('Bài đã lưu trên máy chủ vẫn được giữ.');}
  else {note('Chưa kết nối được máy chủ. Nháp vẫn được giữ trên thiết bị; bạn có thể thử lại.');}
  $('save-state').textContent='Có nháp chưa lưu';
+ if(fixedOutlineWritingBar)syncWritingPrompt();
 }
 async function flush(){
  clearTimeout(saveTimer);
@@ -563,6 +582,7 @@ async function startLesson5Verified(classRef,studentRef,isCurrent){
  return true;
 }
 function displayHandout(result){
+ outlineWritingAccessLost=false;
  api.setToken(result.token);pollEtag=undefined;docsProgress=null;docsRead=null;dirty={};conflict=false;busy=false;saveInFlight=false;editingLocked=false;serial=Promise.resolve();state=result.session;
  $('learner-label').textContent=names[student];show('workspace');render();note('');$('read-latest').hidden=true;
  if(sharePractice){
@@ -714,6 +734,7 @@ $('workspace').addEventListener('input',event=>{
  const field=event.target.dataset.field,key=ORDER.find(k=>FIELDS[k].includes(field));if(!field||editingLocked||conflict||!canChangeField(field))return;
  state.responses[field]=event.target.value;dirty[field]=event.target.value;keepDraft();checkFeedback.sync(state.responses,state.ref);$('save-state').textContent='Đang lưu…';clearTimeout(saveTimer);saveTimer=setTimeout(()=>void flush(),600);
  if(lesson6)renderLesson7Transfer();
+ if(fixedOutlineWritingBar)syncWritingPrompt();
  const count=document.querySelector(`[data-count="${key}"]`);if(count)count.textContent=FIELDS[key].reduce((total,f)=>total+state.responses[f].trim().split(/\s+/).filter(Boolean).length,0)+' từ';
 });
 $('workspace').addEventListener('click',async event=>{
@@ -726,7 +747,11 @@ $('workspace').addEventListener('click',async event=>{
   const input=$('field-'+button.dataset.outlineFocus);
   input?.focus({preventScroll:true});input?.scrollIntoView({block:'center'});return;
  }
- if(writingHandoff&&outline&&button.hasAttribute('data-continue-writing')){syncWritingPrompt(true);return;}
+ if(writingHandoff&&outline&&button.hasAttribute('data-continue-writing')){
+  if(fixedOutlineWritingBar)void confirmWritingHandoff(button,$('lesson5-writing-error'));
+  else syncWritingPrompt(true);
+  return;
+ }
  const swap=outline&&button.hasAttribute('data-outline-swap');
  const key=button.dataset.check;
  const next=button.id==='next-idea'||!!button.id?.endsWith('_next-idea'),bodyIndex=isMulti(lesson)?bodyIndexOf(key||button.id)||Number(button.closest('[data-body-index]')?.dataset.bodyIndex)||undefined:undefined;

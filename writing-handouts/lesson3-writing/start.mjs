@@ -30,9 +30,10 @@ async function boot(){
     };
     globalThis.handout67WritingHandoff=Object.freeze({
       apiBase,request,writingUrl:writing.href,verifiedDocsStudent:studentRef,showOpeningError,
+      fixedWritingBar:true,
       rememberVersion:version=>rememberApprovedOutline(documentId,version)
     });
-    await import('../shared/loader.mjs?v=20261113-save-log-v1');
+    await import('../shared/loader.mjs?v=20261202-lesson3-fixed-cta');
   }
   await enter(await access.open(root));
 }
