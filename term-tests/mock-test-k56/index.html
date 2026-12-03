@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xem trước · Mock Test K56</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" type="image/svg+xml" href="../../shared/izone-favicon.svg">
+  <link rel="stylesheet" href="./reference.css">
+  <link rel="stylesheet" href="./style.css">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <link rel="stylesheet" href="./preview.css">
+  <script type="module" src="./preview.mjs"></script>
+</head>
+<body data-k56-design class="cbt-mode">
+  <header class="topbar cbt-bootstrap-topbar" id="topbar">
+    <span class="k56-brand"><img src="./logo.png" alt="IZONE"></span>
+    <h1>Mock Test · Khóa 56</h1>
+    <div class="header-actions" id="header-actions" hidden>
+      <span id="save" role="status"></span>
+      <strong id="clock" aria-label="Thời gian còn lại"></strong>
+    </div>
+  </header>
+  <main>
+<section class="mock-preview-tools" aria-label="Chế độ xem trước">
+  <p><strong>Bản xem trước</strong> · Dữ liệu minh họa. Chưa nhận lượt thi học viên.</p>
+  <nav aria-label="Chọn màn hình xem trước" id="preview-screens"></nav>
+</section>
+    <section id="device" class="panel modal-panel" hidden>
+      <h2>Vui lòng làm bài trên máy tính</h2>
+      <p>Bạn hãy mở lại đường link này bằng laptop hoặc máy tính để bàn. Việc mở link trên điện thoại chưa bắt đầu bài thi.</p>
+    </section>
+    <section id="lobby" class="panel cbt-bootstrap-card" aria-labelledby="lobby-title">
+      <header class="cbt-lobby-header">
+        <span class="cbt-lobby-badge">Phòng chờ Listening</span>
+        <h2 id="lobby-title">Kiểm tra âm thanh trước khi bắt đầu</h2>
+        <p>Audio được tải đủ và kiểm tra trước khi bạn bấm Bắt đầu.</p>
+      </header>
+      <div class="cbt-bootstrap-identity">
+        <label>Lớp
+          <select id="class"><option value="">Nhấn để chọn</option></select>
+        </label>
+        <label>Họ và tên
+          <select id="student" disabled><option value="">Nhấn để chọn</option></select>
+        </label>
+      </div>
+      <div class="cbt-lobby-steps">
+        <section class="cbt-lobby-step">
+          <span class="cbt-lobby-step-number">1</span>
+          <div class="cbt-lobby-step-body">
+            <h3>Tải đủ và kiểm tra audio</h3>
+            <p>Chọn họ tên rồi chờ thanh tải đạt 100%.</p>
+            <strong id="download" class="cbt-lobby-download-status" role="status">Đang tải danh sách lớp…</strong>
+            <progress id="progress" max="1" value="0"></progress>
+            <button id="retry" type="button" class="button" hidden>Thử tải lại</button>
+          </div>
+        </section>
+        <section class="cbt-lobby-step">
+          <span class="cbt-lobby-step-number">2</span>
+          <div class="cbt-lobby-step-body">
+            <h3>Nghe thử 30 giây</h3>
+            <p>Bản nghe thử chỉ có 30 giây đầu. Âm lượng này được giữ cho bài thi chính.</p>
+            <div class="preview-controls">
+              <button id="preview-button" class="button" disabled>Nghe thử 30 giây đầu</button>
+              <label>Âm lượng <input id="volume" type="range" min="0.1" max="1" step="0.1" value="1" disabled></label>
+            </div>
+            <span id="preview-state" class="cbt-preview-status" role="status">Chờ tải audio xong.</span>
+          </div>
+        </section>
+        <section class="cbt-lobby-step">
+          <span class="cbt-lobby-step-number">3</span>
+          <div class="cbt-lobby-step-body">
+            <h3>Bắt đầu thi</h3>
+            <p>Đề và audio chính chỉ mở sau nút này.</p>
+            <button id="start" class="button button-primary" disabled>Bắt đầu thi Listening</button>
+          </div>
+        </section>
+      </div>
+      <audio id="preview" preload="none"></audio>
+    </section>
+    <section id="transition" class="panel modal-panel" hidden>
+      <h2>Listening đã được nộp</h2>
+      <p id="listening-receipt"></p>
+      <p>Bạn có <span id="reading-time">60 phút</span> làm bài Reading.</p>
+      <button id="begin-reading" class="button button-primary">Bắt đầu thi Reading</button>
+    </section>
+    <section id="writing-transition" class="panel modal-panel" hidden>
+      <h2>Chuẩn bị phần Writing</h2>
+      <p id="reading-receipt"></p>
+      <ul class="writing-prep-list">
+        <li id="writing-time"></li>
+        <li>Task 1 yêu cầu viết ít nhất 150 từ.</li>
+        <li>Bài viết tự lưu và có thể tiếp tục khi mở lại tab.</li>
+      </ul>
+      <button id="begin-writing" class="button button-primary">Bắt đầu Writing</button>
+    </section>
+    <section id="exam" hidden>
+      <ol id="exam-steps" class="exam-steps" aria-label="Tiến độ bài thi">
+        <li>1. Listening</li>
+        <li>2. Reading</li>
+        <li id="writing-step" hidden>3. Writing</li>
+        <li id="result-step">3. Kết quả</li>
+      </ol>
+      <div class="skill-header">
+        <div class="skill-title">
+          <div><strong id="skill-name"></strong><span id="part-title"></span></div>
+          <div class="skill-actions">
+            <span id="answered-count" class="answer-count"></span>
+            <button id="submit" type="button" class="button button-primary">Nộp bài</button>
+          </div>
+        </div>
+        <div class="skill-tools">
+          <nav id="part-navigation" aria-label="Điều hướng phần thi"></nav>
+          <div class="annotate">
+            <span>Cỡ chữ</span>
+            <button id="smaller" type="button" class="button" aria-label="Giảm cỡ chữ">A−</button>
+            <strong id="text-scale">100%</strong>
+            <button id="larger" type="button" class="button" aria-label="Tăng cỡ chữ">A+</button>
+            <button id="highlight" type="button" class="button">Đánh dấu chữ</button>
+            <label id="exam-volume-label">Âm lượng <input id="exam-volume" type="range" min="0.1" max="1" step="0.1" value="1"></label>
+            <button id="resume-audio" class="button" hidden>Tiếp tục audio</button>
+          </div>
+          <button id="open-notes" type="button" class="button">Notes</button>
+        </div>
+      </div>
+      <div id="columns" class="exam-columns">
+        <article id="passage" class="exam-pane" lang="en" aria-label="Đoạn đọc"></article>
+        <button id="writing-divider" type="button" role="separator" aria-label="Đổi độ rộng khung đề và bài làm"
+          aria-orientation="vertical" aria-valuemin="28" aria-valuemax="70" aria-valuenow="50" hidden><span aria-hidden="true">⋮⋮</span></button>
+        <article id="questions" class="exam-pane" lang="en" aria-label="Câu hỏi"></article>
+      </div>
+      <nav id="navigation" aria-label="Điều hướng câu hỏi"></nav>
+      <audio id="audio" preload="none"></audio>
+    </section>
+    <section id="result" aria-labelledby="result-student" hidden>
+      <ol id="result-progress" class="exam-steps" aria-label="Tiến độ bài thi"></ol>
+      <p class="result-completion">Bạn đã hoàn thành Mock Test.</p>
+      <div class="panel result-panel">
+        <header class="result-heading">
+          <p class="result-eyebrow">Kết quả cá nhân</p>
+          <h2 id="result-student"></h2>
+          <p id="result-meta"></p>
+        </header>
+        <div id="scores" class="summary-grid"></div>
+        <p id="result-status" class="result-status"></p>
+        <div id="result-writing"></div>
+        <div id="result-details"></div>
+        <div id="result-performance" class="skill-performance-list"></div>
+      </div>
+    </section>
+    <p id="notice" role="status" hidden></p>
+  </main>
+  <button id="open-recovery" class="button recovery-link" type="button" hidden>Khôi phục lượt thi</button>
+  <dialog id="recovery" aria-labelledby="recovery-title">
+    <form id="recovery-form">
+      <h2 id="recovery-title">Khôi phục lượt thi</h2>
+      <label for="recovery-code">Mã do người phụ trách Mock Test cấp</label>
+      <input type="text" id="recovery-code" required autocomplete="off">
+      <div class="dialog-actions">
+        <button type="button" class="button" id="cancel-recovery">Quay lại</button>
+        <button class="button button-primary">Khôi phục</button>
+      </div>
+      <p id="recovery-status" role="status"></p>
+    </form>
+  </dialog>
+  <dialog id="identity-confirm" aria-labelledby="identity-confirm-title" aria-describedby="identity-confirm-help">
+    <form method="dialog">
+      <p class="identity-eyebrow">Kiểm tra trước khi vào bài</p>
+      <h2 id="identity-confirm-title">Xác nhận thông tin học viên</h2>
+      <p id="identity-confirm-help">Vui lòng kiểm tra đúng họ tên và lớp của bạn trước khi tiếp tục.</p>
+      <dl>
+        <div><dt>Họ và tên</dt><dd id="identity-student"></dd></div>
+        <div><dt>Lớp</dt><dd id="identity-class"></dd></div>
+      </dl>
+      <p class="identity-warning">Nếu thông tin chưa đúng, hãy quay lại và chọn lại tên.</p>
+      <div class="dialog-actions">
+        <button value="cancel" class="button">Quay lại chọn tên</button>
+        <button value="confirm" class="button button-primary" autofocus>Xác nhận, tiếp tục</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="notes" aria-labelledby="notes-title">
+    <form method="dialog">
+      <h2 id="notes-title">Notes</h2>
+      <label for="notes-field">Ghi chú trong phần thi</label>
+      <textarea id="notes-field" maxlength="4000" rows="6"></textarea>
+      <div class="dialog-actions"><button class="button button-primary">Đóng</button></div>
+    </form>
+  </dialog>
+  <dialog id="confirm" aria-labelledby="submit-title">
+    <form method="dialog">
+      <h2 id="submit-title">Xác nhận nộp bài</h2>
+      <p id="submit-description"></p>
+      <div class="dialog-actions">
+        <button value="cancel" class="button">Quay lại</button>
+        <button value="submit" class="button button-primary">Nộp bài</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
