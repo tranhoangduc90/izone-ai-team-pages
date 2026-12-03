@@ -1,6 +1,6 @@
 {
   "testId": "substitute-test-1-k56-reading-makeup",
-  "build": "issue611-4c5dfc0bd64a8ac3",
+  "build": "issue611-d3d1aa29dfab71c5",
   "scopePath": "/term-tests/ic2311-reading-retake-substitute1-k56/",
   "assets": [
     {
@@ -273,7 +273,7 @@
     },
     {
       "path": "./",
-      "sha256": "4e278f2462f2d213f440422614fb057af34dae430a9f61c2011e74afdb32eb7f"
+      "sha256": "b43178cbe8dae90462a03fa2e8feb7182a1d84be557622c66e707c82f3ff235f"
     },
     {
       "path": "app.mjs",
@@ -289,7 +289,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "4e278f2462f2d213f440422614fb057af34dae430a9f61c2011e74afdb32eb7f"
+      "sha256": "b43178cbe8dae90462a03fa2e8feb7182a1d84be557622c66e707c82f3ff235f"
     },
     {
       "path": "log-contract.mjs",
@@ -386,6 +386,30 @@
     {
       "path": "boot-journey-20261127-v1-journal-cloud-v1.js?v=departure-20261125-v2",
       "sha256": "b7e4afb9b9dfb0300fdb74f5ad2e88bd8b6d639f027d30173a95f8c8825c290e"
+    },
+    {
+      "path": "../substitute-shared/lobby-steps-v2.css",
+      "sha256": "c57b38c3f690eed6383f4f2bab274c4aff1c87770a662f061239c0c34e4cc5d9"
+    },
+    {
+      "path": "../substitute-assignment-full/public-sitting-status-result-20261201-v1-close-v1.mjs",
+      "sha256": "3408d2a1bfabc9acd942ed2f8ab5ba5ef3aab47aa3b74e00b9807d93d733a866"
+    },
+    {
+      "path": "boot-journey-20261127-v1-journal-cloud-v1-close-v1.js",
+      "sha256": "3fee578ea9d9f137d8d306d2644ce1da0b1e34d901725701886a2fd22eb0adc3"
+    },
+    {
+      "path": "../substitute-shared/lobby-steps-v2.mjs",
+      "sha256": "638a2e34f09b83033614b3b4f4af5451c94373c9329dfdae80ab2d12fe284983"
+    },
+    {
+      "path": "../substitute-shared/lobby-steps-legacy-demo-v1.mjs",
+      "sha256": "a065c088f82a7430215d210f5402143d4107d3025a1656509343b90658547e33"
+    },
+    {
+      "path": "boot-journey-20261127-v1-journal-cloud-v1-close-v1-demo-fix-v1.js",
+      "sha256": "5321ef3e2006be1b3f39513df745d2488bdc010d7971eb75ba188c870fc1016e"
     }
   ]
 }
