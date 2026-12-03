@@ -1,3 +1,5 @@
+import {mountFixedHandoff} from './fixed-handoff-ui.mjs?v=20261203-fixed-handoff-l6';
+
 export function lesson6CompletionConfirmed(state, hasUnsavedChanges) {
   return !hasUnsavedChanges && state.completed === true && state.practice?.status === 'accepted' &&
     ['body1_topic', 'body2_topic'].every(key => state.steps?.[key]?.status === 'passed');
@@ -18,8 +20,20 @@ export function mountLesson6Completion(container,number=6) {
   container.replaceChildren(notice);
 }
 
-// Keep the only Lesson 7 action immediately below the question, including on mobile.
-export const mountLesson7Transfer = (prompt,transfer) => mountOutlineTransfer(prompt,transfer,7);
+export function mountLesson7Transfer(workspace, transfer) {
+  const show = mountFixedHandoff(workspace, {
+    id: 'lesson7-transfer', title: 'Đã hoàn thành Lesson 6 · 2/2 thân bài đạt',
+    label: 'Luyện tập với Handout Lesson 7 →', progress: 'Đang chuyển ý sang Lesson 7…',
+    transfer, failure: error => transferError(error, 7),
+  });
+  return (offer, completed, version, ref) => show(lesson7TransferEligible(offer, completed, version), ref+':'+version);
+}
+
+function transferError(error, number) {
+  if (error.message === 'LESSON'+number+'_SOURCE_CHANGED') return 'Dàn ý Homework vừa thay đổi. Hãy xem lại rồi bấm chuyển lần nữa.';
+  if (error.message === 'LESSON'+number+'_SOURCE_INCOMPLETE') return 'Dàn ý cần đạt lại phần đối chiếu trước khi chuyển.';
+  return 'Chưa chuyển được ý. Bài Lesson '+(number-1)+' đã lưu vẫn được giữ.';
+}
 export const mountLesson9Transfer = (prompt,transfer) => mountOutlineTransfer(prompt,transfer,9);
 
 function mountOutlineTransfer(prompt, transfer, number) {
@@ -48,11 +62,7 @@ function mountOutlineTransfer(prompt, transfer, number) {
     status.textContent = 'Đang chuyển ý sang Lesson '+number+'…';
     try { await transfer(); }
     catch (error) {
-      status.textContent = error.message === 'LESSON'+number+'_SOURCE_CHANGED'
-        ? 'Dàn ý Homework vừa thay đổi. Hãy xem lại rồi bấm chuyển lần nữa.'
-        : error.message === 'LESSON'+number+'_SOURCE_INCOMPLETE'
-          ? 'Dàn ý cần đạt lại phần đối chiếu trước khi chuyển.'
-          : 'Chưa chuyển được ý. Bài Lesson '+(number-1)+' đã lưu vẫn được giữ.';
+      status.textContent = transferError(error, number);
     } finally { button.disabled = false; }
   });
 

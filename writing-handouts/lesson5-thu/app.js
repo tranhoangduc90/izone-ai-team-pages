@@ -1,7 +1,7 @@
 import {createCheckFeedback,missingCheckFields} from '../../shared/writing-check-feedback.mjs?v=20261101-v1';
 import {createState,canEdit,available,ideaPassed} from '../lesson5-demo/core.mjs?v=20261109-l3-v1';
 import {createClient} from './client.mjs?v=20261202-fashion';
-import {lesson6CompletionConfirmed,lesson7TransferEligible,mountLesson6Completion,mountLesson7Transfer,mountLesson9Transfer} from '../shared/lesson7-transfer-ui.mjs?v=20261202-fashion';
+import {lesson6CompletionConfirmed,lesson7TransferEligible,mountLesson6Completion,mountLesson7Transfer,mountLesson9Transfer} from '../shared/lesson7-transfer-ui.mjs?v=20261203-fixed-handoff-l6';
 import {renderJourney,renderProcessing,renderRecap} from './recovery-ui.mjs?v=20261109-l3-v1';
 import {savedContent,threadsView,approvalLabel,installStyles} from './features.mjs?v=20261007-1';
 import {workflowFor,isWhole,isMulti,isPrepared,isOpinion,isDiscussion,planFields,solutionsFor,AGREEMENT_LEVELS,requiredFields,preparationError,bodyView,bodyKey,bodyIndexOf,localKey} from '../shared/workflow.mjs?v=20261202-fashion';
@@ -229,7 +229,7 @@ function renderLesson7Transfer(){
  if(!writingHandoff?.prepareLesson7)return;
  const offer=state.lesson7Transfer;
  if(!showLesson7Bridge&&!lesson7TransferEligible(offer,complete,state.version))return;
- showLesson7Bridge||=mountLesson7Transfer($('prompt'),async()=>{
+ showLesson7Bridge||=mountLesson7Transfer($('workspace'),async()=>{
   const ref=state.ref,epoch=generation,offer=state.lesson7Transfer;
   const canTransfer=()=>epoch===generation&&ref===state.ref&&
    lesson7TransferEligible(offer,lesson6CompletionConfirmed(state,conflict||Object.keys(dirty).length>0),state.version);
@@ -237,7 +237,7 @@ function renderLesson7Transfer(){
   await api.transferLesson7(ref,{sourceVersion:offer.version,requestId:crypto.randomUUID()});
   if(canTransfer())location.assign(writingHandoff.prepareLesson7());
  });
- showLesson7Bridge(offer,complete,state.version);
+ showLesson7Bridge(offer,complete,state.version,state.ref);
 }
 function renderLesson7Ideas(){
  let region=$('lesson7-ideas-source');
