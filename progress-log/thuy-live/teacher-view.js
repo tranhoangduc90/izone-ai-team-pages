@@ -148,7 +148,7 @@ export function mountThuyTeacherLayout(elements,{onMode,onClass,onHome,onResultT
   for(const text of elements.overviewPanel.querySelectorAll(':scope>p.muted'))text.hidden=true;
   elements.dashboardSummary.remove();
   const count=node('span','','thuy-class-count');pickers.append(count);
-  return {context,classes,home,count,learner,showingAnalytics:()=>mode==='results'&&resultTab==='overview',setMode(value){mode=value;applyResultTab();},setPanel(panel){
+  return {context,classes,home,count,learner,courseResults,showingAnalytics:()=>mode==='results'&&resultTab==='overview',setMode(value){mode=value;applyResultTab();},setPanel(panel){
     context.hidden=['create','classes'].includes(panel);home.classList.toggle('active',panel!=='create');
     document.querySelector('.thuy-breadcrumb').textContent=panel==='create'?'Quản lý bài tập':panel==='classes'?'Quản lý lớp':'Quản lý lớp / '+(classes.selectedOptions[0]?.textContent||'');
   }};

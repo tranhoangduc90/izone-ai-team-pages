@@ -42,7 +42,7 @@ test('Thủy GV: bảng một cột điểm danh, đổi người giữ nháp, c
   if(['/teacher/dashboard','/teacher/live-drafts'].includes(path)&&u.searchParams.get('assignment')!==id)
     return route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({ok:false,message:'Dữ liệu gửi lên không hợp lệ.'})});
   if(req.method()!=='GET')writes.push({path,body});
-  if(path==='/teacher/options')return send({ok:true,reviewer:{name:'Giảng viên mẫu',email:'teacher@example.invalid'},classes:[{class_id:'1294',class_name:'IC2305'}],assignments:[{assignment_id:id,public_token:id,class_id:'1294',class_name:'IC2305',session_number:11,title:definition.title,status:'published'}]});
+  if(path==='/teacher/options')return send({ok:true,reviewer:{name:'Giảng viên mẫu',email:'teacher@example.invalid'},classes:[{class_id:'1294',class_name:'IC2305'}],assignments:[{assignment_id:id,public_token:id,class_id:'1294',class_name:'IC2305',session_number:11,title:definition.title,status:'published',draft_analytics_enabled:true}]});
   if(path==='/teacher/question-library')return send({ok:true,items:[]});
   if(path==='/teacher/form-drafts'&&req.method()==='POST'){savedDraft={...body,id:uid(90),revision:1,status:'draft'};return send({ok:true,draft:savedDraft});}
   if(path==='/teacher/form-drafts/'+uid(90)){if(req.method()==='PUT')savedDraft={...savedDraft,...body,revision:savedDraft.revision+1};return send({ok:true,draft:savedDraft});}
@@ -52,6 +52,13 @@ test('Thủy GV: bảng một cột điểm danh, đổi người giữ nháp, c
   if(path==='/teacher/live-drafts')return send({ok:true,live:{assignmentId:id,generatedAt:new Date().toISOString(),students:[{studentRef:A,attemptId:uid(8),draftRevision:1,draftResponses:{[item]:['w2'],[one]:[options[0].id],[many]:[options[1].id,missingOption],[open]:missingOption},sessionComment:comments.get(A)||null}]}});
   if(path==='/teacher/journey-plan')return send({ok:true,plan:{classId:'1294',className:'IC2305',totalSessions:11,highestKnownSession:11,revision:1,testSessionNumbers:[],testSources:[],sessionDates:[{sessionNumber:11,date:'2026-10-22',erpSessionId:'35822'}]}});
   if(path==='/teacher/classes/1294/overview')return send({ok:true,overview:{classId:'1294',className:'IC2305',totalSessions:11,counts:{currentStudents:2,complete:0},sessions:[{sessionNumber:11,sessionDate:'2026-10-22'}],students:students().map(student=>({...student,cells:[{sessionNumber:11,status:'not_submitted',sessionComment:student.sessionComment}]}))}});
+  if(path.startsWith('/teacher/classes/1294/sessions/11/students/')){
+   const student=students().find(person=>person.studentRef===path.split('/').at(-1));
+   assert.ok(student,'Chi tiết chỉ đọc đúng học viên đã chọn');
+   return send({ok:true,detail:{classId:'1294',sessionNumber:11,sessionDate:'2026-10-22',student,
+    status:'not_submitted',assignmentId:id,definition:null,responses:{},gradingItems:[],
+    sessionComment:student.sessionComment}});
+  }
   if(path.endsWith('/question-analytics'))return send({ok:true,analytics:{assignmentId:id,submittedCount:1,rosterCount:2,items:[{itemVersionId:item,position:1,prompt:'Câu hỏi gạch chân',objective:false,counts:{roster:2,submitted:1,visible:1,hidden:0,unanswered:0,answered:1,graded:0,correct:0,incorrect:0},choices:[{label:'go',count:1}],students:[{studentRef:A,name:'Học viên A',verdict:'ungraded'}]}]}});
   if(path==='/teacher/session-comments/history'){
    actionCalls.push({action:'history',...Object.fromEntries(u.searchParams)});
@@ -156,6 +163,35 @@ test('Thủy GV: bảng một cột điểm danh, đổi người giữ nháp, c
   assert.equal(await page.locator('#courseOverview tbody tr').count(),2);
   await page.locator('#courseOverview tbody tr').first().getByRole('button',{name:'Học viên A',exact:true}).click();
   assert.equal(await page.locator('#journeyDetailDialog .thuy-four-skills>.card').count(),4);
+  const journeyDetail=page.locator('#journeyDetailDialog[open]');
+  const slotStats=page.locator('#overviewPanel').getByText('Thống kê câu hỏi theo buổi',{exact:true});
+  await slotStats.waitFor();
+  const regressions=[];
+  for(const width of [1440,390]){
+   await page.setViewportSize({width,height:1000});
+   const layout=await page.evaluate(()=>{
+    const course=document.querySelector('#courseOverview');
+    const detail=document.querySelector('#journeyDetailDialog');
+    const a=course.getBoundingClientRect(),b=detail.getBoundingClientRect();
+    return {items:[...course.parentElement.children].filter(e=>e.getClientRects().length).map(e=>e.id),
+     sameRow:Math.abs(a.top-b.top)<=1&&b.left>=a.right,stacked:b.top>=a.bottom,
+     overflow:document.documentElement.scrollWidth>innerWidth+2};
+   });
+   if(layout.items.join(',')!=='courseOverview,journeyDetailDialog')regressions.push('Mục thống kê đang chiếm ô ở '+width+' px');
+   if(width===1440?!layout.sameRow:!layout.stacked)regressions.push('Bảng và chi tiết nằm sai hàng ở '+width+' px');
+   if(layout.overflow)regressions.push('Trang bị tràn ngang ở '+width+' px');
+   await journeyDetail.getByRole('button',{name:/^Buổi 11 ·/}).click();
+   await journeyDetail.getByText('Chi tiết buổi học',{exact:true}).waitFor();
+   await journeyDetail.locator('.session-comment-editor textarea').waitFor();
+   await journeyDetail.getByRole('button',{name:'← Tổng quan học viên',exact:true}).click();
+   if(await journeyDetail.locator('.thuy-four-skills>.card').count()!==4
+      ||await journeyDetail.getByRole('button',{name:/^Buổi 11 ·/}).count()!==1){
+     regressions.push('Nút quay lại chưa khôi phục Tổng quan ở '+width+' px');
+     break;
+   }
+  }
+  assert.deepEqual(regressions,[]);
+  await page.setViewportSize({width:1440,height:1000});
   if(process.env.THUY_EVIDENCE_DIR){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:resolve(process.env.THUY_EVIDENCE_DIR,'teacher-course.png'),fullPage:true});}
   await page.keyboard.press('Escape');await page.locator('#createTab').click();
   assert.equal(await page.locator('.thuy-side .active').count(),1,'Chỉ một mục quản lý được chọn');

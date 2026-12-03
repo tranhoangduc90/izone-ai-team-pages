@@ -81,7 +81,8 @@ function chart(reports){
 export function renderPersonSkills(root,course,person,{onOpen,history=true,studentView=false,teacherView=false,writingResultUrl}={}){
  if(!studentView){delete root.dataset.studentSkillsFingerprint;delete root.dataset.studentSkillsOwner;}
  const fingerprint=JSON.stringify({course,person,history,studentView,teacherView},(key,value)=>['generatedAt','capturedAt','serverNow','observedAt'].includes(key)?undefined:value);
- if(studentView&&root.childElementCount&&root.dataset.studentSkillsFingerprint===fingerprint)return;
+ const previous=root.querySelector(':scope > .thuy-four-skills');
+ if(studentView&&previous&&root.dataset.studentSkillsFingerprint===fingerprint)return;
  const heading=node('h2',studentView&&!teacherView?'Tổng quan':'Tổng quan · '+person.name),grid=node('div','','thuy-four-skills');
  const allRecords=testRecords(person),records=studentTestRecords(allRecords);
  for(const skill of ['listening','reading']){const values=skillReports(course,person.studentRef,skill),summary=priority(values),card=node('section','','card');card.append(node('h3',skills[skill]),node('strong',percent(summary.average)));
@@ -124,7 +125,7 @@ export function renderPersonSkills(root,course,person,{onOpen,history=true,stude
   }
   if(!results.length)writing.append(node('p','Chưa có kết quả Writing Term Test.','muted'));
  }else tests.forEach((title,index)=>{const result=namedTest(person,index),line=node('div','','thuy-person-test');line.append(node('b',title),writingFeedback(result));writing.append(line);});grid.append(writing);
- const owner=String(course.overview.classId)+':'+person.studentRef,previous=root.querySelector(':scope > .thuy-four-skills');
+ const owner=String(course.overview.classId)+':'+person.studentRef;
  if(studentView&&previous&&root.dataset.studentSkillsOwner===owner&&previous.children.length===grid.children.length){
   for(const [index,card]of [...grid.children].entries())if(previous.children[index].innerHTML!==card.innerHTML)previous.children[index].replaceWith(card);
  }else root.replaceChildren(heading,grid,...(studentView?[]:[explanation()]));
