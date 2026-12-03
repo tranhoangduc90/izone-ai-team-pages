@@ -433,7 +433,7 @@ function manageJourney(target,studentName) {
 function closeThuyCommentDialogs(host=document) {
   for(const dialog of host.querySelectorAll('.thuy-comment-action-dialog[open]'))dialog.close();
 }
-function mountCommentEditor(root,dialog,target,studentName,comment,focus=false) {
+function mountCommentEditor(root,dialog,target,studentName,comment,focus=false,displaySessionNumber) {
   const classOption=state.classes.find(row=>String(row.class_id)===String(target.classId));
   dialog.querySelector('.thuy-person-link')?.remove();
   if(!canManageClass(target.classId)||(THUY_UI&&!classOption)){
@@ -444,7 +444,7 @@ function mountCommentEditor(root,dialog,target,studentName,comment,focus=false) 
   const current=()=>dialog.open&&state.authenticated&&generation===state.authGeneration&&
     (!THUY_UI||(dialog.dataset.thuyGeneration===detailGeneration&&root.contains(editor.element)));
   const actionRequest=(path,options)=>apiRequest(path,{...options,keepSessionOnClassDenied:true});
-  const editor=commentEditor({target,studentName,comment,reviewerKey:state.reviewer.email,
+  const editor=commentEditor({target,studentName,comment,displaySessionNumber,reviewerKey:state.reviewer.email,
     request:apiRequest,historyRequest:actionRequest,compact:THUY_UI,host:dialog,className:classOption?.class_name,current,
     onSaved:note=>{
       const person=state.dashboard?.classId===target.classId&&state.dashboard?.sessionNumber===target.sessionNumber
@@ -601,8 +601,10 @@ async function openJourneyDetail(target) {
       ||detail.sessionNumber!==target.sessionNumber) throw new Error('Dữ liệu buổi học không khớp học viên đã chọn.');
     renderSessionDetail(elements.journeyDetailContent,THUY_UI?legacyFeedbackForView(detail,{teacher:true}):detail,{session:state.overview?.sessions.find(s=>s.sessionNumber===target.sessionNumber)||{}});
     if(state.overview?.journeyCommentsEnabled||state.dashboard?.journeyCommentsEnabled)mountCommentEditor(elements.journeyDetailContent,elements.journeyDetailDialog,
-      {classId:String(target.classId),studentRef:target.studentRef,sessionNumber:target.sessionNumber},
-      detail.student.name,detail.sessionComment,target.focusComment);
+      {classId:String(target.classId),studentRef:target.studentRef,sessionNumber:target.sessionNumber,
+        ...(detail.portalSessionId&&detail.assignmentId?{assignmentId:detail.assignmentId}:{}),
+        ...(detail.portalSessionId?{portalSessionId:detail.portalSessionId}:{})},
+      detail.student.name,detail.sessionComment,target.focusComment,detail.displaySessionNumber);
     elements.journeyDetailStatus.textContent='Bản dữ liệu hiện hành; chi tiết chỉ để xem lại.';
     if(THUY_UI&&target.focusItem)requestAnimationFrame(()=>{
       const question=elements.journeyDetailContent.querySelector('[data-review-item="'+CSS.escape(target.focusItem)+'"]');
@@ -1026,8 +1028,10 @@ function openDraft(student,focusComment=false) {
   elements.draftAnswers.replaceChildren(answers);
   if(THUY_UI)showThuyDetail(elements.draftDialog);else elements.draftDialog.showModal();
   if(state.dashboard.journeyCommentsEnabled) mountCommentEditor(elements.draftAnswers,elements.draftDialog,
-    {classId:state.dashboard.classId,studentRef:student.studentRef,sessionNumber:state.dashboard.sessionNumber},
-    student.name,student.sessionComment,focusComment);
+    {classId:state.dashboard.classId,studentRef:student.studentRef,sessionNumber:state.dashboard.sessionNumber,
+      ...(state.dashboard.portalSessionId&&state.dashboard.assignmentId?{assignmentId:state.dashboard.assignmentId}:{}),
+      ...(state.dashboard.portalSessionId?{portalSessionId:state.dashboard.portalSessionId}:{})},
+    student.name,student.sessionComment,focusComment,state.dashboard.displaySessionNumber);
 }
 
 function buildSummary(students) {

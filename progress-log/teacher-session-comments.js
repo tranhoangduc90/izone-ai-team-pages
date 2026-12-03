@@ -7,13 +7,18 @@ export function clearCommentDrafts(teacherEmail) {
   const storage=draftStorage();for(let i=storage.length-1;i>=0;i--){const key=storage.key(i);if(key.startsWith(prefix+teacherEmail+':'))storage.removeItem(key);}
 }
 // Nháp máy chủ theo tài khoản/lớp/người/buổi; bộ đệm trình duyệt giữ chữ khi lỗi mạng.
-export function commentEditor({target,studentName,comment,reviewerKey,request,historyRequest=request,current,onSaved,compact=false,host,className}) {
-  const key=prefix+reviewerKey+':'+target.classId+':'+target.studentRef+':'+target.sessionNumber;
-  const local=stored(key);
+export function commentEditor({target,studentName,comment,displaySessionNumber=target.sessionNumber,reviewerKey,request,historyRequest=request,current,onSaved,compact=false,host,className}) {
+  const scope=prefix+reviewerKey+':'+target.classId+':'+target.studentRef+':';
+  const oldKey=scope+target.sessionNumber;
+  const key=target.portalSessionId?scope+'portal:'+target.portalSessionId:oldKey;
+  const currentDraft=stored(key);
+  const legacyDraft=key!==oldKey&&target.assignmentId&&!currentDraft?stored(oldKey):null;
+  const local=currentDraft||legacyDraft;
+
   let saved=comment,revision=Number(comment?.revision||0),draftRevision=0,ready=false,busy=false;
   let pending=local?.pending||null,editing=Boolean(local),focusWhenReady=false;
   const section=node('section','','session-comment-editor');
-  section.append(node('h3','Nhận xét dành cho học viên'),node('p',`${studentName} · Buổi ${target.sessionNumber} · Tùy chọn`,'muted'));
+  section.append(node('h3','Nhận xét dành cho học viên'),node('p',`${studentName} · Buổi ${displaySessionNumber} · Tùy chọn`,'muted'));
   const input=node('textarea');input.value=local?.noteText??(comment?.visibility==='hidden'?'':comment?.noteText||'');input.disabled=true;
   input.rows=5;input.setAttribute('aria-label','Nhận xét dành cho '+studentName);input.placeholder='Viết nhận xét cho buổi học này…';
   const count=node('small'),status=node('p','','notice');status.setAttribute('role','status');
@@ -51,6 +56,7 @@ export function commentEditor({target,studentName,comment,reviewerKey,request,hi
       if(String(data.classId)!==String(target.classId)||data.studentRef!==target.studentRef||data.sessionNumber!==target.sessionNumber
         ||data.draft&&(data.draft.studentRef!==target.studentRef||data.draft.sessionNumber!==target.sessionNumber))throw Error('Nháp trả về không khớp học viên/buổi.');
       saved=data.comment;draftRevision=Number(data.draft?.revision||0);revision=Number(saved?.revision||0);
+      if(!preserve&&legacyDraft&&store(key,legacyDraft))store(oldKey,null);
       if(!preserve&&local){
         revision=Number(local.expectedRevision??data.draft?.baseCommentRevision??revision);
         draftRevision=Number(local.expectedDraftRevision??draftRevision);editing=true;
@@ -71,7 +77,7 @@ export function commentEditor({target,studentName,comment,reviewerKey,request,hi
     if(busy||!ready||!active())return;
     const text=input.value.trim();
     if(action!=='delete'&&(!text||[...text].length>1000)){status.textContent='Nhận xét cần từ 1 đến 1.000 ký tự. Để trống không xóa nhận xét đã gửi.';return;}
-    if(action==='delete'&&!window.confirm(`Xóa nhận xét đã gửi cho ${studentName} · Buổi ${target.sessionNumber}? Học viên sẽ không còn thấy bản này; lịch sử vẫn được giữ.`))return;
+    if(action==='delete'&&!window.confirm(`Xóa nhận xét đã gửi cho ${studentName} · Buổi ${displaySessionNumber}? Học viên sẽ không còn thấy bản này; lịch sử vẫn được giữ.`))return;
     closeMenu();
     // Xóa bản đã gửi đang đọc; revision của nháp có thể vẫn dựa trên một bản gửi cũ.
     const expectedRevision=action==='delete'?Number(saved?.revision||0):revision;
@@ -120,7 +126,7 @@ export function commentEditor({target,studentName,comment,reviewerKey,request,hi
     history.addEventListener('click',()=>{
       if(!active())return;
       closeMenu();more.focus({preventScroll:true});
-      openCommentHistory({request:historyRequest,target,studentName,className,host,opener:more,current:()=>active()&&!host.hidden});
+      openCommentHistory({request:historyRequest,target,studentName,className,displaySessionNumber,host,opener:more,current:()=>active()&&!host.hidden});
     });
   }else{
     history.addEventListener('click',async()=>{try{
@@ -159,7 +165,7 @@ function showCommentDialog(dialog,{title,host,opener,current,onClose}) {
   dialog.showModal();
 }
 
-function openCommentHistory({request,target,studentName,className,host,opener,current}) {
+function openCommentHistory({request,target,studentName,className,displaySessionNumber,host,opener,current}) {
   const title='Lịch sử nhận xét';
   const dialog=node('dialog','','draft-dialog comment-history-dialog');
   const close=node('button','Đóng','mini-action'),retry=node('button','Thử lại','mini-action');
@@ -169,7 +175,7 @@ function openCommentHistory({request,target,studentName,className,host,opener,cu
   close.addEventListener('click',()=>dialog.close());
   retry.addEventListener('click',()=>void load());
   dialog.append(close,node('h2',title),
-    node('p',`${studentName} · ${className} · Buổi ${target.sessionNumber}`,'muted'),status,retry,list);
+    node('p',`${studentName} · ${className} · Buổi ${displaySessionNumber}`,'muted'),status,retry,list);
   let controller;
   const active=()=>dialog.open&&current();
   async function load(){
