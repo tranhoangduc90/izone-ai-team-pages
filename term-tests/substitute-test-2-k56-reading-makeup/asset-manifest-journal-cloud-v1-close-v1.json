@@ -1,0 +1,292 @@
+{
+  "testId": "substitute-test-2-k56-reading-makeup",
+  "build": "issue611-c1266018c23f884c",
+  "assets": [
+    {
+      "path": "../../recordings/assets/fonts/SourceSansPro-Bold.ttf",
+      "sha256": "35be0a8b9cc0401d66c0ee2970e7f5c5816994379e6bca1332995065c585a8f3"
+    },
+    {
+      "path": "../../recordings/assets/fonts/SourceSansPro-Regular.ttf",
+      "sha256": "34abc200f93a80cdfe82091de3f72e396e965f63f388be38f448db473c87f9cd"
+    },
+    {
+      "path": "../../shared/izone-favicon.svg",
+      "sha256": "dccacd0f15fb7b10cb6a95f1ef91484bc6bca1fb9b0863a3382e0ac2e91f0df1"
+    },
+    {
+      "path": "../shared/cbt-audio-download-status.css?v=20261111-audio-status-v1",
+      "sha256": "4d62a08d3c3f93439ce977312feedecc3cfdaf5315fd9212bae7a6ca90a4a493"
+    },
+    {
+      "path": "../shared/cbt-audio-start-label.js",
+      "sha256": "f62890142ebc075664342c4dd321071754ad59c4fffc716019f14ad1a1944304"
+    },
+    {
+      "path": "../shared/desktop-exam-guard.css?v=20261027-v1&resilience=20261027-v1",
+      "sha256": "df09ffdeea28ccaf28f08e5060f1451c60faa3c488bdf66c51a18c73795964b4"
+    },
+    {
+      "path": "../shared/desktop-exam-guard.js",
+      "sha256": "13678712771a1b38de6c419c40dff0dbd197fae578805a49c7b413b0f42c2460"
+    },
+    {
+      "path": "../shared/exam-journal/k67-pilot-browser-policy.mjs",
+      "sha256": "d4afd6aa20e02bdc3daaa668e2a7f71eb0d76c3936a42df750daa87d822b9e6d"
+    },
+    {
+      "path": "../shared/exam-journal/k67-pilot-browser-transport-log-renewal-v1.mjs",
+      "sha256": "5c1085506e06d972702ca4d37d518d18c60ef65a81916461630c248bcc535b29"
+    },
+    {
+      "path": "../shared/exam-journal/k67-pilot-legacy-drain-log-renewal-v1.mjs",
+      "sha256": "a3382802fcf9c76757234c859a0e8614dcb705938b57e4e9444259168e79aec4"
+    },
+    {
+      "path": "../shared/exam-journal/outbox.mjs",
+      "sha256": "761281d3f674d65ba68cd1a2884fc835f462e7eba19a6e350cf4a277d2db0b1f"
+    },
+    {
+      "path": "../shared/exam-journal/pilot-browser-dispatch-log-renewal-v1.mjs",
+      "sha256": "f0b48d89065bb3fdb219d4440756649b3d2c45ebb989dd126edddb5457d4c405"
+    },
+    {
+      "path": "../shared/exam-journal/recorder.mjs?v=20261109-term1-writing-v1",
+      "sha256": "75fc5eb478535e39dd919006b4b1f3e33fb47db659b932f547a7013d2cb9dd76"
+    },
+    {
+      "path": "../shared/exam-journal/sealed-batch-log-renewal-v1.mjs",
+      "sha256": "77165357378469ea249d2d0a1e95a7777af30810d8e49f9853eb2906e468d4f9"
+    },
+    {
+      "path": "../shared/exam-journal/sealed-batch.mjs",
+      "sha256": "9507dbf9f26e78a3f0df7d18e78f697588a02571ac88bb90d8cec7340a7661f2"
+    },
+    {
+      "path": "../substitute-assignment-full/assignment-browser-journey-v2.mjs?v=preparation-recovery-20261125",
+      "sha256": "9a20e33ac444c78758f16bca8fc7e5aad881ff7002e3d2727ffe66d7dd7609c4"
+    },
+    {
+      "path": "../substitute-assignment-full/assignment-browser-journey-v2.mjs?v=sitting-release-20261122",
+      "sha256": "9a20e33ac444c78758f16bca8fc7e5aad881ff7002e3d2727ffe66d7dd7609c4"
+    },
+    {
+      "path": "../substitute-assignment-full/assignment-browser.mjs?v=sitting-release-20261122",
+      "sha256": "850b360adf4d79796906df68d84ce048dd2325df7f718834d9158a431c482aea"
+    },
+    {
+      "path": "../substitute-assignment-full/assignment-catalog.mjs",
+      "sha256": "b7f5016b6b9c21414de6b08d60a3eef8b4f0c1d4e2c7a0d42e0ee5449b882a56"
+    },
+    {
+      "path": "../substitute-assignment-full/assignment-student-entry-journey-v2.mjs?v=preparation-recovery-20261125",
+      "sha256": "4067fcf09edbd76e99c3173d6e1ead29629127babce2110a52678bc283a92782"
+    },
+    {
+      "path": "../substitute-assignment-full/assignment-student-entry-journey-v2.mjs?v=sitting-release-20261122",
+      "sha256": "4067fcf09edbd76e99c3173d6e1ead29629127babce2110a52678bc283a92782"
+    },
+    {
+      "path": "../substitute-assignment-full/public-sitting-status-result-20261201-v1-close-v1.mjs",
+      "sha256": "3408d2a1bfabc9acd942ed2f8ab5ba5ef3aab47aa3b74e00b9807d93d733a866"
+    },
+    {
+      "path": "../substitute-shared/backup-export-submission-recovery-v1.mjs?v=20261112-submission-recovery-v1",
+      "sha256": "9921c9a5bc6f653b7bcf9a644d4359b4c57cead4066460973adf0d232c2387d1"
+    },
+    {
+      "path": "../substitute-shared/brand.css?v=20261014-exam-source-v1&uiRestore=20261108-v2",
+      "sha256": "dbff918f7e31b60bc524fc656ed5c060ac3409c8ede58e1651f5274b8dde755f"
+    },
+    {
+      "path": "../substitute-shared/exam-controls.css?v=20261031-reading-workspace-v1",
+      "sha256": "c3104b8a4bcefdc52dbe72652151e3df9220af89f9829de4ef966eb9116fba97"
+    },
+    {
+      "path": "../substitute-shared/exam-controls.js",
+      "sha256": "7f06e285bc9044e97ef7e39b84fa251c3e27af3857820f474afca75a00cb911c"
+    },
+    {
+      "path": "../substitute-shared/feedback-renderer.js?rev=20261009-results-v2",
+      "sha256": "9944c57ea967218ad0be6fde126a54e9b6b522656c0913e96ebb1234b9dc6cb7"
+    },
+    {
+      "path": "../substitute-shared/izone-logo-color.png",
+      "sha256": "a1ec7231da90c5948327196a31b1c0cec419c4853cbac2a859943d757fd31646"
+    },
+    {
+      "path": "../substitute-shared/native-exam-ui.mjs",
+      "sha256": "e832f8b3e8a08da40ed01399d5184634c9f4d78dff6e1a637c3cfd2656236a5c"
+    },
+    {
+      "path": "../substitute-shared/student-result-entry-20261201-email-v1.mjs",
+      "sha256": "31491ded89b42cc5fe5470808d60a3810afc5b3ac352e8c710a9dc273245d9cb"
+    },
+    {
+      "path": "../substitute-shared/student-result-google-auth.mjs",
+      "sha256": "b67a9788d97f20336d5b5fde97979435a3a63e80a438fe0bc2955bbbd9bb7af1"
+    },
+    {
+      "path": "../substitute-shared/student-result-lobby-20261201-email-v1.mjs",
+      "sha256": "17dc55c383b709470ed06312978a567845b26832ecf19d1c5aa3a69b094195ed"
+    },
+    {
+      "path": "../substitute-shared/student-result-review-20261201-email-v1.css",
+      "sha256": "e40545a4502675effd04cab800e0b4303d407052e5a1338156461885bd16dff4"
+    },
+    {
+      "path": "../substitute-shared/student-result-review-20261201-email-v1.mjs",
+      "sha256": "b170a704e15d47e8b9d057e7be70692a890b20c12c4b2f0931377f00f4b09e33"
+    },
+    {
+      "path": "../substitute-shared/student-result-skill-entry-20261201-email-v1.mjs",
+      "sha256": "1b33d4b3398505a1ca4fbc77c5dc9dab7e1a92f43bcda74fb19ff183cff93ec9"
+    },
+    {
+      "path": "../substitute-skill-shared/audio.mjs",
+      "sha256": "45160e724036d14f16c2f40304b88b14e4fa654db956e86d1d319b9edb3d191a"
+    },
+    {
+      "path": "../substitute-skill-shared/class-directory.mjs?v=roster-picker-20261122",
+      "sha256": "2f94c8379b7c306a96c3415634a249192a103426c53068e3383e15a9e99bc91a"
+    },
+    {
+      "path": "../substitute-skill-shared/identity-selection-lobby-v1.mjs",
+      "sha256": "2d3c0265e8d03631689c46822b89cccc4aaacf8ffa72be9d7ab89f8dc25c75da"
+    },
+    {
+      "path": "../substitute-skill-shared/legacy-demo-offline.mjs",
+      "sha256": "68c39999d4c7a48f42ec109c6adb00eb428e3b04111822aa0d4f2113fb6a68af"
+    },
+    {
+      "path": "../substitute-skill-shared/listening-journal-v1-journal-cloud-v1.mjs",
+      "sha256": "61410391edf79c291e1de51eab966b053f8d19c79c144306d19436d2672d4f3a"
+    },
+    {
+      "path": "../substitute-skill-shared/listening-journal-v1.mjs",
+      "sha256": "5ff958d58187d2c119f2395d67c3e95e6e9f7e5202fa99ff76146d828c53d684"
+    },
+    {
+      "path": "../substitute-skill-shared/native-reading.mjs",
+      "sha256": "efe46b766a5b0ede7e509d6960c800edc78b9f456d341db5e0217a0409317b16"
+    },
+    {
+      "path": "../substitute-skill-shared/native-shell.css",
+      "sha256": "410df13ad6d7cd225bd01614bf7f708965e51b57fed5331977172df489719adc"
+    },
+    {
+      "path": "../substitute-skill-shared/native-shell.mjs",
+      "sha256": "cd79a1720b290f7818edb4a640854f9b96e8e60dbef7fefd9ce29d87824985af"
+    },
+    {
+      "path": "../substitute-skill-shared/native-shell.mjs?v=20261118-parity12-v1",
+      "sha256": "cd79a1720b290f7818edb4a640854f9b96e8e60dbef7fefd9ce29d87824985af"
+    },
+    {
+      "path": "../substitute-skill-shared/objective-controller-journey-20261127-v1-journal-cloud-v1-close-v1.mjs",
+      "sha256": "05cd267e1fee99a5898c0b0b37b2113d5eb504673293f0a8c4f7f592760dfbdb"
+    },
+    {
+      "path": "../substitute-skill-shared/objective-controller-journey-20261127-v1.mjs?v=20261125",
+      "sha256": "1844fae6cd2e116140cbc77f365fda1688073877893ff4b7527dc3685e5419f8"
+    },
+    {
+      "path": "../substitute-skill-shared/objective-journey-20261127-v1-journal-cloud-v1-close-v1.mjs",
+      "sha256": "ac121efa659aca3f2e86054c7dd0afd78e767da8dc36580b979d62522a4b7553"
+    },
+    {
+      "path": "../substitute-skill-shared/objective-journey-20261127-v1.mjs?v=20261125",
+      "sha256": "57315177441fb0b12fc102fd3f261286f5017573b94df1f7eaedbcb234c0bf13"
+    },
+    {
+      "path": "../substitute-skill-shared/offline-asset-pool-20261127-v1.mjs",
+      "sha256": "90c3cd9139aac7a53c8546c76b3997d38a017e41a902222f747bf8e41be86b18"
+    },
+    {
+      "path": "../substitute-skill-shared/offline-journey-20261127-v1-journal-cloud-v1-close-v1.mjs",
+      "sha256": "f25e8e805cb38db8bfc4ed6ffc2c9c01ec4521276234fe50d0af757622606594"
+    },
+    {
+      "path": "../substitute-skill-shared/offline-journey-20261127-v1.mjs",
+      "sha256": "9b3dd445d028348dcf7d222151b04aa11a5a06d4cc6096ea2af8abdf94d802fa"
+    },
+    {
+      "path": "../substitute-skill-shared/offline-worker-scoped-navigation-v1.js",
+      "sha256": "0ee25a5464a24c1311b85930de7384a7781eb3bbffcd0d406bbe453b1cea2938"
+    },
+    {
+      "path": "../substitute-skill-shared/portal-status.mjs",
+      "sha256": "4ce87f53cd948ccf73a46a53355ed2de1500f15e8d3dca5caa31ed764f4e07db"
+    },
+    {
+      "path": "../substitute-skill-shared/preparation-budget-20261127-v1.mjs",
+      "sha256": "d782861f9ccc4ea5f08119b46bc1507b04eb4c9ba47420f8c6eb123f63c0fa5a"
+    },
+    {
+      "path": "../substitute-skill-shared/storage.mjs",
+      "sha256": "2ea5c91610cc40ea39c95608c26a6bea1f85360f547b265010552ebba4fcf9e3"
+    },
+    {
+      "path": "../substitute-skill-shared/submission-journal-v1-journal-cloud-v1.mjs",
+      "sha256": "866ad5c18d547001de1fa567a213975953741c60a40fc3a682e1b00ebc0d2da9"
+    },
+    {
+      "path": "../substitute-skill-shared/submission-journal-v1.mjs",
+      "sha256": "d047605cd8a0c988885f7818aac8e03141e2ce76eb66054913fe8512f021fa2b"
+    },
+    {
+      "path": "../substitute-skill-shared/writing-result.css",
+      "sha256": "3db4c29be7578ca3b11728bf2db8ec3405098b781166bd175a1dc464c224a893"
+    },
+    {
+      "path": "../substitute-test-1-k56-computer-based/annotations.js",
+      "sha256": "424ed9e489e424a3d75a7a127c23167565e92ca28eefcaa6ecd10329fef78262"
+    },
+    {
+      "path": "../substitute-test-2-k56-computer-based/assets/figures/pizza-revenue-2017.png",
+      "sha256": "dd99ec7321930e537be88b5f5fd478d6459fb4c9f3efafba41433617e153dd71"
+    },
+    {
+      "path": "../substitute-test-2-k56-computer-based/assets/figures/theme-park-map.png",
+      "sha256": "1621ab5a7cff6870217e907aef4b4360bc16c2a79ba7129b97e542f77c29d23f"
+    },
+    {
+      "path": "../substitute-test-2-k56-computer-based/content.js",
+      "sha256": "ad29ea40ba3f439e252b233b006b312a5689a3428fbed195808edb4d5582568b"
+    },
+    {
+      "path": "../substitute-test-2-k56-computer-based/demo-reset.css",
+      "sha256": "68cc9302e085b30e2470537a30ac11b027c20a1c0d2e601f628fc9eb99521035"
+    },
+    {
+      "path": "../substitute-test-2-k56-computer-based/layout-updates.css",
+      "sha256": "b6304826d1c48c96b91cea4deda78c12e493d155b901cacaefbbe4364c637871"
+    },
+    {
+      "path": "../substitute-test-2-k56-computer-based/styles.css?v=20261030-reading-heading-scroll",
+      "sha256": "2a40a8fdf9b84ee7a5c436919f846926a97dcda7ad1a49a1a22f6f4103e284d6"
+    },
+    {
+      "path": "../substitute-test-2-k56-shared/styles.css?rev=20261003-writing-save-cas-v1",
+      "sha256": "3d7ffe651e167851033600ccc019bc7446a9bc1d0759f727d5e7f16e082bcb4e"
+    },
+    {
+      "path": "index.html",
+      "sha256": "733ba66633e4bd35fc284b0748db8afb30ac33b770a92b4e1116adeb165e7866"
+    },
+    {
+      "path": "sw-close-v1.js",
+      "sha256": "d108771d2fd533644735ec49ea54bf13b4e78945dbe34b1e945072d4a9a85c3b"
+    },
+    {
+      "path": "../substitute-shared/lobby-steps-v2.css",
+      "sha256": "c57b38c3f690eed6383f4f2bab274c4aff1c87770a662f061239c0c34e4cc5d9"
+    },
+    {
+      "path": "../substitute-shared/lobby-steps-v2.mjs",
+      "sha256": "638a2e34f09b83033614b3b4f4af5451c94373c9329dfdae80ab2d12fe284983"
+    }
+  ],
+  "preparationRelease": "skills-journey-20261127-v1",
+  "previousBuild": "issue611-3fbd0858c6a435fa"
+}
