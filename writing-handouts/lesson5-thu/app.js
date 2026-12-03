@@ -122,7 +122,7 @@ function vocabulary(n){
 
 // Chỉ biến thể mới vá vùng thay đổi; giữ node đang đọc khi kết quả nền cập nhật.
 function renderRegion(id,html){const node=$(id);if(!outline&&!isOpinion(lesson)&&!isDiscussion(lesson)&&!lesson7&&!lesson9){node.innerHTML=html;return;}const template=document.createElement('template');template.innerHTML=html;patchReadingView(node,template.content);}
-let docsProgress, docsRead, showLesson7Bridge;
+let docsProgress, docsRead, showLesson7Bridge, lesson4TransferBar;
 let fashionTargetReady=false,fashionTargetRead=null,fashionTransferRegion,fashionTargetCheckedAt=0,fashionChangedSourceRef;
 function render(){
   const replyDrafts=new Map([...document.querySelectorAll('[data-thread-reply]')].map(f=>[f.dataset.threadReply,{body:f.elements.body.value,id:f.dataset.replyId,sentBody:f.dataset.replyBody}]));
@@ -249,7 +249,6 @@ function renderLesson7Ideas(){
   'Bạn có thể nhập ý trực tiếp. Để lấy ý đã chốt, hãy mở Homework Lesson 6 từ Docs cá nhân.';
  if(region.textContent!==text)region.textContent=text;
 }
-let lesson4TransferBar;
 function renderHomeworkIdeas(){
  if(lesson7&&state.ref){renderLesson7Ideas();return;}
  if(lesson5&&state.ref){
