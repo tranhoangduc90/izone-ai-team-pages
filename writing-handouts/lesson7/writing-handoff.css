@@ -50,7 +50,7 @@ body:has(#workspace:not([hidden]) > .lesson7-writing-bar:not([hidden])) #toast {
   font-weight: 800;
 }
 
-#lesson7-writing-title {
+#lesson7-writing-title, .fixed-handoff-title {
   margin: 0;
   font-size: clamp(15px, 2vw, 19px);
   font-weight: 800;
@@ -58,6 +58,7 @@ body:has(#workspace:not([hidden]) > .lesson7-writing-bar:not([hidden])) #toast {
 }
 
 .lesson7-writing-detail,
+.fixed-handoff-status,
 .lesson7-writing-bar #lesson5-writing-error {
   margin: 3px 0 0;
   color: #49647d;
@@ -66,7 +67,8 @@ body:has(#workspace:not([hidden]) > .lesson7-writing-bar:not([hidden])) #toast {
 }
 
 .lesson7-writing-bar #lesson5-writing-error { color: #a52332; }
-.lesson7-writing-bar #lesson5-writing-error:empty { margin: 0; }
+.lesson7-writing-bar #lesson5-writing-error:empty, .fixed-handoff-status:empty { margin: 0; }
+.fixed-handoff-status[data-error="true"] { color: #a52332; }
 
 .lesson7-writing-bar .primary {
   display: inline-flex;

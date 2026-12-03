@@ -85,7 +85,7 @@ async function start() {
       },
     });
     if(['lesson8','lesson9'].includes(activity))await import('../shared/loader.mjs?v=20261202-fashion');
-    else await import(activity==='lesson6'?'../shared/loader.mjs?v=20261203-lesson6-overview-rubric':'../shared/loader.mjs?v=20261125-lesson7');
+    else await import(activity==='lesson6'?'../shared/loader.mjs?v=20261203-fixed-handoff-l6':'../shared/loader.mjs?v=20261125-lesson7');
   }
   await enter(await access.open(root));
 }
