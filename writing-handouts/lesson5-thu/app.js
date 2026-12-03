@@ -1,7 +1,7 @@
 import {createCheckFeedback,missingCheckFields} from '../../shared/writing-check-feedback.mjs?v=20261101-v1';
 import {createState,canEdit,available,ideaPassed} from '../lesson5-demo/core.mjs?v=20261109-l3-v1';
 import {createClient} from './client.mjs?v=20261202-fashion';
-import {lesson6CompletionConfirmed,lesson7TransferEligible,mountLesson6Completion,mountLesson7Transfer,mountLesson9Transfer} from '../shared/lesson7-transfer-ui.mjs?v=20261203-fixed-handoff-l6';
+import {lesson6CompletionConfirmed,lesson7TransferEligible,mountLesson6Completion,mountLesson7Transfer,mountLesson9Transfer} from '../shared/lesson7-transfer-ui.mjs?v=20261203-fixed-handoff-l8';
 import {renderJourney,renderProcessing,renderRecap} from './recovery-ui.mjs?v=20261109-l3-v1';
 import {savedContent,threadsView,approvalLabel,installStyles} from './features.mjs?v=20261007-1';
 import {workflowFor,isWhole,isMulti,isPrepared,isOpinion,isDiscussion,planFields,solutionsFor,AGREEMENT_LEVELS,requiredFields,preparationError,bodyView,bodyKey,bodyIndexOf,localKey} from '../shared/workflow.mjs?v=20261202-fashion';
@@ -179,7 +179,7 @@ function renderFashionTransfer(){
  }
  $('completion').hidden=!complete;
  if(complete&&!$('completion').childElementCount)mountLesson6Completion($('completion'),8);
- if(!fashionTransferRegion&&fashionTargetReady&&complete)fashionTransferRegion=mountLesson9Transfer($('prompt'),async()=>{
+ if(!fashionTransferRegion&&fashionTargetReady&&complete)fashionTransferRegion=mountLesson9Transfer($('workspace'),async()=>{
   const ref=state.ref,epoch=generation,sourceVersion=state.version;
   const current=()=>epoch===generation&&ref===state.ref&&sourceVersion===state.version&&
     lesson6CompletionConfirmed(state,conflict||Object.keys(dirty).length>0);
@@ -192,7 +192,7 @@ function renderFashionTransfer(){
     target.get('workspace')!=='k67'||!/^[-\w]{20,200}$/.test(target.get('documentId')||''))throw Error('HANDOFF_TARGET_CHANGED');
   if(current())location.assign(url.href);
  });
- fashionTransferRegion?.({eligible:fashionTargetReady,version:state.version},complete,state.version);
+ fashionTransferRegion?.({eligible:fashionTargetReady,version:state.version},complete,state.version,state.ref);
 }
 function renderFashionContext(){
  let region=$('fashion-ideas-source');
@@ -622,7 +622,11 @@ async function poll(){
     if(JSON.stringify(result.session)!==JSON.stringify(state)){apply(result.session);note('');}
     pollEtag=result.etag;
    }
-   if(epoch===generation&&ref===state.ref)void readLesson4Docs(ref,epoch);
+   if(epoch===generation&&ref===state.ref){
+    void readLesson4Docs(ref,epoch);
+    // The destination can become ready independently of the source session.
+    if(lesson8&&!fashionTargetReady)renderFashionTransfer();
+   }
   }
  }catch(error){if(epoch===generation){if(verifiedOpening&&[401,403].includes(error.status))handoutAccessLost();else note('Kết nối đang gián đoạn. Bài đã gửi vẫn được giữ; trang sẽ kiểm lại.');}}
  finally{if(epoch===generation)schedulePoll();}
