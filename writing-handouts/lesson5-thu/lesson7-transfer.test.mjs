@@ -65,3 +65,22 @@ test('confirmed, current server state shows a text-only completion notice', () =
   assert.deepEqual(container.children[0].children.map(child => child.tagName), ['h2', 'p']);
   assert.match(container.children[0].children[1].textContent, /Bạn có thể đóng trang này/);
 });
+
+test('Lesson 9 keeps the same bar across reads and clears a previous session error', async () => {
+  const workspace = element('main');
+  let resume;
+  const update = ui.mountLesson9Transfer(workspace, () => new Promise((_, reject) => { resume = reject; }));
+  update({eligible:false,version:8},true,8,'source-a');
+  const bar = workspace.children[0];
+  assert.equal(bar.hidden,true);
+  update({eligible:true,version:8},true,8,'source-a');
+  const button = bar.children[0].children[1];
+  assert.equal(button.textContent,'Luyện tập với Handout Lesson 9 →');
+  const request = button.events.click();
+  update({eligible:true,version:8},true,8,'source-b');
+  resume(Error('STALE_FIXTURE'));
+  await request;
+  const status = bar.children[0].children[0].children[1].children[1];
+  assert.equal(status.textContent,'');
+  assert.deepEqual(workspace.children,[bar]);
+});
