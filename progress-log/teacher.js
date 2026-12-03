@@ -149,7 +149,7 @@ function mountJourneyAnalytics(){
   const controls=document.createElement('div');
   controls.append(label,' ',refresh,' ',status);
   disclosure.append(heading,controls,host);
-  elements.courseOverview.before(disclosure);
+  thuyLayout.courseResults.before(disclosure);
   let assignmentId='',classId='',definition=null;
   const stream=createTeacherLiveUpdates({
     read:async({assignmentId,after,force,signal})=>(await apiRequest(
