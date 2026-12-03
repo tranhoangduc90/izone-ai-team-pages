@@ -2,6 +2,7 @@ import {createCheckFeedback,missingCheckFields} from '../../shared/writing-check
 import {createState,canEdit,available,ideaPassed} from '../lesson5-demo/core.mjs?v=20261109-l3-v1';
 import {createClient} from './client.mjs?v=20261202-fashion';
 import {lesson6CompletionConfirmed,lesson7TransferEligible,mountLesson6Completion,mountLesson7Transfer,mountLesson9Transfer} from '../shared/lesson7-transfer-ui.mjs?v=20261203-fixed-handoff-l8';
+import {mountFixedHandoff} from '../shared/fixed-handoff-ui.mjs?v=20261203-fixed-handoff-l6';
 import {renderJourney,renderProcessing,renderRecap} from './recovery-ui.mjs?v=20261109-l3-v1';
 import {savedContent,threadsView,approvalLabel,installStyles} from './features.mjs?v=20261007-1';
 import {workflowFor,isWhole,isMulti,isPrepared,isOpinion,isDiscussion,planFields,solutionsFor,AGREEMENT_LEVELS,requiredFields,preparationError,bodyView,bodyKey,bodyIndexOf,localKey} from '../shared/workflow.mjs?v=20261202-fashion';
@@ -48,7 +49,7 @@ const fixedOutlineWritingBar=lesson.activity==='lesson3'&&outline&&writingHandof
 const fixedWritingBar=fixedOutlineWritingBar||((lesson5||lesson7||lesson9)&&writingHandoff?.fixedWritingBar===true);
 const homeworkTransferKey='izone-handout67:lesson5-homework-transfer';
 const homeworkResumeKey='izone-handout67:lesson5-homework-resume';
-const homeworkHelp='Mở Homework Lesson 4 từ Docs cá nhân và chọn “Đưa idea sang lesson 5”.';
+const homeworkHelp='Mở Homework Lesson 4 từ Docs cá nhân và chọn “Đưa ý sang Lesson 5”.';
 function readTab(key){
  try{return JSON.parse(sessionStorage.getItem(key));}catch{return null;}
 }
@@ -248,87 +249,57 @@ function renderLesson7Ideas(){
   'Bạn có thể nhập ý trực tiếp. Để lấy ý đã chốt, hãy mở Homework Lesson 6 từ Docs cá nhân.';
  if(region.textContent!==text)region.textContent=text;
 }
+let lesson4TransferBar;
 function renderHomeworkIdeas(){
  if(lesson7&&state.ref){renderLesson7Ideas();return;}
- if(!state.ref||!(lesson5||sharePractice))return;
- let region=$('homework-ideas-transfer');
- if(!region){
-  region=document.createElement('div');
-  region.id='homework-ideas-transfer';
-  if(sharePractice)$('prompt').after(region);
-  else $('save-state').after(region);
- }
- if(lesson5){
+ if(lesson5&&state.ref){
+  let region=$('homework-ideas-transfer');
+  if(!region){
+   region=document.createElement('div');
+   region.id='homework-ideas-transfer';
+   $('save-state').after(region);
+  }
   const source=state.lesson5IdeaSource;
   const text=source?`${source.fields.map(key=>labels[key]).join(', ')} được điền ban đầu từ ${source.status==='checked'?'Homework Lesson 4':'nháp Homework Lesson 4'}.`:'Bạn có thể nhập ý trực tiếp. Nếu muốn lấy ý đã chuẩn bị, '+homeworkHelp;
   if(region.textContent!==text)region.textContent=text;
   region.hidden=state.steps.topic.status==='passed'&&!source;
   return;
  }
- const eligible=writingHandoff?.verifiedDocsStudent&&state.lesson5IdeaAvailable;
- region.hidden=!eligible;
- if(region.firstChild||!eligible)return;
- region.className='lesson5-bridge';
- const button=document.createElement('button');
- const dock=document.createElement('div');
- const dockButton=document.createElement('button');
- const lead=document.createElement('div');
- const title=document.createElement('strong');
- const help=document.createElement('p');
- const status=document.createElement('span');
- title.textContent='Tiếp tục với Lesson 5';
- help.textContent='Dùng hai idea của Thân bài 2 để luyện A–X–B.';
- lead.append(title,help,status);
- for(const item of [button,dockButton]){item.type='button';item.className='primary';item.textContent='Đưa idea sang lesson 5 →';}
- status.setAttribute('role','status');
- region.append(lead,button);
- dock.className='lesson5-bridge-dock';dock.hidden=true;dock.append(dockButton);document.body.append(dock);
- const mobile=matchMedia('(max-width: 700px)');
- let inView=true;
- const updateDock=()=>{
-  const editing=document.activeElement?.matches('input,textarea,select,[contenteditable=true]');
-  const keyboard=window.visualViewport&&window.innerHeight-window.visualViewport.height>130;
-  dock.hidden=!mobile.matches||inView||region.hidden||!!editing||!!keyboard||!!document.querySelector('dialog[open]');
-  document.body.classList.toggle('lesson5-bridge-dock-open',!dock.hidden);
- };
- const observer=new IntersectionObserver(([entry])=>{inView=entry.isIntersecting;updateDock();});
- observer.observe(region);
- mobile.addEventListener('change',updateDock);
- window.visualViewport?.addEventListener('resize',updateDock);
- document.addEventListener('focusin',updateDock);
- document.addEventListener('focusout',()=>queueMicrotask(updateDock));
- const transferIdeas=async()=>{
-  if(button.disabled)return;
-  const ref=state.ref,epoch=generation;
-  button.disabled=dockButton.disabled=true;
-  status.textContent='Đang đưa idea sang Lesson 5…';
-  try{
-   if(!await flush()||epoch!==generation||ref!==state.ref)throw Error('DRAFT_UNSAVED');
-   if(writingHandoff.lesson5Entry){
-    const next=await writingHandoff.lesson5Entry({studentRef:state.studentRef,classRef:state.classRef})
-     .catch(error=>error.status===404?{status:'not_registered'}:Promise.reject(error));
-    if(epoch!==generation||ref!==state.ref)return;
-    if(['ready','pending_docs'].includes(next.status)){
-     const url=new URL(next.url);
-     if(url.origin!==location.origin||!url.pathname.endsWith('/homework-writing/'))throw Error('HANDOFF_TARGET_CHANGED');
-     location.assign(url.href);return;
-    }
-   }
-   const result=await api.read(ref);
-   if(epoch!==generation||ref!==state.ref||result.session?.ref!==ref)return;
-   if(!result.lesson5IdeaTicket){
-    status.textContent=' Chưa thể lấy ý. Hãy kiểm tra bài đã lưu và lớp đã được mở Lesson 5.';
-    return;
-   }
-   sessionStorage.setItem(homeworkTransferKey,JSON.stringify({
-    ticket:result.lesson5IdeaTicket,classRef:state.classRef,studentRef:state.studentRef
-   }));
-   location.assign(new URL('../lesson5/',location.href));
-  }catch{status.textContent=' Chưa chuyển được ý. Bài Lesson 4 vẫn được giữ; hãy thử lại.';}
-  finally{button.disabled=dockButton.disabled=false;}
- };
- button.addEventListener('click',transferIdeas);
- dockButton.addEventListener('click',transferIdeas);
+ if(lesson.activity!=='lesson4')return;
+ const eligible=Boolean(state.ref&&writingHandoff?.verifiedDocsStudent&&state.lesson5IdeaAvailable);
+ if(!lesson4TransferBar&&!eligible)return;
+ lesson4TransferBar||=mountFixedHandoff($('workspace'),{
+  id:'homework-ideas-transfer',title:'Có thể đưa ý Thân bài 2 sang Lesson 5',
+  label:'Đưa ý sang Lesson 5 →',progress:'Đang đưa ý sang Lesson 5…',transfer:transferLesson4Ideas,
+  failure:error=>error.message==='LESSON5_TICKET_UNAVAILABLE'
+   ?'Chưa thể lấy ý. Hãy kiểm tra bài đã lưu và lớp đã được mở Lesson 5.'
+   :'Chưa chuyển được ý. Bài Lesson 4 vẫn được giữ; hãy thử lại.',
+ });
+ lesson4TransferBar(eligible,state.ref+':'+state.version);
+}
+async function transferLesson4Ideas(){
+ const ref=state.ref,epoch=generation;
+ if(!await flush()||epoch!==generation||ref!==state.ref||!state.lesson5IdeaAvailable)throw Error('DRAFT_UNSAVED');
+ const version=state.version;
+ const current=()=>epoch===generation&&ref===state.ref&&version===state.version&&
+  state.lesson5IdeaAvailable&&!conflict&&!Object.keys(dirty).length;
+ if(writingHandoff.lesson5Entry){
+  const next=await writingHandoff.lesson5Entry({studentRef:state.studentRef,classRef:state.classRef})
+   .catch(error=>error.status===404?{status:'not_registered'}:Promise.reject(error));
+  if(!current())throw Error('LESSON5_SOURCE_CHANGED');
+  if(['ready','pending_docs'].includes(next.status)){
+   const url=new URL(next.url);
+   if(url.origin!==location.origin||!url.pathname.endsWith('/homework-writing/'))throw Error('HANDOFF_TARGET_CHANGED');
+   location.assign(url.href);return;
+  }
+ }
+ const result=await api.read(ref);
+ if(!current()||result.session?.ref!==ref||result.session.version!==version)throw Error('LESSON5_SOURCE_CHANGED');
+ if(!result.lesson5IdeaTicket)throw Error('LESSON5_TICKET_UNAVAILABLE');
+ sessionStorage.setItem(homeworkTransferKey,JSON.stringify({
+  ticket:result.lesson5IdeaTicket,classRef:state.classRef,studentRef:state.studentRef
+ }));
+ location.assign(new URL('../lesson5/',location.href));
 }
 function renderLesson4Progress() {
  if(!sharePractice||!state.ref)return;
