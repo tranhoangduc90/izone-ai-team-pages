@@ -1,6 +1,11 @@
 import {LESSON6_STANCES,OUTLINE_DIRECTIONS,bodyKey,outlineRelation} from './workflow.mjs?v=20261202-fashion';
 
-const lesson6Dimensions={access:'truy cập thông tin',exchange:'trao đổi thông tin',rapid:'tốc độ tiếp cận hoặc lan truyền',uncontrolled:'thiếu kiểm soát'};
+const lesson6CoverageGuidance={
+ access:['Truy cập thông tin','Nêu ai tìm thông tin gì và công nghệ giúp họ tiếp cận nguồn đó bằng cách nào.'],
+ exchange:['Trao đổi thông tin','Nêu rõ ai chia sẻ thông tin gì, qua kênh nào và ai nhận được. Giải thích việc chia sẻ đó dẫn tới tác động bạn đã nêu ra sao.'],
+ rapid:['Tốc độ tiếp cận hoặc lan truyền','Nêu thông tin đến được với người đọc nhanh ra sao và tốc độ đó tạo ra lợi ích hoặc rủi ro gì.'],
+ uncontrolled:['Thiếu kiểm soát','Nêu thông tin nào có thể được đăng hoặc chia sẻ khi không được kiểm chứng và điều đó dẫn đến hệ quả gì.'],
+};
 
 export const relationMessages={
  waiting:'Sẽ đối chiếu khi cả hai thân bài đã đạt ở bản hiện tại.',
@@ -45,9 +50,13 @@ export function outlineSections(state,{field,comments,statusLabels,canContinueWr
  const actions=relation==='order'?'<div class="section-actions"><button class="primary" data-outline-swap>Đổi chỗ hai thân bài</button><span>Chuyển cả thông điệp, hai idea và kết quả Check của mỗi đoạn.</span></div>'
   :relation==='stance'?'<div class="field-grid section-actions"><div><button class="secondary" data-outline-focus="stance">Đổi quan điểm của cả bài</button><p class="instruction">Nếu hai thân bài đã nói đúng điều bạn muốn nói.</p></div><div><button class="secondary" data-outline-focus="body2_topicSentence">Giữ quan điểm, sửa Thân bài 2</button><p class="instruction">Nếu bạn vẫn muốn giữ lựa chọn ở đầu bài. Sửa đoạn rồi Check lại.</p></div></div>'
   :canContinueWriting&&relation==='passed'?'<div class="section-actions"><button type="button" class="primary" data-continue-writing>Viết mở bài →</button></div>':'';
- const missing=Object.entries(lesson6Dimensions).filter(([key])=>state.missingDimensions?.includes(key)).map(([,label])=>label);
- const message=relation==='coverage'?'Đã Check 2 thân · Cần bổ sung dàn ý. Còn thiếu: '+missing.join(', ')+'.':relationMessages[relation];
- return stance+bodies+`<section class="answer-card" id="relation"><p class="kicker">KẾT QUẢ CHUNG</p><h2 id="relation-title" tabindex="-1">Đối chiếu hai thân bài</h2><p role="status">${message}</p>${actions}</section>`;
+ const needsCoverage=lesson6&&relation==='coverage';
+ const missing=needsCoverage?Object.entries(lesson6CoverageGuidance).filter(([key])=>state.missingDimensions?.includes(key)):[];
+ const message=needsCoverage?'Đã Check 2 thân · Cần bổ sung dàn ý.':relationMessages[relation];
+ const guidance=missing.length?`<p class="instruction">Bổ sung nội dung còn thiếu vào một ý phù hợp ở một trong hai thân bài.</p>
+  <ul>${missing.map(([, [label, hint]])=>`<li><strong>${label}.</strong> ${hint}</li>`).join('')}</ul>
+  <p class="instruction">Sau đó, bấm Check lại thân bài bạn vừa sửa.</p>`:'';
+ return stance+bodies+`<section class="answer-card" id="relation"><p class="kicker">KẾT QUẢ CHUNG</p><h2 id="relation-title" tabindex="-1">Đối chiếu hai thân bài</h2><p role="status">${message}</p>${guidance}${actions}</section>`;
 }
 
 export function outlineJourney(state){
