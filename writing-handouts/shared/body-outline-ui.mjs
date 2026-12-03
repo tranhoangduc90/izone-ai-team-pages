@@ -1,10 +1,10 @@
 import {LESSON6_STANCES,OUTLINE_DIRECTIONS,bodyKey,outlineRelation} from './workflow.mjs?v=20261202-fashion';
 
 const lesson6CoverageGuidance={
- access:['Truy cập thông tin','Nêu ai tìm thông tin gì và công nghệ giúp họ tiếp cận nguồn đó bằng cách nào.'],
- exchange:['Trao đổi thông tin','Nêu rõ ai chia sẻ thông tin gì, qua kênh nào và ai nhận được. Giải thích việc chia sẻ đó dẫn tới tác động bạn đã nêu ra sao.'],
- rapid:['Tốc độ tiếp cận hoặc lan truyền','Nêu thông tin đến được với người đọc nhanh ra sao và tốc độ đó tạo ra lợi ích hoặc rủi ro gì.'],
- uncontrolled:['Thiếu kiểm soát','Nêu thông tin nào có thể được đăng hoặc chia sẻ khi không được kiểm chứng và điều đó dẫn đến hệ quả gì.'],
+ access:['Truy cập thông tin','Làm rõ ý về việc tiếp cận thông tin và tác động của nó.'],
+ exchange:['Trao đổi thông tin','Làm rõ ý về việc thông tin được chia sẻ hoặc lan truyền và tác động của nó.'],
+ rapid:['Tốc độ tiếp cận hoặc lan truyền','Làm rõ tốc độ tiếp cận hoặc lan truyền thông tin ảnh hưởng thế nào.'],
+ uncontrolled:['Thiếu kiểm soát','Làm rõ ý về thông tin thiếu kiểm soát hoặc chưa được kiểm chứng và tác động của nó.'],
 };
 
 export const relationMessages={
@@ -53,10 +53,12 @@ export function outlineSections(state,{field,comments,statusLabels,canContinueWr
  const needsCoverage=lesson6&&relation==='coverage';
  const missing=needsCoverage?Object.entries(lesson6CoverageGuidance).filter(([key])=>state.missingDimensions?.includes(key)):[];
  const message=needsCoverage?'Đã Check 2 thân · Cần bổ sung dàn ý.':relationMessages[relation];
- const guidance=missing.length?`<p class="instruction">Bổ sung nội dung còn thiếu vào một ý phù hợp ở một trong hai thân bài.</p>
+ const recheck=needsCoverage?[1,2].filter(n=>state.recheckSections?.includes(bodyKey(n,'topic'))):[];
+ const recheckActions=recheck.length?`<p class="instruction">Bài đã được Check bằng tiêu chí cũ. Bạn có thể giữ nguyên nội dung và Check lại thân bài liên quan.</p><div class="section-actions">${recheck.map(n=>`<button type="button" class="secondary" data-check="${bodyKey(n,'topic')}">Check lại Thân bài ${n}</button>`).join('')}</div>`:'';
+ const guidance=missing.length?`<p class="instruction">Nếu ý còn thiếu, hãy bổ sung vào một trong hai thân bài.</p>
   <ul>${missing.map(([, [label, hint]])=>`<li><strong>${label}.</strong> ${hint}</li>`).join('')}</ul>
   <p class="instruction">Sau đó, bấm Check lại thân bài bạn vừa sửa.</p>`:'';
- return stance+bodies+`<section class="answer-card" id="relation"><p class="kicker">KẾT QUẢ CHUNG</p><h2 id="relation-title" tabindex="-1">Đối chiếu hai thân bài</h2><p role="status">${message}</p>${guidance}${actions}</section>`;
+ return stance+bodies+`<section class="answer-card" id="relation"><p class="kicker">KẾT QUẢ CHUNG</p><h2 id="relation-title" tabindex="-1">Đối chiếu hai thân bài</h2><p role="status">${message}</p>${recheckActions}${guidance}${actions}</section>`;
 }
 
 export function outlineJourney(state){
