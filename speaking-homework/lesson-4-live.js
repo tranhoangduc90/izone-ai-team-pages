@@ -7,7 +7,7 @@ import { createSpeakingIdentity } from './speaking-identity.js?v=20261104-self-m
 import { createSpeakingLivePoller as createPendingPoller } from './live-tracking.js?v=20261102-speaking1';
 import { createAutoSubmit } from './auto-submit.js?v=20261019-auto-submit-v1';
 import { parseShareUrl } from './logic.mjs';
-import { resolveSpeakingCta } from './speaking-cta-code.js?v=20261130-l08';
+import { resolveSpeakingCta } from './speaking-cta-code.js?v=20261203-l13-l14';
 import { freestyleInstructions } from './assignment-instructions.js';
 import { lesson5Code, lesson5Parts } from './lesson-5-parts.js';
 import { lesson6Code, lesson6Parts } from './lesson-6-parts.js';
@@ -52,6 +52,11 @@ const validPageCode = selectedCta.status === 'valid' && selectedCta.lesson === l
 document.body.dataset.teacherCode = validPageCode ? assignmentCode : expectedAssignmentCode;
 const classHint = query.get('class') || '';
 const $ = id => document.getElementById(id);
+const practiceSlots = validPageCode && assignmentCode === `${lesson13Code}-clone` ? [] : [1, 2];
+if (practiceSlots.length === 0) {
+  $('doctor-section').hidden = true;
+  $('completion-message').textContent = 'Biên nhận đã được lưu. Bạn có thể đóng trang và quay lại để xem bài.';
+}
 const parts = lessonNumber === 15 ? lesson15Parts : lessonNumber === 14 ? lesson14Parts : lessonNumber === 13 ? lesson13Parts : lessonNumber === 12 ? lesson12Parts : lessonNumber === 11 ? lesson11Parts : lessonNumber === 10 ? lesson10Parts : lessonNumber === 9 ? lesson9Parts : lessonNumber === 8 ? lesson8Parts : lessonNumber === 7 ? lesson7Parts : lessonNumber === 6 ? lesson6Parts : lessonNumber === 5 ? lesson5Parts : [
   { key: 'insert_middle', title: 'Chèn điểm giữa trong Speaking',
     url: 'https://ducizone.short.gy/chen_diem_giua_speak',
@@ -66,6 +71,10 @@ const parts = lessonNumber === 15 ? lesson15Parts : lessonNumber === 14 ? lesson
       'Trả lời, đọc góp ý và phần sửa lỗi của ChatGPT.',
       'Nói lại toàn bộ câu trả lời sau góp ý. Làm tương tự với hai câu nữa.'] }
 ];
+if (!practiceSlots.length) {
+  $('progress-count').textContent = `Đã xác nhận 0/${parts.length} hội thoại`;
+  $('progress-bar').setAttribute('aria-valuemax', String(parts.length));
+}
 const draftFields = new Set();
 const editedDraftFields = new Set();
 const state = {
@@ -118,7 +127,7 @@ function hydrateField(input, savedValue) {
 function saveDraft() {
   if (!state.studentRef) return true;
   const draft = Object.fromEntries(parts.map(part => [part.key, $(`${part.key}-link`).value]));
-  for (const slot of [1, 2]) {
+  for (const slot of practiceSlots) {
     draft[`practice_${slot}_exercise`] = $(`practice-${slot}-exercise`).value;
     draft[`practice_${slot}_link`] = $(`practice-${slot}-link`).value;
   }
@@ -144,7 +153,7 @@ function restoreDraft() {
       draftFields.add(input.id);
       if (edited.has(input.id)) editedDraftFields.add(input.id);
     }
-    for (const slot of [1, 2]) {
+    for (const slot of practiceSlots) {
       if (hasDraft(`practice_${slot}_exercise`, `practice-${slot}-exercise`)) {
         const select = $(`practice-${slot}-exercise`);
         select.dataset.draft = draft[`practice_${slot}_exercise`];
@@ -182,7 +191,7 @@ function mainAccepted(part) {
     && $(`${part.key}-link`).value.trim() === link.share_url;
 }
 function allAccepted() {
-  return parts.every(mainAccepted) && [1, 2].every(practiceAccepted);
+  return parts.every(mainAccepted) && practiceSlots.every(practiceAccepted);
 }
 function renderMain() {
   for (const part of parts) {
@@ -240,6 +249,7 @@ function updateExerciseLinks() {
   }
 }
 function renderDoctor() {
+  if (!practiceSlots.length) return;
   const doctor = state.doctor;
   const unavailable = !doctor && state.doctorLoadFailed;
   $('retry-doctor-catalog').hidden = !unavailable;
@@ -302,7 +312,7 @@ function renderDoctor() {
     }
     select.dataset.draft = '';
   }
-  for (const slot of [1, 2]) {
+  for (const slot of practiceSlots) {
     const row = currentPractice(slot);
     const select = $(`practice-${slot}-exercise`);
     if (row && (state.submitted || !draftFields.has(select.id))
@@ -314,7 +324,8 @@ function renderDoctor() {
   updateExerciseLinks();
 }
 function renderPractice() {
-  for (const slot of [1, 2]) {
+  if (!practiceSlots.length) return;
+  for (const slot of practiceSlots) {
     const row = currentPractice(slot);
     const input = $(`practice-${slot}-link`);
     const select = $(`practice-${slot}-exercise`);
@@ -391,9 +402,9 @@ function render() {
   renderMain();
   renderDoctor();
   renderPractice();
-  const total = parts.length + 2;
+  const total = parts.length + practiceSlots.length;
   const count = state.submitted ? total
-    : parts.filter(mainAccepted).length + [1, 2].filter(practiceAccepted).length;
+    : parts.filter(mainAccepted).length + practiceSlots.filter(practiceAccepted).length;
   $('progress-count').textContent = `Đã xác nhận ${count}/${total} hội thoại`;
   $('progress-bar').setAttribute('aria-valuemax', String(total));
   $('progress-bar').setAttribute('aria-valuenow', String(count));
@@ -414,7 +425,7 @@ function applySnapshot(data,doctor,{preserveDocs=false}={}) {
   }
   state.doctorAnalysis = (data.processing?.analyze_homework || data.processing?.doctor_analyze)?.status;
   state.submitted = state.submitted || (data.status === 'submitted' && Boolean(data.receipt?.id));
-  if (independent && data.status === 'submitted' && data.receipt?.id && !documentId) $('completion-message').textContent = `Biên nhận ${data.receipt.id} đã được lưu. Bạn có thể đóng trang và quay lại để xem bài hoặc luyện thêm.`;
+  if (independent && data.status === 'submitted' && data.receipt?.id && !documentId) $('completion-message').textContent = `Biên nhận ${data.receipt.id} đã được lưu. Bạn có thể đóng trang và quay lại để xem bài${practiceSlots.length ? ' hoặc luyện thêm' : ''}.`;
   render();
   poller.settled();
   autoSubmit.consider();
@@ -424,7 +435,7 @@ async function refresh() {
   const token = state.accessToken;
   const revision = state.refreshRevision = (state.refreshRevision || 0) + 1;
   const [snapshot, catalog] = await Promise.allSettled([
-    post('/open', identity()), post('/doctor/list', identity())
+    post('/open', identity()), practiceSlots.length ? post('/doctor/list', identity()) : null
   ]);
   if (token !== state.accessToken || revision !== state.refreshRevision) return;
   state.doctorLoadFailed = catalog.status === 'rejected';
@@ -441,7 +452,7 @@ async function refresh() {
 const autoSubmit = createAutoSubmit({
   key: () => state.accessToken && JSON.stringify([state.accessToken,
     ...parts.map(part => $(`${part.key}-link`).value.trim()),
-    ...[1, 2].flatMap(slot => [$(`practice-${slot}-link`).value.trim(), $(`practice-${slot}-exercise`).value])]),
+    ...practiceSlots.flatMap(slot => [$(`practice-${slot}-link`).value.trim(), $(`practice-${slot}-exercise`).value])]),
   ready: allAccepted,
   submitted: () => state.submitted,
   busy: () => state.pending.size > 0 || state.requestCount > 0,
@@ -471,7 +482,7 @@ for (const [index, part] of parts.entries()) {
   section.innerHTML = `<div class="task-header"><div class="task-number">0${index + 1}</div><div><span class="section-kicker">PHẦN ${index + 1}</span><h2>${part.title}</h2></div><span class="task-status" id="${part.key}-status">Chưa kiểm tra</span></div><div class="task-body"><div class="instructions"><p class="instruction-lead">${part.lead}</p><ol>${part.steps.map(step => `<li>${step}</li>`).join('')}</ol></div><div class="submission-panel">${index === 0 ? '<button id="open-share-guide" class="button button-outline guide-button" type="button">Xem hướng dẫn lấy link có hình minh họa ?</button>' : ''}<a class="button button-primary practice-button" href="${part.url}" target="_blank" rel="noopener noreferrer">Mở bài luyện ${part.title} ↗</a><label for="${part.key}-link">Link ChatGPT Share của phần này</label><input id="${part.key}-link" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://chatgpt.com/share/..."><p class="field-hint">Dán link chia sẻ toàn bộ hội thoại, rồi bấm Xác nhận.</p><button id="${part.key}-confirm" class="button button-primary confirm-button" type="button">Xác nhận link ${part.title} →</button><div id="${part.key}-result" class="check-result" role="status" aria-live="polite" hidden></div></div></div>`;
   $('parts').append(section);
 }
-for (const slot of [1, 2]) {
+for (const slot of practiceSlots) {
   const section = document.createElement('section');
   section.className = 'practice-slot';
   section.innerHTML = `<h4>Bài bổ trợ ${slot}</h4><label for="practice-${slot}-exercise">Chọn bài tập</label><select id="practice-${slot}-exercise"><option value="">Đang tải danh sách…</option></select><a id="practice-${slot}-open" class="text-button" target="_blank" rel="noopener noreferrer" hidden>Mở bài đã chọn ↗</a><label for="practice-${slot}-link">Link ChatGPT Share của bài này</label><input id="practice-${slot}-link" type="url" inputmode="url" autocomplete="off" placeholder="https://chatgpt.com/share/..."><button id="practice-${slot}-confirm" class="button button-primary" type="button">Xác nhận bài bổ trợ ${slot} →</button><div id="practice-${slot}-result" class="check-result" role="status" aria-live="polite" hidden></div>`;
@@ -514,7 +525,7 @@ for (const part of parts) {
     input.value = parsed.url;
     const others = [
       ...parts.filter(item => item.key !== part.key).map(item => $(`${item.key}-link`).value),
-      ...[1, 2].map(slot => $(`practice-${slot}-link`).value)
+      ...practiceSlots.map(slot => $(`practice-${slot}-link`).value)
     ];
     if (others.some(url => parseShareUrl(url).url === parsed.url)) {
       localError(`${part.key}-result`, input, 'Trùng hội thoại', 'Mỗi phần cần một hội thoại riêng.');
@@ -532,7 +543,7 @@ for (const part of parts) {
     finally { poller.update(); state.pending.delete(part.key); render(); autoSubmit.consider(); }
   });
 }
-for (const slot of [1, 2]) {
+for (const slot of practiceSlots) {
   const input = $(`practice-${slot}-link`);
   const select = $(`practice-${slot}-exercise`);
   input.addEventListener('input', () => {
@@ -546,7 +557,7 @@ for (const slot of [1, 2]) {
   $(`practice-${slot}-confirm`).addEventListener('click', async () => {
     if (!state.accessToken || state.submitted || state.pending.has(`practice-${slot}`)) return;
     if (!select.value) { showResult(`practice-${slot}-result`, 'blocked', 'Chưa chọn bài', 'Hãy chọn một bài trong danh sách cá nhân hoặc Kho bài chung.'); return; }
-    if ([1, 2].some(other => other !== slot
+    if (practiceSlots.some(other => other !== slot
       && $(`practice-${other}-exercise`).value === select.value)) {
       showResult(`practice-${slot}-result`, 'blocked', 'Trùng bài tập', 'Hai bài bổ trợ bắt buộc cần khác nhau.');
       return;
@@ -576,7 +587,7 @@ $('doctor-expand').addEventListener('click', () => { state.expanded = !state.exp
 $('extra-exercise').addEventListener('change', () => { saveDraft(); updateExerciseLinks(); });
 $('extra-link').addEventListener('input', saveDraft);
 $('extra-confirm').addEventListener('click', async () => {
-  if (!state.submitted || state.extraPending) return;
+  if (!practiceSlots.length || !state.submitted || state.extraPending) return;
   const input = $('extra-link');
   const parsed = parseShareUrl(input.value);
   if (!parsed.ok) { localError('extra-result', input, 'Link chưa đúng', parsed.reason); return; }
@@ -623,7 +634,7 @@ const identityController = createSpeakingIdentity({
     && (lessonNumber !== 8 || assignment.parts.every((part, index) => Number(part.min_questions) === [6, 6, 1][index]))
     && (lessonNumber !== 9 || Number(assignment.parts[0].min_questions) === 1)
     && (lessonNumber !== 10 || assignment.parts.every(part => Number(part.min_questions) === 1))
-    && Number(assignment.requiredPracticeCount) === 2 && assignment.doctorEnabled === true,
+    && Number(assignment.requiredPracticeCount) === practiceSlots.length && assignment.doctorEnabled === true,
   async onOpened(context) {
     poller.stop();
     independent = Boolean(context.session.workUnitId);
@@ -646,7 +657,7 @@ const identityController = createSpeakingIdentity({
     restoreDraft();
     $('return-homework').hidden = !documentId;
     if (documentId) $('return-homework').href = `https://docs.google.com/document/d/${encodeURIComponent(documentId)}/edit?tab=t.0`;
-    if (independent && !documentId) $('completion-message').textContent = 'Biên nhận đã được lưu. Bạn có thể đóng trang và quay lại để xem bài hoặc luyện thêm.';
+    if (independent && !documentId) $('completion-message').textContent = `Biên nhận đã được lưu. Bạn có thể đóng trang và quay lại để xem bài${practiceSlots.length ? ' hoặc luyện thêm' : ''}.`;
     try { await refresh(); }
     catch (error) {
       $('draft-status').textContent = `Đã mở phiên, nhưng chưa tải được tiến trình: ${error.message} Trang sẽ tự thử lại.`;
@@ -672,7 +683,7 @@ const identityController = createSpeakingIdentity({
     draftFields.clear();
     editedDraftFields.clear();
     for (const part of parts) $(`${part.key}-link`).value = '';
-    for (const slot of [1, 2]) {
+    for (const slot of practiceSlots) {
       $(`practice-${slot}-link`).value = '';
     }
     for (const id of ['practice-1-exercise', 'practice-2-exercise', 'extra-exercise']) {
