@@ -6,7 +6,7 @@ import {renderJourney,renderProcessing,renderRecap} from './recovery-ui.mjs?v=20
 import {savedContent,threadsView,approvalLabel,installStyles} from './features.mjs?v=20261007-1';
 import {workflowFor,isWhole,isMulti,isPrepared,isOpinion,isDiscussion,planFields,solutionsFor,AGREEMENT_LEVELS,requiredFields,preparationError,bodyView,bodyKey,bodyIndexOf,localKey} from '../shared/workflow.mjs?v=20261202-fashion';
 import {renderMultiBodies,multiJourney} from '../shared/multi-body-ui.mjs?v=20261109-l3-v1';
-import {outlineSections,outlineJourney} from '../shared/body-outline-ui.mjs?v=20261203-lesson6-outline-help';
+import {outlineSections,outlineJourney} from '../shared/body-outline-ui.mjs?v=20261203-lesson6-overview-rubric';
 import {mountLesson4Practice} from '../shared/lesson4-practice.mjs?v=20261202-fashion';
 import {isBodyOutline,outlineRelation,validOutlineStance} from '../shared/workflow.mjs?v=20261202-fashion';
 import {wholeSections} from '../shared/whole-chain-ui.mjs';
