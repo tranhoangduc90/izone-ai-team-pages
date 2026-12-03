@@ -3,13 +3,17 @@ import { lesson6Code } from './lesson-6-parts.js';
 import { lesson7Code } from './lesson-7-parts.js';
 import { lesson8Code } from './lesson-8-parts.js';
 import { lesson9Code } from './lesson-9-parts.js';
+import { lesson13Code } from './lesson-13-parts.js';
+import { lesson14Code } from './lesson-14-parts.js';
 
 const originals = [
   [lesson5Code, 5],
   [lesson6Code, 6],
   [lesson7Code, 7],
   [lesson8Code, 8],
-  [lesson9Code, 9]
+  [lesson9Code, 9],
+  [lesson13Code, 13],
+  [lesson14Code, 14]
 ];
 const routes = new Map(originals.flatMap(([code, lesson]) => [[code, lesson], [`${code}-clone`, lesson]]));
 const scopedLessons = new Set(originals.map(([, lesson]) => lesson));
