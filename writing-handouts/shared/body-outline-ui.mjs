@@ -16,6 +16,25 @@ export const relationMessages={
 
 const heading=(title,number,description)=>`<div class="group-header"><div><span class="group-number" aria-hidden="true">${number}</span><h2>${title}</h2><p>${description}</p></div></div>`;
 
+const fashionLabels={positive:'tích cực',negative:'tiêu cực'};
+
+function fashionComparisonMessage(state,count) {
+ const {chat,body}=state.fashionComparison||{};
+ if(state.completed)return 'Cả hai thân đã đạt. Lập trường của Thân bài 2 khớp phần luyện.';
+ if(state.relation==='fashion_stance_unknown'){
+  if(!chat&&!body)return 'Chưa xác định được chiều của chat và Thân bài 2. Hãy cập nhật link Share có câu chốt rõ và Check lại Thân bài 2.';
+  if(!chat)return 'Chưa xác định được chiều trong chat. Hãy cập nhật link Share có câu chốt rõ.';
+  return 'Chưa xác định được chiều của Thân bài 2. Hãy mở sửa thông điệp cho rõ chiều rồi Check lại.';
+ }
+ if(state.relation==='fashion_stance'){
+  if(Object.hasOwn(fashionLabels,chat)&&Object.hasOwn(fashionLabels,body)){
+   return 'Trong chat, bạn chốt hướng '+fashionLabels[chat]+'. Thân bài 2 đang theo hướng '+fashionLabels[body]+'. Hãy chọn hướng bạn muốn giữ rồi cập nhật phần còn lại.';
+  }
+  return 'Thân bài 2 đang khác lập trường bạn đã chốt trong chat. Hãy sửa thông điệp và các ý tác động hoặc cập nhật link Share rồi Check lại.';
+ }
+ return count+'/2 thân bài đạt.';
+}
+
 export function outlineSections(state,{field,comments,statusLabels,canContinueWriting=false}){
  const fashion=state.activity==='lesson8';
  const twoQuestions=state.activity==='lesson4'||fashion;
@@ -39,8 +58,7 @@ export function outlineSections(state,{field,comments,statusLabels,canContinueWr
  const relation=outlineRelation(state);
  if(fashion){
   const count=[1,2].filter(n=>state.steps[bodyKey(n,'topic')]?.status==='passed').length;
-  const message=state.completed?'Cả hai thân đã đạt. Lập trường của Thân bài 2 khớp phần luyện.':
-   state.relation==='fashion_stance'?'Thân bài 2 đang khác lập trường bạn đã chốt trong chat. Hãy sửa thông điệp và các ý tác động hoặc cập nhật link Share rồi Check lại.':count+'/2 thân bài đạt.';
+  const message=fashionComparisonMessage(state,count);
   return bodies+'<section class="answer-card" id="relation"><h2>Đối chiếu hai thân bài</h2><p role="status">'+message+'</p></section>';
  }
  if(twoQuestions){

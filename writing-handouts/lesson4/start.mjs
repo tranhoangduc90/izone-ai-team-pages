@@ -85,7 +85,7 @@ async function start() {
       },
     });
     if(activity==='lesson4')await import('../shared/loader.mjs?v=20261203-fixed-handoff-l4');
-    else if(activity==='lesson8')await import('../shared/loader.mjs?v=20261203-fixed-handoff-l8');
+    else if(activity==='lesson8')await import('../shared/loader.mjs?v=20261204-fashion-stance');
     else if(activity==='lesson9')await import('../shared/loader.mjs?v=20261202-fashion');
     else await import(activity==='lesson6'?'../shared/loader.mjs?v=20261203-fixed-handoff-l6':'../shared/loader.mjs?v=20261125-lesson7');
   }
