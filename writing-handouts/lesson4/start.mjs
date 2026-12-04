@@ -12,7 +12,11 @@ const query = new URLSearchParams(location.search);
 const assignment = query.get('assignment');
 const activity = document.body.dataset.activity;
 const inClassFashion = activity === 'lesson9' && query.get('from') === 'lesson8';
-const docsContext = activity === 'lesson7' ? lesson7Entry() : inClassFashion ? lesson9Entry() : null;
+const directFashionEntry = inClassFashion && query.get('early') === '1'
+  ? { assignmentId: assignment, documentId: query.get('documentId') }
+  : null;
+const docsContext = activity === 'lesson7' ? lesson7Entry()
+  : inClassFashion ? directFashionEntry ?? lesson9Entry() : null;
 const documentId = docsContext?.documentId || query.get('documentId');
 
 function showOpeningError(host, error, retry) {
