@@ -1,7 +1,7 @@
 import {createCheckFeedback,missingCheckFields} from '../../shared/writing-check-feedback.mjs?v=20261101-v1';
 import {createState,canEdit,available,ideaPassed} from '../lesson5-demo/core.mjs?v=20261109-l3-v1';
-import {createClient} from './client.mjs?v=20261202-fashion';
-import {lesson6CompletionConfirmed,lesson7TransferEligible,mountLesson6Completion,mountLesson7Transfer,mountLesson9Transfer} from '../shared/lesson7-transfer-ui.mjs?v=20261203-fixed-handoff-l8';
+import {createClient} from './client.mjs?v=20261204-early-handout9';
+import {lesson6CompletionConfirmed,lesson7TransferEligible,mountLesson6Completion,mountLesson7Transfer,mountLesson9Transfer} from '../shared/lesson7-transfer-ui.mjs?v=20261204-early-handout9';
 import {mountFixedHandoff} from '../shared/fixed-handoff-ui.mjs?v=20261203-fixed-handoff-l6';
 import {renderJourney,renderProcessing,renderRecap} from './recovery-ui.mjs?v=20261109-l3-v1';
 import {savedContent,threadsView,approvalLabel,installStyles} from './features.mjs?v=20261007-1';
@@ -170,7 +170,7 @@ function renderFashionTransfer(){
   const ref=state.ref,epoch=generation;
   const current=()=>ref===state.ref&&epoch===generation;
   fashionTargetCheckedAt=Date.now();
-  fashionTargetRead=api.fashionTarget().then(result=>{
+  fashionTargetRead=api.fashionHandoutOffer().then(result=>{
    if(current())fashionTargetReady=result.available===true;
   }).catch(()=>{
    if(current())fashionTargetReady=false;
@@ -185,13 +185,16 @@ function renderFashionTransfer(){
   const current=()=>epoch===generation&&ref===state.ref&&sourceVersion===state.version&&
     lesson6CompletionConfirmed(state,conflict||Object.keys(dirty).length>0);
   if(!current())throw Error('LESSON9_SOURCE_CHANGED');
-  const reply=await api.transferFashion(ref,{sourceVersion,requestId:crypto.randomUUID()});
+  const reply=await api.transferFashionHandout(ref,{sourceVersion,requestId:crypto.randomUUID()});
   const url=new URL(reply.url);
   const target=url.searchParams,source=new URLSearchParams(location.search).get('assignment');
   if(url.origin!==location.origin||!url.pathname.endsWith('/writing-handouts/lesson9/')||
-    target.get('assignment')!==source.replace('writing-lesson8-','writing-lesson9-')||target.get('mode')!=='student'||
-    target.get('workspace')!=='k67'||!/^[-\w]{20,200}$/.test(target.get('documentId')||''))throw Error('HANDOFF_TARGET_CHANGED');
-  if(current())location.assign(url.href);
+    target.get('assignment')!==source||target.get('from')!=='lesson8'||target.get('mode')!=='student'||
+    target.get('workspace')!=='k67'||target.has('documentId'))throw Error('HANDOFF_TARGET_CHANGED');
+  if(current()){
+   globalThis.handout67WritingHandoff.prepareLesson9();
+   location.assign(url.href);
+  }
  });
  fashionTransferRegion?.({eligible:fashionTargetReady,version:state.version},complete,state.version,state.ref);
 }

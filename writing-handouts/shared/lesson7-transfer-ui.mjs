@@ -1,4 +1,4 @@
-import {mountFixedHandoff} from './fixed-handoff-ui.mjs?v=20261203-fixed-handoff-l6';
+import {mountFixedHandoff} from './fixed-handoff-ui.mjs?v=20261204-early-handout9';
 
 export function lesson6CompletionConfirmed(state, hasUnsavedChanges) {
   return !hasUnsavedChanges && state.completed === true && state.practice?.status === 'accepted' &&
@@ -26,6 +26,7 @@ export const mountLesson9Transfer = (workspace, transfer) => mountOutlineTransfe
 function mountOutlineTransfer(workspace, transfer, source, target) {
   const show = mountFixedHandoff(workspace, {
     id: 'lesson'+target+'-transfer', title: 'Đã hoàn thành Lesson '+source+' · 2/2 thân bài đạt',
+    ...(target===9?{detail:'Bài của bạn đã được lưu. Bạn có thể đóng trang này. Ở buổi học tới hãy nhấn nút ở đây để làm tiếp bài tập trên lớp.'}:{}),
     label: 'Luyện tập với Handout Lesson '+target+' →', progress: 'Đang chuyển ý sang Lesson '+target+'…',
     transfer, failure: error => transferError(error, target),
   });

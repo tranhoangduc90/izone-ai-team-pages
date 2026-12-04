@@ -1,5 +1,5 @@
 // The Handout writing bar CSS also lays out the steps that transfer ideas.
-export function mountFixedHandoff(workspace, {id, title, label, progress, transfer, failure}) {
+export function mountFixedHandoff(workspace, {id, title, detail, label, progress, transfer, failure}) {
   const bar = document.createElement('section');
   bar.id = id;
   bar.className = 'lesson7-writing-bar';
@@ -21,7 +21,14 @@ export function mountFixedHandoff(workspace, {id, title, label, progress, transf
   const status = document.createElement('p');
   status.className = 'fixed-handoff-status';
   status.setAttribute('role', 'status');
-  description.append(heading, status);
+  description.append(heading);
+  if (detail) {
+    const hint = document.createElement('p');
+    hint.className = 'fixed-handoff-status';
+    hint.textContent = detail;
+    description.append(hint);
+  }
+  description.append(status);
   message.append(check, description);
   const button = document.createElement('button');
   button.type = 'button';

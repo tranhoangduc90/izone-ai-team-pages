@@ -65,7 +65,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
     const u=new URL(location.href),fresh=u.searchParams.has('fresh'),workspace=u.searchParams.get('workspace');u.search='';u.hash='';if(fresh)u.searchParams.set('fresh','1');for(const [key,value]of Object.entries(params))if(value!==undefined&&value!==null)u.searchParams.set(key,value);
     if(workspace==='k67')u.searchParams.set('workspace',workspace);
     if(teacherIntent())u.searchParams.set('mode',intent);
-    else {u.searchParams.set('mode','student');if(context){if(docsContext){u.searchParams.set('from','lesson6');u.searchParams.set('workspace','k67');}else u.searchParams.set('documentId',context.documentId);u.searchParams.set('assignment',context.assignmentId);if(!params.assignment&&!params.submission&&!params.view)u.searchParams.set('view','assignments');}}
+    else {u.searchParams.set('mode','student');if(context){if(docsContext){u.searchParams.set('from',query.get('from')==='lesson8'?'lesson8':'lesson6');u.searchParams.set('workspace','k67');}else u.searchParams.set('documentId',context.documentId);u.searchParams.set('assignment',context.assignmentId);if(!params.assignment&&!params.submission&&!params.view)u.searchParams.set('view','assignments');}}
     return u;
   }
   function cached(){try{return JSON.parse(sessionStorage.getItem(storageKey)||'null');}catch{return null;}}

@@ -1,6 +1,8 @@
 import runtime from '../../homework-writing/runtime-config.js?v=20261111-ic2363';
-import { frontendConfiguration, createOnlineAccess } from '../../homework-writing/online-access.js?v=20261125-lesson7';
+import { frontendConfiguration, createOnlineAccess } from '../../homework-writing/online-access.js?v=20261204-early-handout9';
 import { lesson7Entry, rememberLesson7Entry } from '../shared/lesson7-context.mjs?v=20261125-lesson7';
+
+import { lesson9Entry, rememberLesson9Entry } from '../shared/lesson9-context.mjs?v=20261204-early-handout9';
 
 const card = document.getElementById('lesson-access');
 const root = document.getElementById('lesson-access-body');
@@ -9,7 +11,8 @@ const config = frontendConfiguration(runtime);
 const query = new URLSearchParams(location.search);
 const assignment = query.get('assignment');
 const activity = document.body.dataset.activity;
-const docsContext = activity === 'lesson7' ? lesson7Entry() : null;
+const inClassFashion = activity === 'lesson9' && query.get('from') === 'lesson8';
+const docsContext = activity === 'lesson7' ? lesson7Entry() : inClassFashion ? lesson9Entry() : null;
 const documentId = docsContext?.documentId || query.get('documentId');
 
 function showOpeningError(host, error, retry) {
@@ -41,7 +44,7 @@ function showOpening() {
 async function start() {
   if (query.get('mode') !== 'student' || query.get('workspace') !== 'k67' ||
       !['lesson4','lesson6','lesson7','lesson8','lesson9'].includes(activity) || !/^hw-k67-writing-lesson[4689]-\d+$/.test(assignment || '') ||
-      !(activity==='lesson7' ? docsContext : assignment.startsWith('hw-k67-writing-'+activity+'-')) || !/^[\w-]{20,200}$/.test(documentId || '')) {
+      !((activity==='lesson7'||inClassFashion) ? docsContext : assignment.startsWith('hw-k67-writing-'+activity+'-')) || !/^[\w-]{20,200}$/.test(documentId || '')) {
     throw Object.assign(Error('WRITING_ENTRY_REQUIRED'), { status: 403 });
   }
   const access = createOnlineAccess(config, { onReady: enter, showOpening, compactStudentEntry: true, docsContext });
@@ -50,7 +53,7 @@ async function start() {
     const stamp = access.stamp();
     if (session.person?.role !== 'student' || !studentRef) throw Object.assign(Error('WRITING_ENTRY_REQUIRED'), { status: 403 });
     showOpening();
-    const apiBase = config.apiBase + '/student/assignments/' + encodeURIComponent(assignment) + '/handout-editor' + (activity==='lesson7'?'/lesson7':'');
+    const apiBase = config.apiBase + '/student/assignments/' + encodeURIComponent(assignment) + '/handout-editor' + (docsContext?'/'+activity:'');
     const sourceUrl = new URL('../lesson6/',location.href);
     sourceUrl.search = new URLSearchParams({mode:'student',workspace:'k67',assignment,documentId});
     function prepareLesson7(){
@@ -76,8 +79,9 @@ async function start() {
       apiBase, request, verifiedDocsStudent: studentRef, showOpeningError,
       lesson5Entry:selection=>access.lesson5Entry(selection),
       ...(activity==='lesson6'?{prepareLesson7}:{}),
+      ...(activity==='lesson8'?{prepareLesson9:()=>rememberLesson9Entry({assignmentId:assignment,documentId})}:{}),
       ...(activity==='lesson7'?{writingUrl:sourceUrl.href}:{}),
-      ...(activity==='lesson9'?{writingUrl:writingUrl.href,fixedWritingBar:true,reviewOutline:true,isCurrent:()=>access.isCurrent(stamp)}:{}),
+      ...(activity==='lesson9'&&!inClassFashion?{writingUrl:writingUrl.href,fixedWritingBar:true,reviewOutline:true,isCurrent:()=>access.isCurrent(stamp)}:{}),
       openingHost: root,
       finishOpening() {
         card.hidden = true;
@@ -85,8 +89,8 @@ async function start() {
       },
     });
     if(activity==='lesson4')await import('../shared/loader.mjs?v=20261203-fixed-handoff-l4');
-    else if(activity==='lesson8')await import('../shared/loader.mjs?v=20261204-fashion-stance');
-    else if(activity==='lesson9')await import('../shared/loader.mjs?v=20261202-fashion');
+    else if(activity==='lesson8')await import('../shared/loader.mjs?v=20261204-early-handout9');
+    else if(activity==='lesson9')await import('../shared/loader.mjs?v=20261204-early-handout9');
     else await import(activity==='lesson6'?'../shared/loader.mjs?v=20261203-fixed-handoff-l6':'../shared/loader.mjs?v=20261125-lesson7');
   }
   await enter(await access.open(root));
