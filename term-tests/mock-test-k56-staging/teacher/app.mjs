@@ -182,7 +182,9 @@ $('support-form').addEventListener('submit', async event => {
       $('support-code').value = result.code;
       $('support-code').hidden = false;
       $('support-code-label').hidden = false;
-      $('support-status').textContent = 'Gửi mã riêng cho học viên đã xác minh.';
+      const recoveryLink = node('a', 'đường dẫn khôi phục');
+      recoveryLink.href = new URL('../#recover', location.href).href;
+      $('support-status').replaceChildren('Gửi ', recoveryLink, ' và mã riêng cho học viên đã xác minh.');
     } else {
       $('support-status').textContent = 'Đã cập nhật và đọc lại trạng thái.';
       await loadClass();

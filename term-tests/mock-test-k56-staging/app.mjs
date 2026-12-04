@@ -65,7 +65,6 @@ function notice(message = '') {
 function show(name) {
   for (const screen of ['device', 'lobby', 'transition', 'writing-transition', 'exam', 'result']) $(screen).hidden = screen !== name;
   $('header-actions').hidden = name !== 'exam';
-  $('open-recovery').hidden = name !== 'lobby' || !apiBase;
 }
 function stopTimers() {
   clearInterval(countdown);
@@ -903,7 +902,6 @@ window.addEventListener('online', () => {
 window.addEventListener('offline', () => {
   if (skill) notice('Mất kết nối. Đáp án vẫn lưu trên thiết bị.');
 });
-$('open-recovery').addEventListener('click', () => $('recovery').showModal());
 $('cancel-recovery').addEventListener('click', () => $('recovery').close());
 $('recovery-form').addEventListener('submit', async event => {
   event.preventDefault();
@@ -928,7 +926,12 @@ async function boot() {
   }
   setVolume(saved.volume ?? 1);
   void navigator.serviceWorker?.register('./sw.js').catch(() => {});
-  $('open-recovery').hidden = !apiBase;
+  if (apiBase && location.hash === '#recover') {
+    history.replaceState(history.state, '', location.pathname + location.search);
+    $('recovery').showModal();
+    await classes();
+    return;
+  }
   if (attempt?.studentId) {
     let active;
     try {
