@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Giảng viên · Mock Test Khóa 56</title>
+  <link rel="icon" href="../favicon.svg">
+  <link rel="stylesheet" href="../reference.css">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body data-k56-design>
+  <header class="topbar">
+    <span class="k56-brand"><img src="../logo.png" alt="IZONE"></span>
+    <h1>Mock Test · Kết quả lớp</h1>
+    <button type="button" id="sign-out" class="button" hidden>Đăng xuất</button>
+  </header>
+  <main class="teacher-shell">
+    <section class="panel" id="teacher-login">
+      <h2>Đăng nhập giảng viên</h2>
+      <p>Dùng tài khoản Google của IZONE để xem lớp được phân quyền.</p>
+      <div id="google-sign-in"></div>
+    </section>
+    <p id="teacher-status" role="status"></p>
+    <section class="panel" id="teacher-dashboard" hidden>
+      <div class="teacher-toolbar">
+        <label>Lớp <select id="teacher-class"></select></label>
+        <button type="button" id="teacher-refresh" class="button">Tải lại kết quả</button>
+        <button type="button" id="acceptance-control" class="button" hidden></button>
+      </div>
+      <div class="detail-table-wrap">
+        <table class="detail-table">
+          <thead><tr><th scope="col">Học viên</th><th scope="col">Trạng thái</th><th scope="col">Listening</th><th scope="col">Reading</th><th scope="col">Writing</th><th scope="col">Chi tiết</th></tr></thead>
+          <tbody id="teacher-roster"></tbody>
+        </table>
+      </div>
+    </section>
+    <section id="result" hidden>
+      <ol id="result-progress" class="exam-steps" aria-label="Tiến độ bài thi"></ol>
+      <div class="panel result-panel">
+        <h2 id="result-student"></h2>
+        <p id="result-meta"></p>
+        <div id="scores" class="summary-grid"></div>
+        <p id="result-status" class="result-status"></p>
+        <div id="result-writing"></div>
+        <div id="result-details"></div>
+        <div id="result-performance" class="skill-performance-list"></div>
+      </div>
+    </section>
+  </main>
+  <dialog id="support-dialog" aria-labelledby="support-title">
+    <form id="support-form">
+      <h2 id="support-title"></h2>
+      <p id="support-description"></p>
+      <label for="support-reason">Lý do</label>
+      <input id="support-reason" type="text" required maxlength="500" autocomplete="off">
+      <p id="support-status" role="status"></p>
+      <label id="support-code-label" for="support-code" hidden>Mã khôi phục dùng một lần trong 15 phút</label>
+      <textarea id="support-code" rows="3" readonly hidden></textarea>
+      <div class="dialog-actions">
+        <button id="support-cancel" type="button" class="button">Đóng</button>
+        <button id="support-submit" type="submit" class="button button-primary">Xác nhận</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
