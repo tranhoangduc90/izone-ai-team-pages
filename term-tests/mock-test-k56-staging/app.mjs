@@ -28,6 +28,7 @@ let examAudioUrl;
 let questionMapUrl;
 let population = 0;
 let preparation = 0;
+let preparationDownload;
 let answers = {};
 let revision = 0;
 let countdown;
@@ -113,6 +114,7 @@ async function api(route, payload) {
 }
 async function json(route, payload) { return (await api(route, payload)).json(); }
 function lockPreview() {
+  preparationDownload?.abort();
   $('preview').pause();
   $('preview').removeAttribute('src');
   if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -187,6 +189,20 @@ async function bufferProgress(response, size, callback) {
   if (offset !== size) throw new Error('Gói âm thanh tải chưa đủ.');
   return result;
 }
+async function audioHash(bytes) {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+async function downloadAudio(asset, progress = () => {}, signal = AbortSignal.timeout(120000)) {
+  const url = new URL(asset.url);
+  if (url.protocol !== 'https:' || !/^[a-f0-9]{32}\.r2\.cloudflarestorage\.com$/.test(url.hostname) ||
+      url.port || url.username || url.password) throw new Error('Địa chỉ tải audio không hợp lệ.');
+  const response = await fetch(url, { signal, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer' });
+  if (!response.ok) throw new Error('Không tải được audio. Hãy thử lại.');
+  const bytes = await bufferProgress(response, asset.byteLength, progress);
+  if (await audioHash(bytes) !== asset.sha256) throw new Error('Gói âm thanh chưa qua kiểm tra. Hãy tải lại.');
+  return bytes;
+}
 async function prepare() {
   if (!confirmedSelection()) return;
   const sequence = ++preparation;
@@ -202,17 +218,23 @@ async function prepare() {
     if (sequence !== preparation) return;
     if (response.attempt) return await enter(response.attempt);
     ticket = response.ticket;
-    const [pack, preview] = await Promise.all([
-      api('/api/audio-package', { ticket }).then(r => bufferProgress(r, response.bytes, value => {
-        if (sequence !== preparation) return;
-        $('progress').value = value;
-        $('download').textContent = 'Đang tải audio · ' + Math.floor(value * 100) + '%';
-      })),
+    const progress = value => {
+      if (sequence !== preparation) return;
+      $('progress').value = value;
+      $('download').textContent = 'Đang tải audio · ' + Math.floor(value * 100) + '%';
+    };
+    const downloads = response.downloads;
+    preparationDownload = new AbortController();
+    const signal = AbortSignal.any([preparationDownload.signal, AbortSignal.timeout(120000)]);
+    const [pack, preview] = await Promise.all(downloads ? [
+      downloadAudio(downloads.package, progress, signal),
+      downloadAudio(downloads.preview, undefined, signal).then(bytes => new Blob([bytes], { type: downloads.preview.type })),
+    ] : [
+      api('/api/audio-package', { ticket }).then(r => bufferProgress(r, response.bytes, progress)),
       api('/api/preview', { ticket }).then(r => r.blob()),
     ]);
     if (sequence !== preparation) return;
-    const downloadedHash = new Uint8Array(await crypto.subtle.digest('SHA-256', pack))
-      .reduce((hex, byte) => hex + byte.toString(16).padStart(2, '0'), '');
+    const downloadedHash = downloads ? downloads.package.sha256 : await audioHash(pack);
     if (sequence !== preparation) return;
     if (downloadedHash !== response.mediaId) throw new Error('Gói âm thanh chưa qua kiểm tra. Hãy tải lại.');
     mediaPack = { id: response.mediaId, bytes: pack };
@@ -225,7 +247,9 @@ async function prepare() {
     $('preview-state').textContent = 'Bấm nút để nghe thử và chỉnh âm lượng.';
   } catch (error) {
     if (sequence !== preparation) return;
-    $('download').textContent = error.message;
+    preparationDownload?.abort();
+    $('download').textContent = error instanceof TypeError || error.name === 'TimeoutError'
+      ? 'Chưa tải xong audio. Kiểm tra kết nối và thử lại.' : error.message;
     $('retry').hidden = false;
   }
 }
@@ -626,7 +650,9 @@ async function playListening(offline, fresh) {
       const cached = await mediaStorage(attempt.id).catch(() => null);
       mediaPack = cached?.id === access.mediaId
         ? { id: cached.id, bytes: cached.bytes }
-        : { id: access.mediaId, bytes: new Uint8Array(await (await api(address('/api/audio-buffer'))).arrayBuffer()) };
+        : { id: access.mediaId, bytes: access.download
+          ? await downloadAudio(access.download)
+          : new Uint8Array(await (await api(address('/api/audio-buffer'))).arrayBuffer()) };
     }
     const key = await crypto.subtle.importKey('raw', Uint8Array.from(atob(access.key), x => x.charCodeAt(0)), 'AES-GCM', false, ['decrypt']);
     media = { ...mediaPack, key, hash: access.hash, type: access.type };
@@ -635,8 +661,7 @@ async function playListening(offline, fresh) {
     leaseTimer = setInterval(renewLease, 8500);
   }
   const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: media.bytes.slice(0, 12) }, media.key, media.bytes.slice(12));
-  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', plain))]
-    .map(value => value.toString(16).padStart(2, '0')).join('');
+  const hash = await audioHash(plain);
   if (hash !== media.hash) throw new Error('Audio chưa vượt qua kiểm tra. Hãy tải lại.');
   const audio = $('audio');
   if (examAudioUrl) URL.revokeObjectURL(examAudioUrl);

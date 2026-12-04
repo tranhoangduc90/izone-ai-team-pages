@@ -1,4 +1,4 @@
-const cacheName = 'mock-k56-shell-v9:' + self.registration.scope;
+const cacheName = 'mock-k56-shell-v10:' + self.registration.scope;
 const assets = ['./', './style.css', './reference.css', './app.mjs', './questions.mjs', './result.mjs',
   './config.mjs', './source-sans.woff2', './logo.png', './favicon.svg'].map(path => new URL(path, self.registration.scope).href);
 self.addEventListener('install', event => {
