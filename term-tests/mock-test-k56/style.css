@@ -1,5 +1,4 @@
 @font-face{font-family:MockSourceSans;src:url('./source-sans.woff2') format('woff2');font-display:swap;font-weight:200 900}
-.recovery-link{margin:0 auto 16px;display:flex;width:max-content}
 #recovery-code{display:block;width:100%;margin:8px 0}
 .writing-feedback{white-space:pre-wrap;overflow-wrap:anywhere}
 :root{font-family:MockSourceSans,"Source Sans 3",Arial,sans-serif;color:#17233c;background:#f3f5f8;--red:#a60d25;--line:#dce2eb;--muted:#4d5b72}

@@ -1,0 +1,12 @@
+.teacher-shell{width:min(1180px,calc(100% - 32px));margin:22px auto}
+body[data-k56-design] main.teacher-shell{margin:22px auto}
+#google-sign-in{margin-top:16px}
+.teacher-toolbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:0 0 14px}
+.teacher-toolbar select{margin-left:8px}
+#teacher-dashboard td:first-child,#teacher-dashboard th:first-child{width:auto;text-align:left}
+#teacher-dashboard td:last-child{width:auto}
+#teacher-status{margin:10px 0}
+#teacher-status:empty{display:none}
+.teacher-shell #result{width:100%}
+#support-form{display:grid;gap:8px}
+#teacher-roster td:last-child button{margin:2px 4px 2px 0}
