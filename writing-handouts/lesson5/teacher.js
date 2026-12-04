@@ -1,6 +1,7 @@
 import '../../shared/teacher-single-sign-on.js?v=20261026-startup2&startup=20261026-v2';
 import {createTeacherAuthState} from '../../shared/teacher-auth-state.js?v=20261026-startup2';
-import {card,ordered,rowState,states,patchHTML,patchThreads,names,approval,stepLabel,jobText,stamp,writingProgressLabel} from './teacher-dashboard.mjs?v=20261118-lesson5-writing';
+import {card,ordered,rowState,states,patchHTML,patchThreads,names,approval,stepLabel,jobText,stamp,writingProgressLabel} from './teacher-dashboard.mjs?v=20261204-fashion-preparation';
+import {createFashionPreparation} from './teacher-fashion-preparation.mjs?v=20261204-fashion-preparation';
 import {keepReadingPosition} from './teacher-reading-position.mjs?v=20261117';
 import {workflowFor,isWhole,isMulti,isPrepared,isOpinion,bodyKey,bodyIndexOf} from '../shared/workflow.mjs?v=20261109-l3-v1';
 import {teacherBodies} from '../shared/multi-body-teacher.mjs?v=20261109-l3-v1';
@@ -19,7 +20,9 @@ installStyles();
 const base=(globalThis.handout67ApiBase||'https://ducizone.ddns.net/api/handout67/v1')+'/teacher';
 const lessonActivity=globalThis.handout67Lesson?.activity||'lesson5';
 const $=id=>document.getElementById(id);
+const fashionLesson=lessonActivity==='lesson9';
 const pinnedRefresh=['lesson5','lesson7'].includes(lessonActivity)&&document.body?.dataset.pinnedRefresh!==undefined;
+const preserveReading=pinnedRefresh||fashionLesson;
 const refreshPreview=lessonActivity==='lesson5'&&pinnedRefresh&&new URLSearchParams(globalThis.location?.search).get('preview')==='refresh';
 const readOnly=refreshPreview||lessonActivity==='lesson4';
 if(readOnly)document.body.dataset.handoutReadOnly='true';
@@ -72,6 +75,13 @@ let activitySequence=0,activityRef=null,activityEvents=[],activityCursor=null;
 let detailSession=null,composer=null,activeClass='';
 let readGeneration=0;
 let pendingManualRefresh=false;
+const preparationPanel=fashionLesson?document.createElement('section'):null;
+if(preparationPanel)$('detail-content').after(preparationPanel);
+const preparation=preparationPanel?createFashionPreparation({
+ panel:preparationPanel,
+ request,scope:()=>({epoch,classRef:$('class-select').value,studentRef:selected?.studentRef}),
+ redraw:()=>renderRows(true),
+}):null;
 let writingProgress=new Map(),writingClass='',writingReadAt=0,writingRead=null;
 function showWritingProgress(){
  if(lessonActivity!=='lesson5')return;
@@ -135,12 +145,12 @@ function renderRows(keepPosition=false){
  const q=$('search').value.trim().toLocaleLowerCase('vi'),filter=$('status-filter').value;
  const filtered=ordered(rows.filter(r=>r.displayName.toLocaleLowerCase('vi').includes(q)&&(filter==='all'||rowState(r)===filter)),$('order').value);
  const summary=Object.entries(states).map(([key,label])=>`<button class="teacher-summary-card" data-filter="${key}" data-state="${key}" aria-pressed="${filter===key}"><span>${label}</span><strong>${rows.filter(r=>rowState(r)===key).length}</strong></button>`).join('');
- if(pinnedRefresh)patchHTML($('summary'),summary);else $('summary').innerHTML=summary;
+ if(preserveReading)patchHTML($('summary'),summary);else $('summary').innerHTML=summary;
  const focused=document.activeElement?.dataset.student;
  const groups=new Map();for(const r of filtered){const key=r.sessionRef?r.dashboard?.priority??3:5;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}
- const students=[...groups].map(([key,list])=>`<section class="group"><div class="group-heading"><h2>${['Cần hỗ trợ','Lỗi hoặc chờ quá hạn','Bài đã sửa và HV trả lời','Đang làm bài','Đã thông qua','Chưa bắt đầu'][key]} <span class="group-count">${list.length}</span></h2></div><div class="teacher-students">${list.map(r=>card(r,{order:ORDER,totalFields:Object.values(FIELDS).flat().filter(k=>k!=='positionLimit').length})).join('')}</div></section>`).join('')||'<p class="empty">Không có học viên phù hợp.</p>';
+ const students=[...groups].map(([key,list])=>`<section class="group"><div class="group-heading"><h2>${['Cần hỗ trợ','Lỗi hoặc chờ quá hạn','Bài đã sửa và HV trả lời','Đang làm bài','Đã thông qua','Chưa bắt đầu'][key]} <span class="group-count">${list.length}</span></h2></div><div class="teacher-students">${list.map(r=>card(r,{order:ORDER,totalFields:Object.values(FIELDS).flat().filter(k=>k!=='positionLimit').length,preparationLabel:preparation?.label(r.studentRef)})).join('')}</div></section>`).join('')||'<p class="empty">Không có học viên phù hợp.</p>';
  const list=$('students');
- if(pinnedRefresh){
+ if(preserveReading){
   const draw=()=>patchHTML(list,students);
   if(keepPosition===true&&!$('detail').open&&list.dataset.readHtml!==students){
    keepReadingPosition(window,list,'[data-student]',draw,card=>card.dataset.student);
@@ -159,7 +169,10 @@ async function refresh(forceDetail=false){
  const button=$('detail').open?$('detail-refresh'):$('refresh');
  if(pinnedRefresh&&forceDetail)button.setAttribute('aria-busy','true');
  void refreshWritingProgress(classRef,current,forceDetail);
- try{const value=await request('/students?class='+encodeURIComponent(classRef)+'&activity='+encodeURIComponent(lessonActivity));if(current!==epoch||classRef!==$('class-select').value)return;rows=value.students;renderRows(true);$('updated').textContent='Đã cập nhật '+new Date().toLocaleTimeString('vi-VN')+' · đọc lại sau 5 giây';$('error').hidden=true;if(selected?.ref&&!sending)await readDetail(selected.ref,{activity:forceDetail});}catch(e){if(current===epoch)report(e);}finally{if(generation===readGeneration){
+ void preparation?.refresh(forceDetail);
+ try{const value=await request('/students?class='+encodeURIComponent(classRef)+'&activity='+encodeURIComponent(lessonActivity));if(current!==epoch||classRef!==$('class-select').value)return;rows=value.students;renderRows(true);$('updated').textContent='Đã cập nhật '+new Date().toLocaleTimeString('vi-VN')+' · đọc lại sau 5 giây';$('error').hidden=true;
+  if(fashionLesson&&selected&&!selected.ref)selected.ref=rows.find(row=>row.studentRef===selected.studentRef)?.sessionRef||null;
+  if(selected?.ref&&!sending)await readDetail(selected.ref,{activity:forceDetail});}catch(e){if(current===epoch)report(e);}finally{if(generation===readGeneration){
   loading=false;
   if(pinnedRefresh)button.removeAttribute('aria-busy');
   const repeat=pendingManualRefresh;
@@ -229,8 +242,8 @@ async function readDetail(ref,{activity=false}={}){
  if(current===epoch&&selected?.ref===ref&&sequence===detailSequence){
   const initial=$('detail-content').dataset.session!==ref;
   const draw=()=>renderDetail(value.session);
-  if(pinnedRefresh&&!initial)keepDetailPosition(draw);else draw();
-  if(initial||activity)await readActivity(ref,{preserve:pinnedRefresh&&!initial});
+  if(preserveReading&&!initial)keepDetailPosition(draw);else draw();
+  if(initial||activity)await readActivity(ref,{preserve:preserveReading&&!initial});
  }
 }
 function keepDetailPosition(draw){
@@ -269,16 +282,19 @@ async function openDetail(studentRef){
  if(sending)return;
  const row=rows.find(r=>r.studentRef===studentRef);if(!row)return;
  // Hủy lượt đọc nhật ký trước khi thay DOM, kể cả khi mở lại cùng một bài.
- if($('detail-content').dataset.session===row.sessionRef&&detailSession){selected={studentRef,ref:row.sessionRef};$('detail').hidden=false;if(!$('detail').open)$('detail').showModal();if(pinnedRefresh)showWritingProgress();void readDetail(row.sessionRef,{activity:true}).catch(e=>report(e));return;}
+ if($('detail-content').dataset.session===row.sessionRef&&detailSession){selected={studentRef,ref:row.sessionRef};$('detail').hidden=false;if(!$('detail').open)$('detail').showModal();if(pinnedRefresh)showWritingProgress();void preparation?.detail();void readDetail(row.sessionRef,{activity:true}).catch(e=>report(e));return;}
  if(hasThreadDraft()&&!window.confirm('Có lời góp ý chưa gửi. Bỏ bản nháp này để mở bài khác?'))return;
  composer=null;detailSession=null;
- const current=epoch;detailVersion=null;detailSequence++;activitySequence++;selected={studentRef,ref:row.sessionRef};$('detail').hidden=false;if(!$('detail').open)$('detail').showModal();$('detail-name').textContent=row.displayName;delete $('detail-content').dataset.session;$('detail-content').textContent=row.sessionRef?'Đang tải bài…':'Học viên chưa bắt đầu bài làm.';$('comment-form').hidden=true;$('comment-submit').disabled=true;$('comment-text').value='';$('comment-status').textContent='';
+ const current=epoch;detailVersion=null;detailSequence++;activitySequence++;selected={studentRef,ref:row.sessionRef};$('detail').hidden=false;if(!$('detail').open)$('detail').showModal();$('detail-name').textContent=row.displayName;delete $('detail-content').dataset.session;$('detail-content').textContent=row.sessionRef?'Đang tải bài…':fashionLesson?'Handout Lesson 9 chưa bắt đầu.':'Học viên chưa bắt đầu bài làm.';$('comment-form').hidden=true;$('comment-submit').disabled=true;$('comment-text').value='';$('comment-status').textContent='';
  $('detail').scrollTop=0;
+ if(fashionLesson)$('detail-meta').textContent='';
+ void preparation?.detail();
  if(pinnedRefresh)showWritingProgress();
  if(row.sessionRef){try{await readDetail(row.sessionRef);}catch(e){if(current===epoch&&selected?.ref===row.sessionRef)report(e);}}
 }
 async function enter(){
  const current=++epoch;
+ preparation?.reset();
  if(pinnedRefresh){
   delete $('summary').dataset.readHtml;
   delete $('students').dataset.readHtml;
@@ -303,12 +319,12 @@ $('refresh').addEventListener('click',()=>refresh(true));$('search').addEventLis
 $('detail-refresh').addEventListener('click',()=>refresh(true));
 $('class-select').addEventListener('change',()=>{
  if(sending||hasThreadDraft()&&!window.confirm('Có lời góp ý chưa gửi. Bỏ bản nháp này để chuyển lớp?')){$('class-select').value=activeClass;return;}
- activeClass=$('class-select').value;syncLibraryLink();epoch++;readGeneration++;loading=false;clearTimeout(timer);rows=[];renderRows();selected=null;composer=null;detailSession=null;detailVersion=null;$('comment-text').value='';$('detail-content').innerHTML='';delete $('detail-content').dataset.session;$('detail').close();$('detail').hidden=true;void refresh();
+ activeClass=$('class-select').value;syncLibraryLink();epoch++;readGeneration++;loading=false;clearTimeout(timer);rows=[];preparation?.reset();renderRows();selected=null;composer=null;detailSession=null;detailVersion=null;$('comment-text').value='';$('detail-content').innerHTML='';delete $('detail-content').dataset.session;$('detail').close();$('detail').hidden=true;void refresh();
  if(pinnedRefresh){pendingManualRefresh=false;$('refresh').removeAttribute('aria-busy');$('detail-refresh').removeAttribute('aria-busy');}
 });
 $('students').addEventListener('click',event=>{const b=event.target.closest('[data-student]');if(b)void openDetail(b.dataset.student);});
 // Đóng popup chỉ ẩn; giữ nguyên bản nháp, form, phần mở để tiếp tục khi mở lại.
-function closeDetail(){if(sending)return;const studentRef=selected?.studentRef;selected=null;detailSequence++;activitySequence++;$('detail').close();$('detail').hidden=true;const trigger=$('students').querySelector(`[data-student="${studentRef}"]`);trigger?.focus();trigger?.scrollIntoView({block:'nearest',behavior:'instant'});}
+function closeDetail(){if(sending)return;const studentRef=selected?.studentRef;selected=null;preparation?.clearDetail();detailSequence++;activitySequence++;$('detail').close();$('detail').hidden=true;const trigger=$('students').querySelector(`[data-student="${studentRef}"]`);trigger?.focus();trigger?.scrollIntoView({block:'nearest',behavior:'instant'});}
 $('close-detail').addEventListener('click',closeDetail);
 let backdropDown=false;
 const outside=e=>{const r=$('detail').getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom;};
@@ -369,7 +385,7 @@ $('detail-content').addEventListener('submit',async event=>{
  }catch(e){if(current===epoch&&selected?.ref===ref){status.dataset.state='error';status.textContent=e.message==='COMMENT_CONTENT_CHANGED'?'Nội dung trích đã thay đổi. Lời góp ý vẫn giữ; sao chép rồi hủy, cập nhật bài và chọn lại đoạn.':errorText(e);}}
  finally{sending=false;button.disabled=false;form.elements.body.disabled=false;}
 });
-$('logout').addEventListener('click',async()=>{if(authBusy)return;if(hasThreadDraft()&&!window.confirm('Bỏ lời trao đổi chưa gửi và đăng xuất?'))return;authBusy=true;epoch++;clearTimeout(timer);selected=null;composer=null;detailSession=null;actorEmail='';rows=[];$('detail-content').innerHTML='';delete $('detail-content').dataset.session;$('detail').close();$('detail').hidden=true;$('dashboard').hidden=true;$('login').hidden=true;$('students').innerHTML='';$('comment-text').value='';try{await request('/session','DELETE');}catch(e){report(e,'login-error');}finally{authBusy=false;authView.signedOut();await setupGoogle().catch(e=>report(e,'login-error'));}window.google?.accounts.id.disableAutoSelect();});
+$('logout').addEventListener('click',async()=>{if(authBusy)return;if(hasThreadDraft()&&!window.confirm('Bỏ lời trao đổi chưa gửi và đăng xuất?'))return;authBusy=true;epoch++;clearTimeout(timer);selected=null;preparation?.reset();composer=null;detailSession=null;actorEmail='';rows=[];$('detail-content').innerHTML='';delete $('detail-content').dataset.session;$('detail').close();$('detail').hidden=true;$('dashboard').hidden=true;$('login').hidden=true;$('students').innerHTML='';$('comment-text').value='';try{await request('/session','DELETE');}catch(e){report(e,'login-error');}finally{authBusy=false;authView.signedOut();await setupGoogle().catch(e=>report(e,'login-error'));}window.google?.accounts.id.disableAutoSelect();});
 $('comment-form').addEventListener('submit',async event=>{
  event.preventDefault();if(sending||!selected?.ref||!Number.isSafeInteger(detailVersion))return;
  if(composer){$('comment-status').textContent='Hãy gửi hoặc hủy comment đang soạn trước khi gửi góp ý theo phần; bản nháp đang được giữ.';return;}
