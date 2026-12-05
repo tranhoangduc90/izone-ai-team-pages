@@ -232,10 +232,10 @@ test('Lesson 5 link chung mở đúng bài đã xác minh, đạt X2 rồi tự 
   assert.equal(await panel.isVisible(),false);
   await toggle.click();
   await panel.getByRole('button',{name:'Về Handout Lesson 5',exact:true}).click();
-  await page.getByRole('button',{name:'Tiếp tục viết Thân bài 2 →',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Tiếp tục viết Thân bài 2',exact:true}).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('outline'),'review');
   assert.equal(checks,1);
-  await page.getByRole('button',{name:'Tiếp tục viết Thân bài 2 →',exact:true}).click();
+  await page.getByRole('button',{name:'Tiếp tục viết Thân bài 2',exact:true}).click();
   await page.locator('#essay').fill('Buying unnecessary products can create more waste and put pressure on household budgets.');
   await page.getByRole('button',{name:'Nộp thân bài',exact:true}).click();
   const confirmation=page.locator('.editor-card .notice-panel');
