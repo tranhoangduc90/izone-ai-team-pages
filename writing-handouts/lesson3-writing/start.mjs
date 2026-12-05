@@ -1,16 +1,17 @@
 import runtime from '../../homework-writing/runtime-config.js?v=20261111-ic2363';
-import {frontendConfiguration,createOnlineAccess} from '../../homework-writing/online-access.js?v=20261113-single-entry';
+import {frontendConfiguration,createOnlineAccess} from '../../homework-writing/online-access.js?v=20261205-classroom-cta';
 import {rememberApprovedOutline} from '../../homework-writing/fast-food-dev-entry.js?v=20261111-ic2363';
 
 const root=document.getElementById('lesson-access');
 const config=frontendConfiguration(runtime);
 const query=new URLSearchParams(location.search);
 const assignment=query.get('assignment'),documentId=query.get('documentId');
+const fastFoodAssignment=/^hw-(?:k67-fast-food-intro-[0-9]+|classroom-fast-food-intro-[1-9][0-9]{0,19}-[1-9][0-9]{0,19})$/;
 const writing=new URL('../../homework-writing/',import.meta.url);
 writing.search=new URLSearchParams({mode:'student',assignment,documentId,workspace:'k67'}).toString();
 
 async function boot(){
-  if(query.get('mode')!=='student'||query.get('workspace')!=='k67'||!/^hw-k67-fast-food-intro-[0-9]+$/.test(assignment||'')||
+  if(query.get('mode')!=='student'||query.get('workspace')!=='k67'||!fastFoodAssignment.test(assignment||'')||
       !/^[\w-]{20,200}$/.test(documentId||''))throw Error('Mở Handout từ nút Writing trong Docs của em.');
   const access=createOnlineAccess(config,{onReady:enter});
   async function enter(session){
