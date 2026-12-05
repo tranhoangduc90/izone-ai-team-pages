@@ -15,8 +15,12 @@ let audioBlob='',audioBlobAttempt='',seekingAudio=false,playbackGeneration=0,aud
 const app=document.querySelector('#app'),modal=document.querySelector('#modal');
 const API=window.LISTENING_CONFIG.apiBase.replace(/\/$/,'');
 const MEMORY='listening-practice67-identity';
+const classroomRoute=/(?:^|[?&])classroom=/.test(location.hash.slice(1));
+const ClassroomUI=classroomRoute?await import('../shared/classroom-practice-entry.mjs?v=20261205-practice2'):null;
+const classroomBinding=ClassroomUI?.classroomBindingFromHash(location.hash);
+let classroomPreparation,stopClassroomRefresh;
 const entryQuery=new URLSearchParams(location.search),requestedLesson=entryQuery.get('lesson')||entryQuery.get('assignmentCode')||CODE;
-const docId=entryQuery.get('documentId')||`lesson:${requestedLesson}`;
+const docId=classroomBinding?'classroom:'+classroomBinding:entryQuery.get('documentId')||`lesson:${requestedLesson}`;
 const personalEntry=entryQuery.has('documentId');
 const forceNamePicker=!personalEntry&&entryQuery.get('fresh')==='1';
 let entryValidated=false;
@@ -200,7 +204,7 @@ async function changeStudent(){
  resultView.close();
  if(current()&&!persist(false))return;
  pause('identity',false);await queue;
- if((await courseIdentity.forget()).status!=='empty'){notify('Chưa đổi được người học. Bài và nháp vẫn được giữ.');return;}
+ if(!classroomBinding&&(await courseIdentity.forget()).status!=='empty'){notify('Chưa đổi được người học. Bài và nháp vẫn được giữ.');return;}
  try{sessionStorage.removeItem(SESSION);}catch{}
  stopListeningJournal();window.ListeningReview?.reset();clearListeningAudioMemory();resultCache.clear();
  sessionToken='';studentId='';identity=null;navigate('login');
@@ -217,6 +221,7 @@ function persist(schedule=true){
 }
 function showStorageError(){app.innerHTML=`<section class="notice-panel card card-pad"><h1>Chưa lưu được bài trên thiết bị</h1><p>Đồng hồ đã dừng. Giữ nguyên tab và cho phép trình duyệt lưu dữ liệu để bảo toàn phần vừa nhập.</p>${btn('Thử lưu lại','retry-save')}</section>`;}
 function apply(response,{preserve=false}={}){
+ if(classroomBinding&&response.preparation)classroomPreparation=response.preparation;
  response=expandPracticeHistory(response,{identity,attempts:record()?.attempts});
  for(const attempt of response.attempts||[])if(attempt.detailsLoaded===false)resultCache.delete(attempt.id);
  serverCapabilities=response.capabilities||{};
@@ -231,11 +236,12 @@ function apply(response,{preserve=false}={}){
 }
 function snapshotFrom(a){return{phase:a.phase,audioPosition:a.audioPosition,answers:a.answers,flags:a.flags,notes:a.notes,annotations:a.annotations,scroll:a.scroll,activeQuestion:a.activeQuestion,tab:a.tab,mobilePane:a.mobilePane,notesOpen:a.notesOpen,highlighted:a.highlighted,sequence:a.sequence};}
 async function request(path,body,teacher=false,keepalive=false,{signal}={}){
+ const timeout=path==='/classroom-login'?22000:5000;
  const journalFinish=teacher?null:journalControl(path,body);
  if(!teacher)path=practiceHistoryPath(path);
  const token=teacher?legacyTeacherToken():sessionToken;
  let response;try{
-  let options={method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:`Bearer ${token}`}:{ }),...(personalEntry&&entryValidated&&!teacher?{'X-Izone-Document':docId,'X-Izone-Assignment':entryInfo.assignmentCode}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(5000)]):AbortSignal.timeout(5000),keepalive};
+  let options={method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:`Bearer ${token}`}:{ }),...(personalEntry&&entryValidated&&!teacher?{'X-Izone-Document':docId,'X-Izone-Assignment':entryInfo.assignmentCode}:{}),...(classroomBinding&&identity?.documentId&&!teacher?{'X-Izone-Document':identity.documentId,'X-Izone-Assignment':requestedLesson}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(timeout)]):AbortSignal.timeout(timeout),keepalive};
   if(teacher){const {teacherSessionRequestOptions}=await import('../shared/teacher-session-client.js?startup=20261026-v2');options=teacherSessionRequestOptions({...options,cache:'no-store'});}
   response=await fetch(`${API}${path}`,options);}
  catch(error){journalFinish?.('unknown');if(signal?.aborted)throw signal.reason||error;networkFailed=true;throw Object.assign(new Error('Chưa kết nối được máy chủ. Bài đã tạm dừng; bản nháp được giữ trên thiết bị.'),{code:'NETWORK'});}
@@ -375,7 +381,7 @@ audio.addEventListener('error',()=>{observeListeningAudio('failed','media_error'
 audio.addEventListener('volumechange',()=>observeListeningAudio(audio.paused?'paused':'playing','user'));
 document.addEventListener('input',e=>{if(e.target.id==='audio-volume')audio.volume=Number(e.target.value);});
 
-function begin(){if(current()?.status==='submitted'){loadResult(current().no);return;}if(current())return resume();perform('begin',{owner:TAB});}
+function begin(){if(classroomBinding&&!classroomPreparation?.canBegin)return;if(current()?.status==='submitted'){loadResult(current().no);return;}if(current())return resume();perform('begin',{owner:TAB});}
 function resume(){
  if(!navigator.onLine){notify('Khôi phục kết nối trước khi tiếp tục.');return;}
  // Tiếp tục luôn giữ lượt hiện tại; không phát lại Reset cũ khi trạng thái kết quả chưa rõ.
@@ -441,19 +447,23 @@ async function selectSharedClass(classId){
  }catch(error){if(generation===rosterGeneration){select.innerHTML='<option value="">Chưa tải được danh sách</option>';notify(error.message);}}
 }
 
-function navigate(hash){resultView.close();if(route==='exercise'&&hash.split('?')[0]!=='exercise'&&current()?.status==='running')pause('leave',false);if(saveError)return;if(location.hash.slice(1)===hash)render();else location.hash=hash;}
+function navigate(hash){if(classroomBinding)hash=ClassroomUI.retainClassroomBinding(hash,classroomBinding);resultView.close();if(route==='exercise'&&hash.split('?')[0]!=='exercise'&&current()?.status==='running')pause('leave',false);if(saveError)return;if(location.hash.slice(1)===hash)render();else location.hash=hash;}
 function render(){
+ stopClassroomRefresh?.();stopClassroomRefresh=null;
  resultView.close();
  if(saveError)return showStorageError();if(!ready)return;
- const [name,query]=location.hash.slice(1).split('?');const next=name||'login';
+ const [name,query]=location.hash.slice(1).split('?');
+ const next=classroomBinding&&name.startsWith('classroom=')?(sessionToken?'prep':'login'):name||'login';
  if(route==='exercise'&&next!=='exercise'&&current()?.status==='running')pause('leave',false);
  route=next;routeParams=new URLSearchParams(query||'');document.body.classList.toggle('reading',route==='exercise');document.body.classList.toggle('cbt-mode',route==='exercise');closeModal();
  if(!['login','docs','teacher'].includes(route)&&!studentId)return navigate('login');
  if(route==='prep'&&['running','paused'].includes(current()?.status))return navigate('resume');
  if(route==='exercise'&&!Object.keys(PASSAGE).length)return navigate('resume');
  if(route==='result'){const a=record()?.attempts.find(x=>x.no===+(routeParams.get('attempt')||current()?.no));if(a?.status==='submitted'&&(a.detailsLoaded===false||!resultCache.has(a.id))){loadResult(a.no);return;}}
+ if(route==='login'&&classroomBinding)return classroomLoginScreen();
  ({docs,login,prep,resume:resumeScreen,exercise,result:resultScreen,teacher:teacherScreen}[route]||login)();if(route!=='exercise')window.scrollTo(0,0);
  if(route==='resume'&&current()?.progressRecovery){const note=document.createElement('p');note.className='note warning';note.textContent=current().progressRecovery.message;app.querySelector('.resume-card>div:last-child')?.prepend(note);}
+ if(route==='prep'&&classroomBinding)refreshClassroomStart();
  if(route==='login'&&!app.querySelector('[data-action="change-student"]'))app.insertAdjacentHTML('beforeend',textBtn('Đổi người học','change-student'));
 }
 async function teacherScreen(afterLogin=false){
@@ -786,7 +796,7 @@ function recoverLocal(){
   a.status='paused';a.owner=null;
  }catch{saveError=true;showStorageError();}
 }
-window.addEventListener('hashchange',()=>{resultRead++;clearResultRetry?.();clearResultRetry=null;resultView.close();window.ListeningReview?.reset();if(location.pathname.endsWith('/teacher.html')){route='teacher';teacherScreen();}else render();});
+window.addEventListener('hashchange',()=>{if(/(?:^|[?&])classroom=/.test(location.hash.slice(1))&&(!ClassroomUI||ClassroomUI.classroomBindingFromHash(location.hash)!==classroomBinding)){location.reload();return;}resultRead++;clearResultRetry?.();clearResultRetry=null;resultView.close();window.ListeningReview?.reset();if(location.pathname.endsWith('/teacher.html')){route='teacher';teacherScreen();}else render();});
 window.addEventListener('offline',()=>pause('offline'));
 window.addEventListener('online',()=>{networkFailed=false;if(route==='resume')render();});
 document.addEventListener('visibilitychange',()=>{
@@ -811,10 +821,45 @@ window.ReadingInteractionBridge={current,questionIds:()=>LESSON.questionIds,scop
  closeGeneralNotes:()=>{const panel=document.querySelector('#notes-panel');if(panel)panel.hidden=true;if(current())current().notesOpen=false;}};
 window.dispatchEvent(new Event('reading-interaction-ready'));
 setInterval(tick,250);
+function classroomLoginScreen(){
+ app.innerHTML='<section class="card card-pad"><h1>Xác nhận tài khoản Classroom</h1><div id="classroom-practice-signin"></div></section>';
+ ClassroomUI.mountPracticeGoogle({mount:app.querySelector('#classroom-practice-signin'),binding:classroomBinding,lesson:requestedLesson,request,
+  accept(result){
+   sessionToken=result.token;
+   try{sessionStorage.setItem(SESSION,sessionToken);}catch{}
+   apply(result);recoverLocal();navigate(['running','paused'].includes(current()?.status)?'resume':'prep');
+  }});
+}
+function refreshClassroomStart(){
+ stopClassroomRefresh?.();
+ const token=sessionToken,active=()=>route==='prep'&&token===sessionToken;
+ stopClassroomRefresh=ClassroomUI.refreshPreparation(classroomPreparation,{mount:app,active,
+  read:async()=>ClassroomUI.verifiedPracticeSession({...await request('/state'),token},classroomBinding,requestedLesson).preparation,
+  update(next){classroomPreparation=next;refreshClassroomStart();}});
+}
+async function restoreClassroomSession(){
+ try{sessionToken=sessionStorage.getItem(SESSION)||'';}catch{}
+ if(sessionToken){
+  try{
+   const restored=ClassroomUI.verifiedPracticeSession({...await request('/state'),token:sessionToken},classroomBinding,requestedLesson);
+   apply(restored);recoverLocal();
+  }catch{
+   sessionToken='';
+   try{sessionStorage.removeItem(SESSION);}catch{}
+  }
+ }
+ ready=true;
+ navigate(sessionToken?(['running','paused'].includes(current()?.status)?'resume':'prep'):'login');
+}
 async function bootstrap(){
  app.innerHTML='<section class="card card-pad"><h1>Đang mở bài Listening…</h1><p>Kiểm tra link bài tập và bản lưu gần nhất.</p></section>';
  try{
   if(location.pathname.endsWith('/teacher.html')){ready=true;route='teacher';await teacherScreen();return;}
+  if(classroomRoute){
+   if(!classroomBinding||!/^[a-z0-9_-]{3,100}$/.test(requestedLesson))
+    throw Error('Link Classroom chưa đầy đủ. Hãy mở lại từ Docs cá nhân.');
+   await restoreClassroomSession();return;
+  }
   const entry=new URLSearchParams(location.hash.split('?')[1]).get('entry');
   if(entry){try{sessionStorage.setItem(ENTRY,entry);}catch{}try{history.replaceState(history.state,'',location.pathname+location.search+'#login');}catch{/* URL không được chặn xử lý bài hoặc màn đang xem. */}}
   try{entryToken=entry||sessionStorage.getItem(ENTRY)||'';sessionToken=!forceNamePicker&&courseIdentity.canRestoreSession()?sessionStorage.getItem(SESSION)||'':'';}catch{entryToken=entry||'';sessionToken='';}
