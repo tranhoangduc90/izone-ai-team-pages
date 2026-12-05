@@ -13,9 +13,15 @@ export function devHandoutUrl(documentId){
   return url;
 }
 
+export function classroomGuidedLesson(assignment,documentId){
+  if(!validDocument(documentId))return null;
+  return /^hw-classroom-writing-(lesson[579])-[1-9][0-9]{0,19}-[1-9][0-9]{0,19}$/.exec(assignment||'')?.[1]??null;
+}
+
 export function linkedHandoutUrl(assignment,documentId){
-  const guided=/^hw-k67-writing-(lesson[579])-[1-9]\d{0,17}$/.exec(assignment);
-  const url=new URL(guided?'../writing-handouts/'+guided[1]+'/':'../writing-handouts/lesson3-writing/',import.meta.url);
+  const guided=/^hw-k67-writing-(lesson[579])-[1-9]\d{0,17}$/.exec(assignment)?.[1]||
+    classroomGuidedLesson(assignment,documentId);
+  const url=new URL(guided?'../writing-handouts/'+guided+'/':'../writing-handouts/lesson3-writing/',import.meta.url);
   url.search=new URLSearchParams({mode:'student',assignment,...(documentId?{documentId}:{}),workspace:'k67'}).toString();
   return url;
 }
