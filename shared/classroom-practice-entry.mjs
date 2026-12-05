@@ -36,6 +36,8 @@ export function verifiedPracticeSession(result,binding,requestedLesson){
 }
 
 export function mountPracticeGoogle({mount,binding,lesson,request,accept}){
+  // Google checks the origin of its sign-in iframe. Do not send the lesson or binding in the referrer.
+  document.querySelector('meta[name="referrer"]')?.setAttribute('content','strict-origin');
   const host=document.createElement('div'),status=document.createElement('p');
   const action=document.createElement('button');
   status.setAttribute('role','status');action.type='button';action.className='button';
