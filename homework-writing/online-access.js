@@ -116,7 +116,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
           if(value.choiceRequired||!matchesRemembered(value.identity))
             return chooseStudent(root,stamp,value);
         }
-        if(value.choiceRequired)return studentGoogle(root,stamp,{choices:value.choices,restore:true});
+        if(value.choiceRequired)return studentGoogle(root,stamp,{choices:value.choices,restore:true,classroomConfirmation:value.classroomConfirmation===true});
         return completeStudent(value,stamp);
       }
       catch(e){if(![401,403].includes(e.status))throw e;}
@@ -129,14 +129,14 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
     root.innerHTML='<div class="login-layout compact-login"><section class="card login-card"><h1>Đăng nhập</h1>'+roleField()+'<p>Dùng tài khoản Google là chủ Docs được giao. Homework sẽ ghi nhớ sau khi xác nhận.</p><div id="google-login"></div><div id="owned-profiles"></div><div id="online-error" role="alert"></div>'+lesson5DraftLink()+'</section></div>';
     return new Promise((resolve,reject)=>{
       pendingReject=reject;roleListener(root,reject);const error=root.querySelector('#online-error'),profiles=root.querySelector('#owned-profiles');let busy=false,credential='',restore=!!initial.restore;
-      async function accept(value){if(stamp!==epoch)throw changed();if(value.choiceRequired){showProfiles(value.choices);return;}const session=await completeStudent(value,stamp,{remember:true});credential='';pendingReject=null;resolve(session);}
+      async function accept(value){if(stamp!==epoch)throw changed();if(value.choiceRequired){showProfiles(value.choices,value.classroomConfirmation===true);return;}const session=await completeStudent(value,stamp,{remember:true});credential='';pendingReject=null;resolve(session);}
       async function submit(selection={}){if(busy||stamp!==epoch)return;busy=true;error.textContent='';try{const value=await raw(restore?'/access/student/restore':'/access/student/login',{...selection,...(lesson5Selection?{lesson5Selection}:{}),...(!restore?{credential}:{})});await accept(value);}catch(e){if(stamp===epoch)error.textContent=e.message;}finally{busy=false;}}
-      function showProfiles(choices){
+      function showProfiles(choices,classroomConfirmation=false){
         if(!Array.isArray(choices)||!choices.length)throw Error('Chưa có hồ sơ thuộc Google này.');
-        profiles.innerHTML='<label class="field"><span>Hồ sơ đã xác minh</span><select id="online-profile">'+choices.map((p,i)=>'<option value="'+i+'">'+esc(p.classCode+' - '+p.name)+'</option>').join('')+'</select></label><button id="online-login" class="primary">Mở bài</button>';
+        profiles.innerHTML='<label class="field"><span>Hồ sơ đã xác minh</span><select id="online-profile">'+choices.map((p,i)=>'<option value="'+i+'">'+esc(p.classCode+' - '+p.name)+'</option>').join('')+'</select></label><button id="online-login" class="primary">'+(classroomConfirmation?'Xác nhận và vào bài':'Mở bài')+'</button>';
         profiles.querySelector('#online-login').onclick=()=>{const p=choices[Number(profiles.querySelector('select').value)];void submit({classId:p.classId,studentRef:p.studentRef});};
       }
-      if(initial.choices)showProfiles(initial.choices);
+      if(initial.choices)showProfiles(initial.choices,initial.classroomConfirmation===true);
       void(async()=>{
         if(!publicConfig.googleClientId){error.textContent='Chưa cấu hình đăng nhập Google riêng cho Homework.';return;}
         const challenge=await raw('/access/student/challenge',{});if(stamp!==epoch)return;
