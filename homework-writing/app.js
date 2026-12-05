@@ -20,7 +20,7 @@ import {handoutReadOnlyHtml,setupReadOnlyHandout} from './handout-view.js';
 import {setupStudentAlignment,alignmentTeacherQueueHtml,alignmentTeacherViewHtml} from './handout-alignment.js';
 import {setWriting67Scope} from './master170-writing67.js';
 import {setupSplitPanes} from './split-panes.js';
-import {approvedOutlineVersion,devHandoutUrl,isDevWritingEntry,linkedHandoutUrl} from './fast-food-dev-entry.js?v=20261202-fashion&prior=20261118-lesson5';
+import {approvedOutlineVersion,devHandoutUrl,isDevWritingEntry,linkedHandoutUrl} from './fast-food-dev-entry.js?v=20261205-classroom-guided';
 import {languageCards} from './language-cards.js';
 import {setupReviewHighlights} from './review-highlights.js';
 import {initialRevisionText,shouldRestoreRevisionBackup} from './revision-draft.js';
