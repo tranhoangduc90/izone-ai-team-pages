@@ -1,6 +1,6 @@
-import {classroomGuidedLesson} from '../../homework-writing/fast-food-dev-entry.js?v=20261205-classroom-guided';
+import {classroomGuidedLesson} from '../../homework-writing/fast-food-dev-entry.js?v=20261206-classroom-cta';
 import runtime from '../../homework-writing/runtime-config.js?v=20261111-ic2363';
-import { frontendConfiguration, createOnlineAccess } from '../../homework-writing/online-access.js?v=20261204-early-handout9';
+import { frontendConfiguration, createOnlineAccess } from '../../homework-writing/online-access.js?v=20261206-classroom-cta';
 import { lesson7Entry, rememberLesson7Entry } from '../shared/lesson7-context.mjs?v=20261125-lesson7';
 
 import { lesson9Entry, rememberLesson9Entry } from '../shared/lesson9-context.mjs?v=20261204-early-handout9';
@@ -97,10 +97,10 @@ async function start() {
         document.getElementById('lesson-access-style')?.remove();
       },
     });
-    if(activity==='lesson4')await import('../shared/loader.mjs?v=20261205-classroom-ideas-cta');
-    else if(activity==='lesson8')await import('../shared/loader.mjs?v=20261205-classroom-ideas-cta');
-    else if(activity==='lesson9')await import('../shared/loader.mjs?v=20261204-early-handout9');
-    else await import(activity==='lesson6'?'../shared/loader.mjs?v=20261205-classroom-ideas-cta':'../shared/loader.mjs?v=20261125-lesson7');
+    if(activity==='lesson4')await import('../shared/loader.mjs?v=20261206-classroom-cta');
+    else if(activity==='lesson8')await import('../shared/loader.mjs?v=20261206-classroom-cta');
+    else if(activity==='lesson9')await import('../shared/loader.mjs?v=20261206-classroom-cta');
+    else await import(activity==='lesson6'?'../shared/loader.mjs?v=20261206-classroom-cta':'../shared/loader.mjs?v=20261206-classroom-cta');
   }
   await enter(await access.open(root));
 }

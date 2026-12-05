@@ -1,4 +1,4 @@
-import {classroomGuidedLesson} from '../../homework-writing/fast-food-dev-entry.js?v=20261205-classroom-guided';
+import {classroomGuidedLesson} from '../../homework-writing/fast-food-dev-entry.js?v=20261206-classroom-cta';
 
 const query=new URLSearchParams(location.search);
 const protectedEntry=query.get('from')==='lesson8'||query.get('mode')==='student'&&query.get('workspace')==='k67'&&
@@ -12,7 +12,7 @@ if(protectedEntry){
  document.head.append(accessStyle);
  document.getElementById('lesson-access').hidden=false;
  document.getElementById('lesson-loading').hidden=true;
- void import('../lesson4/start.mjs?v=20261205-classroom-guided');
+ void import('../lesson4/start.mjs?v=20261206-classroom-cta');
 }else{
- void import('../shared/loader.mjs?v=20261102-l13-v1&startup=20261026-v2&check=20261101-v1&poll=20261104-v1');
+ void import('../shared/loader.mjs?v=20261206-classroom-cta&startup=20261026-v2&check=20261101-v1&poll=20261104-v1');
 }

@@ -1,6 +1,6 @@
 import runtime from '../../homework-writing/runtime-config.js?v=20261111-ic2363';
-import {frontendConfiguration,createOnlineAccess} from '../../homework-writing/online-access.js?v=20261205-classroom-cta';
-import {rememberApprovedOutline} from '../../homework-writing/fast-food-dev-entry.js?v=20261111-ic2363';
+import {frontendConfiguration,createOnlineAccess} from '../../homework-writing/online-access.js?v=20261206-classroom-cta';
+import {rememberApprovedOutline} from '../../homework-writing/fast-food-dev-entry.js?v=20261206-classroom-cta';
 
 const root=document.getElementById('lesson-access');
 const config=frontendConfiguration(runtime);
@@ -34,7 +34,7 @@ async function boot(){
       fixedWritingBar:true,
       rememberVersion:version=>rememberApprovedOutline(documentId,version)
     });
-    await import('../shared/loader.mjs?v=20261202-lesson3-fixed-cta');
+    await import('../shared/loader.mjs?v=20261206-classroom-cta');
   }
   await enter(await access.open(root));
 }

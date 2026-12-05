@@ -1,5 +1,5 @@
 import runtime from './runtime-config.js?v=20261111-student-entry-r2';
-import {frontendConfiguration,createOnlineAccess} from './online-access.js?v=20261205-classroom-cta';
+import {frontendConfiguration,createOnlineAccess} from './online-access.js?v=20261206-classroom-cta';
 import {setupRichReview} from './rich-review.js';
 import {mountIntegratedReview,equalReview} from './integrated-review.js?v=20261130-feedback-notation';
 import {basicSubmissionError} from './submission-check.js';
@@ -20,7 +20,7 @@ import {handoutReadOnlyHtml,setupReadOnlyHandout} from './handout-view.js';
 import {setupStudentAlignment,alignmentTeacherQueueHtml,alignmentTeacherViewHtml} from './handout-alignment.js';
 import {setWriting67Scope} from './master170-writing67.js';
 import {setupSplitPanes} from './split-panes.js';
-import {approvedOutlineVersion,devHandoutUrl,isDevWritingEntry,linkedHandoutUrl} from './fast-food-dev-entry.js?v=20261205-classroom-guided';
+import {approvedOutlineVersion,devHandoutUrl,isDevWritingEntry,linkedHandoutUrl} from './fast-food-dev-entry.js?v=20261206-classroom-cta';
 import {languageCards} from './language-cards.js';
 import {setupReviewHighlights} from './review-highlights.js';
 import {initialRevisionText,shouldRestoreRevisionBackup} from './revision-draft.js';
