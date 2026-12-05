@@ -12,6 +12,7 @@ const query = new URLSearchParams(location.search);
 const assignment = query.get('assignment');
 const activity = document.body.dataset.activity;
 const inClassFashion = activity === 'lesson9' && query.get('from') === 'lesson8';
+const classroomIdeas = /^hw-classroom-writing-(lesson[468])-[1-9][0-9]{0,19}-[1-9][0-9]{0,19}$/.exec(assignment || '')?.[1] === activity;
 const directFashionEntry = inClassFashion && query.get('early') === '1'
   ? { assignmentId: assignment, documentId: query.get('documentId') }
   : null;
@@ -46,9 +47,11 @@ function showOpening() {
 }
 
 async function start() {
+  const legacy = /^hw-k67-writing-lesson[4689]-\d+$/.test(assignment || '') &&
+    ((activity==='lesson7'||inClassFashion) ? docsContext : assignment.startsWith('hw-k67-writing-'+activity+'-'));
   if (query.get('mode') !== 'student' || query.get('workspace') !== 'k67' ||
-      !['lesson4','lesson6','lesson7','lesson8','lesson9'].includes(activity) || !/^hw-k67-writing-lesson[4689]-\d+$/.test(assignment || '') ||
-      !((activity==='lesson7'||inClassFashion) ? docsContext : assignment.startsWith('hw-k67-writing-'+activity+'-')) || !/^[\w-]{20,200}$/.test(documentId || '')) {
+      !['lesson4','lesson6','lesson7','lesson8','lesson9'].includes(activity) ||
+      !(legacy||classroomIdeas) || !/^[\w-]{20,200}$/.test(documentId || '')) {
     throw Object.assign(Error('WRITING_ENTRY_REQUIRED'), { status: 403 });
   }
   const access = createOnlineAccess(config, { onReady: enter, showOpening, compactStudentEntry: true, docsContext });
@@ -82,8 +85,8 @@ async function start() {
     globalThis.handout67WritingHandoff = Object.freeze({
       apiBase, request, verifiedDocsStudent: studentRef, showOpeningError,
       lesson5Entry:selection=>access.lesson5Entry(selection),
-      ...(activity==='lesson6'?{prepareLesson7}:{}),
-      ...(activity==='lesson8'?{prepareLesson9:()=>rememberLesson9Entry({assignmentId:assignment,documentId})}:{}),
+      ...(activity==='lesson6'&&!classroomIdeas?{prepareLesson7}:{}),
+      ...(activity==='lesson8'&&!classroomIdeas?{prepareLesson9:()=>rememberLesson9Entry({assignmentId:assignment,documentId})}:{}),
       ...(activity==='lesson7'?{writingUrl:sourceUrl.href}:{}),
       ...(activity==='lesson9'&&!inClassFashion?{writingUrl:writingUrl.href,fixedWritingBar:true,reviewOutline:true,isCurrent:()=>access.isCurrent(stamp)}:{}),
       openingHost: root,
