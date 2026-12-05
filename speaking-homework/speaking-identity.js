@@ -1,3 +1,4 @@
+import {createClassroomSpeakingIdentity} from './classroom-identity.js?v=20261205-speaking';
 import { memoryKey, readMemory, writeMemory } from '../shared/student-memory.js';
 import { createStudentIdentityMemory } from '../shared/student-identity.js?v=20261018-identity-v1';
 import { createStudentIdentityClient, selectStudentIdentityAlias } from '../shared/student-identity-client.js?v=20261018-identity-v1';
@@ -28,6 +29,12 @@ async function requestJson(base, path, body, signal) {
 export function createSpeakingIdentity({ apiBase, identityBase, assignmentCode, lessonNumber,
   originalDocumentId = '', classHint = '', allowWebReceipt = false, sharedIdentityEnabled = false,
   validateAssignment, onOpened, onReset }) {
+  const query=new URLSearchParams(location.search);
+  if(query.get('classroomHomework')==='1')
+    return createClassroomSpeakingIdentity({
+      assignmentCode,version:query.get('contentVersion')||'',originalDocumentId,lessonNumber,
+      request:(path,body)=>requestJson(apiBase,path,body),validateAssignment,onOpened,onReset,
+    });
   const key = memoryKey(identityBase, location.href);
   let storage;
   try { storage = window.localStorage; } catch { storage = null; }
