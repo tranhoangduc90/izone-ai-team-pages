@@ -11,14 +11,13 @@ const { chromium } = createRequire(resolve(process.env.USERPROFILE,
 const assignment = 'hw-k67-writing-lesson4-101';
 const documentId = 'fixture-lesson4-docs-000001';
 const studentRef = 'fixture-student';
-const classRef = 'IC9999';
+const legacyClassRef = 'IC9999';
 const title = 'Chuẩn bị ý tưởng · Mua sắm không cần thiết';
 const lesson = {
-  activity: 'lesson4', number: 4, title, topic: 'Synthetic topic for browser testing.', classes: [classRef],
+  activity: 'lesson4', number: 4, title, topic: 'Synthetic topic for browser testing.', classes: [legacyClassRef],
   workflowMode: 'whole-chain-v1', handoutMode: 'two-bodies-v1', outlineOnly: true, ideaHint: 'Chốt dàn ý.',
 };
-const person = { role: 'student', id: 'fixture-person', classId: '101', label: 'Học viên thử' };
-const identity = { ownerId: studentRef, courseId: person.classId, erpId: '201', name: person.label, className: classRef };
+
 const editor = '/student/assignments/' + assignment + '/handout-editor';
 const token = 'A'.repeat(43);
 const challenge = 'M'.repeat(43);
@@ -34,7 +33,12 @@ test('Lesson 5 shows the course roster on its plain link and retains exact class
 
 async function exercise(t, options, verify) {
   const activity=options.lesson6?'lesson6':'lesson4';
-  const assignmentId=options.lesson6?'hw-k67-writing-lesson6-101':assignment;
+  const assignmentId=options.classroom ? 'hw-classroom-writing-'+activity+'-101-202' :
+    options.lesson6?'hw-k67-writing-lesson6-101':assignment;
+  const classRef = options.classroom ? 'classroom-101' : legacyClassRef;
+  const person = {role:'student',id:'fixture-person',classId:options.classroom?classRef:'101',label:'Học viên thử'};
+  const identity = {ownerId:studentRef,courseId:person.classId,erpId:options.classroom?null:'201',
+    name:person.label,className:classRef};
   const editorPath='/student/assignments/'+assignmentId+'/handout-editor';
   const fixtureLesson=options.lesson6?{...lesson,activity,number:6,title:'Chuẩn bị ý tưởng · Truy cập và trao đổi thông tin',
     topic:'Modern technology now allows rapid and uncontrolled access to and exchange of information. Far from being beneficial, this is a danger to our societies. To what extent do you agree or disagree?',
@@ -44,7 +48,7 @@ async function exercise(t, options, verify) {
       'Đọc ngược từ câu hỏi cuối lên. Tìm cụm đứng ngay trước từ “this” để xác định đề đang đánh giá việc gì.',
       'Hỏi thông tin gì dễ lấy hoặc dễ lan truyền, ai chịu tác động và tác động ra sao. Nhắc tên Internet, TV hoặc nền tảng học trực tuyến để nói rõ nguồn thông tin.',
       'Hai thân cần nhất quán với quan điểm và bao quát việc truy cập, trao đổi, tốc độ và tình trạng thiếu kiểm soát.',
-    ]} : lesson;
+    ]} : {...lesson,classes:[classRef]};
   const server = process.env.LESSON4_ENTRY_SITE ? null : await serveDirectory(resolve(import.meta.dirname, '..'));
   const site = process.env.LESSON4_ENTRY_SITE || server.origin;
   const origin = new URL(site).origin;
@@ -149,7 +153,15 @@ async function exercise(t, options, verify) {
     }
     if (options.slow) await new Promise(resolve => setTimeout(resolve, 160));
     if (path === '/access/config') return send({ version: 1, product: 'homework-writing-5667-local', mode: 'online',
-      teacherConsumer: 'homeworkwriting', privateDocsEntry: true });
+      teacherConsumer: 'homeworkwriting', privateDocsEntry: !options.classroom });
+    if (options.classroom && path === '/access/student/restore') {
+      const input = request.postDataJSON();
+      if (!input.studentRef) return send({choiceRequired:true,classroomConfirmation:true,
+        choices:[{studentRef,classId:person.classId,classCode:classRef,name:person.label}]});
+      assert.deepEqual(input,{studentRef,classId:classRef});
+      confirmed.push(input);
+      return send({token,person,identity,csrf});
+    }
     if (path === '/access/student/link') {
       const input = request.postDataJSON();
       if (!input.selfMatchToken) return send({ choiceRequired: true, selfMatch: { token: challenge, account: 'fixture@example.test' },
@@ -202,9 +214,24 @@ async function exercise(t, options, verify) {
 
   const query = new URLSearchParams({ mode: 'student', assignment:assignmentId, documentId, workspace: 'k67' });
   await page.goto(site + '/writing-handouts/'+activity+'/?' + query);
-  await page.locator('#hw-entry-student').selectOption('0');
+  if (options.classroom) {
+    await page.locator('#hw-entry-student, #online-profile').selectOption('0');
+  } else {
+    await page.locator('#hw-entry-student').selectOption('0');
+  }
   await verify({page,calls,confirmed,site,target,teacherData,editorPath});
 }
+
+test('a Classroom-only Lesson 4 Docs confirmation opens its outline', async t=>{
+  await exercise(t,{classroom:true},async({page,editorPath,calls,confirmed})=>{
+    await page.getByRole('button',{name:'Xác nhận và vào bài'}).click();
+    await page.locator('#lesson-access').waitFor({state:'hidden'});
+    await page.locator('.share-practice').waitFor();
+    assert.deepEqual(confirmed,[{studentRef,classId:'classroom-101'}]);
+    assert.equal(calls.filter(path=>path===editorPath+'/sessions').length,1);
+    assert.equal(calls.includes('/access/identity/resolve'),false);
+  });
+});
 
 for(const mobile of [true,false])test('Lesson 6 reuses the verified '+(mobile?'mobile':'desktop')+' CTA and submits Check with one idea', async t=>{
   await exercise(t,{lesson6:true,mobile},async({page,editorPath,calls})=>{
@@ -237,8 +264,9 @@ test('Lesson 4 asks for name confirmation once, then restores without remounting
     await page.getByRole('button', { name: 'Xác nhận và vào bài' }).click();
     await page.locator('.share-practice').waitFor();
     assert.equal(await page.locator('#hw-entry-confirm[open]').count(), 0);
-    assert.deepEqual(confirmed, [{ classId: person.classId, studentRef, selfMatchToken: challenge }]);
+    assert.deepEqual(confirmed, [{ classId: '101', studentRef, selfMatchToken: challenge }]);
     assert.equal(calls.filter(path => path === editor + '/sessions').length, 1);
+    await page.locator('#lesson-access').waitFor({state:'hidden'});
     assert.equal(await host.evaluate(el => el.isConnected && el.hidden), true);
     assert.deepEqual(await page.evaluate(() => window.openingMessages), ['Đang mở bài của bạn…']);
     calls.length = 0;
