@@ -48,7 +48,7 @@ async function exercise(t, options, verify) {
       'Đọc ngược từ câu hỏi cuối lên. Tìm cụm đứng ngay trước từ “this” để xác định đề đang đánh giá việc gì.',
       'Hỏi thông tin gì dễ lấy hoặc dễ lan truyền, ai chịu tác động và tác động ra sao. Nhắc tên Internet, TV hoặc nền tảng học trực tuyến để nói rõ nguồn thông tin.',
       'Hai thân cần nhất quán với quan điểm và bao quát việc truy cập, trao đổi, tốc độ và tình trạng thiếu kiểm soát.',
-    ]} : {...lesson,classes:[classRef]};
+    ]} : {...lesson,classes:options.classroom?undefined:[classRef]};
   const server = process.env.LESSON4_ENTRY_SITE ? null : await serveDirectory(resolve(import.meta.dirname, '..'));
   const site = process.env.LESSON4_ENTRY_SITE || server.origin;
   const origin = new URL(site).origin;

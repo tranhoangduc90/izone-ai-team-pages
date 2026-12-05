@@ -95,10 +95,10 @@ async function start() {
         document.getElementById('lesson-access-style')?.remove();
       },
     });
-    if(activity==='lesson4')await import('../shared/loader.mjs?v=20261203-fixed-handoff-l4');
-    else if(activity==='lesson8')await import('../shared/loader.mjs?v=20261204-early-handout9');
+    if(activity==='lesson4')await import('../shared/loader.mjs?v=20261205-classroom-ideas-cta');
+    else if(activity==='lesson8')await import('../shared/loader.mjs?v=20261205-classroom-ideas-cta');
     else if(activity==='lesson9')await import('../shared/loader.mjs?v=20261204-early-handout9');
-    else await import(activity==='lesson6'?'../shared/loader.mjs?v=20261203-fixed-handoff-l6':'../shared/loader.mjs?v=20261125-lesson7');
+    else await import(activity==='lesson6'?'../shared/loader.mjs?v=20261205-classroom-ideas-cta':'../shared/loader.mjs?v=20261125-lesson7');
   }
   await enter(await access.open(root));
 }
