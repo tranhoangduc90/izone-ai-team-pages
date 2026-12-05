@@ -34,7 +34,6 @@ export function confirmClassroomHomework({mount,entry,clientId,request,buttonCla
   action.type='button';
   action.className=buttonClass;
   mount.replaceChildren(host,status,action);
-  if(!clientId)throw Error('Đăng nhập Google chưa được cấu hình cho bài này.');
 
   return new Promise(resolve=>{
     let generation=0;
@@ -50,7 +49,9 @@ export function confirmClassroomHomework({mount,entry,clientId,request,buttonCla
           googleIdentity(),request('/student/classroom/challenge',{documentId:entry.documentId}),
         ]);
         if(!active())return;
-        google.initialize({client_id:clientId,nonce:reply.nonce,callback:async ({credential})=>{
+        const oauthClientId=clientId||reply.googleClientId;
+        if(!oauthClientId)throw Error('Đăng nhập Google chưa được cấu hình cho bài này.');
+        google.initialize({client_id:oauthClientId,nonce:reply.nonce,callback:async ({credential})=>{
           if(!active()||host.hidden)return;
           host.hidden=true;
           status.textContent='Đang xác minh đúng lớp và người học…';

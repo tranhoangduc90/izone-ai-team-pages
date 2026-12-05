@@ -14,7 +14,7 @@ const base = String(speaking ? config.API_BASE_URL : config.apiBase).replace(/\/
 const progressPath = speaking ? '/api/speaking-homework-independent/teacher/progress' : '/teacher/progress';
 const titles = { speaking: 'Speaking Homework', reading: 'Reading thực chiến', listening: 'Listening thực chiến' };
 const defaults = { reading: query.get('lesson') === '7' ? '67-practice-reading_matching_heading_mcq' : '67-practice-reading_matching_names_sentence_endings_mcq', listening: '67-practice-listening_mcq_flowchart' };
-const state = { code: query.get('code') || (/^67-practice-/.test(query.get('lesson')||'') ? query.get('lesson') : '') || defaults[product] || '', classes: [], classId: '', students: [], selected: null, detail: null, attemptId: null, focusRef: null };
+const state = { code: query.get('code') || (/^67-practice-/.test(query.get('lesson')||'') ? query.get('lesson') : '') || defaults[product] || '', classes: [], classId: '', students: [], selected: null, detail: null, attemptId: null, focusRef: null, classroom: null };
 const $ = id => document.getElementById(id);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uuid = value => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value || '');
@@ -35,7 +35,7 @@ function rememberView({ unitId = state.selected, attemptId = state.attemptId, vi
   // URL chỉ nhớ vị trí xem; máy chủ vẫn kiểm quyền lớp và bài ở mọi yêu cầu.
   const url = new URL(location.href), fragment = new URLSearchParams(url.hash.slice(1));
   url.searchParams.set('code', state.code);url.searchParams.set('classId', state.classId);
-  if (clearEntry) { fragment.delete('entry');url.searchParams.delete('documentId'); }
+  if (clearEntry) { fragment.delete('entry');if(!state.classroom)url.searchParams.delete('documentId'); }
   if (uuid(state.focusRef)) fragment.set('student', state.focusRef);else fragment.delete('student');
   if (workId(unitId)) fragment.set('unit', unitId);else fragment.delete('unit');
   if (uuid(attemptId)) fragment.set('attempt', attemptId);else fragment.delete('attempt');
@@ -142,7 +142,10 @@ async function refresh(quiet = false) {
     if (!quiet) notice('Đang đọc bản lưu và kiểm quyền lớp…');
     const selectedClass = state.classes.find(c => c.classId === state.classId);
     const params = new URLSearchParams(speaking ? { assignmentCode: state.code, classCode: selectedClass.classCode } : { code: state.code, classId: state.classId });
-    const value = await request(progressPath + '/students?' + params);
+    const listPath=state.classroom
+      ? progressPath+'/classroom/students?'+new URLSearchParams(state.classroom)
+      : progressPath+'/students?'+params;
+    const value = await request(listPath);
     if (epoch !== generation) return;
     state.students = value.students;$('class-label').textContent = selectedClass.classCode;
     if (value.assignment?.title) $('page-title').textContent = value.assignment.title;
@@ -157,7 +160,7 @@ async function refresh(quiet = false) {
   } catch (error) { await handle(error, epoch); }
 }
 async function boot() {
-  const epoch = resetRequests();privateClear();$('auth').hidden = true;
+  const epoch = resetRequests();privateClear();state.classroom=null;$('auth').hidden = true;
   bootGeneration = epoch;resumeBoot = false;
   try {
     notice('Đang khôi phục đăng nhập của bạn…');
@@ -171,12 +174,14 @@ async function boot() {
     if (!speaking && entryToken) entry = await request(progressPath + '/entry', { entryToken });
     if (!speaking && !entryToken && routeQuery.get('documentId')) entry = await request(progressPath + '/entry', { documentId:routeQuery.get('documentId'),code:state.code });
     if (epoch !== generation) return;
-    if (entry) { state.code = entry.code;state.selected = entry.id || (entry.unitIds?.length===1?entry.unitIds[0]:null);state.focusRef = uuid(entry.studentRef) ? entry.studentRef : null; }
+    if (entry) { state.classroom=speaking?entry.classroom||null:null;state.code = entry.code;state.selected = entry.id || (entry.unitIds?.length===1?entry.unitIds[0]:null);state.focusRef = uuid(entry.studentRef) ? entry.studentRef : null; }
     if (speaking && uuid(routeHash.get('student'))) state.focusRef = routeHash.get('student');
     if (workId(routeHash.get('unit'))) state.selected = routeHash.get('unit');
     if (routeHash.get('view') === 'list') state.selected = null;
     state.attemptId = uuid(routeHash.get('attempt')) ? routeHash.get('attempt') : null;
-    const options = await request(progressPath + '/classes?' + new URLSearchParams(speaking ? { assignmentCode: state.code } : { code: state.code }));
+    const options=state.classroom
+      ? {classes:[{classId:entry.classId,classCode:entry.classCode}]}
+      : await request(progressPath+'/classes?'+new URLSearchParams(speaking?{assignmentCode:state.code}:{code:state.code}));
     if (epoch !== generation) return;
     state.classes = options.classes;
     const stores=options.capabilities?.teacherStateStores;
@@ -188,7 +193,7 @@ async function boot() {
     if((wanted||wantedName)&&!chosen)throw new Error('Tài khoản chưa có quyền xem lớp trong link này. Hãy kiểm tra lại lớp hoặc tài khoản Google.');
     state.classId = chosen?.classId || state.classes[0].classId;
     $('class-select').innerHTML = state.classes.map(c => `<option value="${escape(c.classId)}">${escape(c.classCode)}</option>`).join('');
-    $('class-select').value = state.classId;$('workspace').hidden = false;
+    $('class-select').value = state.classId;$('class-select').disabled=Boolean(state.classroom);$('workspace').hidden = false;
     await refresh();
   } catch (error) { await handle(error, epoch); }
   finally { if (bootGeneration === epoch) bootGeneration = null; }
