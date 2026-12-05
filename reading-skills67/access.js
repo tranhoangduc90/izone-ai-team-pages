@@ -3,6 +3,8 @@
 (function(){
  'use strict';
  const prefix=window.READING67_API_BASE||new URL('../api/reading-skills67',location.href).pathname,params=new URLSearchParams(location.search);
+ const classroomModule=new URL('../shared/classroom-homework-entry.mjs?v=20261205-classroom-1',document.currentScript?.src||location.href).href;
+ const classroomIntent=params.get('classroomHomework')==='1';
  let token='',person=null,config=null,course=null,key='',teacher=params.get('teacher')==='1',entryContext=null,entryDocument='';
  const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const errors={STUDENT_ACCESS_DENIED:'Học viên không còn quyền ở lớp này.',ACCESS_DENIED:'Tài khoản chưa có quyền lớp.',TEACHER_LOGIN_REQUIRED:'Giảng viên cần đăng nhập Google.',CONTEXT_UNAVAILABLE:'Chưa kiểm được danh sách lớp. Hãy thử lại.',CONTEXT_INVALID:'Nguồn quyền chưa hợp lệ hoặc đã cũ.'};
@@ -64,11 +66,33 @@
    if(window.google?.accounts?.id)start();else{const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.onload=start;script.onerror=()=>error('Chưa tải được đăng nhập Google. Hãy tải lại trang.');document.head.append(script);}
   });
  }
+ async function classroomOpen(){
+  entryDocument=params.get('documentId');
+  const version=params.get('contentVersion');
+  const gate=await import(classroomModule);
+  const entry=await gate.resolveClassroomHomeworkEntry(request,{documentId:entryDocument,code:config.code,version});
+  key='reading67:classroom:'+JSON.stringify([entryDocument,config.code,version]);
+  if(!params.has('fresh')){
+   try{token=sessionStorage.getItem(key)||'';}catch{token='';}
+   if(token){
+    try{const {identity}=await request('/lesson');if(identity?.classroomHomework!==true)throw Error('Phiên chưa đúng Homework Classroom.');person=identity;return {config};}
+    catch(error){token='';if(error.status!==401&&error.status!==403)throw error;}
+   }
+  }
+  const app=document.querySelector('#app');
+  app.innerHTML='<section class="access-card"><h1>'+escape(config.title)+'</h1><p>Dùng tài khoản Google đã được giao Homework trong Classroom.</p><div id="classroom-google"></div></section>';
+  const session=await gate.confirmClassroomHomework({entry,mount:app.querySelector('#classroom-google'),
+   clientId:config.googleClientId,request:post,buttonClass:'primary'});
+  token=session.token;person=session.identity;
+  try{sessionStorage.setItem(key,token);}catch{window.dispatchEvent(new CustomEvent('reading67:access-warning',{detail:'Bài đã mở; chưa giữ được phiên khi tải lại trang.'}));}
+  return {config};
+ }
  async function open(){
   try{config=await request('/config');}catch(e){if(e.status===404)return {legacy:true};throw e;}
   if(params.get('assignmentCode')&&params.get('assignmentCode')!==config.code)throw Error('Mã trong link không khớp bài đang mở. Hãy dùng lại CTA trong Homework.');
   key='reading67:session:'+config.code;
   const teacherIntent=teacher||params.get('mode')==='teacher'||params.has('classId')||params.has('studentRef');
+  if(classroomIntent&&!teacherIntent)return classroomOpen();
   const studentIntent=!!config.ownerEntry&&!teacherIntent;
   if(studentIntent&&params.has('documentId')){
    entryDocument=params.get('documentId');
@@ -122,9 +146,9 @@
   const target=new URL(location.href);target.searchParams.set('teacher','1');target.searchParams.set('mode','teacher');target.searchParams.set('classId',entryContext.classId);target.searchParams.set('studentRef',entryContext.studentRef);target.searchParams.delete('fresh');return target.href;
  }
  async function change(){
-  if(!config.demo){const forgotten=await course.forget();if(forgotten.status!=='empty')throw Error('Chưa đổi được người; nháp vẫn được giữ.');}
+  if(!classroomIntent&&!config.demo){const forgotten=await course.forget();if(forgotten.status!=='empty')throw Error('Chưa đổi được người; nháp vẫn được giữ.');}
   await post('/student/logout',{});sessionStorage.removeItem(key);token='';person=null;
-  if(entryContext){const target=new URL(location.href);target.searchParams.set('mode','student');target.searchParams.set('documentId',entryDocument);target.searchParams.set('fresh','1');location.href=target.href;}
+  if(entryContext||classroomIntent){const target=new URL(location.href);target.searchParams.set('mode','student');target.searchParams.set('documentId',entryDocument);target.searchParams.set('fresh','1');location.href=target.href;}
   else location.href=location.pathname+'?server=1';
  }
  window.Reading67Access={open,request,change,get config(){return config;},get person(){return person;},get headers(){return token&&!teacher?{...entryHeaders(),Authorization:'Bearer '+token}:entryHeaders();},get teacherEntryUrl(){return teacherEntryUrl();},get teacherPath(){return '/teacher/work/'+encodeURIComponent(params.get('classId'))+'/'+encodeURIComponent(params.get('studentRef'));},get teacher(){return teacher;}};

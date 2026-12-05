@@ -3,10 +3,13 @@ import {setWorkspaceText} from './workspace-status.mjs?v=20261101-space1';
 import {hasAnswerContent} from './answer-content.mjs?v=20261029-grading2';
 import {createListeningWorkspace} from './interactive-workspace.mjs?v=20261102-state1&audio=20261028-part-rescue-v1&r2=20261107-1';
 import {createCourseStudentIdentity} from '../shared/course-student-identity.js?v=20261101-listening-owner1';
+import {confirmClassroomHomework,resolveClassroomHomeworkEntry} from '../shared/classroom-homework-entry.mjs?v=20261205-classroom-1';
 import {createTestStateObserver} from '../shared/test-state-observer.mjs?v=20261101-state1';
 const $=id=>document.getElementById(id),params=new URLSearchParams(location.search);
 const API=location.hostname==='127.0.0.1'||location.hostname==='localhost'?'/api/listening-homework67':'https://ducizone.ddns.net/listening-homework67/api/listening-homework67';
-const code=document.body.dataset.assignmentCode||'67-listening-scandinavian-studies',sessionKey='listening-homework:session:'+code;
+const code=document.body.dataset.assignmentCode||'67-listening-scandinavian-studies';
+const classroomIntent=params.get('classroomHomework')==='1';
+const sessionKey=classroomIntent?'listening-homework:classroom:'+JSON.stringify([params.get('documentId'),code,params.get('contentVersion')]):'listening-homework:session:'+code;
 const presentationPath=document.body.dataset.presentation||'./interactive-content.json?v=20261028-compact1';
 let token='',person=null,content=null,draft=null,config=null,readonly=params.get('teacher')==='1'||params.get('mode')==='teacher',dirty=false,saving=null,saveTimer=null,pendingSave=null,lastAttempt=null,pollTimer=null,audioUrl=null,audioAbort=null,audioTask=null,segmentEnd=null,identityGeneration=0,accessGeneration=0,entryContext=null;
 const entryDocument=params.has('documentId')?params.get('documentId'):null;
@@ -117,7 +120,7 @@ async function flush(){
  saving=(async()=>{while(dirty||pendingSave){if(accessRevoked)throw Object.assign(Error('WEB_UNAUTHORIZED'),{code:'WEB_UNAUTHORIZED',status:401});if(!pendingSave){pendingSave={baseRevision:draft.revision,mutationId:crypto.randomUUID(),body:body()};backup();}const sent=pendingSave,captured=journalBinding;try{captured?.queued(sent.mutationId,sent.baseRevision);}catch{}const ack=await request('/draft'+(config.capabilities?.compactDraftAck?'?ack=compact-v1':''),{method:'PUT',body:sent,observation:{binding:captured,kind:'draft.exchange',traceId:sent.mutationId,baseRevision:sent.baseRevision}});if(generation!==identityGeneration)return;if(ack.revision<draft.revision)throw Object.assign(Error('DRAFT_REVISION_CONFLICT'),{code:'DRAFT_REVISION_CONFLICT'});draft={...ack,body:ack.body||sent.body};pendingSave=null;dirty=JSON.stringify(sent.body)!==JSON.stringify(body());backup();}text('save-status','Đã lưu nháp trên hệ thống.');$('save-status').classList.remove('error-text');$('save-retry').hidden=true;$('download-draft').hidden=true;})();
  try{await saving;}finally{saving=null;}
 }
-async function loadStudent(expected){stopObservation();identityGeneration++;bindJournal(null);accessRevoked=false;const data=await request('/lesson');if(!data.identity||!sameEntry(data.identity.courseId,data.identity.ownerId)||expected&&(data.identity.ownerId!==expected.studentRef||data.identity.courseId!==expected.classId))throw Error('Phiên chưa khớp đúng người/lớp. Chưa đọc nháp.');content=data.content;person=data.identity;memory.pin(person.ownerId,{classRef:person.courseId});draft=null;await render();draft=await request('/draft');bindJournal(draft.listeningJournal);const saved=storage.get(backupKey());fillBody(draft.body);dirty=false;pendingSave=null;
+async function loadStudent(expected){stopObservation();identityGeneration++;bindJournal(null);accessRevoked=false;const data=await request('/lesson');if(!data.identity||(classroomIntent&&data.identity.classroomHomework!==true)||!sameEntry(data.identity.courseId,data.identity.ownerId)||expected&&(data.identity.ownerId!==expected.studentRef||data.identity.courseId!==expected.classId))throw Error('Phiên chưa khớp đúng người/lớp. Chưa đọc nháp.');content=data.content;person=data.identity;if(!classroomIntent)memory.pin(person.ownerId,{classRef:person.courseId});draft=null;await render();draft=await request('/draft');bindJournal(draft.listeningJournal);const saved=storage.get(backupKey());fillBody(draft.body);dirty=false;pendingSave=null;
  if(saved?.pendingSave){pendingSave=saved.pendingSave;fillBody(saved.body);dirty=true;try{await flush();}catch(e){saveFailed(e);}}
  else if(saved&&saved.dirty!==false&&JSON.stringify(saved.body)!==JSON.stringify(draft.body)){fillBody(saved.body);dirty=true;if(saved.revision===draft.revision){await flush().catch(saveFailed);}else{pendingSave={baseRevision:saved.revision,mutationId:crypto.randomUUID(),body:body()};backup();saveFailed({code:'DRAFT_REVISION_CONFLICT'});}}
  else text('save-status',draft.savedAt?'Đã tải nháp đã lưu trên hệ thống.':'Chưa có nháp. Bài sẽ tự lưu khi bạn nhập.');
@@ -137,8 +140,32 @@ async function login(classId,studentRef,automatic=false,selection=null){
 }
 async function loadRoster(classId,teacher=false){const key=teacher?'teacher':'student',generation=++rosterGeneration[key],select=$(teacher?'teacher-student':'student');select.replaceChildren(new Option('Chọn tên học viên',''));select.disabled=true;if(!teacher)entryReady();if(!classId)return;const value=await request((teacher?'/teacher/students/':'/classes/')+encodeURIComponent(classId)+(teacher?'':'/students'));if(generation!==rosterGeneration[key])return;const students=!teacher&&entryContext?value.students.filter(s=>classId===entryContext.classId&&s.studentRef===entryContext.studentRef):value.students;select.replaceChildren(new Option(students.length?'Chọn tên học viên':'Chưa có hồ sơ học viên được xác nhận',''));for(const s of students)select.add(new Option(s.name,s.studentRef));select.disabled=!students.length;if(!teacher&&entryContext&&students.length)select.value=entryContext.studentRef;if(!teacher)entryReady();if(!teacher)text('access-status',students.length?(entryContext?`Link Homework này thuộc ${entryContext.name} · ${entryContext.classCode}. Xác nhận đúng người học để mở bài.`:'Chọn đúng lớp và tên của bạn.'):'Lớp chưa có hồ sơ học viên đủ điều kiện trong nguồn quyền. Bài được giữ mở; cần hoàn tất hồ sơ để vào làm.');}
 function setClasses(id,classes){const select=$(id);select.replaceChildren(new Option('Chọn lớp',''));for(const c of classes)select.add(new Option(c.classCode,c.id));}
+async function classroomAccess(generation){
+ const entry=await resolveClassroomHomeworkEntry(request,{documentId:entryDocument,code,version:params.get('contentVersion')});
+ const current=()=>!readonly&&generation===accessGeneration;
+ if(!current())return;
+ $('teacher-entry').hidden=true;
+ const saved=storage.get(sessionKey);
+ if(!params.has('fresh')&&saved?.token){
+  token=saved.token;
+  try{await loadStudent(saved);return;}
+  catch(error){token='';if(error.status!==401&&error.status!==403)throw error;storage.remove(sessionKey);}
+ }
+ text('access-title','Xác nhận người học');
+ text('access-status','Dùng tài khoản Google đã được giao Homework trong Classroom.');
+ const mount=document.createElement('div');
+ $('access-status').after(mount);
+ const session=await confirmClassroomHomework({entry,mount,clientId:config.googleClientId,current,
+  request:(path,body)=>request(path,{method:'POST',body}),buttonClass:'button button-primary'});
+ if(!current())return;
+ token=session.token;
+ const expected={classId:session.identity.courseId,studentRef:session.identity.ownerId};
+ storage.put(sessionKey,{token,...expected});
+ await loadStudent(expected);
+}
 async function access(){
  const generation=++accessGeneration;$('student-form').hidden=true;text('access-status','Đang kiểm tra đúng người và bài…');
+ if(classroomIntent)return classroomAccess(generation);
  const bound=await resolveEntry();if(readonly||generation!==accessGeneration)return;entryContext=bound;
  const data=await request('/classes');if(readonly||generation!==accessGeneration)return;
  const classes=entryContext?data.classes.filter(c=>c.id===entryContext.classId):data.classes;
@@ -187,10 +214,10 @@ $('teacher-entry').onclick=()=>{if(loginPending)return;params.set('teacher','1')
 $('retry-login').onclick=()=>teacher().catch(fatal);$('teacher-class').onchange=()=>{stopObservation();teacherReadGeneration++;identityGeneration++;view?.destroy();view=null;clearTimeout(pollTimer);$('history-button').disabled=true;showWork(false);loadRoster($('teacher-class').value,true).catch(fatal);};$('teacher-student').onchange=()=>teacherWork($('teacher-class').value,$('teacher-student').value).catch(fatal);
 $('teacher-logout').onclick=async()=>{try{await request('/teacher/logout',{method:'POST'});stopObservation();identityGeneration++;view?.destroy();const next=new URL(location.href);next.searchParams.set('teacher','1');next.searchParams.set('mode','teacher');next.searchParams.set('assignmentCode',code);next.searchParams.delete('fresh');location.href=next.href;}catch(e){fatal(e);}};
 $('submit').onclick=submit;$('save-retry').onclick=()=>flush().catch(saveFailed);$('download-draft').onclick=downloadDraft;$('history-refresh').onclick=()=>history().catch(fatal);$('close-history').onclick=()=>{$('history-view').hidden=true;};$('close-history-dialog').onclick=()=>$('history-dialog').close();let outside=false;const historyDialog=$('history-dialog');historyDialog.onpointerdown=e=>{const r=historyDialog.getBoundingClientRect();outside=e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom;};historyDialog.onpointerup=e=>{const r=historyDialog.getBoundingClientRect();if(outside&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))historyDialog.close();outside=false;};historyDialog.onclose=()=>$('history-button').focus({preventScroll:true});
-$('change-person').onclick=async()=>{try{if(!accessRevoked)await flush();await request('/student/logout',{method:'POST'});stopObservation();identityGeneration++;view?.destroy();if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=null;clearTimeout(pollTimer);token='';person=null;storage.remove(sessionKey);await memory.forget();const next=new URL(location.href);next.searchParams.set('assignmentCode',code);next.searchParams.set('fresh','1');next.searchParams.set('mode','student');next.searchParams.delete('teacher');next.searchParams.delete('classId');next.searchParams.delete('studentRef');location.href=next.href;}catch(e){saveFailed(e);}};
+$('change-person').onclick=async()=>{try{if(!accessRevoked)await flush();await request('/student/logout',{method:'POST'});stopObservation();identityGeneration++;view?.destroy();if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=null;clearTimeout(pollTimer);token='';person=null;storage.remove(sessionKey);if(!classroomIntent)await memory.forget();const next=new URL(location.href);next.searchParams.set('assignmentCode',code);next.searchParams.set('fresh','1');next.searchParams.set('mode','student');next.searchParams.delete('teacher');next.searchParams.delete('classId');next.searchParams.delete('studentRef');location.href=next.href;}catch(e){saveFailed(e);}};
 $('new-run').onclick=async()=>{if(accessRevoked)return;if(!confirm('Bắt đầu lượt luyện mới? Nháp và các lần nộp cũ vẫn được giữ trong lịch sử.'))return;try{await flush();draft=await request('/reset',{method:'POST',body:{baseRevision:draft.revision,mutationId:crypto.randomUUID()}});journalBinding=null;stopObservation();fillBody(draft.body,{restart:true});bindJournal(draft.listeningJournal);backup();feedbackRevision='';view.setFeedback(null);text('grade-status','Đã mở lượt luyện mới.');await history();}catch(e){saveFailed(e);}};
 window.addEventListener('beforeunload',e=>{if(dirty||pendingSave){backup();e.preventDefault();e.returnValue='';}});
 window.addEventListener('pagehide',()=>{stopObservation();view?.stop();});
 window.addEventListener('pageshow',e=>{if(e.persisted)watchAttempt();});
-memory.subscribe(()=>{if(person&&!readonly)warning('Người đã nhớ ở tab khác vừa đổi. Bài và nháp tại tab này vẫn giữ đúng người đang làm.');});
+memory.subscribe(()=>{if(person&&!readonly&&!classroomIntent)warning('Người đã nhớ ở tab khác vừa đổi. Bài và nháp tại tab này vẫn giữ đúng người đang làm.');});
 try{config=await request('/config');$('fixture-status').hidden=!config.fixture;const oldAlias=code==='67-listening-scandinavian-studies'&&params.get('assignmentCode')==='67-listening-02';if(params.get('assignmentCode')&&params.get('assignmentCode')!==code&&!oldAlias)throw Error('Mã trong link không khớp bài Listening này.');if(oldAlias||code==='67-listening-scandinavian-studies'&&location.pathname.endsWith('/lesson-2.html')){const canonical=new URL(location.href);canonical.pathname=canonical.pathname.replace('/lesson-2.html','/scandinavian-studies.html');canonical.searchParams.set('assignmentCode',code);try{window.history.replaceState(null,'',canonical);}catch{/* URL không được chặn xử lý bài hoặc màn đang xem. */}}if(readonly)await teacher();else await access();}catch(e){text('access-status',problem(e));$('access-retry').hidden=false;}
