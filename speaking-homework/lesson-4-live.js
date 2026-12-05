@@ -3,7 +3,7 @@ import {startSpeakingHomeworkJournal} from './journal/speaking-homework-journal.
 const speakingJournal=startSpeakingHomeworkJournal();
 import {renderDocsProgress,docsProgressPending} from './docs-progress.js?v=20261105-docs-recovery1';
 import { analysisStatus, analysisPending } from './analysis-status.js?v=20261020-doctor-snapshot-v1';
-import { createSpeakingIdentity } from './speaking-identity.js?v=20261104-self-match1';
+import { createSpeakingIdentity } from './speaking-identity.js?v=20261205-speaking-classroom';
 import { createSpeakingLivePoller as createPendingPoller } from './live-tracking.js?v=20261102-speaking1';
 import { createAutoSubmit } from './auto-submit.js?v=20261019-auto-submit-v1';
 import { parseShareUrl } from './logic.mjs';
@@ -21,14 +21,14 @@ import { lesson12Code, lesson12Parts } from './lesson-12-parts.js';
 import { lesson13Code, lesson13Parts } from './lesson-13-parts.js';
 import { lesson14Code, lesson14Parts } from './lesson-14-parts.js?v=20261026-lesson14';
 
-const independentRequested = document.body.dataset.speakingIntake === 'independent';
+const query = new URLSearchParams(location.search);
+const independentRequested = document.body.dataset.speakingIntake === 'independent' || query.get('classroomHomework')==='1';
 let independent = independentRequested;
 const identityApi = independentRequested
   ? 'https://ducizone.ddns.net/mapping-api/api/speaking-homework-independent'
   : 'https://ducizone.ddns.net/mapping-api/api/speaking-homework';
 let apiBase = identityApi;
 const identityBase = 'https://ducizone.ddns.net/mapping-api';
-const query = new URLSearchParams(location.search);
 const originalDocumentId = query.get('documentId') || '';
 let documentId = '';
 let workUnitId = '';
@@ -656,7 +656,7 @@ const identityController = createSpeakingIdentity({
     classCode = context.classCode;
     restoreDraft();
     $('return-homework').hidden = !documentId;
-    if (documentId) $('return-homework').href = `https://docs.google.com/document/d/${encodeURIComponent(documentId)}/edit?tab=t.0`;
+    if (documentId) $('return-homework').href = `https://docs.google.com/document/d/${encodeURIComponent(documentId)}/edit?tab=${encodeURIComponent(context.tabId || 't.0')}`;
     if (independent && !documentId) $('completion-message').textContent = `Biên nhận đã được lưu. Bạn có thể đóng trang và quay lại để xem bài${practiceSlots.length ? ' hoặc luyện thêm' : ''}.`;
     try { await refresh(); }
     catch (error) {
