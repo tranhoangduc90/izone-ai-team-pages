@@ -280,3 +280,69 @@ test('Lesson 5 gives unverified learners a way back to their class and the exist
   assert.deepEqual([...destination.searchParams],[['class',classRef],['outline','local']]);
   assert.equal(await page.locator('#essay').count(),0);
 });
+
+test('Classroom guided Writing keeps its Docs context and opens Lesson 5 without an ERP roster',async t=>{
+  const local=await serveDirectory(resolve(import.meta.dirname,'..'));
+  const browser=await chromium.launch({channel:'chrome',headless:true});
+  t.after(async()=>{await browser.close();await local.close();});
+  const page=await browser.newPage();
+  page.setDefaultTimeout(9000);
+  const school='classroom-1234';
+  const id='hw-classroom-writing-lesson5-1234-5678';
+  const owner={...person,classId:school};
+  const scopedIdentity={...identity,courseId:school,erpId:null,className:'DEV Writing'};
+  const privateLesson={...lesson,classes:undefined};
+  const current={...createState(0,privateLesson),ref,activity:'lesson5',classRef:school,studentRef,version:0,
+    vocabulary:{},teacherComments:[],writingEntry:{assignmentId:id,contentVersion:1}};
+  const opens=[];
+  const headers={'access-control-allow-origin':local.origin,'access-control-allow-credentials':'true',
+    'access-control-allow-headers':'content-type,authorization,x-hw-access,x-hw-csrf,x-hw-student,x-hw-document,x-hw-assignment,x-hw-handout,x-hw-person,if-none-match',
+    'access-control-allow-methods':'GET,POST,PUT,OPTIONS'};
+  await page.route('https://ducizone.ddns.net/**',async route=>{
+    const request=route.request(),url=new URL(request.url());
+    if(request.method()==='OPTIONS')return route.fulfill({status:204,headers});
+    const send=(json,status=200)=>route.fulfill({json,status,headers});
+    const prefix='/homework-writing67-api/api';
+    assert.ok(url.pathname.startsWith(prefix),'Unverified entry must not use the public Handout API.');
+    const path=url.pathname.slice(prefix.length);
+    if(path==='/access/config')return send({product:'homework-writing-5667-local',version:1,mode:'online',teacherConsumer:'homeworkwriting'});
+    if(path==='/access/student/restore')return send({ok:true,token,person:owner,identity:scopedIdentity,csrf:'1'});
+    if(path==='/session')return send({person:owner,csrf:'1'});
+    if(path==='/access/entry')return send({entry:{assignmentId:id,documentId,studentRef,classId:school}});
+    const editor='/student/assignments/'+id+'/handout-editor';
+    if(path===editor+'/lessons/lesson5')return send({ok:true,lesson:privateLesson});
+    if(path===editor+'/roster')return send({ok:true,classes:[{classRef:school,className:'DEV Writing',
+      students:[{studentRef,displayName:owner.label}]}]});
+    if(path===editor+'/sessions'){
+      opens.push(request.postDataJSON());
+      assert.equal(request.headers()['x-hw-assignment'],id);
+      assert.equal(request.headers()['x-hw-document'],documentId);
+      return send({ok:true,token:nativeToken,session:current},201);
+    }
+    if(path===editor+'/sessions/'+ref)return send({ok:true,session:current});
+    return send({ok:false},404);
+  });
+  const query=new URLSearchParams({mode:'student',workspace:'k67',assignment:id,documentId});
+  await page.goto(local.origin+'/writing-handouts/lesson5/?'+query);
+  const confirm=page.getByRole('button',{name:'Xác nhận và vào bài',exact:true});
+  await confirm.or(page.locator('#learner-label')).first().waitFor();
+  if(await confirm.count()){
+    const selector=page.locator('#hw-entry-student, #online-profile');
+    if(await selector.count())await selector.selectOption('0');
+    await confirm.click();
+  }
+  await page.locator('#learner-label').waitFor();
+  assert.equal(await page.locator('#learner-label').innerText(),owner.label);
+  assert.deepEqual(opens,[{activity:'lesson5',classRef:school,studentRef}]);
+
+  const links=await page.evaluate(async doc=>{
+    const {linkedHandoutUrl}=await import('../../homework-writing/fast-food-dev-entry.js');
+    return [5,7,9].map(lesson=>{
+      const assignment='hw-classroom-writing-lesson'+lesson+'-1234-5678';
+      const url=linkedHandoutUrl(assignment,doc);
+      return {path:url.pathname,assignment:url.searchParams.get('assignment'),doc:url.searchParams.get('documentId')};
+    });
+  },documentId);
+  assert.deepEqual(links,[5,7,9].map(lesson=>({path:'/writing-handouts/lesson'+lesson+'/',
+    assignment:'hw-classroom-writing-lesson'+lesson+'-1234-5678',doc:documentId})));
+});

@@ -1,3 +1,4 @@
+import {classroomGuidedLesson} from '../../homework-writing/fast-food-dev-entry.js?v=20261205-classroom-guided';
 import runtime from '../../homework-writing/runtime-config.js?v=20261111-ic2363';
 import { frontendConfiguration, createOnlineAccess } from '../../homework-writing/online-access.js?v=20261204-early-handout9';
 import { lesson7Entry, rememberLesson7Entry } from '../shared/lesson7-context.mjs?v=20261125-lesson7';
@@ -47,11 +48,12 @@ function showOpening() {
 }
 
 async function start() {
+  const classroomFashion = activity==='lesson9'&&!inClassFashion && classroomGuidedLesson(assignment,documentId)==='lesson9';
   const legacy = /^hw-k67-writing-lesson[4689]-\d+$/.test(assignment || '') &&
     ((activity==='lesson7'||inClassFashion) ? docsContext : assignment.startsWith('hw-k67-writing-'+activity+'-'));
   if (query.get('mode') !== 'student' || query.get('workspace') !== 'k67' ||
       !['lesson4','lesson6','lesson7','lesson8','lesson9'].includes(activity) ||
-      !(legacy||classroomIdeas) || !/^[\w-]{20,200}$/.test(documentId || '')) {
+      !(legacy||classroomIdeas||classroomFashion) || !/^[\w-]{20,200}$/.test(documentId || '')) {
     throw Object.assign(Error('WRITING_ENTRY_REQUIRED'), { status: 403 });
   }
   const access = createOnlineAccess(config, { onReady: enter, showOpening, compactStudentEntry: true, docsContext });
