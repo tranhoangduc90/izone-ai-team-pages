@@ -138,7 +138,7 @@ test('Docs → Handout → Writing uses one identity confirmation even when Mapp
   await page.locator('#workspace').waitFor();
   assert.equal(await page.locator('#learner-label').innerText(),person.label);
   assert.match(await page.locator('#workspace').textContent(),/Dàn ý đã lưu của đúng học viên/);
-  await page.getByRole('button',{name:'Xác nhận',exact:true}).click();
+  await page.getByRole('button',{name:'Xác nhận dàn ý và viết Mở bài',exact:true}).click();
   await page.locator('#essay').waitFor();
   await page.locator('#handout-preview .lesson3-outline-body').first().waitFor();
   assert.equal(await page.locator('#handout-preview .lesson3-outline-body').count(),2);
