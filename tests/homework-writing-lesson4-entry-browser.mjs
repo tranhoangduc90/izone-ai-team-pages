@@ -189,11 +189,11 @@ async function exercise(t, options, verify) {
         s.lesson5IdeaAvailable=true;
         Object.assign(s.responses,{body1_idea1:'Bị quảng cáo hấp dẫn',body2_idea1:'Tiền sinh hoạt thiếu hụt',body2_idea2:'Tăng rác điện tử'});
       }
-      if(options.lesson6)ideasSession??=s;
+      if(options.lesson6||options.transfer)ideasSession??=s;
       return send({ok:true,token:'B'.repeat(43),session:ideasSession||s});
     }
     if(path===editor+'/sessions/fixture-session'&&options.transfer)return send({ok:true,
-      lesson5IdeaTicket:'verified-lesson4-fixture-ticket',session:{ref:'fixture-session'}});
+      lesson5IdeaTicket:'verified-lesson4-fixture-ticket',session:ideasSession});
     if (path === editorPath + '/sessions/fixture-session/practice') {
       if(options.lesson6&&request.method()==='POST')practice={status:'accepted',url:request.postDataJSON().url};
       return send({ok:true,practice:options.transfer?{status:'accepted'}:practice});
