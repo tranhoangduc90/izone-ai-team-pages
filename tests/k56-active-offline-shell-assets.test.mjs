@@ -6,6 +6,7 @@ import test from 'node:test';
 
 const textExtensions = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt']);
 const packages = [
+  ['mini-test-k56', 'offline-worker-paper-shell-v2-verified-exit-v1.js', 'offline-assets-paper-shell-confirmed-departure-v2-verified-exit-v1.mjs'],
   ['term-test-1-k56-computer-based', 'offline-worker-listening-images-v2.js', 'offline-assets-listening-images-v2.mjs'],
   ['term-test-2-k56-computer-based', 'offline-worker-listening-images-v2.js', 'offline-assets-listening-images-v2.mjs'],
   ['mini-test-k56-computer-based', 'offline-worker-mini-cbt-listening-recovery-v2-verified-exit-v1-online-media-v1.js', 'offline-assets-mini-cbt-listening-recovery-v2-verified-exit-v1-online-media-v1.mjs'],
