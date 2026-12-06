@@ -299,7 +299,7 @@ test('Lesson 5 keeps the reading position, teacher comments and verified Homewor
     await classLink.locator('#class-select option[value="IC9998"]').waitFor({state:'attached'});
     assert.deepEqual(await classLink.locator('#class-select option').evaluateAll(options=>options.map(option=>option.value)),['IC9998']);
     await classLink.close();
-    await page.getByRole('button',{name:'Đưa idea sang lesson 5 →',exact:true}).click();
+    await page.getByRole('button',{name:'Đưa ý sang Lesson 5 →',exact:true}).click();
     await page.waitForURL('**/writing-handouts/lesson5/');
     await page.locator('#field-idea1').waitFor();
     assert.equal(await page.locator('#field-idea1').inputValue(),'Tiền sinh hoạt thiếu hụt');
