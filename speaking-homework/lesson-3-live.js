@@ -2,7 +2,7 @@ import { focusSpeakingStart } from './journey-focus.js';
 import {startSpeakingHomeworkJournal} from './journal/speaking-homework-journal.mjs?v=20261117-cloud-r1';
 const speakingJournal=startSpeakingHomeworkJournal();
 import {renderDocsProgress,docsProgressPending} from './docs-progress.js?v=20261105-docs-recovery1';
-import { createSpeakingIdentity } from './speaking-identity.js?v=20261104-self-match1';
+import { createSpeakingIdentity } from './speaking-identity.js?v=20261205-speaking-classroom';
 import { createSpeakingLivePoller as createPendingPoller } from './live-tracking.js?v=20261102-speaking1';
 import { createAutoSubmit } from './auto-submit.js?v=20261019-auto-submit-v1';
 import { parseShareUrl } from './logic.mjs';
@@ -278,7 +278,7 @@ const identityController = createSpeakingIdentity({
     classCode = context.classCode;
     restoreDraft();
     $('return-homework').hidden = !documentId;
-    if(documentId) $('return-homework').href = `https://docs.google.com/document/d/${encodeURIComponent(documentId)}/edit?tab=t.0`;
+    if(documentId) $('return-homework').href = `https://docs.google.com/document/d/${encodeURIComponent(documentId)}/edit?tab=${encodeURIComponent(context.tabId || 't.0')}`;
     try { await refresh(); }
     catch (error) {
       $('draft-status').textContent = `Đã mở phiên, nhưng chưa tải được tiến trình: ${error.message} Trang sẽ tự thử lại.`;
