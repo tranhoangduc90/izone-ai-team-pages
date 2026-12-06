@@ -703,6 +703,10 @@ async function openVerifiedHandout(){
   if(!result)return;
   student=owner.studentRef;names[student]=owner.displayName;
   if(lesson7)document.querySelector('[data-lesson-text="classLesson"]').textContent=room.classRef+' · Lesson 7';
+  if(lesson9){
+   const classLabel=document.querySelector('[data-lesson-text="classLesson"]');
+   if(classLabel)classLabel.textContent=(room.className||room.classRef)+' · Lesson '+lesson.number;
+  }
   displayHandout(result);
   if(writingHandoff.finishOpening)writingHandoff.finishOpening();
   else verifiedOpening.hidden=true;

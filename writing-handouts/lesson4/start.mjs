@@ -99,7 +99,7 @@ async function start() {
     });
     if(activity==='lesson4')await import('../shared/loader.mjs?v=20261205-classroom-ideas-cta');
     else if(activity==='lesson8')await import('../shared/loader.mjs?v=20261205-classroom-ideas-cta');
-    else if(activity==='lesson9')await import('../shared/loader.mjs?v=20261204-early-handout9');
+    else if(activity==='lesson9')await import('../shared/loader.mjs?v=20261206-verified-class-label');
     else await import(activity==='lesson6'?'../shared/loader.mjs?v=20261205-classroom-ideas-cta':'../shared/loader.mjs?v=20261125-lesson7');
   }
   await enter(await access.open(root));
