@@ -40,7 +40,9 @@ try {
     const extraScenario=scenario.startsWith('extra-');
     let phase = 'error', extraPhase='error', extraChecks=0, checks = 0, practiceChecks = 0, opens = 0, finishes = 0;
     const part = lesson.parts[0];
-    const makeLink = key => ({ part: key, share_url: share(1), check_status: phase === 'success' ? 'accepted' : phase === 'pending' ? 'pending' : 'rejected',
+    const savedReview = lesson.n === 11 && mode === 'independent' && !extraScenario;
+    const savedLinkId = '70000000-0000-4000-8000-000000000015';
+    const makeLink = key => ({ ...(savedReview ? { id:savedLinkId, review_captured_at:new Date().toISOString() } : {}), part: key, share_url: share(1), check_status: phase === 'success' ? 'accepted' : phase === 'pending' ? 'pending' : 'rejected',
       check_code: phase === 'error' ? 'CHECK_REVIEW_REQUIRED' : null, retryable: phase === 'error', question_count: lesson.mins[0], revision: phase === 'error' ? 1 : 2 });
     const exercise = { exercise_id: '70000000-0000-4000-8000-000000000002', title: 'Bài bổ trợ giả', exercise_url: 'https://example.invalid/practice', recommendation_count: 1, practice_count: 0 };
     const secondExercise={...exercise,exercise_id:'70000000-0000-4000-8000-000000000003',title:'Bài bổ trợ thứ hai'};
@@ -69,7 +71,12 @@ try {
           {slot:3,exercise_id:exercise.exercise_id,share_url:share(4),status:extraPhase==='success'?'accepted':extraPhase==='pending'?'pending':'rejected',check_code:extraPhase==='error'?'CHECK_REVIEW_REQUIRED':extraPhase==='incomplete'?'PRACTICE_INCOMPLETE':null,retryable:extraPhase==='error',analysis_status:null},
           {slot:4,exercise_id:secondExercise.exercise_id,share_url:share(5),status:'accepted',analysis_status:'done'}]};
       } else if (path === '/doctor/list') data = { needed: [exercise,secondExercise], allNeeded: [exercise,secondExercise], neededCount: 2, personalCount: 2, sharedCatalog: [], practiced: [] };
-      else if (path === '/checks/request') { assert.equal(body.url, share(1)); checks++; phase = 'pending'; data = { check: { id: 'fixture-retry-check', status: 'pending' } }; }
+      else if (path === '/checks/retry') {
+        assert.equal(savedReview,true);assert.equal(body.linkId,savedLinkId);
+        assert.match(body.requestId,/^[a-f0-9-]{36}$/);assert.equal(body.url,undefined);
+        checks++;phase='pending';data={check:{id:savedLinkId,status:'pending'}};
+      }
+      else if (path === '/checks/request') { assert.equal(savedReview,false);assert.equal(body.url, share(1)); checks++; phase = 'pending'; data = { check: { id: 'fixture-retry-check', status: 'pending' } }; }
       else if (path === '/doctor/practice/request') { assert.equal(body.url, share(2)); practiceChecks++; data = { check: { id: 'fixture-practice-retry', status: 'pending' } }; }
       else if (path === '/doctor/practice/extra/request') { assert.equal(body.url,share(4)); extraChecks++;extraPhase='pending';data={check:{id:'EXTRA-RETRY-FIXTURE',status:'pending'}}; }
       else if (path === '/finish') { finishes++; throw Error('partial fixture must never submit'); }
@@ -82,7 +89,7 @@ try {
       await page.locator('#student-select').selectOption(ref); await page.locator('#open-homework').click();
       if(extraScenario){
         const result=page.locator('#extra-result'),button=page.locator('#extra-confirm');
-        await result.getByText('Hệ thống đang gặp lỗi',{exact:true}).waitFor();
+        await result.getByText('Cần xem lại',{exact:true}).waitFor();
         assert.equal(await button.innerText(),'Thử kiểm tra lại');
         await page.evaluate(()=>{window.historyKeep=document.querySelector('#extra-history [data-slot="4"]');window.optionKeep=document.querySelector('#extra-exercise option:checked');});
         for(let i=0;i<3;i++){await page.clock.fastForward(15_100);await page.waitForTimeout(50);}
@@ -98,7 +105,7 @@ try {
         results.push({lesson:lesson.n,mode,width,scenario,opens,extraChecks,outcome:'passed'});continue;
       }
       const result = page.locator(`#${part}-result`), button = page.locator(`#${part}-confirm`);
-      await result.getByText('Hệ thống đang gặp lỗi', { exact: true }).waitFor();
+      await result.getByText('Cần xem lại', { exact: true }).waitFor();
       assert.equal(await button.innerText(), 'Thử kiểm tra lại');
       assert.equal(await button.isDisabled(), false);
       assert.equal(await page.locator(`#${part}-link`).inputValue(), share(1));

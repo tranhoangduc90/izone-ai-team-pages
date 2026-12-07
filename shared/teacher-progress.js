@@ -201,6 +201,47 @@ async function boot() {
 function safeLink(value) {
   try { const url = new URL(value);return url.protocol === 'https:' && ['chatgpt.com', 'docs.google.com'].includes(url.hostname) ? url.href : ''; } catch { return ''; }
 }
+function speakingLinkStatus(link) {
+  if (link.status === 'accepted') return 'Đã xác nhận';
+  if (link.status === 'pending') return 'Đang kiểm';
+  if (link.checkCode === 'SHARE_NON_TEXT_TURN') return 'Cần link Share có chữ';
+  if (link.checkCode === 'PRACTICE_INCOMPLETE') return 'Cần thêm phần luyện';
+  return 'Cần xem lại';
+}
+function reviewControl(link) {
+  if (link.reviewStatus === 'expired') return '<p class="small muted">Bản hội thoại lưu để xem lại đã hết hạn.</p>';
+  if (link.reviewStatus !== 'available' || !uuid(link.linkId)) return '';
+  return `<div data-reading-key="review:${escape(link.linkId)}" data-review-panel>
+    <button type="button" class="text" data-review-link="${escape(link.linkId)}">Đọc bản hội thoại đã kiểm</button>
+    <div role="status" aria-live="polite"></div></div>`;
+}
+async function showSpeakingReview(button) {
+  const unitId=state.selected, linkId=button.dataset.reviewLink;
+  if (!speaking || !uuid(unitId) || !uuid(linkId)) return;
+  const content=button.parentElement.querySelector('[role="status"]');
+  content.textContent='Đang đọc hội thoại đã lưu…';
+  button.disabled=true;
+  try {
+    const answer=await request(`${progressPath}/units/${unitId}/review/${linkId}`);
+    if (!button.isConnected || state.selected!==unitId) return;
+    if (answer.status!=='available') {
+      content.textContent=answer.status==='expired'?'Bản hội thoại đã hết hạn.':'Chưa có bản hội thoại đã lưu.';
+      return;
+    }
+    const list=document.createElement('ol');
+    for (const message of answer.snapshot.messages) {
+      const row=document.createElement('li');
+      const participant=message.role==='user'?'Học viên':'Chatbot';
+      row.textContent=participant+' · '+message.text;
+      list.append(row);
+    }
+    content.replaceChildren(list);
+  } catch(error) {
+    if (button.isConnected && state.selected===unitId) content.textContent=error.message;
+  } finally {
+    if (button.isConnected && state.selected===unitId) button.disabled=false;
+  }
+}
 function renderDetail() {
   const data = state.detail;if (!data) return;
   document.body.classList.add('teacher-view-detail');
@@ -215,7 +256,7 @@ function renderDetail() {
       ...Array.from({ length: requiredPracticeCount }, (_, i) => ({ key:'practice:'+(i+1),label: `Bài bổ trợ ${i + 1}`, link: data.links.find(l => l.kind === 'practice' && l.slot === i + 1) })),
       ...data.links.filter(l => l.kind === 'practice' && Number(l.slot) > requiredPracticeCount).sort((a,b) => a.slot-b.slot)
         .map(link => ({ key:'practice:'+link.slot,label: `Luyện thêm ${link.slot}`, link }))];
-    content = `<section class="teacher-paper"><h2>Các phần đã gửi lên máy chủ</h2>${rows.map(({ key,label, link }) => `<div class="teacher-link-row" data-reading-key="${escape(key)}"><h3>${escape(label)}</h3>${link ? `<p><span class="badge ${link.status === 'accepted' ? 'done' : 'pending'}">${link.status === 'accepted' ? 'Đã xác nhận' : link.status === 'rejected' ? 'Cần kiểm tra lại' : 'Đang kiểm'}</span> · Bản gửi lúc ${date(link.savedAt)}</p>${safeLink(link.url) ? `<a href="${escape(safeLink(link.url))}" target="_blank" rel="noopener noreferrer">Mở hội thoại học viên đã gửi ↗</a>` : '<p>Link lưu chưa hợp lệ.</p>'}` : '<p class="muted">Chưa có link lưu trên máy chủ.</p>'}</div>`).join('')}<p class="small muted">Link đang gõ hoặc phần luyện chưa chia sẻ có thể vẫn ở phía học viên.</p></section>`;
+    content = `<section class="teacher-paper"><h2>Các phần đã gửi lên máy chủ</h2>${rows.map(({ key,label, link }) => `<div class="teacher-link-row" data-reading-key="${escape(key)}"><h3>${escape(label)}</h3>${link ? `<p><span class="badge ${link.status === 'accepted' ? 'done' : 'pending'}">${speakingLinkStatus(link)}</span> · Bản gửi lúc ${date(link.savedAt)}</p>${safeLink(link.url) ? `<a href="${escape(safeLink(link.url))}" target="_blank" rel="noopener noreferrer">Mở hội thoại học viên đã gửi ↗</a>` : '<p>Link lưu chưa hợp lệ.</p>'}${reviewControl(link)}` : '<p class="muted">Chưa có link lưu trên máy chủ.</p>'}</div>`).join('')}<p class="small muted">Link đang gõ hoặc phần luyện chưa chia sẻ có thể vẫn ở phía học viên.</p></section>`;
   } else {
     const answers = selected?.answers || {};
     const questions = [...(data.questionIds || Object.keys(answers))].sort((a, b) => Number(a) - Number(b));
@@ -229,7 +270,8 @@ function renderDetail() {
     const template=document.createElement('template');template.innerHTML=markup;
     patchReadingView($('detail'),template.content,{
       nodeKey:node=>node.nodeType===1?(node.id||node.dataset.readingKey||''):'',
-      boundary:(existing,incoming)=>existing.nodeName==='DETAILS'&&incoming.nodeName==='DETAILS'&&existing.innerHTML===incoming.innerHTML?'keep':undefined
+      boundary:(existing,incoming)=>existing.hasAttribute('data-review-panel')&&incoming.hasAttribute('data-review-panel')
+        ?'keep':existing.nodeName==='DETAILS'&&incoming.nodeName==='DETAILS'&&existing.innerHTML===incoming.innerHTML?'keep':undefined
     });
   }else $('detail').innerHTML=markup;
   state.readingIdentity=identity;
@@ -287,6 +329,8 @@ $('search').addEventListener('input', () => {
 $('status-filter').addEventListener('input', renderRows);
 $('rows').addEventListener('click', event => { const button = event.target.closest('[data-unit]');if (button) loadDetail(button.dataset.unit); });
 $('detail').addEventListener('click', event => {
+  const review=event.target.closest('[data-review-link]');
+  if(review)void showSpeakingReview(review);
   if (event.target.closest('#refresh-detail')) loadDetail(state.selected);
   if (event.target.closest('#detail-back')) { event.preventDefault();resetRequests();state.selected = null;state.detail = null;state.attemptId = null;rememberView({ view: 'list' });$('detail').hidden = true;$('detail').replaceChildren();$('list-panel').hidden = false;document.body.classList.remove('teacher-view-detail');schedule(); }
 });
