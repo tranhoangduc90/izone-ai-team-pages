@@ -1,0 +1,1 @@
+var e=e=>e.toLocaleLowerCase(`vi`).normalize(`NFD`).replace(/\p{M}/gu,``).replace(/đ/g,`d`);export{e as t};
