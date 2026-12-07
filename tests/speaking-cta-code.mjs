@@ -9,6 +9,7 @@ const lesson8 = '67-speaking-so_sanh';
 const lesson9 = '67-speaking-freestyle_on_tap';
 const lesson13 = '67-speaking-ta_vat_gioi_thieu_mieu_ta';
 const lesson14 = '67-speaking-ta_vat_mieu_ta_chuc_nang_what_if';
+const lesson15 = '67-speaking-ta_nguoi';
 
 test('the full CTA code determines the route and remains the assignment key', () => {
   assert.deepEqual(resolveSpeakingCta(`?assignmentCode=${lesson5}-clone&lesson=9`, 9), {
@@ -38,8 +39,8 @@ test('direct and unrelated entries keep their established routes', () => {
   assert.deepEqual(resolveSpeakingCta('?assignmentCode=67-speaking-lam_ro&documentId=Docs3', 3), { status: 'legacy' });
 });
 
-test('Lessons 6–8, 13 and 14 keep each full CTA code on its canonical page', () => {
-  for (const [lesson, base] of [[6, lesson6], [7, lesson7], [8, lesson8], [13, lesson13], [14, lesson14]]) {
+test('Lessons 6–8 and 13–15 keep each full CTA code on its canonical page', () => {
+  for (const [lesson, base] of [[6, lesson6], [7, lesson7], [8, lesson8], [13, lesson13], [14, lesson14], [15, lesson15]]) {
     for (const code of [base, `${base}-clone`]) {
       assert.deepEqual(resolveSpeakingCta(`?assignmentCode=${code}&lesson=5&documentId=OtherLesson`, 5), {
         status: 'valid', lesson, code
