@@ -1,5 +1,5 @@
-import runtime from './runtime-config.js?v=20261111-student-entry-r2';
-import {frontendConfiguration,createOnlineAccess} from './online-access.js?v=20261206-fast-food-cta';
+import runtime from './runtime-config.js?v=20261111-student-entry-r2&q51=1';
+import {frontendConfiguration,createOnlineAccess} from './online-access.js?v=20261206-fast-food-cta&q51=1';
 import {setupRichReview} from './rich-review.js';
 import {mountIntegratedReview,equalReview} from './integrated-review.js?v=20261130-feedback-notation';
 import {basicSubmissionError} from './submission-check.js';
@@ -27,6 +27,10 @@ import {initialRevisionText,shouldRestoreRevisionBackup} from './revision-draft.
 import {highlightHtml} from './text-highlights.js';
 
 const $ = selector => document.querySelector(selector);
+const personalAssignment=new URLSearchParams(location.search).get('assignment');
+if(runtime.q51TermOrigin&&/^hw-classroom-writing-practice01-[0-9]+-[0-9]+$/.test(personalAssignment??''))
+  document.title='Writing thực chiến 01 · IZONE';
+
 import {guidedWritingExperience,splitWritingParts,splitFashionParts,joinWritingParts,wordCount} from './guided-writing.js?v=20261202-fashion';
 const lesson3Experience = assignment => assignment?.experience==='fast-food-introduction-v1'||guidedWritingExperience(assignment);
 function setLesson3Chrome(enabled){
@@ -212,6 +216,29 @@ async function openStudent(id, { resultSubmissionId = null, fromDocs = false } =
     }
   }
   setWriting67Scope([state.assignment.classId]);
+  if(onlineAccess&&state.assignment.experience==='writing-practice-q51'&&!state.practice01Ready){
+    model=null;
+    setRoute({assignment:id});
+    $('#app').innerHTML=`<section class="card"><h1>${esc(state.assignment.title)}</h1><p>${esc(me.label)} · Writing Task 2 · 40 phút</p><button type="button" id="q51-launch" class="primary">Vào bài Writing</button><p id="q51-launch-status" role="status"></p></section>`;
+    const button=$('#q51-launch'),status=$('#q51-launch-status');
+    button.onclick=async()=>{
+      button.disabled=true;
+      try {
+        const {action,proof}=await onlineAccess.practice01Entry();
+        if(gen!==generation)return;
+        if(!runtime.q51TermOrigin||action!==runtime.q51TermOrigin+'/writing-practice/launch'||typeof proof!=='string')
+          throw Error('Chưa xác nhận được đường vào bài Writing.');
+        const form=document.createElement('form');
+        form.method='post';form.action=action;
+        const token=document.createElement('input');
+        token.type='hidden';token.name='proof';token.value=proof;
+        form.append(token);document.body.append(form);form.submit();
+      } catch(error) {
+        if(gen===generation){status.textContent=error.message;button.disabled=false;}
+      }
+    };
+    return;
+  }
   const compact=lesson3Experience(state.assignment);
   const resultRoute = resultSubmissionId && state.submission?.id === resultSubmissionId ? resultSubmissionId
     : fromDocs&&compact&&onlineAccess?.personal&&state.publication ? state.submission.id : null;
