@@ -1,0 +1,4 @@
+#local-practice-status{margin:0;padding:.35rem 1rem;border-bottom:1px solid #ccd5df;font-size:.8125rem;color:CanvasText;background:Canvas}
+body:has(#local-practice-status){margin:0;display:flex;min-height:100dvh;flex-direction:column}
+#root{flex:1;min-height:0}
+#root .h-dvh{height:calc(100dvh - var(--local-notice-height, 32px))}
