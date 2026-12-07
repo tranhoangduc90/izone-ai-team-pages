@@ -245,7 +245,8 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
       entry?.documentId===context.documentId&&entry.studentRef===active.identity?.ownerId
       ? entry.studentRef : null;
   }
-  return {open,headers,routeUrl,invalidate,afterLogout,showError,workspace,verifiedDocsOwner,
+  const practice01Entry=()=>raw('/access/student/practice01-entry',{});
+  return {open,headers,routeUrl,invalidate,afterLogout,showError,workspace,verifiedDocsOwner,practice01Entry,
     verifiedStudent:()=>active?.person?.role==='student'?active.identity?.ownerId:null,
     lesson5Entry:selection=>raw('/access/student/lesson5-entry',selection),
     stamp:()=>epoch,isCurrent:stamp=>stamp===epoch,get personal(){return !!context;},get intent(){return intent;}};
