@@ -82,8 +82,10 @@ async function loadClass() {
       button.addEventListener('click', () => readDetail(student, classId).catch(error => status(error.message)));
       detail.append(button);
     }
-    if (student.attemptId && permissions.operator) {
-      for (const [action, label] of [['recover', 'Khôi phục'], ['replace', 'Cấp lại lượt']]) {
+    if (student.attemptId) {
+      const actions = [permissions.operator && ['recover', 'Khôi phục'],
+        (permissions.replace || permissions.operator) && ['replace', 'Cấp lại lượt']].filter(Boolean);
+      for (const [action, label] of actions) {
         const button = node('button', label, 'button');
         button.type = 'button';
         button.addEventListener('click', () => showSupport(action, student, classId));
@@ -117,8 +119,8 @@ function showSupport(action, student, classId) {
     acceptance: permissions.open ? 'Tạm dừng lượt mới' : 'Mở nhận lượt mới' };
   supportAction = { action, classId, studentId: student?.id, attemptId: student?.attemptId };
   $('support-title').textContent = captions[action];
-  $('support-description').textContent = action === 'acceptance'
-    ? 'Áp dụng cho lượt mới toàn khóa K56.' : student.name;
+  $('support-description').textContent = action === 'acceptance' ? 'Áp dụng cho lượt mới toàn khóa K56.' : student.name;
+  if (action === 'replace') $('support-description').append('. Lượt hiện tại sẽ được lưu để đối soát. Học viên làm lại từ Listening.');
   $('support-reason').value = '';
   $('support-status').textContent = '';
   $('support-code').hidden = true;
