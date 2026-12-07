@@ -2,6 +2,11 @@ import { createPracticeApi } from "./practice-api.mjs";
 
 const root = new URL("./", import.meta.url);
 const fetchAsset = window.fetch.bind(window);
+const notice = document.querySelector("#local-practice-status");
+
+new ResizeObserver(() => {
+  document.documentElement.style.setProperty("--local-notice-height", notice.offsetHeight + "px");
+}).observe(notice);
 
 async function setup() {
   const response = await fetchAsset(new URL("exam.json", root));
@@ -18,7 +23,6 @@ async function setup() {
 }
 
 setup().catch((error) => {
-  const notice = document.querySelector("#local-practice-status");
   notice.textContent = "Chưa mở được bản thử. Hãy tải lại trang hoặc kiểm tra quyền lưu dữ liệu của trình duyệt.";
   console.error(error);
 });

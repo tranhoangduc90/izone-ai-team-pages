@@ -206,9 +206,9 @@ export function createPracticeApi({ exam, storage, now = Date.now, random = glob
       const { pathname } = new URL(request.url);
       const method = request.method;
       const instant = now();
+      const data = request.body ? await request.json() : {};
       const state = load();
       synchronize(state, instant);
-      const data = request.body ? await request.json() : {};
       if (pathname === "/api/healthz" && method === "GET") {
         return json({ status: "ok", version: revision, mode: "browser-only" });
       }
