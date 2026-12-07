@@ -18,7 +18,8 @@ async function boot(){
   if(!response.ok||!value.ok||value.lesson?.activity!==activity||!template.ok)throw Object.assign(Error('LESSON_UNAVAILABLE'),{status:response.status});
   const lesson=value.lesson;
   globalThis.handout67Lesson=Object.freeze(lesson);
-  const entryClass=lessonEntryClass(lesson,location.search);
+  const verifiedLesson9=activity==='lesson9'&&fromVerifiedDocs;
+  const entryClass=verifiedLesson9?'':lessonEntryClass(lesson,location.search);
   if(entryClass)document.body.dataset.classRef=entryClass;
   const html=await template.text();
   if(fromVerifiedDocs){
@@ -81,12 +82,13 @@ async function boot(){
    document.querySelector('.work-content>.page-title [data-lesson-text="writingLesson"]').removeAttribute('data-lesson-text');
   }
   if(localPreview){const banner=document.createElement('aside');banner.className='preview-banner';banner.innerHTML='<b>Bản xem thử riêng · Dữ liệu mẫu</b><p>Không ghi vào bài học viên thật. Check dùng Cổng AI thật; bài và góp ý lưu trong kho thử trên máy này.</p><a href="/writing-handouts/'+activity+'/">Trang học viên</a> · <a href="/writing-handouts/'+activity+'/teacher.html">Trang giảng viên</a>';document.body.prepend(banner);}
-  const classLabel=entryClass||(['lesson5','lesson7'].includes(activity)&&lesson.classes.length>1?'Khóa 67':lesson.classes.join(', '));
-  const texts={...lesson,classLesson:classLabel+' · Lesson '+lesson.number,courseLesson:'Khóa 6–7 · Writing lesson '+lesson.number,writingLesson:'Writing · Lesson '+lesson.number,contextLesson:'Khóa 67 · Lesson '+lesson.number,teacherTopic:lesson.title+(lesson.handoutMode==='two-bodies-v1'?' · Hai thân bài':' · Thân bài '+lesson.body),teacherTitle:'Theo dõi Lesson '+lesson.number,promptTitle:'Đề bài · '+lesson.title};
+  const classes=lesson.classes??[];
+  const classLabel=verifiedLesson9?'':entryClass||(['lesson5','lesson7'].includes(activity)&&classes.length>1?'Khóa 67':classes.join(', '));
+  const texts={...lesson,classLesson:(verifiedLesson9?'':classLabel+' · ')+'Lesson '+lesson.number,courseLesson:'Khóa 6–7 · Writing lesson '+lesson.number,writingLesson:'Writing · Lesson '+lesson.number,contextLesson:'Khóa 67 · Lesson '+lesson.number,teacherTopic:lesson.title+(lesson.handoutMode==='two-bodies-v1'?' · Hai thân bài':' · Thân bài '+lesson.body),teacherTitle:'Theo dõi Lesson '+lesson.number,promptTitle:'Đề bài · '+lesson.title};
   for(const el of document.querySelectorAll('[data-lesson-text]'))el.textContent=texts[el.dataset.lessonText];
   document.querySelector('[data-lesson-brand]')?.setAttribute('aria-label','IZONE Writing Lesson '+lesson.number);
   document.title=view==='teacher'?'Theo dõi Lesson '+lesson.number+' · IZONE Writing':shareHomework?lesson.title:'Lesson '+lesson.number+' · Writing · IZONE';
-  const editorVersion=activity==='lesson8'||activity==='lesson9'&&handoff?'20261204-early-handout9':activity==='lesson3'&&handoff?.fixedWritingBar?'20261202-lesson3-fixed-cta':activity==='lesson6'?'20261203-fixed-handoff-l6':activity==='lesson7'?'20261202-lesson7-fixed-cta':shareHomework||activity==='lesson5'?'20261203-fixed-handoff-l4':lesson.outlineOnly||['opinion-v1','discussion-v1'].includes(lesson.preparationKind)
+  const editorVersion=activity==='lesson9'&&handoff?'20261206-verified-class-label':activity==='lesson8'?'20261204-early-handout9':activity==='lesson3'&&handoff?.fixedWritingBar?'20261202-lesson3-fixed-cta':activity==='lesson6'?'20261203-fixed-handoff-l6':activity==='lesson7'?'20261202-lesson7-fixed-cta':shareHomework||activity==='lesson5'?'20261203-fixed-handoff-l4':lesson.outlineOnly||['opinion-v1','discussion-v1'].includes(lesson.preparationKind)
    ?'20261113-save-log-v1':'20261109-l3-v1&check=20261101-v1&poll=20261104-v1';
   const teacherVersion=activity==='lesson9'?'20261204-fashion-preparation':activity==='lesson7'?'20261125-lesson7':activity==='lesson5'?'20261118-lesson5-writing':activity==='lesson4'?'20261117-teacher-library67':'20261109-l3-v1';
   await import(view==='teacher'?'../lesson5/teacher.js?v='+teacherVersion+'&startup=20261026-v2':'../lesson5-thu/app.js?v='+editorVersion);

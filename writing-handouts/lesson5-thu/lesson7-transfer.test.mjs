@@ -4,10 +4,10 @@ import * as ui from '../shared/lesson7-transfer-ui.mjs';
 
 function element(tagName) {
   return {
-    tagName, children: [], events: {}, dataset: {},
+    tagName, children: [], events: {}, dataset: {}, attributes: {},
     append(...nodes) { this.children.push(...nodes); },
     replaceChildren(...nodes) { this.children = nodes; },
-    setAttribute() {},
+    setAttribute(name, value) { this.attributes[name] = value; },
     addEventListener(type, fn) { this.events[type] = fn; },
   };
 }
@@ -76,11 +76,13 @@ test('Lesson 9 keeps the same bar across reads and clears a previous session err
   update({eligible:true,version:8},true,8,'source-a');
   const button = bar.children[0].children[1];
   assert.equal(button.textContent,'Luyện tập với Handout Lesson 9 →');
+  const description = bar.children[0].children[0].children[1];
+  const status = description.children.find(child => child.attributes.role === 'status');
   const request = button.events.click();
+  assert.notEqual(status.textContent, '');
   update({eligible:true,version:8},true,8,'source-b');
   resume(Error('STALE_FIXTURE'));
   await request;
-  const status = bar.children[0].children[0].children[1].children[1];
   assert.equal(status.textContent,'');
   assert.deepEqual(workspace.children,[bar]);
 });

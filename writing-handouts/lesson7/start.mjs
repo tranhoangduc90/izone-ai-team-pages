@@ -1,12 +1,13 @@
 import runtime from '../../homework-writing/runtime-config.js?v=20261111-ic2363';
 import {frontendConfiguration,createOnlineAccess} from '../../homework-writing/online-access.js?v=20261118-lesson5';
+import {classroomGuidedLesson} from '../../homework-writing/fast-food-dev-entry.js?v=20261205-classroom-guided';
 import { lesson7Entry } from '../shared/lesson7-context.mjs?v=20261125-lesson7';
 
 const opening = document.getElementById('lesson-access-body');
 const query=new URLSearchParams(location.search);
 const transferred=query.get('from')==='lesson6';
 const assignment=query.get('assignment'),documentId=query.get('documentId');
-const writing=query.get('mode')==='student'&&query.get('workspace')==='k67'&&/^hw-k67-writing-lesson7-[1-9]\d{0,17}$/.test(assignment||'');
+const writing=query.get('mode')==='student'&&query.get('workspace')==='k67'&&(/^hw-k67-writing-lesson7-[1-9]\d{0,17}$/.test(assignment||'')||classroomGuidedLesson(assignment,documentId)==='lesson7');
 const loadEditor=()=>import('../shared/loader.mjs?v=20261202-lesson7-fixed-cta&startup=20261026-v2');
 if(writing&&!transferred){
   const card=document.getElementById('lesson-access');
