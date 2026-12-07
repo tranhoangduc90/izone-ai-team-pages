@@ -112,6 +112,33 @@ async function post(path, body, timeout = 20_000) {
   }
 }
 function identity() { return { accessToken: state.accessToken, studentRef: state.studentRef }; }
+const reviewRequestIds = new Map();
+async function requestCheck(path, payload, saved, input) {
+  const body = { ...identity(), ...payload };
+  if (!independent || !saved?.id || saved.share_url !== payload.url
+    || (payload.exerciseId && payload.exerciseId !== saved.exercise_id)) {
+    const result = await post(path, body);
+    delete input.dataset.shareEdited;
+    return result;
+  }
+  const captureTime = Date.parse(saved.review_captured_at);
+  const reviewAvailable = Number.isFinite(captureTime) && Date.now() < captureTime + 7 * 86_400_000;
+  if (saved.retryable && reviewAvailable && input.dataset.shareEdited !== 'true') {
+    const requestId = reviewRequestIds.get(saved.id) || crypto.randomUUID();
+    reviewRequestIds.set(saved.id, requestId);
+    try {
+      const result = await post('/checks/retry', { ...identity(), linkId: saved.id, requestId });
+      reviewRequestIds.delete(saved.id);
+      return result;
+    } catch (error) {
+      if (error.code !== 'CHECK_REVIEW_SNAPSHOT_UNAVAILABLE') throw error;
+      reviewRequestIds.delete(saved.id);
+    }
+  }
+  const result = await post(path, { ...body, previousLinkId: saved.id });
+  delete input.dataset.shareEdited;
+  return result;
+}
 function draftKey() {
   const scope = validPageCode && assignmentCode !== expectedAssignmentCode ? assignmentCode : `lesson-${lessonNumber}`;
   return `speaking-homework:${scope}:${independent ? workUnitId : documentId}:${state.studentRef}`;
@@ -514,6 +541,7 @@ guide.addEventListener('click', event => {
 for (const part of parts) {
   $(`${part.key}-link`).addEventListener('input', event => {
     // Đánh dấu thao tác nhập/xóa thật trước khi lưu và cập nhật tiến độ.
+    event.target.dataset.shareEdited = 'true';
     draftFields.add(event.target.id); editedDraftFields.add(event.target.id);
     saveDraft(); render(); autoSubmit.consider();
   });
@@ -537,7 +565,7 @@ for (const part of parts) {
       ? 'Hệ thống đang lưu link; phần này không kiểm số lượng luyện tập.' : 'Hệ thống đang đọc hội thoại.');
     try {
       poller.expect();
-      await post('/checks/request', { ...identity(), part: part.key, url: parsed.url });
+      await requestCheck('/checks/request', { part: part.key, url: parsed.url }, state.links.get(part.key), input);
       saveDraft(); await refresh();
     } catch (error) { localError(`${part.key}-result`, input, 'Chưa nhận link', error.message); }
     finally { poller.update(); state.pending.delete(part.key); render(); autoSubmit.consider(); }
@@ -547,6 +575,7 @@ for (const slot of practiceSlots) {
   const input = $(`practice-${slot}-link`);
   const select = $(`practice-${slot}-exercise`);
   input.addEventListener('input', () => {
+    input.dataset.shareEdited = 'true';
     draftFields.add(input.id); editedDraftFields.add(input.id);
     saveDraft(); render(); autoSubmit.consider();
   });
@@ -575,9 +604,7 @@ for (const slot of practiceSlots) {
     showResult(`practice-${slot}-result`, 'loading', 'Đang nhận bài', 'Hệ thống đang kiểm bài bổ trợ.');
     try {
       poller.expect();
-    await post('/doctor/practice/request', {
-        ...identity(), slot, exerciseId: select.value, url: parsed.url
-      });
+      await requestCheck('/doctor/practice/request', { slot, exerciseId: select.value, url: parsed.url }, currentPractice(slot), input);
       saveDraft(); await refresh();
     } catch (error) { localError(`practice-${slot}-result`, input, 'Chưa nhận bài', error.message); }
     finally { state.pending.delete(`practice-${slot}`); render(); autoSubmit.consider(); }
@@ -585,7 +612,7 @@ for (const slot of practiceSlots) {
 }
 $('doctor-expand').addEventListener('click', () => { state.expanded = !state.expanded; renderDoctor(); });
 $('extra-exercise').addEventListener('change', () => { saveDraft(); updateExerciseLinks(); });
-$('extra-link').addEventListener('input', saveDraft);
+$('extra-link').addEventListener('input', event => { event.target.dataset.shareEdited = 'true'; saveDraft(); });
 $('extra-confirm').addEventListener('click', async () => {
   if (!practiceSlots.length || !state.submitted || state.extraPending) return;
   const input = $('extra-link');
@@ -600,9 +627,10 @@ $('extra-confirm').addEventListener('click', async () => {
   showResult('extra-result', 'loading', 'Đang nhận bài luyện thêm', 'Hệ thống đang lưu lượt mới.');
   try {
     poller.expect();
-    await post('/doctor/practice/extra/request', {
-      ...identity(), exerciseId: $('extra-exercise').value, url: parsed.url
-    });
+    const extraExercise = $('extra-exercise').value;
+    const saved = [...state.practice.values()].findLast(row => row.slot >= 3
+      && row.share_url === parsed.url && row.exercise_id === extraExercise);
+    await requestCheck('/doctor/practice/extra/request', { exerciseId: extraExercise, url: parsed.url }, saved, input);
     saveDraft(); await refresh();
   } catch (error) { localError('extra-result', input, 'Chưa nhận bài', error.message); }
   finally { state.extraPending = false; render(); }
@@ -672,6 +700,7 @@ const identityController = createSpeakingIdentity({
     autoSubmit.reset();
     poller.stop();
     state.studentRef = ''; state.accessToken = '';
+    reviewRequestIds.clear();
     state.links.clear(); state.practice.clear(); state.doctor = null; state.submitted = false;
     state.doctorLoadFailed = false;
     state.expanded = false;
@@ -706,4 +735,4 @@ window.addEventListener('beforeunload', event => {
   saveDraft(); event.preventDefault(); event.returnValue = '';
 });
 identityController.start();
-import { acceptanceMessage, checkReason, updateSubmitControl, technicalCheckFeedback, renderCheckResult, updateCheckControl } from './check-feedback.js?v=20261029-check-retry-v1&gradeProgress=1';
+import { acceptanceMessage, checkReason, updateSubmitControl, technicalCheckFeedback, renderCheckResult, updateCheckControl } from './check-feedback.js?v=20261207-review-r1&gradeProgress=1';

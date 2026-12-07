@@ -14,6 +14,7 @@ export function checkReason(link) {
   if (link?.evidence?.systemIssue === 'CATALOG_LINK_MISMATCH') return link.evidence.checkMessage;
   const code = link?.check_code;
   if (code === 'REUSED_CONVERSATION') return 'Hội thoại này đã dùng cho bài khác trong khóa. Hãy dùng hội thoại riêng của phần này.';
+  if (code === 'SHARE_NON_TEXT_TURN') return link?.evidence?.checkMessage || 'Hãy bổ sung lời luyện dưới dạng chữ trong hội thoại rồi cập nhật link Share.';
   if (code === 'EXERCISE_MISMATCH') return 'Hội thoại chưa khớp kỹ năng của bài đã chọn. Hãy kiểm tra tên bài và link đang gửi.';
   if (['CHECK_REVIEW_REQUIRED', 'CHECK_SERVICE_UNAVAILABLE', 'SHARE_UNAVAILABLE', 'SHARE_CONTENT_INVALID'].includes(code)) {
     return 'Link và tiến độ của bạn đã được giữ. Hãy nhấn Thử kiểm tra lại để hệ thống đọc lại hội thoại; bạn không cần làm lại bài hoặc tạo link mới vì lỗi này.';
@@ -26,7 +27,10 @@ export function technicalCheckFeedback(link) {
   if ((link?.check_status ?? link?.status) === 'accepted') return null;
   if (link?.retryable !== true && !['CHECK_REVIEW_REQUIRED', 'CHECK_SERVICE_UNAVAILABLE',
     'SHARE_UNAVAILABLE', 'SHARE_CONTENT_INVALID'].includes(link?.check_code)) return null;
-  return { kind: 'warning', title: 'Hệ thống đang gặp lỗi', message: checkReason(link) };
+  const title = link.check_code === 'SHARE_NON_TEXT_TURN' ? 'Cần link Share có chữ'
+    : ['CHECK_REVIEW_REQUIRED','CHECK_EVIDENCE_RETRY'].includes(link.check_code) ? 'Cần xem lại'
+    : 'Hệ thống đang gặp lỗi';
+  return { kind: 'warning', title, message: checkReason(link) };
 }
 
 // Chỉ đổi vùng thông báo khi nội dung đổi, giữ node/focus/bôi chọn qua polling.
@@ -49,7 +53,7 @@ export function updateCheckControl(button, link, { changed = false, disabled = f
   const retryable = !changed && Boolean(technicalCheckFeedback(link));
   const pending = !changed && !retryable && (link?.check_status ?? link?.status) === 'pending';
   button.disabled = disabled || pending;
-  const label = retryable ? 'Thử kiểm tra lại' : pending ? 'Đang kiểm tra…' : button.dataset.confirmLabel;
+  const label = retryable ? (link.check_code === 'SHARE_NON_TEXT_TURN' ? 'Kiểm tra link sau khi bổ sung chữ' : 'Thử kiểm tra lại') : pending ? 'Đang kiểm tra…' : button.dataset.confirmLabel;
   if (button.textContent !== label) button.textContent = label;
 }
 
