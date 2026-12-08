@@ -238,7 +238,7 @@ export const ASSET_HASHES = {
   "../../shared/teacher-login-preference.js": "b6640ff8815415ba121acff2b7af6ac567b38f5c41633c2b8c715eeb3f031e4c",
   "../../shared/teacher-practice-definition.js": "ecc648e1998a4607685a967b702aee94f59469c155cab356006c530e8edea3ce",
   "../../shared/teacher-progress.css": "640068c3d86790453ddf01169fdd395a922aeb556cceb450328e345bf23f2536",
-  "../../shared/teacher-progress.js": "e8879c336a87ef5d1cb0611b65aca061065aa59bbc83873ac5f35850168d5587",
+  "../../shared/teacher-progress.js": "9c7efa2301f80447448dc067de0dd817527e3a451150472b0df72a07ccd9502f",
   "../../shared/teacher-session-client.js": "1fb8644f90878bea2be5d282b96ccf07eaa6e904e98885a1afee2ac43853065a",
   "../../shared/teacher-single-sign-on.js": "245dc0f2eb5660c8aa73174b2c821b9234f20c59066ec6921ea2500d293e60da",
   "../../shared/test-state-observer.mjs": "124cc8fce78afa5cac7cef1b142493a6a7aafc648f50c5c22c90ff0da48d73ce",
@@ -338,4 +338,4 @@ export const ASSET_HASHES = {
   "offline.mjs": "a270e35a3cb674e87a56cc0727e771790e6621ec6f027242c622fce3f006db46",
   "test-config.js": "0629f850b5571a83c272322c0d9ecc22bcda2dc5c48ecfe24af4600f0ad3d7ca"
 };
-export const ASSET_BUILD_ID="fdb794b42527ee5d9be24e44ef7c14ec3900c747028bf16ff8eb008518d00db0";
+export const ASSET_BUILD_ID="846b95cdac7c18aa2921409d3a75c8b3d87000da4fbcdc2bfe3447df8a568d6f";
