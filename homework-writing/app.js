@@ -1,5 +1,5 @@
 import runtime from './runtime-config.js?v=20261111-student-entry-r2&q51=1';
-import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?v=20261206-fast-food-cta&q51=1&googlebudget=1';
+import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?v=20261206-fast-food-cta&q51=2&googlebudget=1';
 import {setupRichReview} from './rich-review.js';
 import {mountIntegratedReview,equalReview} from './integrated-review.js?v=20261208-feedback-notation';
 import {basicSubmissionError} from './submission-check.js';
@@ -28,7 +28,8 @@ import {highlightHtml} from './text-highlights.js';
 
 const $ = selector => document.querySelector(selector);
 const personalAssignment=new URLSearchParams(location.search).get('assignment');
-if(runtime.q51TermOrigin&&/^hw-classroom-writing-practice01-[0-9]+-[0-9]+$/.test(personalAssignment??''))
+const q51AssignmentPattern=/^hw-classroom-writing-practice01-[0-9]+-[0-9]+$/;
+if(runtime.q51TermOrigin&&q51AssignmentPattern.test(personalAssignment??''))
   document.title='Writing thực chiến 01 · IZONE';
 
 import {guidedWritingExperience,splitWritingParts,splitFashionParts,joinWritingParts,wordCount} from './guided-writing.js?v=20261202-fashion';
@@ -108,6 +109,34 @@ async function loginView(options={}) {
     catch (e) { $('#login-error').innerHTML = `<p class="error-panel">${esc(e.message)}</p>`; $('#login').disabled = false; }
   };
 }
+async function showPractice01RoundOne(query){
+  const gen=generation,assignmentId=query.get('assignment'),documentId=query.get('documentId');
+  const {roundOne,roundTwoSubmitted}=await api('/q51/round-one?'+new URLSearchParams({assignmentId,documentId,view:'result'}));
+  if(gen!==generation)return;
+  const link=new URL(location.href);
+  link.searchParams.set('mode','student');
+  link.searchParams.set('q51View','continue');
+  const continueHtml=me.role==='student'&&roundOne&&!roundTwoSubmitted
+    ?'<section><h2>Bài chưa hoàn thành · Còn lượt 2 bắt buộc</h2><a class="primary" href="'+esc(link.href)+'">Tiếp tục lượt 2</a></section>'
+    :'';
+  const status=roundOne?.status;
+  const summary=status==='scored'?'Band '+Number(roundOne.band).toFixed(1)
+    :status==='too_short'?'Bài viết quá ngắn để chấm theo tiêu chí'
+    :status==='grading_failed'?'Đã nộp, chưa có điểm'
+    :roundOne?'Đã nộp, đang chấm':'Chưa có biên nhận nộp lượt 1';
+  const grade=roundOne?.score?.writingGrade;
+  const criteria=[
+    ['taskResponse','Task Response'],
+    ['coherenceCohesion','Coherence and Cohesion'],
+    ['lexicalResource','Lexical Resource'],
+    ['grammaticalRange','Grammatical Range and Accuracy'],
+  ];
+  const details=grade?'<dl>'+criteria.map(([key,label])=>'<dt>'+esc(label)+'</dt><dd>'+
+    esc(Number(grade.criteria[key]).toFixed(1))+'</dd>').join('')+'</dl><p>'+esc(grade.feedback)+'</p>':'';
+  $('#app').innerHTML='<section class="card"><h1>Kết quả Writing · Lượt 1</h1>'+continueHtml+
+    '<p role="status">'+esc(summary)+'</p>'+details+'</section>';
+}
+
 async function home() {
   clearTeacherComments();
   generation++; model = null; teacherView = null; account();
@@ -115,8 +144,11 @@ async function home() {
   $('#app').innerHTML = '<p class="loading">Đang mở không gian của bạn…</p>';
   try {
     if(new URLSearchParams(location.search).get('view')==='handout'){const q=new URLSearchParams(location.search);q.delete('view');setRoute(Object.fromEntries(q));}
+    const entryQuery=new URLSearchParams(location.search);
+    if(q51AssignmentPattern.test(entryQuery.get('assignment')??'')&&entryQuery.get('documentId')&&entryQuery.get('q51View')==='result')
+      return await showPractice01RoundOne(entryQuery);
     if (me.role === 'student') {
-      const query = new URLSearchParams(location.search);
+      const query = entryQuery;
       if(query.get('lesson5')==='entry'&&onlineAccess){
         const selection=JSON.parse(sessionStorage.getItem('izone:lesson5-entry-selection')||'null');
         if(!selection?.studentRef||!selection?.classRef)throw Error('Hãy chọn lại lớp và tên trong Handout Lesson 5.');
@@ -221,6 +253,8 @@ async function openStudent(id, { resultSubmissionId = null, fromDocs = false } =
     setRoute({assignment:id});
     $('#app').innerHTML=`<section class="card"><h1>${esc(state.assignment.title)}</h1><p>${esc(me.label)} · Writing Task 2 · 40 phút</p><button type="button" id="q51-launch" class="primary">Vào bài Writing</button><p id="q51-launch-status" role="status"></p></section>`;
     const button=$('#q51-launch'),status=$('#q51-launch-status');
+    const continueRoundTwo=new URLSearchParams(location.search).get('q51View')==='continue';
+    if(continueRoundTwo)button.textContent='Tiếp tục lượt 2';
     button.onclick=async()=>{
       button.disabled=true;
       try {
@@ -232,7 +266,12 @@ async function openStudent(id, { resultSubmissionId = null, fromDocs = false } =
         form.method='post';form.action=action;
         const token=document.createElement('input');
         token.type='hidden';token.name='proof';token.value=proof;
-        form.append(token);document.body.append(form);form.submit();
+        form.append(token);
+        if(continueRoundTwo){
+          const intent=document.createElement('input');
+          intent.type='hidden';intent.name='intent';intent.value='continue';form.append(intent);
+        }
+        document.body.append(form);form.submit();
       } catch(error) {
         if(gen===generation){status.textContent=error.message;button.disabled=false;}
       }
@@ -290,9 +329,49 @@ function persist() {
     });
 }
 function setSaveStatus(text, error = false) { const e = $('#save-status'); if (e) { e.textContent = text; e.className = error ? 'error-text' : ''; } }
+function drawQ51RoundOneStatus(node,roundOne){
+  if(!node||!roundOne)return;
+  const status=roundOne.status==='scored'?'Lượt 1 · Band '+Number(roundOne.band).toFixed(1)
+    :roundOne.status==='too_short'?'Lượt 1 · Bài viết quá ngắn'
+    :roundOne.status==='grading_failed'?'Lượt 1 · Đã nộp, chưa có điểm'
+    :'Lượt 1 · Đã nộp, đang chấm';
+  if(node.textContent===status)return;
+  node.textContent=status;
+}
+
+async function refreshQ51RoundOneStatus(){
+  const current=model,query=new URLSearchParams(location.search),documentId=query.get('documentId');
+  if(!current||me?.role!=='student'||current.state.assignment.experience!=='writing-practice-q51'||!documentId||
+    document.hidden||current.q51RoundOnePending||Date.now()<(current.q51RoundOneNext||0))return;
+  if(['scored','too_short'].includes(current.q51RoundOne?.status))return;
+
+  current.q51RoundOnePending=true;
+  current.q51RoundOneNext=Date.now()+45000;
+  const gen=generation;
+  try{
+    const {roundOne}=await api('/q51/round-one?'+new URLSearchParams({
+      assignmentId:current.id,documentId,view:'progress'
+    }));
+    if(gen!==generation||model!==current||!roundOne)return;
+    current.q51RoundOne=roundOne;
+    drawQ51RoundOneStatus($('#q51-round-one-status'),roundOne);
+  }catch{
+    // A transient read may leave an existing progress indicator in place.
+  }finally{current.q51RoundOnePending=false;}
+}
+
 function renderStudent() {
   const { state, text } = model, a = state.assignment;
   $('#app').innerHTML = studentViewHtml({ me, model, assignments, isLocked: locked(), feedback: state.publication ? resultHtml(state.publication.result, true) : '', compactStatus: lesson3Experience(a), delivery: state.submission && !lesson3Experience(a) && !runtime.richReviewDemo ? deliveryHtml(state.deliveries) : '' });
+  if(a.experience==='writing-practice-q51'){
+    const status=document.createElement('p');
+    status.id='q51-round-one-status';
+    status.setAttribute('role','status');
+    status.textContent='Lượt 1 · Đã nộp';
+    $('#app .page-heading > div')?.append(status);
+    drawQ51RoundOneStatus(status,model.q51RoundOne);
+    void refreshQ51RoundOneStatus();
+  }
   const promptDialog=$('#writing-prompt-dialog');
   if(promptDialog){
     $('#open-writing-prompt').onclick=()=>promptDialog.showModal();
@@ -720,6 +799,7 @@ async function openOperatorReview(id) {
 let polling = false;
 setInterval(() => { if (me) api('/session').catch(() => {}); }, 15000);
 setInterval(async () => {
+  void refreshQ51RoundOneStatus();
   if (polling || !me || me.role !== 'student' || !model || !locked()) return;
   polling = true; const gen = generation, id = model.id;
   try {
