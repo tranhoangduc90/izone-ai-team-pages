@@ -4,7 +4,7 @@
 import {createFormLibrary} from './teacher-form-library.js?rev=20261130-personal-drafts-v1';
 import {bindDialogDismiss} from './session-comments.js';
 import {openWorksheetPreview} from './worksheet-preview.js?rev=20261030-personal-assign-v1';
-import {importReviewCard,pendingImportReviews,reviewJumpLabel} from './docs-import-review.js?rev=20261130-answer-review-v1';
+import {importReviewCard,syncImportReviewCard,pendingImportReviews,reviewJumpLabel} from './docs-import-review.js?rev=20261130-answer-review-v1';
 import {createDocsBatchImporter} from './docs-batch-import.js?rev=20261029-authoring-actions-v2';
 import {PART_TYPES,PART_SKILLS,selectedLimit,preparePartItem,missingSkills} from './authoring-parts.js?rev=20261028-the15-v1';
 import {editorItemKind} from './item-kind.js?rev=20261028-the15-v1';
@@ -162,6 +162,12 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
     wrap.append(input);parent.append(wrap);return input;
   }
   function markDirty() {dirty=true;importPreview=null;notice(libraryEnabled?'Có thay đổi chưa lưu.':'Có thay đổi chưa lưu. Đáp án đang giữ trong phiên này.');
+    for(const reviewCard of editor.querySelectorAll('[data-key-review]')){
+      const id=reviewCard.closest('[data-question]')?.dataset.question;
+      const item=draft?.definition.blocks.flatMap(block=>block.items).find(row=>row.itemVersionId===id);
+      const review=draft?.gradingKey.importReviews?.[id];
+      if(item&&review)syncImportReviewCard(reviewCard,review,{item,gradingKey:draft.gradingKey,readonly:reviewMode||draft.status==='published'});
+    }
     if(draft?.scope==='izone')paintActions();
     const ids=new Set(draft?.definition.blocks.flatMap(b=>b.items).map(i=>i.itemVersionId)||[]);
     for(const name of ['importReviews','importSources'])if(draft?.gradingKey[name])for(const id of Object.keys(draft.gradingKey[name]))if(!ids.has(id))delete draft.gradingKey[name][id];

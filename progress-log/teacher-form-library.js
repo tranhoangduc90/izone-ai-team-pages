@@ -91,7 +91,11 @@ export function createFormLibrary({host,request,onCopy,onCreate=()=>{},onOpenDra
       const sharedRow=entry.source==='izone';
       const actionGroup=node('div','',sharedRow?'thuy-library-actions thuy-library-actions-shared':'thuy-library-actions');
       const topActions=sharedRow?actionGroup:node('div','','thuy-library-actions-top');
-      if(assignable(entry)){const assign=button('Giao bài',()=>void assignEntry(entry));assign.classList.add('primary');topActions.append(assign);}
+      const assignmentNotice=node('p','','notice error');assignmentNotice.hidden=true;assignmentNotice.setAttribute('role','status');
+      if(assignable(entry)){const assign=button('Giao bài',()=>{assignmentNotice.hidden=true;void assignEntry(entry,error=>{
+        assignmentNotice.hidden=false;showAssignmentError(assignmentNotice,error);
+        assignmentNotice.scrollIntoView({block:'nearest',behavior:'instant'});
+      });});assign.classList.add('primary');topActions.append(assign);}
       if(canCopyToPersonal(entry)){
         const copy=button(addToPersonalLabel,()=>copyToPersonal(entry));
         if(entry.draft?.sharedBaseState==='archived'){copy.disabled=true;copy.title='Bài nguồn đã bị gỡ khỏi Kho chung.';}
@@ -111,6 +115,7 @@ export function createFormLibrary({host,request,onCopy,onCreate=()=>{},onOpenDra
       }
       if(!sharedRow&&topActions.childElementCount)actionGroup.append(topActions);
       if(actionGroup.childElementCount)actions.append(actionGroup);
+      if(assignable(entry))actions.append(assignmentNotice);
       row.append(name,node('td',entry.source==='used'?sourceName(entry.assignment.origin_scope)||'Chưa xác định nguồn':sourceName(entry.source)),actions);
       row.addEventListener('click',event=>{if(!event.target.closest('button,a')&&!getSelection()?.toString())void preview(entry);});
       row.addEventListener('keydown',event=>{if(event.target===row&&['Enter',' '].includes(event.key)){event.preventDefault();void preview(entry);}});body.append(row);

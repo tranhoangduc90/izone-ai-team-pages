@@ -13,13 +13,24 @@ export function pendingImportReviews(definition,key){
 }
 export const reviewJumpLabel=({item,block})=>'Đến câu '+item.position+(block.title?.trim()?' · '+block.title.trim():'');
 function node(tag,text){const result=document.createElement(tag);result.textContent=text;return result;}
+export function syncImportReviewCard(card,review,{item,gradingKey,readonly=false}={}){
+  const resolved=item&&review.reviewedContent===reviewContent(item,gradingKey);
+  card.classList.toggle('error',!resolved);
+  card.setAttribute('role',resolved?'status':'alert');
+  const heading=card.querySelector('[data-key-review-heading]');
+  if(heading)heading.textContent=(resolved?'Đã xác nhận · ':'CẦN KIỂM KEY · ')+review.sourceLabel;
+  const explanation=card.querySelector('[data-key-review-explanation]');
+  if(explanation)explanation.textContent=resolved?'Xác nhận chỉ có hiệu lực với nội dung và key đang lưu.':'Chưa xác minh đáp án. Lưu nháp được phép; duyệt/phát phải xử lý cảnh báo này.';
+  const confirm=card.querySelector('[data-validation-field=importReview]');
+  if(confirm)confirm.disabled=readonly||resolved||(item.graderType!=='none'&&!gradingKey.items[item.itemVersionId]);
+}
 export function importReviewCard(review,{item,gradingKey,onChange,readonly=false}={}){
   const resolved=item&&review.reviewedContent===reviewContent(item,gradingKey);
   const card=node('section','');card.className='notice '+(resolved?'':'error');card.dataset.keyReview=review.keyStatus;
   card.setAttribute('role',resolved?'status':'alert');
-  card.append(node('strong',(resolved?'Đã xác nhận · ':'CẦN KIỂM KEY · ')+review.sourceLabel));
+  const heading=node('strong',(resolved?'Đã xác nhận · ':'CẦN KIỂM KEY · ')+review.sourceLabel);heading.dataset.keyReviewHeading='';card.append(heading);
   for(const message of review.messages||[])card.append(node('p',message));
-  card.append(node('p',resolved?'Xác nhận chỉ có hiệu lực với nội dung và key đang lưu.':'Chưa xác minh đáp án. Lưu nháp được phép; duyệt/phát phải xử lý cảnh báo này.'));
+  const explanation=node('p',resolved?'Xác nhận chỉ có hiệu lực với nội dung và key đang lưu.':'Chưa xác minh đáp án. Lưu nháp được phép; duyệt/phát phải xử lý cảnh báo này.');explanation.dataset.keyReviewExplanation='';card.append(explanation);
   if(review.candidates?.length)card.append(node('p','Đáp án đề xuất, chưa dùng chấm: '+review.candidates.join(' · ')));
   const source=node('details','');source.append(node('summary','Đối chiếu câu gốc và key nguồn'),node('pre',review.sourceQuote||''));
   if(review.sourceKey)source.append(node('pre','KEY NGUỒN:\n'+review.sourceKey));
