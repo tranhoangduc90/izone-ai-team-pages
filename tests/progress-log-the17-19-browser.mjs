@@ -11,7 +11,9 @@ const root=process.env.PROGRESS_LOG_TEST_ROOT||fileURLToPath(new URL('../',impor
 const evidence=process.env.PROGRESS_LOG_QA_DIR;
 async function fixture(t){
  const server=createServer(async(req,res)=>{try{
-  const path=new URL(req.url,'http://fixture').pathname;
+  let path=new URL(req.url,'http://fixture').pathname;
+  const releasePrefix=process.env.PROGRESS_LOG_RELEASE_PREFIX;
+  if(releasePrefix&&path.startsWith(releasePrefix))path='/'+path.slice(releasePrefix.length);
   if(path==='/progress-log/fixture.html'){
    const html=(await readFile(resolve(root,'progress-log/teacher.html'),'utf8')).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
    res.setHeader('content-type','text/html; charset=utf-8');return res.end(html);
@@ -103,7 +105,12 @@ async function editorFixture(t){
    if(path.startsWith('/teacher/form-library?'))return {entries:[]};
    if(path==='/teacher/form-publications')return {publications:window.publications};
    if(path.startsWith('/teacher/form-drafts/review-queue'))return {drafts:[]};
-   if(path.startsWith('/teacher/form-drafts?'))return {drafts:window.saved?[structuredClone(window.saved)]:[]};
+   if(path.startsWith('/teacher/form-drafts?'))return {drafts:window.testDrafts?structuredClone(window.testDrafts):window.saved?[structuredClone(window.saved)]:[]};
+   if(window.testDrafts&&/^\/teacher\/form-drafts\/[^/]+(?:\/edit)?$/.test(path)){
+    const id=path.split('/')[3],draft=window.testDrafts.find(row=>row.id===id);
+    if(!draft)throw Error('Nháp ngoài fixture '+id);
+    return {draft:structuredClone(draft)};
+   }
    if(path==='/teacher/form-drafts'&&options.method==='POST'){window.saved={...body,id:'draft-fixture',revision:1,status:'draft',contentHash:'h1'};return {draft:structuredClone(window.saved)};}
    if(path.endsWith('/ai-import-preview')){
     if(window.holdAi)await new Promise((done,reject)=>{window.releaseAi=done;options.signal?.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true});});
@@ -173,6 +180,98 @@ test('Kho cá nhân: cảnh báo key chưa xử lý chỉ rõ câu; xác nhận 
   const lib=createFormLibrary({host,request:async()=>({draft:structuredClone(window.d)}),onAssign:()=>window.opened++});lib.setDrafts([window.d]);
  });await page.getByRole('tab',{name:/Kho cá nhân/}).click();await page.getByRole('button',{name:'Giao bài',exact:true}).click();await page.getByRole('status').filter({hasText:'Chưa giao vì còn 1 câu cần xác nhận đáp án'}).waitFor();assert.equal(await page.evaluate(()=>window.opened),0);await page.evaluate(()=>window.resolveReview());await page.getByRole('button',{name:'Giao bài',exact:true}).click();await page.waitForFunction(()=>window.opened===1);
 });
+
+test('Kho cá nhân: thiếu key câu 24 sau cuộn có một đường sửa ngay cạnh Giao bài',{timeout:45000},async t=>{
+ const {page}=await editorFixture(t);
+ await page.evaluate(async()=>{
+  const {newEditorItem,newEditorPayload}=await import('/progress-log/teacher-form-editor.js');
+  const payload=newEditorPayload('Nháp mục tiêu 30 câu');
+  payload.definition.courseCode='56';
+  payload.definition.blocks[0].items=Array.from({length:30},(_,index)=>{
+   const item=newEditorItem(index===23?'mcq':'reflection',index+1);
+   item.itemVersionId='q'+(index+1);item.prompt='Nội dung câu '+(index+1);item.skillCodes=['general'];
+   return item;
+  });
+  payload.gradingKey.importReviews={q24:{keyStatus:'missing',sourceLabel:'Nguồn giả câu 24',messages:['Chưa có đáp án xác nhận.']}};
+  const target={...payload,id:'private',scope:'personal',revision:4,contentHash:'h4',status:'draft',classId:'a',sessionNumber:7};
+  window.testDrafts=Array.from({length:32},(_,index)=>({id:'filler-'+index,scope:'personal',revision:1,contentHash:'f'+index,status:'draft',
+   definition:{title:'Phiếu giả '+String(index).padStart(2,'0'),blocks:[{items:[]}]},gradingKey:{items:{}}}));
+  window.testDrafts.push(target);window.targetDraft=target;
+  window.editor.clear();window.editor.setWorkspace({classes:[{class_id:'a',class_name:'Lớp mẫu'}],assignments:[],classId:'a',sessionNumber:7});
+ });
+ await page.getByRole('tab',{name:/Kho cá nhân/}).click();
+ const list=page.locator('.thuy-library-scroll'),row=list.locator('[data-entry-id="private"]');
+ assert.ok(await list.locator('tbody tr').count()>=33,'Kho phải đủ dài để cuộn');
+ const assign=row.getByRole('button',{name:'Giao bài',exact:true});
+ await assign.scrollIntoViewIfNeeded();
+ const initial=await assign.boundingBox(),height=await page.evaluate(()=>innerHeight);
+ assert.ok(initial&&initial.y>=0&&initial.y+initial.height<=height,'Nút Giao bài phải nằm thật trong viewport sau cuộn');
+ assert.equal(await page.evaluate(()=>window.scrollY>0||document.querySelector('.thuy-library-scroll')?.scrollTop>0),true,'Phải có cuộn thật');
+ await assign.click();
+ const notice=row.getByRole('status').filter({hasText:'Chưa giao vì còn 1 câu cần xác nhận đáp án'});
+ await notice.waitFor();
+ const repair=notice.getByRole('button',{name:/Đến câu 24/});
+ assert.equal(await notice.getByRole('button').count(),1,'Chỉ một đường sửa cho lỗi đang chặn');
+ const actionBox=await assign.boundingBox(),noticeBox=await notice.boundingBox(),repairBox=await repair.boundingBox();
+ assert.ok(actionBox&&noticeBox&&repairBox,'Lý do và nút sửa phải hiển thị');
+ // Viền hộp thông báo có thể làm tròn lệch dưới 1 CSS px; hai nút vẫn phải nằm trọn viewport.
+ assert.ok([actionBox,repairBox].every(box=>box.y>=0&&box.y+box.height<=height)&&noticeBox.y>=0&&noticeBox.y+noticeBox.height<=height+1,'Cả thao tác, lý do và đường sửa phải cùng viewport: '+JSON.stringify({actionBox,noticeBox,repairBox,height}));
+ console.log('PC001_VIEWPORT '+JSON.stringify({actionBox,noticeBox,repairBox,height}));
+ await shot(page,'pc001-key-warning');
+ assert.ok(noticeBox.y-actionBox.y<180,'Lý do phải ở cạnh thao tác giao');
+ assert.equal(await page.locator('.thuy-assignment-dialog').count(),0,'Chưa được mở giao bài');
+ await repair.click();
+ const question=page.locator('.thuy-editor-question[data-question="q24"]');
+ await question.waitFor();
+ assert.equal(await page.evaluate(()=>document.activeElement?.closest('[data-question]')?.dataset.question),'q24','Đường sửa phải đưa focus tới đúng câu');
+ assert.equal(await page.evaluate(()=>window.editor.getPayload().definition.blocks[0].items.length),30,'Nháp phải giữ đủ 30 câu');
+ assert.equal(await page.evaluate(()=>window.targetDraft.definition.blocks[0].items.length),30,'Nguồn nháp không bị thay đổi');
+});
+
+test('Kho cá nhân: chọn key câu 24 bật xác nhận ngay và sửa lại làm mất hiệu lực',{timeout:45000},async t=>{
+ const {page}=await editorFixture(t);
+ await page.evaluate(async()=>{
+  const {newEditorItem,newEditorPayload}=await import('/progress-log/teacher-form-editor.js');
+  const payload=newEditorPayload('Nháp kiểm key 30 câu');
+  payload.definition.courseCode='56';
+  payload.definition.blocks[0].items=Array.from({length:30},(_,index)=>{
+   const item=newEditorItem(index===23?'mcq':'reflection',index+1);
+   item.itemVersionId='q'+(index+1);item.prompt='Nội dung câu '+(index+1);item.skillCodes=['general'];
+   return item;
+  });
+  payload.gradingKey.importReviews={q24:{keyStatus:'missing',sourceLabel:'Nguồn giả câu 24',messages:['Chưa có đáp án xác nhận.']}};
+  window.saved={...payload,id:'draft-fixture',scope:'personal',classId:'a',sessionNumber:7,revision:1,status:'draft',contentHash:'h1'};
+  window.editor.openDraft(window.saved);
+  window.calls=[];
+  // Giữ timer autosave lại để chỉ đo phản hồi đồng bộ của thao tác chọn đáp án.
+  window.nativeSetTimeout=window.setTimeout;window.heldAutosaves=[];
+  window.setTimeout=(callback,delay,...args)=>delay===1800?(window.heldAutosaves.push(()=>callback(...args)),-window.heldAutosaves.length):window.nativeSetTimeout(callback,delay,...args);
+ });
+ const question=page.locator('.thuy-editor-question[data-question="q24"]');
+ const confirm=question.getByRole('button',{name:'Tôi đã xử lý và xác nhận key / chế độ không chấm'});
+ assert.equal(await confirm.isDisabled(),true,'Chưa chọn key thì không được xác nhận');
+ await question.getByRole('radio',{name:'Đáp án đúng A câu 24'}).check();
+ assert.equal(await confirm.isEnabled(),true,'Chọn key phải bật xác nhận ngay, trước autosave hoặc mở lại');
+ assert.equal(await page.evaluate(()=>window.calls.some(call=>call.path==='/teacher/form-drafts/draft-fixture'&&call.body)),false,'Chưa dựa vào autosave');
+ await confirm.click();
+ let state=await page.evaluate(()=>({payload:window.editor.getPayload(),saved:window.saved}));
+ assert.equal(state.payload.gradingKey.items.q24.expectedOptionId,'A');
+ assert.ok(state.payload.gradingKey.importReviews.q24.reviewedContent,'Xác nhận đúng nội dung hiện tại');
+ assert.equal(state.payload.definition.blocks[0].items.length,30);
+ assert.equal(state.payload.definition.blocks[0].items[0].prompt,'Nội dung câu 1');
+ await question.getByRole('radio',{name:'Đáp án đúng B câu 24'}).check();
+ assert.equal(await question.locator('[data-key-review]').getAttribute('role'),'alert','Đổi key phải làm xác nhận cũ mất hiệu lực');
+ assert.equal(await confirm.isEnabled(),true,'Cần xác nhận lại key mới');
+ await confirm.click();
+ assert.equal(await question.locator('[data-key-review]').getAttribute('role'),'status');
+ await question.getByRole('textbox',{name:'Nội dung câu hỏi'}).fill('Nội dung câu 24 đã sửa');
+ assert.equal(await question.locator('[data-key-review]').getAttribute('role'),'alert','Đổi nội dung cũng làm xác nhận mất hiệu lực');
+ state=await page.evaluate(()=>window.editor.getPayload());
+ assert.equal(state.definition.blocks[0].items.length,30);
+ assert.equal(state.definition.blocks[0].items[0].prompt,'Nội dung câu 1');
+ assert.equal(state.gradingKey.items.q24.expectedOptionId,'B');
+});
+
 test('Kho cá nhân: phiên bản đổi hoặc máy chủ từ chối duyệt không được giao',{timeout:30000},async t=>{
  const {page}=await fixture(t);await page.evaluate(async()=>{
   const {createAssignmentDialog}=await import('/progress-log/teacher-assignment-dialog.js');window.calls=[];window.scenario='stale';
