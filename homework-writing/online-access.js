@@ -42,6 +42,8 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
   const storageKey='homework-writing:session:v1:'+config.apiBase,memory=createStudentIdentityMemory();
   const course=createCourseStudentIdentity({product:'homework-writing',entry:'workspace',memory,requestIdentity:input=>raw('/access/identity/resolve',input)});
   const teacherIntent=()=>intent!=='student';
+  const q51DocsEntry=()=>Boolean(context&&/^hw-classroom-writing-practice01-[0-9]+-[0-9]+$/.test(context.assignmentId));
+  const q51View=['result','continue'].includes(query.get('q51View'))?query.get('q51View'):null;
   function lesson5DraftLink(){
     if(teacherIntent()||!/^IC[0-9]+$/.test(lesson5Selection?.classRef||''))return '';
     const url=new URL('../writing-handouts/lesson5/',location.href);
@@ -79,6 +81,11 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
     if(workspace==='k67')u.searchParams.set('workspace',workspace);
     if(teacherIntent())u.searchParams.set('mode',intent);
     else {u.searchParams.set('mode','student');if(context){if(docsContext){u.searchParams.set('from',query.get('from')==='lesson8'?'lesson8':'lesson6');u.searchParams.set('workspace','k67');}else u.searchParams.set('documentId',context.documentId);u.searchParams.set('assignment',context.assignmentId);if(!params.assignment&&!params.submission&&!params.view)u.searchParams.set('view','assignments');}}
+    if(q51DocsEntry()){
+      u.searchParams.set('documentId',context.documentId);
+      u.searchParams.set('assignment',context.assignmentId);
+      if(q51View)u.searchParams.set('q51View',q51View);
+    }
     return u;
   }
   function cached(){try{return JSON.parse(sessionStorage.getItem(storageKey)||'null');}catch{return null;}}
@@ -110,6 +117,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
     publicConfig=await raw('/access/config');if(stamp!==epoch)throw changed();
     if(publicConfig.version!==1||publicConfig.product!=='homework-writing-5667-local'||publicConfig.mode!=='online'||publicConfig.teacherConsumer!=='homeworkwriting')throw Error('Máy chủ chưa bật đúng điểm nối Homework online.');
     if(teacherIntent())return openTeacher(root,stamp);
+    if(q51DocsEntry())return studentGoogle(root,stamp);
     const fresh=forceChoose||new URLSearchParams(location.search).has('fresh'),saved=cached();
     const sameDocument=(!saved?.entry&&!context)||context&&saved?.entry?.documentId===context.documentId&&saved?.entry?.assignmentId===context.assignmentId;let rejected=false;
     if(!fresh&&sameDocument&&/^[\w-]{43}$/.test(saved?.token||'')){
@@ -243,8 +251,11 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
     active=session;return session;
   }
   async function openTeacher(root,stamp){
-    const sso=await sdk();if(stamp!==epoch)throw changed();const restored=await sso.restore('homeworkwriting');if(stamp!==epoch)throw changed();
-    if(restored){try{return await teacherSession(stamp);}catch(e){if(e.status!==401&&!(requiresAssignedTeacher()&&e.status===403))throw e;}}
+    const sso=await sdk();if(stamp!==epoch)throw changed();
+    if(!q51DocsEntry()){
+      const restored=await sso.restore('homeworkwriting');if(stamp!==epoch)throw changed();
+      if(restored){try{return await teacherSession(stamp);}catch(e){if(e.status!==401&&!(requiresAssignedTeacher()&&e.status===403))throw e;}}
+    }
     root.innerHTML='<div class="login-layout compact-login"><section class="card login-card"><h1>Đăng nhập</h1>'+roleField()+'<p>Dùng tài khoản Google đã được cấp quyền Homework.</p><div id="google-login"></div><button id="online-sso-retry" type="button">Kiểm tra lại phiên dùng chung</button><div id="online-error" role="alert"></div></section></div>';
     return new Promise((resolve,reject)=>{pendingReject=reject;roleListener(root,reject);const error=root.querySelector('#online-error');root.querySelector('#online-sso-retry').onclick=async()=>{try{if(await sso.restore('homeworkwriting',{force:true})){const session=await teacherSession(stamp);pendingReject=null;resolve(session);}else error.textContent='Chưa có phiên giảng viên dùng chung.';}catch(e){if(stamp===epoch)error.textContent=e.message;}};
       if(!publicConfig.googleClientId){error.textContent='Chưa cấu hình đăng nhập Google cho consumer Homework. Có thể kiểm tra lại phiên dùng chung.';return;}
