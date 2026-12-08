@@ -2,11 +2,17 @@ import {renderGradingStatus} from '../shared/grading-status.mjs?v=1';
 
 // Nhận kết quả do API đã xác minh; hiển thị căn cứ công nhận và việc cần làm.
 // Không suy ra chưa đủ chỉ từ số đếm hoặc lỗi dịch vụ.
-export function acceptanceMessage(link, fallback = 'Đã công nhận phần luyện này.') {
+export function acceptanceMessage(link, fallback = 'Đã công nhận phần luyện này.', section) {
   if (link?.evidence?.acceptanceBasis === 'chatbot_completion') {
     return link.evidence.recoveryId
       ? 'Phần luyện này đã được công nhận lại sau khi kiểm tra. Chatbot đã xác nhận bạn hoàn thành; bạn không cần làm thêm phần này.'
       : 'Chatbot đã xác nhận bạn hoàn thành bài luyện này; bạn không cần làm thêm phần này.';
+  }
+  if (section === 'comparison_direct' || section === 'comparison_extended') {
+    const { guided, free } = link?.evidence?.stageCounts || {};
+    if (Number.isInteger(guided) && guided >= 0 && Number.isInteger(free) && free >= 0) {
+      return 'Đã xác nhận '+guided+'/3 câu có hướng dẫn và '+free+'/3 câu tự do.';
+    }
   }
   return fallback;
 }
@@ -16,6 +22,9 @@ export function checkReason(link) {
   if (code === 'REUSED_CONVERSATION') return 'Hội thoại này đã dùng cho bài khác trong khóa. Hãy dùng hội thoại riêng của phần này.';
   if (code === 'SHARE_NON_TEXT_TURN') return link?.evidence?.checkMessage || 'Hãy bổ sung lời luyện dưới dạng chữ trong hội thoại rồi cập nhật link Share.';
   if (code === 'EXERCISE_MISMATCH') return 'Hội thoại chưa khớp kỹ năng của bài đã chọn. Hãy kiểm tra tên bài và link đang gửi.';
+  if (code === 'CHECK_REVIEW_REQUIRED' && link?.evidence?.contextStatus === 'insufficient' && link.evidence.checkMessage) {
+    return link.evidence.checkMessage;
+  }
   if (['CHECK_REVIEW_REQUIRED', 'CHECK_SERVICE_UNAVAILABLE', 'SHARE_UNAVAILABLE', 'SHARE_CONTENT_INVALID'].includes(code)) {
     return 'Link và tiến độ của bạn đã được giữ. Hãy nhấn Thử kiểm tra lại để hệ thống đọc lại hội thoại; bạn không cần làm lại bài hoặc tạo link mới vì lỗi này.';
   }
