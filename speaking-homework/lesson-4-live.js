@@ -234,7 +234,7 @@ function renderMain() {
     if (link?.check_status === 'accepted' && !changed) {
       showResult(resultId, 'pass', 'Đã xác nhận hội thoại',
         part.linkOnly ? 'Đã nhận link. Phần này không yêu cầu số lượng luyện tập.'
-          : acceptanceMessage(link, `Đã xác nhận ${link.question_count} ${['object_intro', 'object_description'].includes(part.key) ? 'lượt luyện đầy đủ' : 'giai đoạn/câu luyện'} theo tiêu chuẩn của phần này.`));
+          : acceptanceMessage(link, `Đã xác nhận ${link.question_count} ${['object_intro', 'object_description'].includes(part.key) ? 'lượt luyện đầy đủ' : 'giai đoạn/câu luyện'} theo tiêu chuẩn của phần này.`, part.key));
     } else if (!changed && technicalCheckFeedback(link)) {
       const feedback = technicalCheckFeedback(link);
       showResult(resultId, feedback.kind, feedback.title, feedback.message);
@@ -735,4 +735,4 @@ window.addEventListener('beforeunload', event => {
   saveDraft(); event.preventDefault(); event.returnValue = '';
 });
 identityController.start();
-import { acceptanceMessage, checkReason, updateSubmitControl, technicalCheckFeedback, renderCheckResult, updateCheckControl } from './check-feedback.js?v=20261207-review-r1&gradeProgress=1';
+import { acceptanceMessage, checkReason, updateSubmitControl, technicalCheckFeedback, renderCheckResult, updateCheckControl } from './check-feedback.js?v=20261208-share-context-r1&gradeProgress=1';
