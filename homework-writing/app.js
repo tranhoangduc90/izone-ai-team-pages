@@ -1,10 +1,10 @@
 import runtime from './runtime-config.js?v=20261111-student-entry-r2&q51=1';
-import {frontendConfiguration,createOnlineAccess} from './online-access.js?v=20261206-fast-food-cta&q51=1';
+import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?v=20261206-fast-food-cta&q51=1&googlebudget=1';
 import {setupRichReview} from './rich-review.js';
 import {mountIntegratedReview,equalReview} from './integrated-review.js?v=20261130-feedback-notation';
 import {basicSubmissionError} from './submission-check.js';
 import {vietnameseWritingError} from './submission-language.js';
-import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentViewHtml, teacherListHtml, teacherReviewHtml, operatorViewHtml, operatorLibraryHtml, operatorReviewHtml } from './views.js?v=20261202-fashion&prior=20261130-feedback-notation';
+import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentViewHtml, teacherListHtml, teacherReviewHtml, operatorViewHtml, operatorLibraryHtml, operatorReviewHtml } from './views.js?v=20261202-fashion&prior=20261130-feedback-notation&googlebudget=1';
 import { setupLoginForm } from './login-form.js';
 import { draftKey, loadBackup, saveBackup, flushBackups, listBackups } from './drafts.js';
 import { setupFeedbackCards } from './feedback-cards.js?v=20261130-feedback-notation';
@@ -550,7 +550,10 @@ async function openAlignmentReview(id){
 }
 async function openReview(id,{editPublished=false}={}) {
   clearTeacherComments();
-  const gen = ++generation; const data = await api('/teacher/submissions/' + encodeURIComponent(id));
+  const gen=++generation,actor=me?.id,stamp=onlineAccess?.stamp(),route=location.href;
+  const data=await retryHomeworkRead(()=>api('/teacher/submissions/'+encodeURIComponent(id)),
+    ()=>generation===gen&&me?.id===actor&&route===location.href&&(!onlineAccess||onlineAccess.isCurrent(stamp)),
+    delay=>notice('Đang chờ lượt mở bài. Hệ thống sẽ thử lại sau '+Math.ceil(delay/1000)+' giây.'));
   if (gen !== generation) return;
   setWriting67Scope([data.assignment.classId]);
   const lesson3Review = lesson3Experience(data.assignment);

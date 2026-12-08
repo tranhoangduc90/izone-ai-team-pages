@@ -10,6 +10,19 @@ function script(url,attributes={}){
   const task=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=url;Object.assign(s.dataset,attributes);s.onload=()=>resolve();s.onerror=()=>{s.remove();reject(Error('Chưa tải được đăng nhập dùng chung. Hãy thử lại.'));};document.head.append(s);});
   scriptTasks.set(url,task);task.catch(()=>{if(scriptTasks.get(url)===task)scriptTasks.delete(url);});return task;
 }
+export async function retryHomeworkRead(read,isCurrent,onWait=()=>{}) {
+  try{return await read();}
+  catch(error){
+    const delay=error.retryAfterMs;
+    if(!['GOOGLE_RATE_LIMITED','GOOGLE_HTTP_429'].includes(error.code)||
+      !Number.isSafeInteger(delay)||delay<1||delay>60_000||!isCurrent()) throw error;
+    onWait(delay);
+    await new Promise(resolve=>setTimeout(resolve,delay));
+    if(!isCurrent()) throw changed();
+    return read();
+  }
+}
+
 export function frontendConfiguration(config,location=globalThis.location){
   if(!config||!['local','online'].includes(config.mode))throw Error('Chưa có cấu hình đúng cho giao diện Homework.');
   if(config.mode==='local'){if(location.hostname!=='127.0.0.1')throw Error('Bản local không được mở như đăng nhập online.');return {mode:'local',apiBase:new URL('./api',location.href).href};}
@@ -221,7 +234,9 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
   }
   async function sdk(){const u=new URL(config.ssoScript);if(u.origin!==location.origin)throw Error('Script phiên dùng chung chưa đúng nguồn Pages.');if(!window.IzoneTeacherSso)await script(u.href,{izoneTeacherProduct:'homeworkwriting'});if(!window.IzoneTeacherSso?.restore)throw Error('Chưa nạp được consumer Homework vào phiên dùng chung.');return window.IzoneTeacherSso;}
   async function teacherSession(stamp){
-    const session=await raw('/session');if(stamp!==epoch)throw changed();
+    const route=location.href;
+    const session=await retryHomeworkRead(()=>raw('/session'),()=>stamp===epoch&&route===location.href,
+      delay=>onWarning('Đang chờ lượt mở bài. Hệ thống sẽ thử lại sau '+Math.ceil(delay/1000)+' giây.'));if(stamp!==epoch)throw changed();
     const role=session.person?.role;
     if(requiresAssignedTeacher()&&role!=='teacher')throw Object.assign(Error('Chọn tài khoản Google của giảng viên phụ trách bài này.'),{status:403});
     if(!['teacher','operator'].includes(role)||intent==='operator'&&role!=='operator')throw Object.assign(Error('Tài khoản chưa có vai trò được yêu cầu trong Homework.'),{status:403});
