@@ -1,5 +1,5 @@
-import { feedbackCardsHtml } from './feedback-cards.js?v=20261130-feedback-notation';
-import {feedbackBlockHtml,feedbackTextHtml,overallFeedback} from './feedback-format.js?v=20261130-feedback-notation';
+import { feedbackCardsHtml } from './feedback-cards.js?v=20261208-feedback-notation';
+import {feedbackBlockHtml,feedbackTextHtml,overallFeedback} from './feedback-format.js?v=20261208-feedback-notation';
 import {languageCards} from './language-cards.js';
 
 function editableText(id,title,text,esc,ranges=[]){

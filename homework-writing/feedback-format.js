@@ -1,6 +1,12 @@
 // Chỉ dựng các thẻ cố định từ văn bản nhận xét. HTML, ảnh và URL đầu vào không được thực thi.
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const symbolPattern=/(?<![\\$])(\${1,2})[ \t]*(\\[a-zA-Z]+|\[[AXB]\](?:[ \t]*(?:\\[a-zA-Z]+|[←→↔↑↓⇒⇐⇔])[ \t]*\[[AXB]\])*)[ \t]*\1(?!\$)/g;
+const label = String.raw`(?:\[[AXB]\]|[AXB])`;
+const command = String.raw`\\[a-zA-Z]+`;
+// A TeX command consumes all following letters. A bare label after it needs a space.
+const arrow = String.raw`(?:${command}(?![a-zA-Z])|[←→↔↑↓⇒⇐⇔])`;
+const chain = String.raw`${label}(?:[ \t]*${arrow}[ \t]*${label})+`;
+const symbolPattern = new RegExp(
+  String.raw`(?<![\\$])(\${1,2})[ \t]*(${command}|${chain}|\[[AXB]\])[ \t]*\1(?!\$)`,'g');
 const feedbackSymbols=new Map(Object.entries({
   to:'→',rightarrow:'→',leftarrow:'←',leftrightarrow:'↔',uparrow:'↑',downarrow:'↓',
   Rightarrow:'⇒',Leftarrow:'⇐',Leftrightarrow:'⇔',implies:'⇒',
@@ -25,8 +31,8 @@ function notationEdits(text){
     edits.push({start,end:bodyStart,text:''});
     for(const [i,arrow] of arrows.entries()){
       const arrowEnd=arrow.index+arrow[0].length;
-      const before=body[arrow.index-1]===']'?' ':'';
-      const after=body[arrowEnd]==='['?' ':'';
+      const before=!/[ \t]/.test(body[arrow.index-1])?' ':'';
+      const after=!/[ \t]/.test(body[arrowEnd])?' ':'';
       edits.push({start:bodyStart+arrow.index,end:bodyStart+arrowEnd,text:before+symbols[i]+after});
     }
     edits.push({start:bodyStart+body.length,end,text:''});
