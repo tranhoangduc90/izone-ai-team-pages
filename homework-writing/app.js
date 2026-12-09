@@ -286,6 +286,42 @@ function showPageError(e) {
   $('#app').innerHTML = `<section class="card"><h1>Chưa mở được bài</h1><p>${esc(e.message)}</p><button id="home">Về danh sách</button></section>`;
   if(!me){$('#home').textContent='Thử lại';$('#home').onclick=()=>start().catch(showPageError);}else $('#home').onclick = () => { setRoute({}); home(); };
 }
+function q51Introduction(){
+  return `<section class="card q51-intro" aria-labelledby="q51-intro-title">
+    <div class="page-heading">
+      <div>
+        <h1 id="q51-intro-title">Writing thực chiến 01</h1>
+        <p>IELTS Writing Task 2</p>
+      </div>
+    </div>
+    <p class="q51-intro-lead">Em sẽ làm cùng một đề qua hai lượt.</p>
+    <div class="q51-intro-rounds">
+      <section aria-labelledby="q51-intro-round-one">
+        <h2 id="q51-intro-round-one">Lượt 1 · Tự viết như đi thi</h2>
+        <ul>
+          <li>Em tự viết bài trong 40 phút. Hết giờ, hệ thống tự nộp bài.</li>
+          <li>Bài được chấm theo 4 tiêu chí IELTS như Term Test. Em sẽ nhận band và nhận xét theo từng tiêu chí.</li>
+        </ul>
+      </section>
+      <section aria-labelledby="q51-intro-round-two">
+        <h2 id="q51-intro-round-two">Lượt 2 · Viết lại có hướng dẫn</h2>
+        <ul>
+          <li>ChatGPT dẫn dắt em đọc đề, chọn lập trường và chốt ý cho hai đoạn thân bài.</li>
+          <li>Webapp kiểm ý, giúp em hoàn thiện dàn ý A–X–B và gợi ý từ vựng theo dàn ý.</li>
+          <li>Em viết lại cả bài theo thời gian của mình và nộp cho giảng viên.</li>
+          <li>Giảng viên trả bài. Em đọc nhận xét, sửa bài rồi nộp bản sửa.</li>
+        </ul>
+      </section>
+    </div>
+    <p class="q51-intro-reminder">Nộp lượt 1 xong, em có thể bắt đầu lượt 2 trong lúc chờ điểm. Bài hoàn thành khi em nộp bản sửa ở lượt 2.</p>
+    <div class="q51-intro-actions">
+      <p id="q51-intro-timer">Đồng hồ bắt đầu khi em bấm “Bắt đầu Writing” ở màn tiếp theo.</p>
+      <button type="button" id="q51-launch" class="primary" aria-describedby="q51-intro-timer">Chuẩn bị làm lượt 1</button>
+    </div>
+    <p id="q51-launch-status" role="status"></p>
+  </section>`;
+}
+
 async function openStudent(id, { resultSubmissionId = null, fromDocs = false } = {}) {
   clearTimeout(saveTimer); await flushBackups(); const gen = ++generation;
   const state = await api('/student/assignments/' + encodeURIComponent(id));
@@ -312,11 +348,29 @@ async function openStudent(id, { resultSubmissionId = null, fromDocs = false } =
   if(onlineAccess&&state.assignment.experience==='writing-practice-q51'&&!state.practice01Ready){
     model=null;
     setRoute({assignment:id});
-    $('#app').innerHTML=`<section class="card"><h1>${esc(state.assignment.title)}</h1><p>${esc(me.label)} · Writing Task 2 · 40 phút</p><button type="button" id="q51-launch" class="primary">Vào bài Writing</button><p id="q51-launch-status" role="status"></p></section>`;
-    const button=$('#q51-launch'),status=$('#q51-launch-status');
     const continueRoundTwo=new URLSearchParams(location.search).get('q51View')==='continue';
+    let stage='unknown';
+    if(!continueRoundTwo&&documentId){
+      try {
+        const entry=await api('/q51/round-one?'+new URLSearchParams({assignmentId:id,documentId,view:'entry'}));
+        stage=entry.entryStage;
+      } catch {
+        // The existing launch remains available during a status read outage.
+      }
+      if(gen!==generation)return;
+      if(stage==='collected'){
+        setRoute({assignment:id,q51View:'result'});
+        return showPractice01RoundOne(new URLSearchParams(location.search));
+      }
+    }
+    $('#app').innerHTML=stage==='not_started'?q51Introduction():
+      `<section class="card"><h1>${esc(state.assignment.title)}</h1><p>${esc(me.label)} · Writing Task 2 · 40 phút</p><button type="button" id="q51-launch" class="primary">Vào bài Writing</button><p id="q51-launch-status" role="status"></p></section>`;
+    const button=$('#q51-launch'),status=$('#q51-launch-status');
     if(continueRoundTwo)button.textContent='Tiếp tục lượt 2';
+    if(stage==='in_progress')button.textContent='Tiếp tục lượt 1';
     button.onclick=async()=>{
+      if(button.disabled)return;
+      status.textContent='Đang mở bài Writing…';
       button.disabled=true;
       try {
         const {action,proof}=await onlineAccess.practice01Entry();
@@ -337,6 +391,7 @@ async function openStudent(id, { resultSubmissionId = null, fromDocs = false } =
         if(gen===generation){status.textContent=error.message;button.disabled=false;}
       }
     };
+    if(stage==='in_progress')button.click();
     return;
   }
   const compact=lesson3Experience(state.assignment);
