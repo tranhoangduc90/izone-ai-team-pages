@@ -117,7 +117,12 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
     publicConfig=await raw('/access/config');if(stamp!==epoch)throw changed();
     if(publicConfig.version!==1||publicConfig.product!=='homework-writing-5667-local'||publicConfig.mode!=='online'||publicConfig.teacherConsumer!=='homeworkwriting')throw Error('Máy chủ chưa bật đúng điểm nối Homework online.');
     if(teacherIntent())return openTeacher(root,stamp);
-    if(q51DocsEntry())return studentGoogle(root,stamp);
+    if(q51DocsEntry()){
+      if(publicConfig.practice01NamePicker!==true||publicConfig.privateDocsEntry!==true)return studentGoogle(root,stamp);
+      const selection=await raw('/access/student/link',{});
+      if(stamp!==epoch)throw changed();
+      return chooseStudent(root,stamp,selection);
+    }
     const fresh=forceChoose||new URLSearchParams(location.search).has('fresh'),saved=cached();
     const sameDocument=(!saved?.entry&&!context)||context&&saved?.entry?.documentId===context.documentId&&saved?.entry?.assignmentId===context.assignmentId;let rejected=false;
     if(!fresh&&sameDocument&&/^[\w-]{43}$/.test(saved?.token||'')){
@@ -222,7 +227,9 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
         catch(e){
           if(stamp!==epoch)return;
           error.textContent=e.code==='GOOGLE_OWNER_MISMATCH'
-            ? 'Chưa xác nhận được tên cho tài khoản Google này. Dùng đúng tài khoản chủ Docs; nếu vẫn thiếu tên, nhờ giảng viên kiểm tra liên kết ERP và Classroom.'
+            ? (publicConfig.practice01NamePicker===true
+                ? 'Hồ sơ đã chọn chưa khớp với bài được giao. Hãy mở lại từ Docs cá nhân.'
+                : 'Chưa xác nhận được tên cho tài khoản Google này. Dùng đúng tài khoản chủ Docs; nếu vẫn thiếu tên, nhờ giảng viên kiểm tra liên kết ERP và Classroom.')
             : e.message;
         }finally{busy=false;if(stamp===epoch)picker.setBusy(false);}
       }
