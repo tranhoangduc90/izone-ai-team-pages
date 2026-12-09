@@ -1,5 +1,5 @@
 import runtime from './runtime-config.js?v=20261111-student-entry-r2&q51=1';
-import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?v=20261206-fast-food-cta&q51=2&googlebudget=1';
+import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?v=20261206-fast-food-cta&q51=3&googlebudget=1';
 import {setupRichReview} from './rich-review.js';
 import {mountIntegratedReview,equalReview} from './integrated-review.js?v=20261208-feedback-notation';
 import {basicSubmissionError} from './submission-check.js';
