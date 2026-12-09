@@ -34,6 +34,10 @@ if(runtime.q51TermOrigin&&q51AssignmentPattern.test(personalAssignment??''))
 
 import {guidedWritingExperience,splitWritingParts,splitFashionParts,joinWritingParts,wordCount} from './guided-writing.js?v=20261202-fashion';
 const lesson3Experience = assignment => assignment?.experience==='fast-food-introduction-v1'||guidedWritingExperience(assignment);
+const practice01Writing = assignment => assignment?.experience==='writing-practice-q51';
+const integratedTeacherExperience = assignment => lesson3Experience(assignment)||practice01Writing(assignment);
+const integratedPublishedFeedback = (assignment,result) =>
+  lesson3Experience(assignment)||(practice01Writing(assignment)&&!!result?.richReview);
 function setLesson3Chrome(enabled){
   document.body.classList.toggle('fast-food-demo',enabled);
   if(!onlineAccess)return;
@@ -345,7 +349,7 @@ async function openStudent(id, { resultSubmissionId = null, fromDocs = false } =
     }
   }
   setWriting67Scope([state.assignment.classId]);
-  if(onlineAccess&&state.assignment.experience==='writing-practice-q51'&&!state.practice01Ready){
+  if(onlineAccess&&practice01Writing(state.assignment)&&!state.practice01Ready){
     model=null;
     setRoute({assignment:id});
     const continueRoundTwo=new URLSearchParams(location.search).get('q51View')==='continue';
@@ -537,9 +541,9 @@ function renderStudent() {
       initialTab: model.showContentOnEntry ? 'overall' : undefined
     });
     model.showContentOnEntry=false;
-    if(lesson3Experience(a))mountIntegratedReview($('#approved-feedback'),{
+    if(integratedPublishedFeedback(a,state.publication.result))mountIntegratedReview($('#approved-feedback'),{
       result:state.publication.result,storageKey:feedbackKey,
-      guideStudent:true,revisionTarget:model.kind==='revision'&&!locked()?$('#essay'):null
+      guideStudent:lesson3Experience(a),revisionTarget:model.kind==='revision'&&!locked()?$('#essay'):null
     });
     else setupFeedbackCards($('#approved-feedback'), { storageKey: feedbackKey });
     $('.study-context').tabIndex = 0;
@@ -751,13 +755,13 @@ async function openReview(id,{editPublished=false}={}) {
     delay=>notice('Đang chờ lượt mở bài. Hệ thống sẽ thử lại sau '+Math.ceil(delay/1000)+' giây.'));
   if (gen !== generation) return;
   setWriting67Scope([data.assignment.classId]);
-  const lesson3Review = lesson3Experience(data.assignment);
-  setLesson3Chrome(lesson3Review||!!runtime.richReviewDemo);
-  const editing=!!data.review&&(lesson3Review||!data.publication||editPublished);data.editingReview=editing;
+  const directReview = integratedTeacherExperience(data.assignment);
+  setLesson3Chrome(directReview||!!runtime.richReviewDemo);
+  const editing=!!data.review&&(directReview||!data.publication||editPublished);data.editingReview=editing;
   teacherView = { id, data, version: data.review?.version, result: structuredClone(data.review?.result) };
   if(editing){const backup=await loadBackup(draftKey(me.id,id,'teacher-review')).catch(()=>null);if(gen!==generation)return;if(backup?.version===data.review.version&&backup.result)data.review.result=backup.result;}
   setRoute({submission:id});
-  $('#app').innerHTML = teacherReviewHtml(data, data.publication ? resultHtml(data.publication.result, true) : '', editing ? feedbackTabsHtml(data.review.result, { esc, marked, editable: true }) : '', { directEdit: lesson3Review });
+  $('#app').innerHTML = teacherReviewHtml(data, data.publication ? resultHtml(data.publication.result, true) : '', editing ? feedbackTabsHtml(data.review.result, { esc, marked, editable: true }) : '', { directEdit: directReview });
   setupSplitPanes($('#app'));
   const reviewRoot = $('.review-column'), reviewKey = 'hw5667:teacher-view:' + JSON.stringify([me.id, id]);
   let selectedRevisionId=data.revision?.id;let handoutKind='original';try{handoutKind=sessionStorage.getItem(reviewKey+':handout-kind')||'original';}catch{}
@@ -767,7 +771,7 @@ async function openReview(id,{editPublished=false}={}) {
   });
   setupSourceVersions($('#app'),{storageKey:reviewKey+':source:'+String(data.revision?.id||'no-revision'),onSelect:value=>{if(value!=='handout'){handoutKind=value;try{sessionStorage.setItem(reviewKey+':handout-kind',value);}catch{}}if(value==='handout')void handout.reload();}});
   let mounted;
-  if(lesson3Review&&(editing||data.publication)){
+  if(directReview&&(editing||data.publication)){
     mounted=mountIntegratedReview(reviewRoot,{result:editing?data.review.result:data.publication.result,
       editable:editing,storageKey:reviewKey+':card',
       onDirty:()=>{$('#review-status').textContent='Có chỉnh sửa chưa lưu · HV chưa thấy nội dung này.';}});
@@ -775,7 +779,7 @@ async function openReview(id,{editPublished=false}={}) {
   }
   setupFeedbackTabs(reviewRoot, { storageKey: reviewKey + ':tab', onSelect:mounted?.placeActions });
   if(!mounted)setupFeedbackCards(reviewRoot, { storageKey: reviewKey + ':card' });
-  if (editing && !lesson3Review) teacherCommentsEditor = setupTeacherComments($('#app'), {
+  if (editing && !directReview) teacherCommentsEditor = setupTeacherComments($('#app'), {
     sourceText: data.submission.text, comments: data.review.result.teacherComments || [],
     onDirty: () => { $('#review-status').textContent = 'Có chỉnh sửa chưa lưu · HV chưa thấy nội dung này.'; },
     onSave: async () => { await saveTeacherReview(); return { dirty: reviewDirty() }; }
@@ -796,7 +800,7 @@ async function openReview(id,{editPublished=false}={}) {
   if($('#cancel-published-edit'))$('#cancel-published-edit').onclick=()=>{if(mayLeaveReview())void openReview(id);};
   if($('#open-revision-round')){
     const payload={expectedRound:data.revisionRound.number,idempotencyKey:uid()};
-    $('#open-revision-round').onclick=async()=>{if(lesson3Review&&!mayLeaveReview())return;const button=$('#open-revision-round');button.disabled=true;try{await api('/teacher/submissions/'+encodeURIComponent(id)+'/revision-rounds',payload);await openReview(id);notice('Đã mở lượt sửa tiếp theo cho học viên.');}catch(e){notice(e.message);if(button.isConnected)button.disabled=false;}};
+    $('#open-revision-round').onclick=async()=>{if(directReview&&!mayLeaveReview())return;const button=$('#open-revision-round');button.disabled=true;try{await api('/teacher/submissions/'+encodeURIComponent(id)+'/revision-rounds',payload);await openReview(id);notice('Đã mở lượt sửa tiếp theo cho học viên.');}catch(e){notice(e.message);if(button.isConnected)button.disabled=false;}};
   }
   if($('#revision-history'))$('#revision-history').onchange=async event=>{
     const wanted=event.target.value;try{const revision=await api('/teacher/submissions/'+encodeURIComponent(id)+'/revisions/'+encodeURIComponent(wanted));if(gen!==generation||$('#revision-history')?.value!==wanted)return;
@@ -827,7 +831,8 @@ function setupPublicationHistory(root,data,role,id,gen){
       const ids=new Map();target.querySelectorAll('[id]').forEach(element=>{const old=element.id,next='history-'+value.publication_version+'-'+old;ids.set(old,next);element.id=next;});
       for(const attribute of ['aria-controls','aria-labelledby'])target.querySelectorAll('['+attribute+']').forEach(element=>element.setAttribute(attribute,element.getAttribute(attribute).split(/\s+/).map(id=>ids.get(id)||id).join(' ')));
       setupFeedbackTabs(target);
-      if(lesson3Experience(data.assignment))mountIntegratedReview(target,{result:value.result});
+      if((role==='teacher'&&integratedTeacherExperience(data.assignment))||
+        integratedPublishedFeedback(data.assignment,value.result))mountIntegratedReview(target,{result:value.result});
       else setupFeedbackCards(target);
     }catch(e){if(gen===generation&&at===request)target.textContent=e.message;}
   };
@@ -939,7 +944,7 @@ window.addEventListener('beforeunload', e => {
 async function start() {
   frontend=frontendConfiguration(runtime);
   if(runtime.richReviewDemo) $('.brand').removeAttribute('href');
-  if(frontend.mode==='online'){onlineAccess=createOnlineAccess(frontend,{onWarning:message=>requestAnimationFrame(()=>notice(message)),onTeacherChanged:changeOnlineAccess,onReady:session=>completeOnlineSession(session).catch(showPageError)});$('.brand').onclick=async e=>{e.preventDefault();try{if(lesson3Experience(model?.state.assignment)||lesson3Experience(teacherView?.data.assignment))return;if(me?.role==='student')await studentWorkspace();else if(me&&mayLeaveReview()){await preserveLocalWork();setRoute({});await home();}else if(!me)await loginView();}catch(error){if(model)editorError(error);else showPageError(error);}};await loginView();return;}
+  if(frontend.mode==='online'){onlineAccess=createOnlineAccess(frontend,{onWarning:message=>requestAnimationFrame(()=>notice(message)),onTeacherChanged:changeOnlineAccess,onReady:session=>completeOnlineSession(session).catch(showPageError)});$('.brand').onclick=async e=>{e.preventDefault();try{if(lesson3Experience(model?.state.assignment)||integratedTeacherExperience(teacherView?.data.assignment))return;if(me?.role==='student')await studentWorkspace();else if(me&&mayLeaveReview()){await preserveLocalWork();setRoute({});await home();}else if(!me)await loginView();}catch(error){if(model)editorError(error);else showPageError(error);}};await loginView();return;}
   try { const session = await api('/session'); me = session.person; csrf = session.csrf; await home(); }
   catch (e) { if (e.status === 401) await loginView(); else showPageError(e); }
 }
