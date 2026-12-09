@@ -1,5 +1,5 @@
 import runtime from './runtime-config.js?v=20261111-student-entry-r2&q51=1';
-import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?v=20261206-fast-food-cta&q51=3&googlebudget=1&q51Results=1';
+import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?v=20261206-fast-food-cta&q51=3&googlebudget=1&q51Results=1&q51Worksheet=20261210';
 import {setupRichReview} from './rich-review.js';
 import {mountIntegratedReview,equalReview} from './integrated-review.js?v=20261208-feedback-notation';
 import {basicSubmissionError} from './submission-check.js';
@@ -326,6 +326,50 @@ function q51Introduction(){
   </section>`;
 }
 
+async function openPractice01Worksheet(id,documentId,gen){
+  const stage=new URLSearchParams(location.search).get('q51Stage')==='outline'?'outline':'ideas';
+  const request=(route,body)=>{
+    if(generation!==gen)throw Error('Bài đang mở đã đổi.');
+    return api('/q51/worksheet/'+route,body);
+  };
+  const initial=await request('ideas/open',{resume:stage==='ideas'});
+  if(generation!==gen)return;
+  const openHomework=target=>{
+    const destination=new URL(target,location.href);
+    if(destination.origin!==location.origin||destination.pathname!==new URL('./',location.href).pathname||
+      destination.searchParams.get('assignment')!==id||destination.searchParams.get('documentId')!==documentId)
+      throw Error('Chưa xác nhận được bài Homework đích.');
+    location.assign(destination);
+  };
+  if(initial.href)return openHomework(initial.href);
+  const root=$('#app');
+  const frame=document.createElement('iframe');
+  frame.title=stage==='outline'?'Chuẩn hóa dàn ý':'Chốt ý hai thân bài';
+  frame.className='q51-worksheet-frame';
+  frame.src=new URL('./practice01-worksheet/index.html?v=20261210-q51-pair',location.href);
+  frame.addEventListener('load',()=>{
+    if(generation!==gen||!frame.isConnected)return;
+    const target=frame.contentWindow;
+    if(typeof target.mountQ51Worksheet!=='function'){
+      root.innerHTML='<p role="alert">Chưa tải được màn luyện. Em hãy mở lại từ Docs.</p>';
+      return;
+    }
+    const observer=new ResizeObserver(()=>{
+      if(!frame.isConnected){observer.disconnect();return;}
+      frame.style.height=Math.max(560,target.document.body.scrollHeight+12)+'px';
+    });
+    observer.observe(target.document.body);
+    target.mountQ51Worksheet({stage,initial,request,openHomework,
+      navigate:next=>{
+        if(next!=='outline'||generation!==gen)return;
+        setRoute({assignment:id,q51Stage:next});
+        void openPractice01Worksheet(id,documentId,gen).catch(showPageError);
+      },
+    });
+  },{once:true});
+  root.replaceChildren(frame);
+}
+
 async function openStudent(id, { resultSubmissionId = null, fromDocs = false } = {}) {
   clearTimeout(saveTimer); await flushBackups(); const gen = ++generation;
   const state = await api('/student/assignments/' + encodeURIComponent(id));
@@ -351,8 +395,11 @@ async function openStudent(id, { resultSubmissionId = null, fromDocs = false } =
   setWriting67Scope([state.assignment.classId]);
   if(onlineAccess&&practice01Writing(state.assignment)&&!state.practice01Ready){
     model=null;
-    setRoute({assignment:id});
-    const continueRoundTwo=new URLSearchParams(location.search).get('q51View')==='continue';
+    const route=new URLSearchParams(location.search);
+    const continueRoundTwo=route.get('q51View')==='continue';
+    setRoute({assignment:id,...(continueRoundTwo&&route.get('q51Stage')==='outline'?{q51Stage:'outline'}:{})});
+    if(continueRoundTwo&&documentId&&onlineAccess.practice01WorksheetAvailable())
+      return openPractice01Worksheet(id,documentId,gen);
     let stage='unknown';
     if(!continueRoundTwo&&documentId){
       try {
