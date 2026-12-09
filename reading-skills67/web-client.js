@@ -122,7 +122,8 @@
   function saveBackup(){try{localStorage.setItem(backupKey,JSON.stringify(pending));}catch{state.error='Không lưu được bản dự phòng trên thiết bị.';}}
   function schedule(source){
     if(access?.teacher||blocked)return false;
-    pending={body:bodyOf(source),mutationId:crypto.randomUUID(),baseRevision:revision,runNo};state.status='dirty';state.error=null;saveBackup();
+    pending={body:bodyOf(source),mutationId:crypto.randomUUID(),baseRevision:revision,runNo,
+      ...(contentRevisions.size>1?{contentVersion:content.version}:{})};state.status='dirty';state.error=null;saveBackup();
     emit();clearTimeout(timer);timer=setTimeout(()=>flush().catch(()=>{}),500);return false;
   }
   async function flush(){
@@ -131,7 +132,8 @@
     if(state.conflict)throw Object.assign(new Error('Bản máy chủ đã thay đổi. Giữ bản đang viết và đối chiếu trước khi ghi tiếp.'),{code:'DRAFT_REVISION_CONFLICT'});
     if(!pending)return;
     const operation=pending;operation.baseRevision=revision;saveBackup();
-    const wire={body:operation.body,mutationId:operation.mutationId,baseRevision:operation.baseRevision};
+    const wire={body:operation.body,mutationId:operation.mutationId,baseRevision:operation.baseRevision,
+      ...(operation.contentVersion?{contentVersion:operation.contentVersion}:{})};
     if(draftByteLength(wire)>draftByteLimit){
       state.status='error';state.error=largeDraftMessage;emit();
       throw Object.assign(new Error(largeDraftMessage),{code:'DRAFT_TOO_LARGE'});
@@ -158,33 +160,47 @@
         if(pending===operation){pending=null;localStorage.removeItem(backupKey);state.status='saved';}
         else{pending.baseRevision=revision;saveBackup();state.status='dirty';}
         state.error=null;emit();refreshHomework();return value;
-      }catch(error){state.status='error';state.error=error.code||error.message;state.conflict=error.code==='DRAFT_REVISION_CONFLICT';emit();throw error;}
+      }catch(error){state.status='error';state.error=error.code||error.message;state.conflict=['DRAFT_REVISION_CONFLICT','LESSON_VERSION_CHANGED'].includes(error.code);emit();throw error;}
     })();
     try{await processing;}finally{processing=null;}
     if(pending)return flush();
   }
+  const contentRevisions=new Map();
+  function cacheContents(lesson){
+    contentRevisions.clear();
+    for(const entry of [lesson.content,lesson.alternateContent]){
+      if(entry?.code===lesson.content.code&&entry.version)contentRevisions.set(entry.version,entry);
+    }
+  }
+  function contentFor(version){
+    if(!version)return content;
+    const view=contentRevisions.get(version);
+    if(!view)throw new Error('Chưa tải được phiên bản của lượt này. Hãy tải lại trang.');
+    return view;
+  }
   async function initialize(){
     access=await window.Reading67Access?.open();
-    if(access?.teacher){const w=access.work;identity=w.identity;content=w.content;revision=w.draft.revision;runNo=w.draft.runNo||1;state.savedAt=w.draft.savedAt;state.status='saved';initialHistory=w;refreshHomework();return {content,identity,draft:w.draft,history:w.attempts,teacher:true,config:access.config};}
+    if(access?.teacher){const w=access.work;identity=w.identity;cacheContents(w);content=w.content;revision=w.draft.revision;runNo=w.draft.runNo||1;state.savedAt=w.draft.savedAt;state.status='saved';initialHistory=w;refreshHomework();return {content,identity,draft:w.draft,history:w.attempts,teacher:true,config:access.config};}
     let lesson;
     try{lesson=await request(prefix+'/lesson',{},false);}catch(error){if(error.status!==401||!access?.legacy)throw error;await request('/_preview/session',json('POST',{person:'A'}));lesson=await request(prefix+'/lesson');}
-    identity=lesson.identity;content=lesson.content;
-    backupKey='reading67-web-backup:'+identity.ownerId+':'+(['tfng','green-roofs','matching_people','sentence_completion'].includes(content.type)?identity.courseId+':':'')+content.code+':'+content.version;
+    identity=lesson.identity;cacheContents(lesson);content=lesson.content;
+    backupKey='reading67-web-backup:'+identity.ownerId+':'+(['tfng','green-roofs','matching_people','sentence_completion'].includes(content.type)?identity.courseId+':':'')+content.code+':'+(lesson.storageVersion||content.version);
     submitKey=backupKey+':submit';
     const [draftReceipt,history]=await Promise.all([request(prefix+'/draft'),request(prefix+'/attempts')]);
     const {readingJournal,...draft}=draftReceipt;
+    content=contentFor(draft.contentVersion);
     revision=draft.revision;runNo=draft.runNo||1;initialHistory=history;state.savedAt=draft.savedAt;state.completeness=draft.completeness;state.status='saved';
     bindJournal(readingJournal);
     let restored=false;
     try{const backup=JSON.parse(localStorage.getItem(backupKey)||'null');
-      if(backup?.body&&backup.baseRevision===revision&&(backup.runNo===undefined||backup.runNo===runNo)){pending=backup;draft.body=backup.body;state.status='dirty';restored=true;}
+      if(backup?.body&&backup.baseRevision===revision&&(backup.runNo===undefined||backup.runNo===runNo)){pending=contentRevisions.size>1?{...backup,contentVersion:content.version}:backup;draft.body=backup.body;state.status='dirty';restored=true;}
       else if(backup?.body&&JSON.stringify(backup.body)!==JSON.stringify(draft.body)){
         // Preserve the unsent revision if an edit starts a new local draft.
         localStorage.setItem(backupKey+':conflict',JSON.stringify(backup));
         state.error='Có bản chưa lưu trên thiết bị cần đối chiếu.';
       }
     }catch{}
-    emit();refreshHomework();return {content,identity,draft,history:history.attempts,restored,config:access?.config};
+    emit();refreshHomework();return {content,identity,draft,history:history.attempts,restored,config:access?.config,learningSupport:lesson.learningSupport};
   }
   async function submit(){
     await flush();let remembered;
@@ -207,7 +223,15 @@
   }
   async function changePerson(person){await flush();stopPoll();closeObservation();bindJournal(null);await request('/_preview/session',json('POST',{person}));location.href=location.pathname+'?server=1';}
   async function getDraft(){
-    const {readingJournal,...value}=access?.teacher?(await request(prefix+window.Reading67Access.teacherPath)).draft:await request(prefix+'/draft');
+    let receipt;
+    if(access?.teacher){
+      const work=await request(prefix+window.Reading67Access.teacherPath);
+      cacheContents(work);
+      content=work.content;
+      receipt=work.draft;
+    }else receipt=await request(prefix+'/draft');
+    const {readingJournal,...value}=receipt;
+    content=contentFor(value.contentVersion);
     revision=value.revision;runNo=value.runNo||runNo;state.savedAt=value.savedAt;state.completeness=value.completeness;
     if(!access?.teacher)bindJournal(readingJournal);return value;
   }
@@ -224,5 +248,5 @@
     if(!observer&&!observerStarting)restartObservation();
     return ()=>{if(practiceWatch===watch)practiceWatch=null;};
   }
-  window.ReadingServerClient={initialize,schedule,flush,submit,getAttempt,getDraft,getHistory,historyDetail,poll,stopPoll,changePerson,changeIdentity,reset,practice,savePractice,watchPractice,annotationFits,state,get identity(){return identity;},get revision(){return revision;},get runNo(){return runNo;},get initialHistory(){return initialHistory;},get access(){return access;}};
+  window.ReadingServerClient={initialize,schedule,flush,submit,getAttempt,getDraft,getHistory,historyDetail,poll,stopPoll,changePerson,changeIdentity,reset,practice,savePractice,watchPractice,annotationFits,contentFor,state,get identity(){return identity;},get revision(){return revision;},get runNo(){return runNo;},get initialHistory(){return initialHistory;},get access(){return access;}};
 }());

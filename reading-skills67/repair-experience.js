@@ -36,6 +36,7 @@
  function next(){move(1);}
  function previous(){move(-1);}
  function targetLabel(id,content){
+  if(content.version==='materials-mi-nen-l1-20261209-v2')return content.targets.find(t=>t.id===id)?.label||'Phần trả lời';
   if(['tfng','green-roofs','matching_headings','matching_people','sentence_completion'].includes(content.type))return content.targets.find(t=>t.id===id)?.label||'Phần trả lời';
   const paragraph=content.paragraphs.find(p=>p.target===id);if(paragraph)return 'Nén cấp 1 đoạn '+paragraph.id;
   const question=content.questions.find(q=>Object.values(q.targets).includes(id));
