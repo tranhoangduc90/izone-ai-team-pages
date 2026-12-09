@@ -200,7 +200,7 @@
         state.error='Có bản chưa lưu trên thiết bị cần đối chiếu.';
       }
     }catch{}
-    emit();refreshHomework();return {content,identity,draft,history:history.attempts,restored,config:access?.config};
+    emit();refreshHomework();return {content,identity,draft,history:history.attempts,restored,config:access?.config,learningSupport:lesson.learningSupport};
   }
   async function submit(){
     await flush();let remembered;

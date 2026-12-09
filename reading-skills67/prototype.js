@@ -43,6 +43,11 @@ const panePositions = {passage: 0, questions: 0};
 const statusNames = {correct: 'Đúng', partial: 'Đúng một phần', incorrect: 'Cần sửa', blank: 'Bỏ trống'};
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const e = escapeHtml;
+const materialsSupport=()=>window.MaterialsLearningSupport;
+function materialsArticleHtml(key,text,paragraph=false){
+  if(materialsSupport())return materialsSupport().sourceHtml(key,text,paragraph);
+  return paragraph?text.split('\n\n').map(line=>'<p>'+e(line)+'</p>').join(''):e(text);
+}
 function newState(){ return {id:crypto.randomUUID(), answers:{}, flags:[], annotations:[], notes:'', status:'draft', savedAt:null}; }
 function readStorage(){
   try {const stored=JSON.parse(draftStorage.getItem(storageKey)||'null');history=stored?.history||[];return stored?.draft||newState();}
@@ -92,10 +97,10 @@ function field(id,label,kind){
   const dom='answer-'+id.replaceAll('.','-');
   return `<div class="answer-field ${kind==='paragraph'?'field-paragraph':''}" data-field="${e(id)}"><label for="${dom}">${e(label)}<span class="field-indicator" data-indicator="${e(id)}">${value?'Đã điền':'Chưa điền'}</span></label><textarea id="${dom}" data-target="${e(id)}" rows="${kind==='radar'?2:3}" placeholder="${kind==='radar'?(materialsV2()?'Viết gọn thông tin cần tìm…':'[Loại thông tin] Đối tượng : Đặc điểm…'):(materialsV2()?'Viết bản cô đọng…':'Viết bản nén của bạn…')}" ${writable()?'':'readonly'}>${e(value)}</textarea>${feedbackHtml(id)}</div>`;
 }
-function paragraphHtml(p){return `<section class="passage-block" id="paragraph-${p.id}"><div class="paragraph-heading"><span class="paragraph-letter cbt-paragraph-label">${p.id}</span><h3>ĐOẠN ${p.id}</h3></div><div class="passage-text cbt-reading-passage" data-annotation-root-key="materials-paragraph-${p.id}" data-question-numbers="1 2 3 4">${p.text.split('\n\n').map(t=>`<p>${e(t)}</p>`).join('')}</div>${field(p.target,materialsV2()?`Cô đọng đoạn ${p.id}`:`Nén cấp 1 đoạn ${p.id}`,'paragraph')}</section>`;}
+function paragraphHtml(p){return `<section class="passage-block" id="paragraph-${p.id}"><div class="paragraph-heading"><span class="paragraph-letter cbt-paragraph-label">${p.id}</span><h3>ĐOẠN ${p.id}</h3></div><div class="passage-text cbt-reading-passage" data-annotation-root-key="materials-paragraph-${p.id}" data-question-numbers="1 2 3 4">${materialsArticleHtml(p.id,p.text,true)}</div>${field(p.target,materialsV2()?`Cô đọng đoạn ${p.id}`:`Nén cấp 1 đoạn ${p.id}`,'paragraph')}</section>`;}
 function questionHtml(q){
   const flagged=state.flags.includes(q.number),val=state.answers[q.targets.section]||'';
-  return `<section class="question-block" id="question-${q.number}" data-question-number="${q.number}"><div class="question-top"><span class="question-number cbt-question-number">${q.number}</span><p class="question-text cbt-reading-questions" data-annotation-root-key="materials-question-${q.number}" data-question-number="${q.number}">${e(q.text)}</p><button class="flag-button" data-flag="${q.number}" aria-label="Đánh dấu câu ${q.number}" aria-pressed="${flagged}" ${writable()?'':'disabled'}>⚑</button></div><div class="answer-field"><details class="question-method"><summary>${materialsV2()?'Gợi ý cô đọng':'Gợi ý nén câu hỏi'}</summary><div class="source-hint">${e(q.hint)}</div></details></div>${field(q.targets.radar,materialsV2()?'Cô đọng thông tin cần tìm':'Nén câu hỏi','radar')}${materialsV2()?'':field(q.targets.evidence_l1,'Nén cấp 1 câu dẫn chứng','evidence')}<div class="selection-field"><label for="answer-${q.targets.section.replaceAll('.','-')}">Đoạn chứa thông tin</label><select id="answer-${q.targets.section.replaceAll('.','-')}" data-target="${e(q.targets.section)}" ${writable()?'':'disabled'}><option value="">Chọn…</option>${'ABCDEFGH'.split('').map(l=>`<option value="${l}" ${val===l?'selected':''}>Đoạn ${l}</option>`).join('')}</select></div><button class="quiet jump-selected" data-view-selected="${q.number}" ${val?'':'hidden'}>Xem đoạn đã chọn ↗</button>${feedbackHtml(q.targets.section)}${materialsV2()?field(q.targets.evidence_l1,'Cô đọng câu chứa thông tin','evidence'):''}</section>`;
+  return `<section class="question-block" id="question-${q.number}" data-question-number="${q.number}"><div class="question-top"><span class="question-number cbt-question-number">${q.number}</span><p class="question-text cbt-reading-questions" data-annotation-root-key="materials-question-${q.number}" data-question-number="${q.number}">${materialsArticleHtml('Q'+q.number,q.text)}</p><button class="flag-button" data-flag="${q.number}" aria-label="Đánh dấu câu ${q.number}" aria-pressed="${flagged}" ${writable()?'':'disabled'}>⚑</button></div><div class="answer-field"><details class="question-method"><summary>${materialsV2()?'Gợi ý cô đọng':'Gợi ý nén câu hỏi'}</summary><div class="source-hint">${e(q.hint)}</div></details></div>${field(q.targets.radar,materialsV2()?'Cô đọng thông tin cần tìm':'Nén câu hỏi','radar')}${materialsV2()?'':field(q.targets.evidence_l1,'Nén cấp 1 câu dẫn chứng','evidence')}<div class="selection-field"><label for="answer-${q.targets.section.replaceAll('.','-')}">Đoạn chứa thông tin</label><select id="answer-${q.targets.section.replaceAll('.','-')}" data-target="${e(q.targets.section)}" ${writable()?'':'disabled'}><option value="">Chọn…</option>${'ABCDEFGH'.split('').map(l=>`<option value="${l}" ${val===l?'selected':''}>Đoạn ${l}</option>`).join('')}</select></div><button class="quiet jump-selected" data-view-selected="${q.number}" ${val?'':'hidden'}>Xem đoạn đã chọn ↗</button>${feedbackHtml(q.targets.section)}${materialsV2()?field(q.targets.evidence_l1,'Cô đọng câu chứa thông tin','evidence'):''}</section>`;
 }
 function summaryHtml(){
   if(!isResult())return '';
@@ -116,7 +121,7 @@ function render(){
   app.removeAttribute('aria-busy');
   document.querySelector('#scenario').value=scenario==='sample-current'?'draft':scenario;
   updateProgress();
-  if(serverMode)adaptServerScreen();
+  if(serverMode){adaptServerScreen();materialsSupport()?.decorate(app,teacher);}
   if(serverMode)window.ReadingMaterialsExperience?.decorate();
   if(serverMode&&headings())window.ReadingSharePractice?.bind({content,teacher,client:serverClient,attemptId:state.serverAttempt?.attemptId,readonly:teacher||state.status!=='draft'});
   document.querySelectorAll('textarea[data-target]').forEach(autoGrow);
@@ -372,7 +377,12 @@ async function bootstrap(){
         draftRevision:()=>serverClient.revision,runNo:()=>serverClient.runNo,fetchAttempt:id=>serverClient.getAttempt(id),identity:()=>serverClient.identity,
         openAttempt:async id=>{closeModal();trackServerAttempt(await serverClient.getAttempt(id));},edit:()=>serverAction('repair-edit'),
         explain:(id,attempt)=>{state.feedback=attempt.result.feedback;fixture={answers:Object.fromEntries(content.targets.map(t=>[t.id,attempt.result.feedback[t.id]?.modelAnswer||'']))};explanationFor(id);},
-        modal:showModal,close:closeModal,jump:jumpRepairField,flush:()=>serverClient.flush(),toast});render();
+        modal:showModal,close:closeModal,jump:jumpRepairField,flush:()=>serverClient.flush(),toast});
+      const support=materialsSupport();
+      support?.configure({bundle:loaded.learningSupport,identity:loaded.identity,content,teacher,
+        openMain:()=>{render();focusHistoryDestination();}});
+      if(!loaded.restored&&support?.showEntry({draft:loaded.draft,history:loaded.history}))return;
+      render();
       if(loaded.restored){toast('Đã khôi phục bản chưa gửi từ thiết bị; đang lưu lên máy chủ.');serverClient.flush().catch(()=>{});}
       const matchingLink=teacher||(!query.get('studentRef')||query.get('studentRef')===loaded.identity.ownerId)&&(!query.get('classId')||query.get('classId')===loaded.identity.courseId);
       const requested=matchingLink&&(query.get('attemptId')||query.get('attempt'))||(loaded.config?.demo&&query.get('demoReview')==='1'&&query.get('view')!=='draft'?loaded.history.find(a=>a.status==='done')?.attemptId:null);
@@ -521,6 +531,7 @@ window.addEventListener('reading67:server-state',()=>{if(serverMode&&content&&st
 window.addEventListener('reading67:practice-lock',()=>{if(content&&state&&document.body.hasAttribute('data-submit-progress'))updateProgressLabel(completed());});
 function showAccessRevoked(){
   if(!serverMode||!content)return;
+  materialsSupport()?.clear();
   if(modal.open)modal.close();if(explanation.open)explanation.close();
   app.innerHTML='<section class="access-card"><h1>Cần kiểm tra lại quyền truy cập</h1><p>Bản đã lưu vẫn ở trên máy chủ. Phần chưa lưu được giữ trên thiết bị này.</p><p>Hãy mở lại link Homework hoặc tải lại để đăng nhập và kiểm quyền lớp.</p><button type="button" class="primary" id="reading-recheck-access">Tải lại để kiểm quyền</button></section>';
   document.querySelector('#reading-recheck-access').onclick=()=>location.reload();
