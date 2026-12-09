@@ -267,3 +267,7 @@ mark.teacher-highlight{background:#ffeb97;color:inherit;box-decoration-break:clo
 
 .editor-card .writing-area--intro { min-height: 6rem; }
 #essay-body2 { min-height: 10rem; }
+
+/* The Q51 Writing result mounts the Term Test shell only on its scoped result route. */
+body:has(#app > [data-q51-k67]) > .site-header,body:has(#app > [data-q51-k67]) > footer{display:none}
+body:has(#app > [data-q51-k67]) #app{display:block;margin:0;padding:0;width:100%;max-width:none}
