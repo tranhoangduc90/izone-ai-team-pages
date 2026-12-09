@@ -292,3 +292,11 @@ body:has(#app > [data-q51-k67]) #app{display:block;margin:0;padding:0;width:100%
   .q51-intro-actions{display:grid;justify-content:stretch}
   .q51-intro-actions button{width:100%}
 }
+
+.q51-worksheet-frame {
+  display: block;
+  width: 100%;
+  min-height: 560px;
+  border: 0;
+  background: #f4f6f8;
+}
