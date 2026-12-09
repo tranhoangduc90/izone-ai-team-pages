@@ -1,5 +1,5 @@
 import runtime from './runtime-config.js?v=20261111-student-entry-r2&q51=1';
-import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?v=20261206-fast-food-cta&q51=3&googlebudget=1';
+import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?v=20261206-fast-food-cta&q51=3&googlebudget=1&q51Results=1';
 import {setupRichReview} from './rich-review.js';
 import {mountIntegratedReview,equalReview} from './integrated-review.js?v=20261208-feedback-notation';
 import {basicSubmissionError} from './submission-check.js';
@@ -109,10 +109,7 @@ async function loginView(options={}) {
     catch (e) { $('#login-error').innerHTML = `<p class="error-panel">${esc(e.message)}</p>`; $('#login').disabled = false; }
   };
 }
-async function showPractice01RoundOne(query){
-  const gen=generation,assignmentId=query.get('assignment'),documentId=query.get('documentId');
-  const {roundOne,roundTwoSubmitted}=await api('/q51/round-one?'+new URLSearchParams({assignmentId,documentId,view:'result'}));
-  if(gen!==generation)return;
+function renderLegacyPractice01RoundOne({roundOne,roundTwoSubmitted}) {
   const link=new URL(location.href);
   link.searchParams.set('mode','student');
   link.searchParams.set('q51View','continue');
@@ -135,6 +132,82 @@ async function showPractice01RoundOne(query){
     esc(Number(grade.criteria[key]).toFixed(1))+'</dd>').join('')+'</dl><p>'+esc(grade.feedback)+'</p>':'';
   $('#app').innerHTML='<section class="card"><h1>Kết quả Writing · Lượt 1</h1>'+continueHtml+
     '<p role="status">'+esc(summary)+'</p>'+details+'</section>';
+}
+
+let q51ResultStyles;
+function loadQ51ResultStyles(){
+  if(!q51ResultStyles)q51ResultStyles=new Promise((resolve,reject)=>{
+    const link=document.createElement('link');
+    link.rel='stylesheet';
+    link.href=new URL('./q51-term1-writing-result.css?v=1',import.meta.url);
+    link.onload=resolve;
+    link.onerror=()=>{link.remove();q51ResultStyles=null;reject(Error('Chưa tải được giao diện bài chấm. Hãy tải lại trang.'));};
+    document.head.append(link);
+  });
+  return q51ResultStyles;
+}
+
+async function showPractice01RoundOne(query) {
+  const gen=generation,assignmentId=query.get('assignment'),documentId=query.get('documentId');
+  const path='/q51/round-one?'+new URLSearchParams({assignmentId,documentId,view:'result'});
+  const continueUrl=new URL(location.href);
+  continueUrl.searchParams.set('mode','student');
+  continueUrl.searchParams.set('q51View','continue');
+  const panel=document.createElement('section');
+  panel.className='card';
+  panel.innerHTML='<h1>Kết quả Writing · Lượt 1</h1><div id="q51-result-status" role="status"></div><div id="q51-result-review"></div><div id="q51-result-next"></div>';
+  const root=$('#app');
+  root.replaceChildren(panel);
+  const targetStatus=panel.querySelector('#q51-result-status'),review=panel.querySelector('#q51-result-review');
+  const next=panel.querySelector('#q51-result-next');
+  const active=()=>generation===gen&&panel.isConnected;
+  let lastState,shownDetail=false;
+  let initial=true;
+  async function render(){
+    let value;
+    try{value=await api(path);}
+    catch(error){
+      if(!active())return;
+      if(initial||[401,403].includes(error.status))throw error;
+      setTimeout(()=>void poll(),20000);
+      return;
+    }
+    if(!active())return;
+    if(value.termPagesResult!==true)return renderLegacyPractice01RoundOne(value);
+    initial=false;
+    const {roundOne,roundTwoSubmitted,prompt}=value;
+    const status=roundOne?.status;
+    const state=JSON.stringify([status,roundOne?.band,roundOne?.receipt?.receiptId,roundTwoSubmitted]);
+    if(state!==lastState){
+      lastState=state;
+      targetStatus.textContent=status==='scored'?'Task 2 · Band '+Number(roundOne.band).toFixed(1)
+        :status==='too_short'?'Bài viết quá ngắn để chấm theo tiêu chí.'
+        :status==='grading_failed'?'Đã nhận bài. Hiện chưa có điểm.'
+        :roundOne?'Đã nhận bài. Kết quả thường có sau 5–10 phút. Em có thể mở lại từ Docs để xem.':'Chưa có biên nhận nộp lượt 1.';
+      if(me.role==='student'&&roundOne&&!roundTwoSubmitted){
+        if(!next.firstChild){
+          next.innerHTML='<h2>Bài chưa hoàn thành · Còn lượt 2 bắt buộc</h2><a class="primary">Tiếp tục lượt 2</a>';
+          next.querySelector('a').href=continueUrl.href;
+        }
+      }else if(next.firstChild)next.replaceChildren();
+      if(status==='scored'&&!shownDetail&&roundOne.score?.writingGrade){
+        const [ui]=await Promise.all([import('./q51-term1-writing-result.js?v=1'),loadQ51ResultStyles()]);
+        if(!active())return;
+        const data=ui.practice01WritingPresentation(roundOne,prompt);
+        if(data){
+          review.replaceChildren(ui.practice01WritingCard(data,{openDetail:true}));
+          shownDetail=true;
+        }
+      }
+    }
+    if(roundOne&&status==='submitted'&&active())setTimeout(()=>void poll(),15000);
+  }
+  async function poll(){
+    if(!active())return;
+    try{await render();}
+    catch(error){if(active())targetStatus.textContent=error.message;}
+  }
+  await render();
 }
 
 async function home() {

@@ -67,7 +67,8 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
     try{localStorage.setItem(scopedMemoryKey,id.ownerId);}
     catch{onWarning('Đã vào đúng bài; chưa lưu được tên cho lần sau.');}
   }
-  const requiresAssignedTeacher=()=>intent==='teacher'&&query.get('workspace')==='k67'&&query.has('submission');
+  const requiresAssignedTeacher=()=>intent==='teacher'&&(
+    (q51DocsEntry()&&q51View==='result')||(query.get('workspace')==='k67'&&query.has('submission')));
   function headers(){return {...(!teacherIntent()?{'X-HW-Student':'1'}:{}),...(!teacherIntent()&&token?{Authorization:'Bearer '+token}:{}),...(!teacherIntent()&&context?{'X-HW-Document':context.documentId,'X-HW-Assignment':context.assignmentId}:{})};}
   async function raw(route,body,method=body===undefined?'GET':'POST'){
     const stamp=epoch;let response;
@@ -84,8 +85,10 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
     if(q51DocsEntry()){
       u.searchParams.set('documentId',context.documentId);
       u.searchParams.set('assignment',context.assignmentId);
-      if(q51View)u.searchParams.set('q51View',q51View);
+      if(q51View&&(!teacherIntent()||q51View==='result'))u.searchParams.set('q51View',q51View);
     }
+    if(teacherIntent()&&query.has('submission')&&!u.searchParams.has('submission'))
+      u.searchParams.set('submission',query.get('submission'));
     return u;
   }
   function cached(){try{return JSON.parse(sessionStorage.getItem(storageKey)||'null');}catch{return null;}}
@@ -117,16 +120,18 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
     publicConfig=await raw('/access/config');if(stamp!==epoch)throw changed();
     if(publicConfig.version!==1||publicConfig.product!=='homework-writing-5667-local'||publicConfig.mode!=='online'||publicConfig.teacherConsumer!=='homeworkwriting')throw Error('Máy chủ chưa bật đúng điểm nối Homework online.');
     if(teacherIntent())return openTeacher(root,stamp);
-    if(q51DocsEntry()){
-      if(publicConfig.practice01NamePicker!==true||publicConfig.privateDocsEntry!==true)return studentGoogle(root,stamp);
+    const q51=q51DocsEntry();
+    if(q51&&(publicConfig.practice01NamePicker!==true||publicConfig.privateDocsEntry!==true))
+      return studentGoogle(root,stamp);
+    const fresh=forceChoose||new URLSearchParams(location.search).has('fresh'),saved=cached();
+    const sameDocument=(!saved?.entry&&!context)||context&&saved?.entry?.documentId===context.documentId&&saved?.entry?.assignmentId===context.assignmentId;let rejected=false;
+    if(!fresh&&sameDocument&&(!q51||q51View)&&/^[\w-]{43}$/.test(saved?.token||'')){
+      token=saved.token;try{const session=await raw('/session');if(stamp!==epoch)throw changed();if(session.person?.role!=='student'||session.person.id!==saved.person?.id)throw Object.assign(Error('Phiên chưa đúng người đã ghim.'),{status:401});return completeStudent({...session,token,identity:saved.identity},stamp);}catch(e){token='';if(![401,403].includes(e.status))throw e;rejected=true;}
+    }
+    if(q51){
       const selection=await raw('/access/student/link',{});
       if(stamp!==epoch)throw changed();
       return chooseStudent(root,stamp,selection);
-    }
-    const fresh=forceChoose||new URLSearchParams(location.search).has('fresh'),saved=cached();
-    const sameDocument=(!saved?.entry&&!context)||context&&saved?.entry?.documentId===context.documentId&&saved?.entry?.assignmentId===context.assignmentId;let rejected=false;
-    if(!fresh&&sameDocument&&/^[\w-]{43}$/.test(saved?.token||'')){
-      token=saved.token;try{const session=await raw('/session');if(stamp!==epoch)throw changed();if(session.person?.role!=='student'||session.person.id!==saved.person?.id)throw Object.assign(Error('Phiên chưa đúng người đã ghim.'),{status:401});return completeStudent({...session,token,identity:saved.identity},stamp);}catch(e){token='';if(![401,403].includes(e.status))throw e;rejected=true;}
     }
     if(context&&publicConfig.privateDocsEntry){
       const value=await raw('/access/student/link',{});
@@ -259,7 +264,8 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
   }
   async function openTeacher(root,stamp){
     const sso=await sdk();if(stamp!==epoch)throw changed();
-    if(!q51DocsEntry()){
+    const fresh=new URLSearchParams(location.search).has('fresh');
+    if(!fresh){
       const restored=await sso.restore('homeworkwriting');if(stamp!==epoch)throw changed();
       if(restored){try{return await teacherSession(stamp);}catch(e){if(e.status!==401&&!(requiresAssignedTeacher()&&e.status===403))throw e;}}
     }
