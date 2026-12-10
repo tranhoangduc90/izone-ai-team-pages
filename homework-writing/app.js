@@ -705,9 +705,11 @@ async function recoverReceipt() {
 async function submitDraft() {
   if (working) return; working = true;
   const gen = generation;
+  let phase = 'save';
   const button = $('#submit'); button.disabled = true;
   try {
     await handoutEditor?.flush();await saveDraft(); if (gen !== generation || !model) return; const m = model;
+    phase = 'prepare';
     const conclusion=$('#essay-conclusion');
     const missing=conclusion&&[$('#essay'),$('#essay-body2'),conclusion].find(field=>!field.value.trim());
     if(missing){
@@ -731,8 +733,11 @@ async function submitDraft() {
       if(guidedWritingExperience(m.state.assignment))m.pendingSubmit.outlineSessionRef=m.confirmedOutline?.sourceSessionRef;
     }
     await persist();
+    if (gen !== generation || model !== m) return;
+    phase = 'submit';
     await api('/student/assignments/' + encodeURIComponent(m.id) + (m.kind === 'revision' ? '/revision' : '/submit'), m.pendingSubmit);
     if (gen !== generation || model !== m) return;
+    phase = 'refresh';
     m.pendingSubmit = null; await persist();
     const compact = lesson3Experience(m.state.assignment);
     if (!compact) notice(m.kind === 'revision' ? 'Đã nhận bản sửa của em.' : 'Đã nhận bài hợp lệ và xếp hàng chấm.');
@@ -744,7 +749,8 @@ async function submitDraft() {
       location.assign(linkedHandoutUrl(model.id,new URLSearchParams(location.search).get('documentId')));
       return;
     }
-    if (e.network) e.message = 'Chưa xác nhận được kết quả nộp. Em giữ nguyên nội dung và dùng Cập nhật trạng thái để kiểm tra.';
+    if (e.network && phase === 'save') e.message = 'Bài chưa được gửi. Chưa xác nhận lưu nháp. Em giữ nguyên nội dung, thử lưu lại rồi mới nộp.';
+    if (e.network && phase === 'submit') e.message = 'Chưa xác nhận được kết quả nộp. Em giữ nguyên nội dung và dùng Cập nhật trạng thái để kiểm tra.';
     throw e;
   } finally { working = false; if (document.contains(button)) button.disabled = false; }
 }
