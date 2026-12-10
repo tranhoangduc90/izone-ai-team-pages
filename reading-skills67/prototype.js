@@ -184,7 +184,18 @@ function jumpTo(kind,value){
     target?.classList.remove('highlight-arrival');requestAnimationFrame(()=>target?.classList.add('highlight-arrival'));
   });
 }
-function jumpField(id){if(content.type==='matching_people')return jumpRepairField(id);const t=content.targets.find(t=>t.id===id);if(!t)return;jumpTo(t.paragraph?'paragraph':'question',t.paragraph||t.question);setTimeout(()=>document.querySelector('[data-target="'+id+'"]')?.focus({preventScroll:true}),40);}
+function jumpField(id){
+  if(content.type==='matching_people')return jumpRepairField(id);
+  const target=content.targets.find(item=>item.id===id);
+  if(!target)return;
+  jumpTo(target.paragraph?'paragraph':'question',target.paragraph||target.question);
+  setTimeout(()=>{
+    const input=document.querySelector('[data-target="'+id+'"]');
+    if(!input)return;
+    if(serverMode&&content.type==='green-roofs')input.scrollIntoView({block:'center',behavior:'instant'});
+    input.focus({preventScroll:true});
+  },40);
+}
 // Đi đúng ô, kể cả ô dưới cùng của câu hỏi và select chỉ xem; không sửa giá trị.
 function jumpRepairField(id){
   const paragraph=content.paragraphs.find(p=>p.target===id||headings()&&p.id===content.targets.find(t=>t.id===id)?.paragraph||Object.values(p.targets||{}).includes(id));
@@ -461,7 +472,7 @@ async function serverGrade(){
     trackServerAttempt(await serverClient.submit(),{announce:true});
   }catch(error){
     if(button)button.disabled=false;
-    if(!writable())return;
+    if(!writable()||error.staleSubmitGate)return;
     if(error.status===422&&error.code==='BELOW_COMPLETION_THRESHOLD'){
       if(error.reviewCurrentDraft&&content.targets.some(target=>!filled(target)))review();
       else toast('Máy chủ báo chưa đủ số mục. Kiểm tra bản nháp đã lưu trước khi thử nộp lại.');
