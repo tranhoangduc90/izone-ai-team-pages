@@ -162,7 +162,7 @@ function showActivity(label,busy=true,onRetry){
  return ()=>{if(host.parentNode===toast){toast.replaceChildren();delete toast.dataset.gradingActivity;toast.hidden=true;}};
 }
 function notify(message){const t=document.querySelector('#toast');delete t.dataset.gradingActivity;t.textContent=message;t.hidden=false;clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>t.hidden=true,4000);}
-function footer(){return `<footer class="page-footer">IZONE · Listening thực chiến · Buổi ${LESSON?.lesson||8}</footer>`;}
+function footer(){return `<footer class="page-footer">IZONE · Listening thực chiến · Buổi ${LESSON?.lesson||8}${annotationBackup()?textBtn('Xem Highlight/Note đã sao lưu','show-annotation-backup'):''}</footer>`;}
 courseIdentity.subscribe(()=>{if(identity)notify('Người đã nhớ ở tab khác vừa đổi. Bài tại đây vẫn giữ nguyên người và nháp.');});
 async function loginSelected(id,classCode,{selection=null,remember=true}={}){
  const context=selection?courseIdentity.automaticContext(selection):courseIdentity.prepare(id,sharedEntry?CLASSES.find(c=>c.id===classCode)?.classCode:classCode);
@@ -211,6 +211,18 @@ async function changeStudent(){
 }
 function completionCopy(a){const first=record()?.firstCompleted;return a.no===1?'Hoàn thành ngay từ lần đầu.':first&&first!==a.no?`Kết quả lượt luyện lại số ${a.no} · Lần hoàn thành đầu tiên: lượt ${first}.`:`Hoàn thành sau ${a.no-1} lần reset · Kết quả của lần làm bài số ${a.no}.`;}
 function identityBar(){return `<div class="identity-bar"><span><strong>${escape(identity?.name)}</strong> <span>· Lớp ${escape(identity?.classCode)}</span></span>${textBtn('Đổi người học','change-student')}</div>`;}
+const MAX_DRAFT_BYTES=512*1024;
+let annotationLimit=100;
+const jsonBytes=value=>new TextEncoder().encode(JSON.stringify(value)).length;
+const annotationBackupKey=()=>`${cacheKey()}:annotations:${current()?.id}`;
+function annotationBackup(){
+ try{return JSON.parse(localStorage.getItem(annotationBackupKey()));}catch{return null;}
+}
+function showAnnotationBackup(){
+ const items=annotationBackup()?.snapshot?.annotations;
+ if(!Array.isArray(items))return;
+ openModal('Highlight/Note đã sao lưu',`<ol>${items.map(item=>`<li>${escape(item.quote)}${item.note?' · '+escape(item.note):''}</li>`).join('')}</ol>`,'Đóng',()=>{});
+}
 function cacheKey(){return `listening-practice67-draft:${identity?.bindingId}`;}
 function snapshot(){const a=current();return{phase:a.phase||'listening',audioPosition:a.audioPosition||0,answers:a.answers,flags:a.flags,notes:a.notes,annotations:a.annotations,scroll:a.scroll,activeQuestion:a.activeQuestion,tab:a.tab,mobilePane:a.mobilePane||'passage',notesOpen:!!a.notesOpen,highlighted:a.highlighted,sequence:a.sequence,activeMs:Math.round(activeMs)};}
 function persist(schedule=true){
@@ -225,6 +237,7 @@ function apply(response,{preserve=false}={}){
  response=expandPracticeHistory(response,{identity,attempts:record()?.attempts});
  for(const attempt of response.attempts||[])if(attempt.detailsLoaded===false)resultCache.delete(attempt.id);
  serverCapabilities=response.capabilities||{};
+ if(Number.isSafeInteger(response.annotationLimit)&&response.annotationLimit>0)annotationLimit=response.annotationLimit;
  setAuthoredLesson(response.lesson);
  identity=response.identity;studentId=identity.studentRef;checkpointKey=cacheKey();
  const local=current();db.students[studentId]={attempts:response.attempts,events:response.events,firstCompleted:response.firstCompleted};
@@ -389,8 +402,40 @@ function resume(){
  if(pendingOperation){perform(pendingOperation.action,pendingOperation.payload);return;}
  const a=current();if(!a)return begin();
  let recovery;
- try{const local=JSON.parse(localStorage.getItem(cacheKey()));if(local?.attemptId===a.id&&local.lease&&local.snapshot.sequence>=a.sequence)recovery={snapshot:local.snapshot,lease:local.lease};}catch{}
+ try{const local=JSON.parse(localStorage.getItem(cacheKey()));
+  if(local?.attemptId===a.id&&local.lease&&local.lease.id===a.leaseId&&local.snapshot.sequence>=a.sequence){
+   recovery={snapshot:local.snapshot,lease:local.lease};
+   if(!fitsRecovery(a.id,recovery)){
+    reviewRecoveryAnnotations(a.id,local);
+    return;
+   }
+  }
+ }catch{}
  perform('resume',{attemptId:a.id,owner:TAB,...(recovery?{recovery}:{})});
+}
+function fitsRecovery(attemptId,recovery){
+ return recovery.snapshot.annotations.length<=annotationLimit&&
+  jsonBytes({attemptId,operationId:attemptId,owner:TAB,recovery})<=MAX_DRAFT_BYTES;
+}
+function reviewRecoveryAnnotations(attemptId,local){
+ const annotations=local.snapshot.annotations;
+ const choices=annotations.map((item,index)=>`<li><label><input type="checkbox" value="${index}" ${index<annotationLimit?'checked':''}> ${escape(item.quote)}${item.note?' · '+escape(item.note):''}</label></li>`).join('');
+ let recovery;
+ openModal('Chọn Highlight/Note để tiếp tục',`<p>Chọn tối đa ${annotationLimit} mục vừa dung lượng gửi. Đáp án và lượt làm được giữ. Bản Highlight/Note đầy đủ sẽ được lưu trên thiết bị.</p><p role="status" data-recovery-status></p><ol>${choices}</ol>`,'Tiếp tục lần '+current().no,()=>{
+  if(current()?.id!==attemptId||!recovery)return;
+  try{localStorage.setItem(annotationBackupKey(),JSON.stringify(local));}
+  catch{notify('Chưa lưu được bản Highlight/Note đầy đủ. Hãy giữ nguyên tab này.');return;}
+  perform('resume',{attemptId,owner:TAB,recovery});
+ });
+ const update=()=>{
+  const items=Array.from(modal.querySelectorAll('input:checked'),input=>annotations[Number(input.value)]);
+  const candidate={lease:local.lease,snapshot:{...local.snapshot,sequence:local.snapshot.sequence+1,annotations:items}};
+  recovery=fitsRecovery(attemptId,candidate)?candidate:null;
+  modal.querySelector('[data-recovery-status]').textContent=`${items.length} mục đã chọn${recovery?'':' · hãy bỏ chọn thêm mục'}`;
+  modal.querySelector('[data-action="confirm-modal"]').disabled=!recovery;
+ };
+ modal.querySelector('ol').addEventListener('change',update);
+ update();
 }
 function pause(reason='manual',shouldRender=true){
  const a=current();if(!a||a.status!=='running'||a.owner!==TAB)return;
@@ -399,7 +444,10 @@ function pause(reason='manual',shouldRender=true){
  if(navigator.onLine)serial(async()=>{try{
   if(current()?.id!==input.attemptId||lease?.id!==input.lease.id)return;
   // Pulse trước đó có thể đã ACK trong hàng đợi; gửi nháp mới nhất cùng đúng lease.
-  input.snapshot=snapshot();const response=await request('/pause',input,false,true);
+  input.snapshot=snapshot();
+  const keepalive=reason==='hidden'||reason==='closed';
+  if(keepalive&&jsonBytes(input)>64*1024)return;
+  const response=await request('/pause',input,false,keepalive);
   if(current()?.id===input.attemptId&&lease?.id===input.lease.id){apply(response,{preserve:true});persist(false);if(current().status==='submitted')await loadResult(current().no);else if(current().progressRecovery&&shouldRender)navigate('resume');}
  }catch(e){notify(e.message);}});
  if(shouldRender&&!saveError)navigate('resume');
@@ -550,7 +598,7 @@ function exercise() {
     const a=current(); if(!a || a.status!=='running') { navigate(a?.status==='submitted'?`result?attempt=${a.no}`:'resume'); return; }
     recoveryNotice='';
     app.innerHTML=`<header class="topbar"><a class="design-brand" href="#docs"><img class="m170-logo" src="../shared/master170/assets/izone-logo-color.png" alt="IZONE — IELTS chiến lược" width="145" height="48"></a><h1>Listening thực chiến · Buổi ${LESSON?.lesson||8}</h1><details class="identity-options homework-options"><summary><span class="homework-student">${escape(student()?.name)} · </span>Lần ${a.no}</summary><div class="identity-options-body"><p>${escape(student()?.name)} · Lớp ${escape(identity?.classCode)}</p>${textBtn('Tạm dừng','pause')}${textBtn('Reset bài','request-reset')}<a href="#docs">Xem tài liệu bài tập ↗</a></div></details></header>
-    <div class="page-shell"><section id="readingView" class="panel test-panel cbt-test-form" data-design-pane="${a.mobilePane||'passage'}" aria-label="Bài Listening"><div class="cbt-semantic-stage questions-grid"><div class="cbt-semantic-pane"><div class="cbt-toolbar"><div class="cbt-test-heading"><div><h2>Listening - ${total()} câu</h2></div><div class="cbt-toolbar-controls"><nav class="cbt-part-nav" aria-label="Chuyển part Listening">${AuthoredUI.partNavHtml(LESSON,a.activeQuestion)}</nav><div class="cbt-text-size"><button type="button" class="cbt-tool-button" data-action="font-down" aria-label="Giảm cỡ chữ">A−</button><strong id="font-percent">${Math.round(fontSize/17*100)}%</strong><button type="button" class="cbt-tool-button" data-action="font-up" aria-label="Tăng cỡ chữ">A+</button></div><button type="button" class="cbt-tool-button" data-action="notes">Notes</button>${LESSON?.parts?.length?'<button type="button" class="cbt-tool-button" data-action="review">Rà soát bài</button>':''}</div><div class="cbt-heading-actions"><div id="timer" class="cbt-reading-clock">Còn <strong>${timeLabel(a.remainingMs)}</strong><span>/ audio + 2 phút rà bài</span></div><span class="answer-count" id="answered-progress"></span><span class="autosave-status" data-status="saved">Đã giữ trên thiết bị</span><button type="button" class="button button-primary cbt-heading-submit" data-action="request-submit">Nộp bài Listening</button></div></div><nav class="reading-view-switch" aria-label="Vùng Reading"><button type="button" data-action="mobile-pane" data-pane="passage" aria-pressed="${(a.mobilePane||'passage')==='passage'}">${LESSON?(LESSON.groups.length>1?'Nhóm đầu':'Hướng dẫn'):'Câu 21–25'}</button><button type="button" data-action="mobile-pane" data-pane="questions" aria-pressed="${a.mobilePane==='questions'}">${LESSON?'Câu hỏi':'Câu 26–30'}</button></nav></div>${audioToolbar(a)}<div class="cbt-content-viewport" data-font-size="${Math.round(fontSize/17*100)}"><section class="cbt-reading-section"><article class="cbt-reading-passage" id="passage-scroll" aria-label="Câu 21–25"></article><article class="cbt-reading-questions" id="question-scroll" aria-label="Câu 26–30"></article></section></div></div></div><div class="cbt-question-nav-wrap">${LESSON?.parts?.length?'':'<div class="cbt-review-bar"><span id="review-count"></span><button type="button" class="cbt-review-open" data-action="review">Rà soát bài</button></div>'}<nav class="cbt-question-nav" aria-label="Đi đến câu hỏi">${Object.keys(KEY).map(n=>`<button type="button" class="cbt-question-button" data-action="jump" data-question="${n}" aria-label="Câu ${n}">${n}</button>`).join('')}</nav><p class="cbt-nav-legend">Navy đậm: đang chọn · Navy nhạt: đã trả lời · Gạch vàng: cần xem lại</p><aside id="review-panel" class="cbt-review-panel" hidden></aside></div></section></div><aside class="cbt-note-panel" id="notes-panel" hidden><header><strong>Ghi chú cá nhân</strong><button type="button" class="cbt-review-close" data-action="notes" aria-label="Đóng ghi chú">×</button></header><div class="homework-notes"><label for="notes">Tự lưu cùng lần làm bài</label><textarea id="notes" placeholder="Nén ý, từ khóa hoặc điểm cần kiểm lại…">${escape(a.notes)}</textarea></div></aside><footer class="reading-demo-footer">IZONE · Listening thực chiến · Buổi ${LESSON?.lesson||8}</footer>`;
+    <div class="page-shell"><section id="readingView" class="panel test-panel cbt-test-form" data-design-pane="${a.mobilePane||'passage'}" aria-label="Bài Listening"><div class="cbt-semantic-stage questions-grid"><div class="cbt-semantic-pane"><div class="cbt-toolbar"><div class="cbt-test-heading"><div><h2>Listening - ${total()} câu</h2></div><div class="cbt-toolbar-controls"><nav class="cbt-part-nav" aria-label="Chuyển part Listening">${AuthoredUI.partNavHtml(LESSON,a.activeQuestion)}</nav><div class="cbt-text-size"><button type="button" class="cbt-tool-button" data-action="font-down" aria-label="Giảm cỡ chữ">A−</button><strong id="font-percent">${Math.round(fontSize/17*100)}%</strong><button type="button" class="cbt-tool-button" data-action="font-up" aria-label="Tăng cỡ chữ">A+</button></div><button type="button" class="cbt-tool-button" data-action="notes">Notes</button>${LESSON?.parts?.length?'<button type="button" class="cbt-tool-button" data-action="review">Rà soát bài</button>':''}</div><div class="cbt-heading-actions"><div id="timer" class="cbt-reading-clock">Còn <strong>${timeLabel(a.remainingMs)}</strong><span>/ audio + 2 phút rà bài</span></div><span class="answer-count" id="answered-progress"></span><span class="autosave-status" data-status="saved">Đã giữ trên thiết bị</span><button type="button" class="button button-primary cbt-heading-submit" data-action="request-submit">Nộp bài Listening</button></div></div><nav class="reading-view-switch" aria-label="Vùng Reading"><button type="button" data-action="mobile-pane" data-pane="passage" aria-pressed="${(a.mobilePane||'passage')==='passage'}">${LESSON?(LESSON.groups.length>1?'Nhóm đầu':'Hướng dẫn'):'Câu 21–25'}</button><button type="button" data-action="mobile-pane" data-pane="questions" aria-pressed="${a.mobilePane==='questions'}">${LESSON?'Câu hỏi':'Câu 26–30'}</button></nav></div>${audioToolbar(a)}<div class="cbt-content-viewport" data-font-size="${Math.round(fontSize/17*100)}"><section class="cbt-reading-section"><article class="cbt-reading-passage" id="passage-scroll" aria-label="Câu 21–25"></article><article class="cbt-reading-questions" id="question-scroll" aria-label="Câu 26–30"></article></section></div></div></div><div class="cbt-question-nav-wrap">${LESSON?.parts?.length?'':'<div class="cbt-review-bar"><span id="review-count"></span><button type="button" class="cbt-review-open" data-action="review">Rà soát bài</button></div>'}<nav class="cbt-question-nav" aria-label="Đi đến câu hỏi">${Object.keys(KEY).map(n=>`<button type="button" class="cbt-question-button" data-action="jump" data-question="${n}" aria-label="Câu ${n}">${n}</button>`).join('')}</nav><p class="cbt-nav-legend">Navy đậm: đang chọn · Navy nhạt: đã trả lời · Gạch vàng: cần xem lại</p><aside id="review-panel" class="cbt-review-panel" hidden></aside></div></section></div><aside class="cbt-note-panel" id="notes-panel" hidden><header><strong>Ghi chú cá nhân</strong><button type="button" class="cbt-review-close" data-action="notes" aria-label="Đóng ghi chú">×</button></header><div class="homework-notes"><label for="notes">Tự lưu cùng lần làm bài</label><textarea id="notes" placeholder="Nén ý, từ khóa hoặc điểm cần kiểm lại…">${escape(a.notes)}</textarea></div></aside><footer class="reading-demo-footer">IZONE · Listening thực chiến · Buổi ${LESSON?.lesson||8}${annotationBackup()?textBtn('Xem Highlight/Note đã sao lưu','show-annotation-backup'):''}</footer>`;
     renderQuestions(); updateProgress();setActivating(activating);
 
     document.querySelector('#passage-scroll').scrollTop=a.scroll?.passage || 0;
@@ -752,7 +800,7 @@ document.addEventListener('click',event=>{
  const actions={
   'open-assignment':()=>navigate('login'),'show-docs':()=>identity?.documentUrl?window.open(identity.documentUrl,'_blank','noopener'):navigate('docs'),
   'change-student':changeStudent,
-  begin,resume,pause:()=>pause(),'request-reset':requestReset,'request-submit':requestSubmit,'show-result':()=>loadResult(a.no),
+  begin,resume,'show-annotation-backup':showAnnotationBackup,pause:()=>pause(),'request-reset':requestReset,'request-submit':requestSubmit,'show-result':()=>loadResult(a.no),
   'close-modal':closeModal,'confirm-modal':()=>{const fn=modalAction;closeModal();fn?.();},
   tab:()=>switchTab(target.dataset.tab),jump:()=>jump(n),
   flag:()=>{if(!writable())return;a.flags=a.flags.includes(n)?a.flags.filter(x=>x!==n):[...a.flags,n];persist();updateProgress();},
@@ -816,7 +864,14 @@ window.addEventListener('storage',event=>{
  try{const fresh=JSON.parse(event.newValue);if(fresh.attemptId!==current().id||fresh.lease?.id!==lease?.id){stopAudio();setActivating(false);lastTick=0;current().status='paused';current().pauseReason='conflict';lease=null;navigate('resume');}}catch{}
 });
 modal.addEventListener('cancel',()=>modalAction=null);
-window.ReadingInteractionBridge={current,questionIds:()=>LESSON.questionIds,scope:()=>`${identity?.bindingId}:${current()?.id||''}`,writable,
+window.ReadingInteractionBridge={annotationLimit:()=>annotationLimit,annotationFeedback:notify,
+ annotationFits:(candidate,replacedId)=>{
+  const draft=snapshot(),items=draft.annotations;
+  const annotations=replacedId?items.map(item=>item.id===replacedId?candidate:item):[...items,candidate];
+  const size=jsonBytes({...draft,annotations});
+  return candidate.quote.length<=10000&&(size<=MAX_DRAFT_BYTES-4096||Boolean(replacedId&&size<jsonBytes(draft)));
+ },
+ current,questionIds:()=>LESSON.questionIds,scope:()=>`${identity?.bindingId}:${current()?.id||''}`,writable,
  save:()=>{if(!writable())return false;consumeTime();return persist();},showPane:setMobilePane,
  closeGeneralNotes:()=>{const panel=document.querySelector('#notes-panel');if(panel)panel.hidden=true;if(current())current().notesOpen=false;}};
 window.dispatchEvent(new Event('reading-interaction-ready'));
