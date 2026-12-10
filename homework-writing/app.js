@@ -1,7 +1,7 @@
 import runtime from './runtime-config.js?v=20261111-student-entry-r2&q51=1';
 import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?v=20261206-fast-food-cta&q51=3&googlebudget=1&q51Results=1&q51Worksheet=20261210';
 import {setupRichReview} from './rich-review.js';
-import {mountIntegratedReview,equalReview} from './integrated-review.js?v=20261208-feedback-notation';
+import {mountIntegratedReview,equalReview} from './integrated-review.js?v=20261210-student-keep-badge';
 import {basicSubmissionError} from './submission-check.js';
 import {vietnameseWritingError} from './submission-language.js';
 import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentViewHtml, teacherListHtml, teacherReviewHtml, operatorViewHtml, operatorLibraryHtml, operatorReviewHtml } from './views.js?v=20261202-fashion&prior=20261208-feedback-notation&googlebudget=1';
@@ -590,7 +590,7 @@ function renderStudent() {
     model.showContentOnEntry=false;
     if(integratedPublishedFeedback(a,state.publication.result))mountIntegratedReview($('#approved-feedback'),{
       result:state.publication.result,storageKey:feedbackKey,
-      guideStudent:lesson3Experience(a),revisionTarget:model.kind==='revision'&&!locked()?$('#essay'):null
+      showStudentKeepBadge:lesson3Experience(a),guideStudent:lesson3Experience(a),revisionTarget:model.kind==='revision'&&!locked()?$('#essay'):null
     });
     else setupFeedbackCards($('#approved-feedback'), { storageKey: feedbackKey });
     $('.study-context').tabIndex = 0;
@@ -885,7 +885,7 @@ function setupPublicationHistory(root,data,role,id,gen){
       for(const attribute of ['aria-controls','aria-labelledby'])target.querySelectorAll('['+attribute+']').forEach(element=>element.setAttribute(attribute,element.getAttribute(attribute).split(/\s+/).map(id=>ids.get(id)||id).join(' ')));
       setupFeedbackTabs(target);
       if((role==='teacher'&&integratedTeacherExperience(data.assignment))||
-        integratedPublishedFeedback(data.assignment,value.result))mountIntegratedReview(target,{result:value.result});
+        integratedPublishedFeedback(data.assignment,value.result))mountIntegratedReview(target,{result:value.result,showStudentKeepBadge:role==='student'&&lesson3Experience(data.assignment)});
       else setupFeedbackCards(target);
     }catch(e){if(gen===generation&&at===request)target.textContent=e.message;}
   };
