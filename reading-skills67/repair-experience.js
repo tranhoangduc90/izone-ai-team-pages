@@ -17,7 +17,7 @@
    compressionCorrect:compression.filter(t=>t.status==='correct').length,compressionTotal:compression.length,
    total:rows.length,remainingCount:needsRepair.length,needsRepair,allCorrect:!needsRepair.length};
  }
- function description(p){if(p.kind==='sentence_completion')return `Đáp án: ${p.matchingCorrect}/4. Phân tích từ khóa: ${p.analysisCorrect}/20. Nén hai cấp: ${p.paragraphCorrect}/4 phần đạt.`;if(p.kind==='tfng')return `Kết luận toàn câu: ${p.conclusionCorrect}/${p.conclusionTotal}. T/F/NG theo mảnh: ${p.labelCorrect}/${p.labelTotal}. Nội dung đối chiếu: ${p.evidenceCorrect}/${p.evidenceTotal}.`;return `${bridge?.current().content.type==='matching_people'?'Chọn người, đoạn và câu khớp':p.kind==='green-roofs'?'Multiple choice':bridge?.current().content.type==='matching_headings'?'Matching Headings':'Matching Information'}: đúng ${p.matchingCorrect}/${p.matchingTotal} ${bridge?.current().content.type==='matching_people'?'phần':'câu'}. Phần nén: ${p.compressionCorrect}/${p.compressionTotal} phần đạt.`;}
+ function description(p){if(bridge?.localDemo)return 'Đây là phản hồi mô phỏng để thử cách xem nhận xét và chỉnh lại bài.';if(p.kind==='sentence_completion')return `Đáp án: ${p.matchingCorrect}/4. Phân tích từ khóa: ${p.analysisCorrect}/20. Nén hai cấp: ${p.paragraphCorrect}/4 phần đạt.`;if(p.kind==='tfng')return `Kết luận toàn câu: ${p.conclusionCorrect}/${p.conclusionTotal}. T/F/NG theo mảnh: ${p.labelCorrect}/${p.labelTotal}. Nội dung đối chiếu: ${p.evidenceCorrect}/${p.evidenceTotal}.`;return `${bridge?.current().content.type==='matching_people'?'Chọn người, đoạn và câu khớp':p.kind==='green-roofs'?'Multiple choice':bridge?.current().content.type==='matching_headings'?'Matching Headings':'Matching Information'}: đúng ${p.matchingCorrect}/${p.matchingTotal} ${bridge?.current().content.type==='matching_people'?'phần':'câu'}. Phần nén: ${p.compressionCorrect}/${p.compressionTotal} phần đạt.`;}
  function navigation(){
   if(!bridge)return null;
   const {state,content}=bridge.current();
@@ -93,7 +93,7 @@
   const trigger=document.querySelector('[data-action="repair-start"]');if(trigger)trigger.hidden=cursor>=0;
   const p=current.progress,banner=document.createElement('div');banner.className='notice repair-banner';banner.dataset.state=p.allCorrect?'success':'attention';banner.setAttribute('role','status');
   if(edit&&p.allCorrect)edit.textContent='Sửa bài';
-  const headline=p.allCorrect?'Đã đạt toàn bộ bài. ':`Còn ${p.remainingCount} phần cần sửa theo lần chấm gần nhất. `;
+  const headline=p.allCorrect?(bridge?.localDemo?'Đã hoàn tất lượt demo. ':'Đã đạt toàn bộ bài. '):`Còn ${p.remainingCount} phần cần sửa theo lần chấm gần nhất. `;
   banner.append(document.createTextNode(headline+(document.body.classList.contains('homework-concise')?'':description(p))));
   if(document.body.classList.contains('homework-concise')){
    const detail=document.createElement('details');detail.className='repair-summary-detail';
@@ -125,7 +125,7 @@
   if(background&&sameProgress&&bridge.current().state.status==='draft')for(const input of document.querySelectorAll('[data-target]')){const note=input.closest('.answer-field,.selection-field')?.querySelector('.repair-previous-reason'),reason='Nhận xét lần chấm trước: '+(attempt.result?.feedback?.[input.dataset.target]?.reason||'Đối chiếu lại câu trả lời.');if(note&&note.textContent!==reason)note.textContent=reason;}
   if(bridge.current().teacher||!announce||shown.has(attempt.attemptId))return;
   shown.add(attempt.attemptId);
-  bridge.modal(p.allCorrect?'Chúc mừng! Bạn đã sửa đúng toàn bộ bài.':`Còn ${p.remainingCount} phần cần sửa`,
+  bridge.modal(p.allCorrect?(bridge.localDemo?'Đã hoàn tất lượt demo':'Chúc mừng! Bạn đã sửa đúng toàn bộ bài.'):`Còn ${p.remainingCount} phần cần sửa`,
    '<p>Bài đã được lưu và chấm.</p><p>'+escape(description(p))+'</p>',
    p.allCorrect?'<button class="primary" data-close-modal>Xem kết quả</button>':'<button class="secondary" data-close-modal>Xem nhận xét</button><button class="primary" data-action="repair-edit">'+escape(editLabel())+'</button>');
  }

@@ -1,0 +1,16 @@
+.materials-demo-mode {
+  margin: 0;
+  padding: .4rem max(1rem, calc((100% - 92rem) / 2));
+  color: #203b53;
+  background: #edf4f9;
+  border-bottom: 1px solid #d4e0e9;
+  font-size: .9rem;
+}
+
+@media (max-width: 480px) {
+  #materials-demo-restart {
+    min-width: 0;
+    padding-inline: .45rem;
+    white-space: normal;
+  }
+}
