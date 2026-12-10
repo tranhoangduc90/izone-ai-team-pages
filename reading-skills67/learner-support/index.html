@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="vi" data-izone-theme="master170">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Hỗ trợ học viên · Khóa 67</title>
+  <link rel="icon" type="image/svg+xml" href="../../shared/izone-favicon.svg?v=20261105">
+  <link rel="stylesheet" href="../../shared/master170/theme.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <script src="../../shared/teacher-single-sign-on.js?v=20261026-startup2&amp;startup=20261026-v2" data-izone-teacher-product="materials"></script>
+  <script defer src="../materials-beyond-concrete/api-config.js"></script>
+  <script type="module" src="dashboard.mjs"></script>
+</head>
+<body>
+  <header class="top"><div class="top-inner">
+    <img src="../../shared/master170/assets/izone-logo-color.png" alt="IZONE — IELTS chiến lược" width="124" height="42">
+    <span>READING 67 · GIẢNG VIÊN</span>
+  </div></header>
+  <main id="teacher-app" aria-busy="true">
+    <p id="boot-status" role="status">Đang kiểm tra phiên giảng viên…</p>
+    <section id="login" class="panel login" hidden aria-labelledby="login-title">
+      <h1 id="login-title">Đăng nhập để xem lớp</h1>
+      <p>Dùng tài khoản Google đã được cấp quyền lớp.</p>
+      <label class="remember"><input type="checkbox" id="teacher-remember" checked> Ghi nhớ đăng nhập</label>
+      <div id="google-button"></div>
+      <p id="teacher-error" class="is-error" role="status"></p>
+    </section>
+    <section id="dashboard" hidden aria-labelledby="dashboard-title">
+      <div class="heading">
+        <div><h1 id="dashboard-title">Hỗ trợ học viên</h1><p>Khóa 67</p></div>
+        <div class="row-actions"><button class="btn outline" id="refresh" type="button">Làm mới</button>
+          <button class="btn outline" id="logout" type="button" hidden>Đăng xuất</button></div>
+      </div>
+      <section class="panel" aria-label="Danh sách học viên">
+        <div class="panel-head">
+          <div class="controls">
+            <label>Lớp được phụ trách<select id="class-picker"></select></label>
+            <label>Tìm học viên<input id="search" type="search" placeholder="Nhập tên học viên"></label>
+            <label>Lọc theo nhãn<select id="filter">
+              <option value="all">Tất cả</option><option value="needs_support">Cần hỗ trợ</option>
+              <option value="standard">Luồng thông thường</option><option value="manual">Giảng viên đã chọn</option>
+            </select></label>
+          </div>
+          <dl class="summary"><div><dt>Học viên</dt><dd id="total">–</dd></div><div><dt>Cần hỗ trợ</dt><dd id="support-count">–</dd></div>
+            <div><dt>Giảng viên đã chọn</dt><dd id="manual-count">–</dd></div></dl>
+          <p class="feedback" id="feedback" role="status"></p>
+        </div>
+        <table><thead><tr><th scope="col">Học viên</th><th scope="col">Nhãn đang áp dụng</th><th scope="col" id="score-column" hidden>Điểm test</th><th scope="col">Kết quả tự động</th>
+          <th scope="col">Thao tác</th></tr></thead><tbody id="students"></tbody></table>
+        <p id="empty" class="empty" hidden>Không tìm thấy học viên phù hợp.</p>
+      </section>
+    </section>
+  </main>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="edit-form">
+      <header class="dialog-head"><div><h2 id="editor-title">Chỉnh nhãn</h2><p id="editor-name"></p></div>
+        <button class="btn outline" id="close-editor" type="button" data-close>Đóng</button></header>
+      <div class="dialog-main">
+        <div class="comparison" id="comparison"></div>
+        <button class="btn outline" id="edit-scores" type="button" hidden>Xem điểm</button>
+        <div id="edit-fields">
+          <fieldset><legend>Nhãn sau khi lưu</legend>
+            <label class="option"><input name="mode" type="radio" value="needs_support" required>
+              <span><b>Cần hỗ trợ</b><small>Hiện Pre-homework và chú giải từ vựng.</small></span></label>
+            <label class="option"><input name="mode" type="radio" value="standard">
+              <span><b>Luồng thông thường</b><small>Mở thẳng Homework chính theo luồng thường.</small></span></label>
+            <label class="option"><input name="mode" type="radio" value="automatic">
+              <span><b>Dùng phân loại tự động</b><small id="auto-hint"></small></span></label>
+          </fieldset>
+          <label class="note-label">Ghi chú cho giảng viên <span class="muted">(tùy chọn)</span><textarea id="note" maxlength="500" rows="2"></textarea></label>
+        </div>
+        <details id="history-details"><summary>Lịch sử thay đổi</summary><ul id="history" class="history"></ul>
+          <button class="btn outline" id="history-more" type="button" hidden>Xem thêm</button></details>
+        <p class="feedback is-error" id="edit-status" role="status"></p>
+      </div>
+      <footer class="dialog-actions"><button class="btn outline" type="button" data-close>Hủy</button>
+        <button class="btn primary" id="save" type="submit">Lưu nhãn</button></footer>
+    </form>
+  </dialog>
+  <dialog id="score-dialog" aria-labelledby="score-title">
+    <header class="dialog-head"><div><h2 id="score-title">Điểm test</h2><p id="score-name"></p></div>
+      <button type="button" class="btn outline" id="close-scores">Đóng</button></header>
+    <div class="dialog-main">
+      <p id="score-status" role="status"></p>
+      <table id="score-table" class="score-table" hidden>
+        <thead><tr><th scope="col">Bài test</th><th scope="col">Listening</th><th scope="col">Reading</th>
+          <th scope="col">Writing</th><th scope="col">Trung bình và trạng thái</th></tr></thead><tbody id="score-rows"></tbody>
+      </table>
+    </div>
+  </dialog>
+  <noscript>Bật JavaScript để sử dụng dashboard.</noscript>
+</body>
+</html>
