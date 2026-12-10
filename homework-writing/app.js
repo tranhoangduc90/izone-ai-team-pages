@@ -346,7 +346,7 @@ async function openPractice01Worksheet(id,documentId,gen){
   const frame=document.createElement('iframe');
   frame.title=stage==='outline'?'Chuẩn hóa dàn ý':'Chốt ý hai thân bài';
   frame.className='q51-worksheet-frame';
-  frame.src=new URL('./practice01-worksheet/index.html?v=20261210-q51-pair',location.href);
+  frame.src=new URL('./practice01-worksheet/index.html?v=20261210-q51-guided-check',location.href);
   frame.addEventListener('load',()=>{
     if(generation!==gen||!frame.isConnected)return;
     const target=frame.contentWindow;
@@ -538,6 +538,16 @@ function renderStudent() {
     $('#app .page-heading > div')?.append(status);
     drawQ51RoundOneStatus(status,model.q51RoundOne);
     void refreshQ51RoundOneStatus();
+    const essay=$('#essay');
+    if(essay&&!locked()){
+      const hint=document.createElement('p');
+      hint.id='q51-english-draft-hint';
+      hint.className='muted';
+      hint.textContent='Dùng dàn ý để viết bài bằng tiếng Anh.';
+      essay.before(hint);
+      const description=[essay.getAttribute('aria-describedby'),hint.id].filter(Boolean);
+      essay.setAttribute('aria-describedby',description.join(' '));
+    }
   }
   const promptDialog=$('#writing-prompt-dialog');
   if(promptDialog){

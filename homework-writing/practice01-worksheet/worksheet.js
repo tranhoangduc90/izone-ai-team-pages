@@ -8,6 +8,7 @@ const status = document.querySelector('#status');
 let ideas;
 let outline;
 let busy = false;
+let polling = false;
 let readingGrade = false;
 let gradeFinal = false;
 let gradeLabel = 'Lượt 1 · Đã nộp';
@@ -21,14 +22,22 @@ const action = (text, name, disabled = false, attrs = '') =>
 const question = '<section class="card task-prompt"><h2>Đề bài</h2><p lang="en" class="gap-top">'+promptText+'</p></section>';
 const bodyPath = (body,key) => 'body'+body+'_'+key;
 
+let renderTarget=main;
 function shell(title, product, content) {
-  main.innerHTML = '<header class="product-header"><div class="product-brand"><img src="./assets/izone.png" alt="IZONE"><strong class="brand-title">'+product+'</strong></div><span class="identity small" id="round-one-grade" role="status">'+escape(gradeLabel)+'</span></header>'
+  renderTarget.innerHTML = '<header class="product-header"><div class="product-brand"><img src="./assets/izone.png" alt="IZONE"><strong class="brand-title">'+product+'</strong></div><span class="identity small" id="round-one-grade" role="status">'+escape(gradeLabel)+'</span></header>'
     + '<div class="practice stack"><div class="guide-banner lesson-title"><div><div class="small muted">Writing thực chiến 01 · Lượt 2</div><h1>'+title+'</h1></div></div>'
     + content+'</div>';
 }
 
-async function api(path,data = {}) {
-  return worksheet.request(path,data);
+async function api(path,data = {},options) {
+  return worksheet.request(path,data,options);
+}
+async function sendWithReceipt(path,payload) {
+  try { return await api(path,payload); }
+  catch(error){
+    if(!guided()||!transient(error))throw error;
+    return api(path,payload);
+  }
 }
 
 async function refreshGradeBadge() {
@@ -64,9 +73,31 @@ function show(text, type = '') {
   status.textContent = text || '';
 }
 
+const noteOnLanguage = '<p class="notice">Mỗi ô chỉ cần ghi ngắn đủ hiểu. Em có thể dùng tiếng Việt, tiếng Anh hoặc kết hợp.</p>';
+const guided = () => context().session.q51GuidedFeedback===true;
+const latest = step => step?.history?.at(-1);
+const legacyRevision = step => guided() && step?.status==='revision' && latest(step) && !latest(step).promptVersion;
+function checkLabel(step,defaultLabel) {
+  return legacyRevision(step)?'Kiểm lại theo hướng dẫn mới':defaultLabel;
+}
 function information(step) {
   if (!step || step.status === 'draft') return '<p class="muted">Kết quả kiểm sẽ hiện tại đây.</p>';
-  const result = step.history?.at(-1)?.feedback;
+  const entry=latest(step);
+  if(guided()&&step.status==='pending')return '<p class="notice" role="status">Đã nhận · Đang kiểm tra</p>';
+  if(guided()&&entry?.promptVersion&&['passed','revision'].includes(step.status)){
+    const passed=step.status==='passed';
+    const focus=entry.focusField;
+    const focusLink=!passed&&focus?'<button type="button" class="btn" data-action="focus-field" data-field="'+escape(focus)+'">Đến ô cần sửa</button>':'';
+    const prior=step.history.at(-2);
+    const help=!passed&&prior?.status==='revision'&&prior.reasonCode===entry.reasonCode&&
+      JSON.stringify(prior.snapshot)!==JSON.stringify(entry.snapshot)?'<p>Em có thể nhờ giảng viên xem cùng nếu vẫn vướng ở phần này.</p>':'';
+    const older=step.history.slice(0,-1).filter(item=>item.feedback);
+    const history=older.length?'<details><summary>Xem nhận xét trước</summary><ul>'+
+      older.map(item=>'<li>'+escape(item.feedback)+'</li>').join('')+'</ul></details>':'';
+    return '<div class="notice '+(passed?'good':'bad')+'" role="status"><strong>'+(passed?(entry.suggestion?'Đạt · Có góp ý':'Đạt'):'Cần sửa')+'</strong><p>'+
+      escape(entry.feedback)+'</p>'+(entry.suggestion?'<p>'+escape(entry.suggestion)+'</p>':'')+focusLink+help+'</div>'+history;
+  }
+  const result = entry?.feedback;
   const message = step.status === 'technical_error' ? 'Chưa kiểm được do lỗi kỹ thuật. Bạn có thể thử lại.' : result || 'Đang kiểm tra…';
   return '<p class="notice '+(step.status === 'passed'?'good':'')+'">'+escape(message)+'</p>';
 }
@@ -103,10 +134,10 @@ function ideasPage() {
     const r = session.responses;
     const section = bodyPath(body,'topic');
     const step = session.steps[section];
-    return '<section><h2>Thân bài '+body+'</h2><div class="two idea-split"><article class="card"><h3>Chốt thông điệp và hai ý</h3>'
+    return '<section id="q51-body-'+body+'"><h2>Thân bài '+body+'</h2><div class="two idea-split"><article class="card"><h3>Chốt thông điệp và hai ý</h3>'
       + field(bodyPath(body,'topicSentence'),'Thông điệp chung',r[bodyPath(body,'topicSentence')])
       + '<div class="two">'+[1,2].map(idea=>field(bodyPath(body,'idea'+idea),'Ý '+idea,r[bodyPath(body,'idea'+idea)])).join('')+'</div>'
-      + '<div class="actions">'+action('Check thân bài '+body,'check',step?.status==='pending',
+      + '<div class="actions">'+action(checkLabel(step,'Check thân bài '+body),'check',step?.status==='pending'||step?.status==='passed',
         'data-body="'+body+'" data-section="'+section+'"')+'</div></article><aside class="card check-panel"><h3>Nhận xét</h3>'+information(step)+'</aside></div></section>';
   }).join('');
   const pair = session.steps.q51_pair;
@@ -118,14 +149,19 @@ function ideasPage() {
   };
   const comparisonText=session.relation==='stance'?'Hai thông điệp chưa cùng hỗ trợ lập trường đã chọn. Em xem lại lập trường hoặc thông điệp, rồi Check phần đã sửa.'
     :pairFeedback[pair?.status]||(session.completed?pairFeedback.passed:'Check cả hai thân bài để chuyển sang dàn ý.');
-  const comparison = '<section class="card"><h2>Đối chiếu hai thân bài</h2><p class="gap-top" role="status">'+escape(comparisonText)+'</p>'
-    + '<div class="actions"><button class="btn" type="button" data-action="save">Lưu bản nháp</button>'
+  const compareInfo=guided()&&latest(pair)?.promptVersion&&session.relation!=='stance'?information(pair):'<p class="gap-top" role="status">'+escape(comparisonText)+'</p>';
+  const retryPair=guided()&&(pair?.status==='technical_error'||legacyRevision(pair))
+    ?action(checkLabel(pair,'Thử đối chiếu lại'),'check',false,'data-body="0" data-section="q51_pair"'):'';
+  const comparison = '<section class="card" id="q51-comparison"><h2>Đối chiếu hai thân bài</h2>'+compareInfo
+    + '<div class="actions">'+retryPair+'<button class="btn" type="button" data-action="save">Lưu bản nháp</button>'
     + action('Sang chuẩn hóa dàn ý','outline',!session.completed)+'</div></section>';
-  shell('Chốt ý hai thân bài','Writing Homework',question+share+stance+bodies+comparison);
+  shell('Chốt ý hai thân bài','Writing Homework',question+share+(guided()?noteOnLanguage:'')+stance+bodies+comparison);
 }
 
 function vocabulary(body, session) {
   const table = session.vocabulary['body'+body];
+  if (guided()&&table?.status==='failed')return '<p class="notice">Chưa chuẩn bị được từ vựng. Kết quả hai chuỗi đã được giữ.</p>'+
+    action('Thử lại từ vựng','check',false,'data-body="'+body+'" data-section="vocabulary"');
   if (!table || table.status !== 'ready') return '<p class="notice">Đang chuẩn bị từ vựng theo các chuỗi đã duyệt.</p>';
   const columns = ['A','X','B'];
   return '<div class="vocab-wrap"><table class="vocab"><thead><tr><th scope="col">Ý</th>'+columns.map(column=>'<th scope="col">'+column+'</th>').join('')+'</tr></thead><tbody>'
@@ -144,20 +180,21 @@ function outlinePage() {
       const step = session.steps[section];
       const locked = index>0 && session.steps[bodyPath(body,requiredSteps[index-1])].status!=='passed';
       const done = step.status === 'passed';
-      const fields = index===0 ? field(bodyPath(body,'topicSentence'),'Topic Sentence',session.responses[bodyPath(body,'topicSentence')],done)
+      const readOnly = done || guided()&&step.status==='pending';
+      const fields = index===0 ? field(bodyPath(body,'topicSentence'),guided()?'Câu chủ đề (Topic Sentence)':'Topic Sentence',session.responses[bodyPath(body,'topicSentence')],readOnly)
         : '<p class="notice">'+escape(session.responses[bodyPath(body,'idea'+index)])+'</p><div class="two chain">'
-          + [['a','A · Tình huống / điểm đầu'],['x','X · Cầu nối'],['b','B · Kết quả']].map(([code,label])=>field(bodyPath(body,code+index),label,session.responses[bodyPath(body,code+index)],done)).join('')+'</div>';
+          + [['a','A · Tình huống / điểm đầu'],['x','X · Cầu nối'],['b','B · Kết quả']].map(([code,label])=>field(bodyPath(body,code+index),label,session.responses[bodyPath(body,code+index)],readOnly)).join('')+'</div>';
       const label = index===0?'Topic Sentence':'Lập luận ý '+index+' · A → X → B';
-      return '<details class="step '+(done?'done':'')+'" '+(!done&&!locked?'open':'')+'><summary><strong>'+label+'</strong></summary>'
+      return '<details data-q51-step="'+section+'" class="step '+(done?'done':'')+'" '+(!done&&!locked?'open':'')+'><summary><strong>'+label+'</strong></summary>'
         + (locked?'<p class="muted">Hoàn thành bước trước để mở phần này.</p>':fields+information(step)
           + '<div class="actions">'+(done?action('Chỉnh sửa','edit',false,'data-body="'+body+'" data-section="'+section+'"')
-          : action(index===0?'Check Topic':'Check cả chuỗi','check',step.status==='pending','data-body="'+body+'" data-section="'+section+'"'))+'</div>')
+          : action(checkLabel(step,index===0?'Check Topic':'Check cả chuỗi'),'check',step.status==='pending','data-body="'+body+'" data-section="'+section+'"'))+'</div>')
         + '</details>';
     }).join('');
-    return '<section class="handout-body stack" id="body-'+body+'"><h2>Thân bài '+body+'</h2><p>'+escape(session.practice01IdeaSource?.messages?.[body-1])+'</p>'+steps
+    return '<section class="handout-body stack" id="q51-body-'+body+'"><h2>Thân bài '+body+'</h2><p>'+escape(session.practice01IdeaSource?.messages?.[body-1])+'</p>'+steps
       + (requiredSteps.every(step=>session.steps[bodyPath(body,step)].status==='passed')?'<section class="card"><h3>Dàn ý và từ vựng</h3>'+vocabulary(body,session)+'</section>':'')+'</section>';
   }).join('');
-  shell('Chuẩn hóa dàn ý','Handout Writing',question+bodies+'<footer class="dock spread"><button class="btn" type="button" data-action="save">Lưu bản nháp</button>'
+  shell('Chuẩn hóa dàn ý','Handout Writing',question+(guided()?noteOnLanguage:'')+bodies+'<footer class="dock spread" id="q51-dock"><button class="btn" type="button" data-action="save">Lưu bản nháp</button>'
     +action('Xác nhận dàn ý và sang viết','homework',!complete)+'</footer>');
 }
 
@@ -199,7 +236,7 @@ async function save(excludeBody = null) {
     .filter(([field])=>field==='stance'||field.startsWith('body'+excludeBody+'_')));
   if (!Object.keys(responses).length) return;
   const current = context().session;
-  const result = await api(page+'/save',{...requestState(),requestId:crypto.randomUUID(),baseVersion:current.version,responses});
+  const result = await sendWithReceipt(page+'/save',{...requestState(),requestId:crypto.randomUUID(),baseVersion:current.version,responses});
   setContext(result.session);
   rememberDraft();
 }
@@ -230,8 +267,80 @@ function rememberAndRender() {
   window.scrollTo({top:scroll,behavior:'instant'});
 }
 
+function updateCheckedRegions(previous,draft) {
+  const next=context().session;
+  // Render into an inert container so unchanged body cards retain focus and selection.
+  const temporary=document.createElement('div');
+  renderTarget=temporary;
+  try { if(page==='outline')outlinePage(); else ideasPage(); }
+  finally { renderTarget=main; }
+  const changed=[1,2].filter(body=>{
+    const prefix='body'+body+'_';
+    const projection=session=>[
+      Object.entries(session.steps).filter(([key])=>key.startsWith(prefix)),
+      session.vocabulary['body'+body],
+    ];
+    return JSON.stringify(projection(previous))!==JSON.stringify(projection(next));
+  });
+  for(const id of [...changed.map(body=>'q51-body-'+body),'q51-comparison','q51-dock']){
+    const existing=main.querySelector('#'+id),replacement=temporary.querySelector('#'+id);
+    if(!existing||!replacement||existing.innerHTML===replacement.innerHTML)continue;
+    const active=existing.contains(document.activeElement)?document.activeElement:null;
+    const activeInput=active?.matches('[data-q51]')?active:null;
+    const liveState=activeInput&&{
+      id:activeInput.id,value:activeInput.value,start:activeInput.selectionStart,end:activeInput.selectionEnd,
+    };
+    for(const detail of replacement.querySelectorAll('[data-q51-step]')){
+      const before=existing.querySelector('[data-q51-step="'+detail.dataset.q51Step+'"]');
+      // Auto-open a newly unlocked step, and keep an open result available to read.
+      if(before?.open)detail.open=true;
+    }
+    for(const input of replacement.querySelectorAll('[data-q51]')){
+      if(!input.readOnly&&Object.hasOwn(draft,input.dataset.q51))input.value=draft[input.dataset.q51];
+    }
+    if(activeInput&&replacement.querySelector('#'+activeInput.id)){
+      const incoming=replacement.querySelector('#'+activeInput.id);
+      if(!incoming.readOnly&&incoming.value===liveState.value){
+        // Preserve the textarea itself when the result changed beside it.
+        incoming.replaceWith(activeInput);
+      }
+    }
+    existing.replaceWith(replacement);
+    if(liveState){
+      const input=document.getElementById(liveState.id);
+      if(input){
+        input.closest('details')?.setAttribute('open','');
+        input.focus({preventScroll:true});
+        if(typeof input.setSelectionRange==='function')input.setSelectionRange(liveState.start,liveState.end);
+      }
+    }
+  }
+  rememberDraft();
+}
+
 async function resumePendingWork() {
-  if (busy || !hasPendingWork(context().session)) return;
+  if (busy || polling || !hasPendingWork(context().session)) return;
+  if(guided()) {
+    polling=true;
+    try {
+      const end=performance.now()+120000;
+      while(performance.now()<end && hasPendingWork(context().session)){
+        await new Promise(resolve=>setTimeout(resolve,2500));
+        if(busy)continue;
+        const current=context().session;
+        const updated=(await api(page+'/read',requestState())).session;
+        if(busy||current!==context().session||updated.ref!==current.ref||updated.version<current.version)continue;
+        if(JSON.stringify(updated)!==JSON.stringify(current)){
+          const draft=changedFields();
+          setContext(updated);
+          updateCheckedRegions(current,draft);
+        }
+      }
+      show(hasPendingWork(context().session)?stillChecking:'Đã cập nhật.');
+    } catch(error) { show('Đã lưu phần gửi. Em có thể mở lại để xem kết quả.','bad'); }
+    finally { polling=false; }
+    return;
+  }
   busy=true;
   show('AI đang kiểm tra phần em đã gửi…');
   try {
@@ -324,8 +433,18 @@ main.addEventListener('input', e => {
 });
 main.addEventListener('click', async e => {
   const control=e.target.closest('[data-action]');
-  if (!control || busy) return;
+  if (!control) return;
   const name=control.dataset.action;
+  if(name==='focus-field'){
+    const target=document.getElementById(control.dataset.field);
+    if(target){
+      const details=target.closest('details');
+      if(details)details.open=true;
+      target.focus();
+    }
+    return;
+  }
+  if(busy)return;
   if (name==='check-share') {
     busy=true;
     try { await checkShare(); } finally { busy=false; }
@@ -345,9 +464,26 @@ main.addEventListener('click', async e => {
         const opened=await api('outline/second-idea',{...requestState(),bodyIndex});
         setContext(opened.session);
       }
-      await save(bodyIndex);
-      const request=await api(page+'/check',{...requestState(),section,bodyIndex,requestId:crypto.randomUUID(),baseVersion:context().session.version});
+      if(guided()&&bodyIndex&&section!=='vocabulary'){
+        const fields=page==='ideas'?['topicSentence','idea1','idea2']:section.endsWith('_topic')?['topicSentence']:
+          ['a','x','b'].map(key=>key+section.at(-1));
+        const empty=fields.map(key=>document.getElementById(bodyPath(bodyIndex,key))).find(input=>input&&
+          /^(?:[ .…_–—-]*|để sau)$/i.test(input.value.trim()));
+        if(empty){
+          empty.focus();
+          show('Còn ô chưa điền. Em bổ sung ô đang chọn rồi Check lại.','bad');
+          return;
+        }
+      }
+      if(bodyIndex&&section!=='vocabulary')await save(bodyIndex);
+      const request=await sendWithReceipt(page+'/check',{...requestState(),section,bodyIndex,requestId:crypto.randomUUID(),baseVersion:context().session.version});
       setContext(request.session);
+      if(guided()){
+        rememberAndRender();
+        show('Đã nhận · AI đang kiểm tra.');
+        setTimeout(()=>void resumePendingWork(),0);
+        return;
+      }
       show('AI đang kiểm tra phần em đã gửi…');
       done=await refreshUntil(s=>{
         const step=s.steps[section];
