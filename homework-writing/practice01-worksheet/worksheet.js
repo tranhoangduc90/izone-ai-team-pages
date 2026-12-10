@@ -282,39 +282,47 @@ function updateCheckedRegions(previous,draft) {
     ];
     return JSON.stringify(projection(previous))!==JSON.stringify(projection(next));
   });
-  for(const id of [...changed.map(body=>'q51-body-'+body),'q51-comparison','q51-dock']){
-    const existing=main.querySelector('#'+id),replacement=temporary.querySelector('#'+id);
-    if(!existing||!replacement||existing.innerHTML===replacement.innerHTML)continue;
-    const active=existing.contains(document.activeElement)?document.activeElement:null;
-    const activeInput=active?.matches('[data-q51]')?active:null;
-    const liveState=activeInput&&{
-      id:activeInput.id,value:activeInput.value,start:activeInput.selectionStart,end:activeInput.selectionEnd,
-    };
-    for(const detail of replacement.querySelectorAll('[data-q51-step]')){
-      const before=existing.querySelector('[data-q51-step="'+detail.dataset.q51Step+'"]');
-      // Auto-open a newly unlocked step, and keep an open result available to read.
-      if(before?.open)detail.open=true;
-    }
-    for(const input of replacement.querySelectorAll('[data-q51]')){
-      if(!input.readOnly&&Object.hasOwn(draft,input.dataset.q51))input.value=draft[input.dataset.q51];
-    }
-    if(activeInput&&replacement.querySelector('#'+activeInput.id)){
-      const incoming=replacement.querySelector('#'+activeInput.id);
-      if(!incoming.readOnly&&incoming.value===liveState.value){
-        // Preserve the textarea itself when the result changed beside it.
-        incoming.replaceWith(activeInput);
+  const stableSections=[1,2]
+    .filter(body=>!changed.includes(body))
+    .map(body=>main.querySelector('#q51-body-'+body))
+    .filter(Boolean);
+  const update=()=>{
+    for(const id of [...changed.map(body=>'q51-body-'+body),'q51-comparison','q51-dock']){
+      const existing=main.querySelector('#'+id),replacement=temporary.querySelector('#'+id);
+      if(!existing||!replacement||existing.innerHTML===replacement.innerHTML)continue;
+      const active=existing.contains(document.activeElement)?document.activeElement:null;
+      const activeInput=active?.matches('[data-q51]')?active:null;
+      const liveState=activeInput&&{
+        id:activeInput.id,value:activeInput.value,start:activeInput.selectionStart,end:activeInput.selectionEnd,
+      };
+      for(const detail of replacement.querySelectorAll('[data-q51-step]')){
+        const before=existing.querySelector('[data-q51-step="'+detail.dataset.q51Step+'"]');
+        // Auto-open a newly unlocked step, and keep an open result available to read.
+        if(before?.open)detail.open=true;
+      }
+      for(const input of replacement.querySelectorAll('[data-q51]')){
+        if(!input.readOnly&&Object.hasOwn(draft,input.dataset.q51))input.value=draft[input.dataset.q51];
+      }
+      if(activeInput&&replacement.querySelector('#'+activeInput.id)){
+        const incoming=replacement.querySelector('#'+activeInput.id);
+        if(!incoming.readOnly&&incoming.value===liveState.value){
+          // Preserve the textarea itself when the result changed beside it.
+          incoming.replaceWith(activeInput);
+        }
+      }
+      existing.replaceWith(replacement);
+      if(liveState){
+        const input=document.getElementById(liveState.id);
+        if(input){
+          input.closest('details')?.setAttribute('open','');
+          input.focus({preventScroll:true});
+          if(typeof input.setSelectionRange==='function')input.setSelectionRange(liveState.start,liveState.end);
+        }
       }
     }
-    existing.replaceWith(replacement);
-    if(liveState){
-      const input=document.getElementById(liveState.id);
-      if(input){
-        input.closest('details')?.setAttribute('open','');
-        input.focus({preventScroll:true});
-        if(typeof input.setSelectionRange==='function')input.setSelectionRange(liveState.start,liveState.end);
-      }
-    }
-  }
+  };
+  if(worksheet.preserveReadingPosition)worksheet.preserveReadingPosition(stableSections,update);
+  else update();
   rememberDraft();
 }
 

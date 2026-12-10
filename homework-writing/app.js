@@ -346,7 +346,7 @@ async function openPractice01Worksheet(id,documentId,gen){
   const frame=document.createElement('iframe');
   frame.title=stage==='outline'?'Chuẩn hóa dàn ý':'Chốt ý hai thân bài';
   frame.className='q51-worksheet-frame';
-  frame.src=new URL('./practice01-worksheet/index.html?v=20261210-q51-guided-check',location.href);
+  frame.src=new URL('./practice01-worksheet/index.html?v=20261210-q51-reading-position',location.href);
   frame.addEventListener('load',()=>{
     if(generation!==gen||!frame.isConnected)return;
     const target=frame.contentWindow;
@@ -354,12 +354,33 @@ async function openPractice01Worksheet(id,documentId,gen){
       root.innerHTML='<p role="alert">Chưa tải được màn luyện. Em hãy mở lại từ Docs.</p>';
       return;
     }
+    const fitFrame=()=>{
+      frame.style.height=Math.max(560,target.document.body.scrollHeight+12)+'px';
+    };
     const observer=new ResizeObserver(()=>{
       if(!frame.isConnected){observer.disconnect();return;}
-      frame.style.height=Math.max(560,target.document.body.scrollHeight+12)+'px';
+      fitFrame();
     });
     observer.observe(target.document.body);
-    target.mountQ51Worksheet({stage,initial,request,openHomework,
+    const preserveReadingPosition=(sections,update)=>{
+      const viewport=window.visualViewport;
+      const viewportTop=viewport?.offsetTop??0;
+      const readingEdge=viewportTop+(viewport?.height??window.innerHeight)*0.4;
+      const frameTop=frame.getBoundingClientRect().top;
+      const anchor=sections.find(section=>{
+        const {top,bottom}=section.getBoundingClientRect();
+        return frameTop+top<readingEdge&&frameTop+bottom>viewportTop;
+      });
+      const position=()=>frame.getBoundingClientRect().top+anchor.getBoundingClientRect().top;
+      const before=anchor?position():null;
+      update();
+      if(!anchor?.isConnected)return;
+      // The parent scrolls. Native anchoring cannot see content move inside the iframe.
+      fitFrame();
+      const shift=position()-before;
+      if(Math.abs(shift)>=1)window.scrollBy({top:shift,behavior:'instant'});
+    };
+    target.mountQ51Worksheet({stage,initial,request,openHomework,preserveReadingPosition,
       navigate:next=>{
         if(next!=='outline'||generation!==gen)return;
         setRoute({assignment:id,q51Stage:next});
