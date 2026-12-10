@@ -1,6 +1,6 @@
 import {mountEditor,closeMenu,closeReviewDialog,dialog} from './review-format.js';
 import {isConfirmedKeep,languageCards} from './language-cards.js?v=20261210-student-keep-badge';
-import {feedbackTextHtml,normalizeRichFeedbackSymbols} from './feedback-format.js?v=20261208-feedback-notation';
+import {feedbackTextHtml,normalizeRichFeedbackSymbols,overallFeedback} from './feedback-format.js?v=20261208-feedback-notation';
 import {highlightHtml} from './text-highlights.js';
 
 const blue='#d8eefc';
@@ -10,11 +10,10 @@ const sorted=value=>Array.isArray(value)?value.map(sorted):value&&typeof value==
   ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,sorted(value[key])])) : value;
 export const equalReview=(a,b)=>JSON.stringify(sorted(a))===JSON.stringify(sorted(b));
 
-export function mountIntegratedReview(root,{result,editable=false,storageKey,showStudentKeepBadge=false,guideStudent=false,revisionTarget,onDirty=()=>{}}){
+export function mountIntegratedReview(root,{result,editable=false,storageKey,showStudentKeepBadge=false,guideStudent=false,practiceFeedback=false,revisionTarget,onDirty=()=>{}}){
   const overall=root?.querySelector('[data-feedback-panel="overall"]');
   const sentences=root?.querySelector('[data-feedback-panel="sentences"]');
   if(!overall||!sentences)return;
-  const cleanLanguage=guideStudent&&!editable&&result.languageOutcome==='no_sentence_changes';
   const canonical=languageCards(result);
   const sources=new Map(canonical.map(card=>[card.id,card]));
   const defaults=canonical.map(card=>({id:card.id,sourceId:card.id}));
@@ -22,6 +21,10 @@ export function mountIntegratedReview(root,{result,editable=false,storageKey,sho
   let trccText,changed=!!result.richReview;
   const handles=[],cardEditors=[];
   const cardList=()=>overlay.cards??defaults;
+  const cleanLanguage=guideStudent&&!editable&&result.languageOutcome==='no_sentence_changes'&&
+    (!practiceFeedback||(!result.languageCards?.length&&!result.teacherComments?.some(note=>note.anchor)&&
+      !Object.keys(result.teacherHighlights??{}).some(key=>key.startsWith('card:'))&&
+      cardList().every(card=>card.explanation==null&&sources.has(card.sourceId)&&isConfirmedKeep(result,sources.get(card.sourceId),card))));
   const count=root.querySelector('[data-feedback-tab="sentences"] .tab-count');
   const teacherActions=editable?root.querySelector('[data-integrated-review-actions]'):null;
   const change=()=>{changed=true;onDirty();};
@@ -47,6 +50,17 @@ export function mountIntegratedReview(root,{result,editable=false,storageKey,sho
   handles.push(mounts(overall.querySelector('[data-rich-trcc]'),
     normalizeRichFeedbackSymbols(overlay.trcc)??feedbackTextHtml(result.trcc,result.teacherHighlights?.trcc?.ranges).replace('<p>Bản mô phỏng theo rubric Fast Food Lesson 3.</p>',''),
     'Nhận xét về mặt nội dung',editor=>{overlay.trcc=editor.getHTML();trccText=editor.getText();change();}));
+  if(practiceFeedback&&!editable){
+    const general=normalizeRichFeedbackSymbols(overlay.feedback)??feedbackTextHtml(
+      overallFeedback(result.feedback),result.teacherHighlights?.feedback?.ranges);
+    if(general&&general!=='<p></p>'){
+      const section=document.createElement('section');
+      section.className='integrated-editor-shell integrated-general';
+      section.innerHTML='<h3>Nhận xét chung</h3><div data-rich-feedback></div>';
+      overall.append(section);
+      handles.push(mounts(section.querySelector('[data-rich-feedback]'),general,'Nhận xét chung'));
+    }
+  }
   function appendNextStep(panel,label,action){
     const group=document.createElement('div');
     group.className='review-next-step';
@@ -79,7 +93,7 @@ export function mountIntegratedReview(root,{result,editable=false,storageKey,sho
       count?.remove();
       sentences.innerHTML='<section class="integrated-editor-shell"><h3>Chúc mừng em!</h3>'+
         '<div class="ProseMirror clean-language-summary"><p><strong>Phần diễn đạt của em rất ổn. Em không cần sửa câu nào.</strong></p>'+
-        '<p>Hãy xem nhận xét của GV về cách trả lời đề và mạch ý trong phần mở bài.</p></div></section>';
+        '<p>Hãy xem nhận xét của GV về cách trả lời đề và mạch ý '+(practiceFeedback?'của toàn bài.':'trong phần mở bài.')+'</p></div></section>';
       appendNextStep(sentences.querySelector('.clean-language-summary'),'Xem nhận xét TR/CC',()=>{
         root.querySelector('[data-feedback-tab="overall"]').click();
         const heading=overall.querySelector('h3');
