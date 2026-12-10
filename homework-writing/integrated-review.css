@@ -51,7 +51,7 @@
  border:0;border-radius:999px;background:#e7f5e9;color:#176235;
  font-size:14px;font-weight:700;line-height:1.4
 }
-.integrated-pair .sentence-keep-badge:hover{background:#d9efde;color:#176235}
+.integrated-pair button.sentence-keep-badge:hover{background:#d9efde;color:#176235}
 .integrated-pair>section:first-child h4{border-top-left-radius:11px}
 .integrated-pair>section:last-child h4{border-top-right-radius:11px}
 .integrated-explanation{margin-top:12px}

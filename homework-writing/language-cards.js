@@ -18,3 +18,14 @@ export function languageCards(result) {
     });
   });
 }
+
+export function isConfirmedKeep(result, source, card) {
+  const item = result.items[source.sourceIndex];
+  return item?.decision === 'KEEP' &&
+    !!item.original_text.trim() && item.original_text === item.revised_text &&
+    source.revised_text === item.original_text &&
+    Array.isArray(item.issues) && !item.issues.length && !source.correctionCount && !source.needsReview &&
+    !result.atomicReview?.items?.includes(item.item) && !result.dropped?.some(entry => entry.item === item.item) &&
+    card?.original == null && card?.revised == null &&
+    !result.teacherHighlights?.['card:' + source.id + ':revised']?.ranges?.length;
+}

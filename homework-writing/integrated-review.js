@@ -1,5 +1,5 @@
 import {mountEditor,closeMenu,closeReviewDialog,dialog} from './review-format.js';
-import {languageCards} from './language-cards.js';
+import {isConfirmedKeep,languageCards} from './language-cards.js?v=20261210-student-keep-badge';
 import {feedbackTextHtml,normalizeRichFeedbackSymbols} from './feedback-format.js?v=20261208-feedback-notation';
 import {highlightHtml} from './text-highlights.js';
 
@@ -10,7 +10,7 @@ const sorted=value=>Array.isArray(value)?value.map(sorted):value&&typeof value==
   ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,sorted(value[key])])) : value;
 export const equalReview=(a,b)=>JSON.stringify(sorted(a))===JSON.stringify(sorted(b));
 
-export function mountIntegratedReview(root,{result,editable=false,storageKey,guideStudent=false,revisionTarget,onDirty=()=>{}}){
+export function mountIntegratedReview(root,{result,editable=false,storageKey,showStudentKeepBadge=false,guideStudent=false,revisionTarget,onDirty=()=>{}}){
   const overall=root?.querySelector('[data-feedback-panel="overall"]');
   const sentences=root?.querySelector('[data-feedback-panel="sentences"]');
   if(!overall||!sentences)return;
@@ -100,12 +100,7 @@ export function mountIntegratedReview(root,{result,editable=false,storageKey,gui
       revised:asMarked(source.revised_text,result.teacherHighlights?.['card:'+source.id+':revised']?.ranges||byField(source.revisedHighlights,'revised')),
       explanation:feedbackTextHtml(source.explanation,result.teacherHighlights?.['card:'+source.id+':explanation']?.ranges)
     };
-    const item=result.items[source.sourceIndex];
-    const confirmedKeep=teacherActions&&item.decision==='KEEP'&&
-      item.original_text.trim()&&item.original_text===item.revised_text&&source.revised_text===item.original_text&&
-      Array.isArray(item.issues)&&!item.issues.length&&!source.correctionCount&&!source.needsReview&&
-      !result.atomicReview?.items?.includes(item.item)&&!result.dropped?.some(entry=>entry.item===item.item)&&
-      card.original==null&&card.revised==null&&!result.teacherHighlights?.['card:'+source.id+':revised']?.ranges?.length;
+    const showKeepBadge=(teacherActions||(!editable&&showStudentKeepBadge))&&isConfirmedKeep(result,source,card);
     const position=index+1;
     const pager=`<nav class="integrated-pager" tabindex="-1" aria-label="Chuyển thẻ nhận xét · Thẻ ${position} trên ${list.length}"><button type="button" data-prev-card>‹ Trước</button><span class="integrated-card-position" aria-hidden="true">${position}/${list.length}</span><button type="button" data-next-card>Tiếp ›</button></nav>`;
     sentences.innerHTML=(editable?'<div class="integrated-sentence-actions"><div class="sentence-highlight-actions"><button type="button" data-add-mark>Thêm Highlight</button><button type="button" data-remove-mark>Xoá Highlight</button></div>'+pager+
@@ -128,17 +123,19 @@ export function mountIntegratedReview(root,{result,editable=false,storageKey,gui
       return editor;
     }
     for(const [selector,field,label] of [['[data-rich-source]','original','Bài làm'],['[data-rich-revision]','revised','Gợi ý chỉnh sửa']]){
-      if(field==='revised'&&confirmedKeep){
-        const badge=document.createElement('button');
-        badge.type='button';
+      if(field==='revised'&&showKeepBadge){
+        const badge=document.createElement(editable?'button':'span');
         badge.className='sentence-keep-badge';
         badge.textContent='Không cần chỉnh sửa';
-        badge.setAttribute('aria-description','Mở ô gợi ý để chỉnh sửa câu.');
         sentences.querySelector(selector).before(badge);
-        badge.onclick=()=>{
-          badge.remove();
-          mountPair(selector,field,label).commands.focus();
-        };
+        if(editable){
+          badge.type='button';
+          badge.setAttribute('aria-description','Mở ô gợi ý để chỉnh sửa câu.');
+          badge.onclick=()=>{
+            badge.remove();
+            mountPair(selector,field,label).commands.focus();
+          };
+        }
       }else mountPair(selector,field,label);
     }
     cardEditors.push(mounts(sentences.querySelector('[data-rich-explanation]'),normalizeRichFeedbackSymbols(card.explanation)??baseline.explanation,
