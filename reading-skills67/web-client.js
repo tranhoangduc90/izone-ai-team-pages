@@ -207,9 +207,26 @@
     try{remembered=JSON.parse(localStorage.getItem(submitKey)||'null');}catch{}
     const requestId=remembered?.revision===revision?remembered.requestId:crypto.randomUUID();
     localStorage.setItem(submitKey,JSON.stringify({revision,requestId}));
-    const value=await request(prefix+'/submit',json('POST',{revision,requestId}),true,
-      {binding:journalBinding,kind:'submit.exchange',traceId:requestId,revision});
-    lastAttempt=value;refreshHomework();return value;
+    const submittedRevision=revision, submittedRun=runNo, submittedGeneration=generation;
+    try{
+      const value=await request(prefix+'/submit',json('POST',{revision:submittedRevision,requestId}),true,
+        {binding:journalBinding,kind:'submit.exchange',traceId:requestId,revision:submittedRevision});
+      lastAttempt=value;refreshHomework();return value;
+    }catch(error){
+      if(error.status===422&&error.code==='BELOW_COMPLETION_THRESHOLD'&&submittedGeneration===generation
+        &&submittedRevision===revision&&submittedRun===runNo&&!pending&&state.status==='saved'){
+        const details=error.details;
+        const {filled_cells:filled,total_cells:total,minimum_required:minimum}=details||{};
+        if(Number.isSafeInteger(filled)&&filled>=0&&filled<minimum
+          &&Number.isSafeInteger(minimum)&&minimum===content?.minimumRequired
+          &&total===content?.targets?.length&&minimum<=total&&details.eligible_for_grading===false){
+          state.completeness=details;
+          error.reviewCurrentDraft=true;
+          emit();
+        }
+      }
+      throw error;
+    }
   }
   async function getAttempt(id,options={}){const scope=generation,value=await request(prefix+(access?.teacher?window.Reading67Access.teacherPath:'')+'/attempts/'+encodeURIComponent(id),options);if(scope===generation)lastAttempt=value;return value;}
   function stopPoll(){generation++;clearTimeout(pollTimer);watchedId=null;watchedUpdate=null;lastVisible=null;if(usesObservation())restartObservation();}
