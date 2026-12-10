@@ -37,6 +37,7 @@ export function technicalCheckFeedback(link) {
   if (link?.retryable !== true && !['CHECK_REVIEW_REQUIRED', 'CHECK_SERVICE_UNAVAILABLE',
     'SHARE_UNAVAILABLE', 'SHARE_CONTENT_INVALID'].includes(link?.check_code)) return null;
   const title = link.check_code === 'SHARE_NON_TEXT_TURN' ? 'Cần link Share có chữ'
+    : link.check_code === 'SHARE_OPENING_ATTACHMENT_ONLY' ? 'Hội thoại bắt đầu bằng tệp đính kèm'
     : ['CHECK_REVIEW_REQUIRED','CHECK_EVIDENCE_RETRY'].includes(link.check_code) ? 'Cần xem lại'
     : 'Hệ thống đang gặp lỗi';
   return { kind: 'warning', title, message: checkReason(link) };
