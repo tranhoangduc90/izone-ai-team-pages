@@ -15,9 +15,16 @@
         !bundle?.glossary?.spans || typeof bundle.preHomework?.version !== 'string' ||
         typeof bundle.preHomework?.document !== 'string' || !bundle.preHomework.document.includes(marker)) return false;
     const key = 'reading67:materials-pre:' + JSON.stringify([code, identity.courseId, identity.ownerId, bundle.preHomework.version]);
-    let progress;
-    try { progress = JSON.parse(localStorage.getItem(key)); } catch { /* storage is optional */ }
-    support = {bundle, title: content.title, root: document.querySelector('#app'), openMain, key, progress};
+    const introduction = bundle.entryIntro === true;
+    let progress, destination;
+    try {
+      progress = JSON.parse(localStorage.getItem(key));
+      if (introduction) destination = localStorage.getItem(key + ':destination');
+    } catch { /* storage is optional */ }
+    support = {
+      bundle, title: content.title, root: document.querySelector('#app'), openMain,
+      key, progress, introduction, destination,
+    };
     return true;
   }
 
@@ -41,23 +48,77 @@
     return button;
   }
 
+  function rememberDestination(destination) {
+    if (!support?.introduction || support.destination === destination) return;
+    support.destination = destination;
+    try { localStorage.setItem(support.key + ':destination', destination); }
+    catch { /* the current page can still continue */ }
+  }
+
   function enterMain() {
     if (dialog?.open) dialog.close();
     if (!showingEntry) return;
+    rememberDestination('homework');
     showingEntry = false;
     document.body.classList.remove('materials-pre-start');
     support?.openMain();
   }
 
   function showEntry({draft, history}) {
-    if (!support || draft.revision > 0 || history?.length) return false;
+    if (!support) return false;
+    if (draft.revision > 0 || history?.length || support.destination === 'homework') {
+      rememberDestination('homework');
+      return false;
+    }
     showingEntry = true;
     document.body.classList.add('materials-pre-start');
     renderEntry();
+    if (support.destination === 'pre') {
+      openPre(support.root.querySelector('[data-materials-start-pre]'));
+    }
     return true;
   }
 
+  function renderIntroduction() {
+    const {root, progress} = support;
+    root.innerHTML = `
+      <section class="materials-pre-entry materials-intro" aria-labelledby="materials-lab-title">
+        <h1 id="materials-lab-title">Materials to take us beyond concrete</h1>
+        <p class="materials-intro-subtitle">Matching Information</p>
+        <div class="materials-intro-steps">
+          <section class="materials-intro-step" aria-labelledby="materials-intro-pre">
+            <h2 id="materials-intro-pre">Bước 1 · Pre-homework</h2>
+            <ul>
+              <li>Học 6 nhóm từ sẽ gặp trong bài đọc.</li>
+              <li>Ôn hai cách cô đọng thông tin và làm thử một bài ngắn.</li>
+            </ul>
+          </section>
+          <section class="materials-intro-step" aria-labelledby="materials-intro-main">
+            <h2 id="materials-intro-main">Bước 2 · Homework chính</h2>
+            <ul>
+              <li>Đọc bài Materials và làm bài Matching Information.</li>
+              <li>Rê chuột hoặc chạm vào cụm từ gạch chân để xem nghĩa.</li>
+            </ul>
+          </section>
+        </div>
+        <p class="materials-intro-reminder">Em có thể mở lại Pre-homework để ôn trong lúc làm bài chính.</p>
+        <div class="materials-pre-actions"></div>
+        <p data-materials-entry-error role="status" hidden></p>
+      </section>`;
+    root.setAttribute('aria-busy', 'false');
+    const complete = progress?.completed?.length === 4 && progress.completed.every(Boolean);
+    const label = complete ? 'Ôn Pre-homework' : progress ? 'Tiếp tục Pre-homework' : 'Bắt đầu Pre-homework';
+    const pre = action(label, complete ? 'secondary' : 'primary', event => openPre(event.currentTarget));
+    pre.dataset.materialsStartPre = '';
+    const main = action('Vào Homework chính', complete ? 'primary' : 'secondary', enterMain);
+    root.querySelector('.materials-pre-actions').append(...(complete ? [main, pre] : [pre, main]));
+  }
+
   function renderEntry() {
+    if (support.introduction) {
+      renderIntroduction();
+      return;
+    }
     const {root, title, progress} = support;
     root.innerHTML = '<div class="lesson-head"><h1></h1></div><section class="materials-pre-entry" aria-labelledby="materials-pre-title"><h2 id="materials-pre-title">Chuẩn bị trước khi làm bài</h2><p>Ôn từ và luyện cách cô đọng thông tin.</p><div class="materials-pre-actions"></div></section>';
     root.querySelector('h1').textContent = title;
@@ -84,6 +145,7 @@
       frame = undefined;
       channel = undefined;
       if (showingEntry && support) {
+        rememberDestination('introduction');
         renderEntry();
         support.root.querySelector('.materials-pre-actions button').focus();
       } else if (opener?.isConnected) {
@@ -106,7 +168,19 @@
     frame.setAttribute('referrerpolicy', 'no-referrer');
     frame.srcdoc = support.bundle.preHomework.document.replace(marker, () => setup);
     dialog.append(frame);
-    dialog.showModal();
+    try {
+      dialog.showModal();
+    } catch (error) {
+      frame.remove();
+      frame = undefined;
+      channel = undefined;
+      const message = support.root.querySelector('[data-materials-entry-error]');
+      if (!message) throw error;
+      message.textContent = 'Chưa mở được Pre-homework. Em có thể thử lại hoặc vào Homework chính.';
+      message.hidden = false;
+      return;
+    }
+    if (showingEntry) rememberDestination('pre');
     dialog.querySelector('h2').tabIndex = -1;
     dialog.querySelector('h2').focus({preventScroll: true});
   }
