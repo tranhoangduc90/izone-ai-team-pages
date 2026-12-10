@@ -4,7 +4,6 @@ import {withExamDeparture} from '../k56-offline-shared/exam-departure-verified-v
 
 export {BUILD,canonical,hash,ExamStore,exportHtml} from './offline-mini-browser-cloud-v1.mjs';
 class MiniListeningRuntime extends withProtectedListening(Base) {
-  order(){return super.order().filter(skill=>skill==='listening'||skill==='reading');}
   post(path,body,withPermit){
     // An old pinned Mini shell can still prepare its own legacy attempt.
     const request=path==='/offline/prepare'?{...body,listeningRecoveryClientVersion:1}:body;
