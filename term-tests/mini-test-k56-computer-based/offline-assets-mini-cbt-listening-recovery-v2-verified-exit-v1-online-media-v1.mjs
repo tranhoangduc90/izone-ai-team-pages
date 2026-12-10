@@ -464,7 +464,7 @@ export const ASSET_HASHES = {
   "listening-view-v1.js": "aa3af9a6b311f1af09e7563fbff9d93aecdc1d61a4fa9d0ad783a860368a3d85",
   "offline-audio-status-v2.mjs": "a6967ffc953ca46e91028b660031582537d38e33e77ffbf1c083daedf80eb63b",
   "offline-mini-browser-cloud-v1.mjs": "b7f96cc4aedda3a2686aff22f9ff4ac64e1bedb4d892b22df58bb13a2d05861e",
-  "offline-mini-cbt-recovery-v2-verified-exit-v1-online-media-v1.mjs": "4cfa460148a5d35732f7b58d574d7b7b7167eeded86fc7f6064034f17fa80ec8",
+  "offline-mini-cbt-recovery-v2-verified-exit-v1-online-media-v1.mjs": "83b80447eb1c552700e53a1df9ff9bf854723c32a620fa86db33c5e7cc949787",
   "offline-mini-cbt-recovery-v2.mjs": "2c1ea9122cb274deb6c0a6a8c80e00a7ddaf188fdbcf4fab20c88e7702b57722",
   "offline-mini-parallel-entry-v1.mjs": "2282598c7d115c1b2d55c067a4838b3b08363218ac3b0e464432f93f1593a60f",
   "offline-worker-mini-cbt-listening-recovery-v2-verified-exit-v1-online-media-v1.js": "91914210c84674d83270cc6a6a9d0978110099d1f55b74f4a6da4ea6c13c9628",
@@ -484,4 +484,4 @@ export const ASSET_HASHES = {
   "worker-mini-student-cache-v2.mjs": "fe9ffdd0b41d50c2cd7f2a67970e7e1a4c6f55670a91d02066e938fb873b4551",
   "worker-shell-v3.mjs": "2fcf27265779afb0e342830072870cdb48890c683027ee04e901059b06c3d6b0"
 };
-export const ASSET_BUILD_ID="18f58f8266985aa54f927925721c78347d4a5a759b19223dc9e2e855863b6a59";
+export const ASSET_BUILD_ID="f3491eb31f1d7361633b85e19dea972cc61273d9e2cf0a278ae930e47a12ecdd";
