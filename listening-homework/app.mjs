@@ -50,7 +50,15 @@ function renderGradeWait(value,reconnecting=false){
  if(!value||!['queued','processing'].includes(value.status)||dirty||pendingSave)return;
  renderGradingStatus($('grade-status'),gradingStatus(value,{reconnecting}));
 }
-function problem(error){if(error.name==='TypeError'||error.name==='TimeoutError'||error.name==='AbortError')return 'Kết nối chưa được xác nhận. Bản đang nhập được giữ trên thiết bị; hãy thử lại.';const messages={HOMEWORK_ENTRY_NOT_FOUND:'Chưa xác nhận được chủ link Homework này. Hãy mở lại đúng bản của bạn.',HOMEWORK_ENTRY_OWNER_MISMATCH:'Người đang mở chưa khớp chủ link Homework. Chưa đọc hoặc ghi bài của người khác.',OWNER_SOURCE_UNAVAILABLE:'Chưa kiểm được nguồn chủ bài. Hãy thử lại; dữ liệu vẫn được giữ.',DRAFT_REVISION_CONFLICT:'Có nháp mới hơn trên hệ thống. Bản đang nhập vẫn được giữ trên thiết bị; hãy tải bản này trước khi mở lại trang.',WEB_UNAUTHORIZED:'Phiên học viên đã hết hoặc chưa được xác nhận. Hãy vào lại bằng đúng lớp và tên của bạn.',CLASS_NOT_OPEN:'Bài này chưa mở cho lớp.',BELOW_COMPLETION_THRESHOLD:'Bạn cần điền ít nhất 80% số mục trước khi nộp.',PREVIOUS_GRADING_NEEDS_REVIEW:'Lượt chấm trước đang cần kiểm tra kết nối. Bài đã nộp được giữ nguyên; chưa thể gửi trùng lượt đó.'};return messages[error.code]||error.message||'Chưa thực hiện được thao tác. Bài đang nhập vẫn được giữ; bạn có thể thử lại.';}
+function problem(error){if(error.name==='TypeError'||error.name==='TimeoutError'||error.name==='AbortError')return 'Kết nối chưa được xác nhận. Bản đang nhập được giữ trên thiết bị; hãy thử lại.';const messages={HOMEWORK_ENTRY_NOT_FOUND:'Chưa xác nhận được chủ link Homework này. Hãy mở lại đúng bản của bạn.',HOMEWORK_ENTRY_OWNER_MISMATCH:'Người đang mở chưa khớp chủ link Homework. Chưa đọc hoặc ghi bài của người khác.',OWNER_SOURCE_UNAVAILABLE:'Chưa kiểm được nguồn chủ bài. Hãy thử lại; dữ liệu vẫn được giữ.',DRAFT_REVISION_CONFLICT:'Có nháp mới hơn trên hệ thống. Bản đang nhập vẫn được giữ trên thiết bị; hãy tải bản này trước khi mở lại trang.',WEB_UNAUTHORIZED:'Phiên học viên đã hết hoặc chưa được xác nhận. Hãy vào lại bằng đúng lớp và tên của bạn.',CLASS_NOT_OPEN:'Bài này chưa mở cho lớp.',BELOW_COMPLETION_THRESHOLD:completionProblem(error.details),PREVIOUS_GRADING_NEEDS_REVIEW:'Lượt chấm trước đang cần kiểm tra kết nối. Bài đã nộp được giữ nguyên; chưa thể gửi trùng lượt đó.'};return messages[error.code]||error.message||'Chưa thực hiện được thao tác. Bài đang nhập vẫn được giữ; bạn có thể thử lại.';}
+function completionProblem(details){
+ const {answered,total,minimum_required:required}=details||{};
+ if(Number.isInteger(answered)&&Number.isInteger(total)&&Number.isInteger(required)
+  &&answered>=0&&answered<required&&required<=total){
+  return 'Bản nháp có '+answered+'/'+total+' mục đã điền. Cần điền ít nhất '+required+' mục để nộp. Kiểm tra các mục còn trống rồi thử lại.';
+ }
+ return 'Bài chưa đủ số mục để nộp. Hãy xem yêu cầu của bài và điền thêm các mục còn trống.';
+}
 async function request(path,options={}){
  const url=new URL(API+path,location.origin);url.searchParams.set('assignmentCode',code);
  let observation;try{observation=options.observation?.binding?.begin(options.observation);}catch{}
@@ -66,11 +74,46 @@ function body(){return view.getBody();}
 function backup(){if(!person||!content||readonly)return;const stored=storage.put(backupKey(),{body:body(),revision:draft?.revision||0,pendingSave,dirty:dirty||!!pendingSave});if(!stored)text('save-status','Chưa lưu được trên thiết bị. Hãy giữ trang mở và thử lưu lên hệ thống.');}
 function fillBody(value,options){view.setBody(value,options);completion();}
 function gate(){const answers=body().answers,validCount=content.items.filter(i=>hasAnswerContent(answers[i.id])).length,totalCount=content.items.length,requiredCount=Math.ceil(totalCount*content.minimumCompletion);return{validCount,totalCount,requiredCount,minimumPermille:Math.round(content.minimumCompletion*1000),allowed:!readonly&&!accessRevoked&&validCount>=requiredCount};}
-function completion(){if(!content||!view)return;const value=gate();text('progress',`${value.validCount}/${value.totalCount} đã nhập`);$('submit').disabled=submitting||!value.allowed;const signature=JSON.stringify(value);if(signature!==gateSignature){gateSignature=signature;try{journalBinding?.observe('submit.gate',{phase:'state',...value});}catch{}}}
+function firstUnanswered(){
+ const answers=body().answers;
+ return content.items.findIndex(item=>!hasAnswerContent(answers[item.id]));
+}
+function mountCompletionGuide(){
+ if(readonly||document.body.dataset.completionGuide!=='1')return;
+ const target=$('threshold'), message=document.createElement('span'), button=document.createElement('button');
+ message.id='completion-summary';
+ button.id='completion-jump';
+ button.type='button';
+ button.className='text-button';
+ button.hidden=true;
+ button.onclick=()=>{
+  if(readonly||accessRevoked||gate().allowed)return;
+  const item=content.items[firstUnanswered()];
+  const controls=$('question-map').querySelectorAll('[data-jump]');
+  for(const control of controls){
+   if(control.dataset.jump===item?.id){
+    control.click();
+    return;
+   }
+  }
+ };
+ target.replaceChildren(message,document.createTextNode(' '),button);
+}
+function updateCompletionGuide(value){
+ const button=$('completion-jump');
+ if(!button)return;
+ const first=value.allowed||accessRevoked?-1:firstUnanswered();
+ text('completion-summary',first<0
+  ?'Điền ít nhất '+value.requiredCount+'/'+value.totalCount+' mục để nộp. Nhận xét dựa trên ý nghĩa.'
+  :'Bạn đã điền '+value.validCount+' mục. Cần điền ít nhất '+value.requiredCount+'/'+value.totalCount+' mục để nộp.');
+ button.hidden=first<0;
+ if(first>=0)text('completion-jump','Đến Mục '+(first+1)+' chưa nhập');
+}
+function completion(){if(!content||!view)return;const value=gate();updateCompletionGuide(value);text('progress',`${value.validCount}/${value.totalCount} đã nhập`);$('submit').disabled=submitting||!value.allowed;const signature=JSON.stringify(value);if(signature!==gateSignature){gateSignature=signature;try{journalBinding?.observe('submit.gate',{phase:'state',...value});}catch{}}}
 
 function stopObservation(){observer?.close();observer=null;clearTimeout(pollTimer);pollTimer=null;}
 function showDocs(value){if(readonly)return;const jobs=value.jobs||[],status=value.status||jobs.filter(j=>j.kind==='status').at(-1)?.status;text('docs-status',status==='verified'?'Đã cập nhật trạng thái về Homework Docs.':status==='not_applicable'?'':value.syncErrorCode==='DOC_WRITE_UNAVAILABLE'?'Bài đã lưu. Homework Docs đang chờ quyền ghi; hệ thống sẽ tự thử lại.':jobs.some(j=>j.status==='blocked')?'Bài trên hệ thống đã giữ; cập nhật Homework Docs đang cần kiểm tra.':'Đang chờ nối trạng thái về đúng Homework Docs của bạn.');}
-function revokeAccess(error){if(accessRevoked)return;backup();accessRevoked=true;stopObservation();clearTimeout(saveTimer);view?.revokeAccess();$('submit').disabled=true;$('new-run').disabled=true;$('save-retry').disabled=true;warning(problem(error));}
+function revokeAccess(error){if(accessRevoked)return;backup();accessRevoked=true;stopObservation();clearTimeout(saveTimer);view?.revokeAccess();const jump=$('completion-jump');if(jump)jump.hidden=true;$('submit').disabled=true;$('new-run').disabled=true;$('save-retry').disabled=true;warning(problem(error));}
 function watchAttempt(id=lastAttempt){
  if(!config?.capabilities?.stateStream||observationUnsupported||accessRevoked||!person||!draft)return false;
  const generation=identityGeneration,key=JSON.stringify([generation,readonly,person.courseId,person.ownerId,id||null]);
@@ -108,6 +151,7 @@ async function render(){
  if(content.code!==code||content.version!==presentation.runtimeVersion||JSON.stringify(content.items.map(i=>i.id))!==JSON.stringify(presentation.items.map(i=>i.id)))throw Error('Nội dung tương tác chưa khớp phiên bản bài trên hệ thống. Nháp vẫn được giữ.');
  view?.destroy();text('lesson-title',content.title);text('person',`${person.name} · ${person.className}`);
  text('threshold',`Điền ít nhất ${Math.ceil(content.items.length*content.minimumCompletion)}/${content.items.length} mục để nộp. Nhận xét dựa trên ý nghĩa; bạn có thể sửa và nộp lại.`);
+ mountCompletionGuide();
  view=createListeningWorkspace({data:presentation,readonly,body:draft?.body||{answers:{},annotations:[],notes:'',flags:[]},initialView:storage.get(backupKey()+':view'),onChange:changed,onView:v=>storage.put(backupKey()+':view',v),onHistory:()=>{$('history-dialog').showModal();history().catch(fatal);},captureDiagnostic:()=>journalBinding,audioManifest:async({signal}={})=>{const generation=identityGeneration;const v=await request('/audio'+(readonly?'?teacher=1&classId='+encodeURIComponent(person.courseId):''),{signal,headers:{'X-Izone-Audio-Transport':'r2-direct-v1'}});if(generation!==identityGeneration)throw new DOMException('Identity changed','AbortError');return {manifest:v.audio,download:v.audioDownload};}});
  $('header-status').hidden=false;$('teacher-entry').hidden=true;$('readonly').hidden=!readonly;$('submit').hidden=readonly;$('new-run').hidden=readonly;$('change-person').hidden=readonly;$('teacher-logout').hidden=!readonly;$('history-button').disabled=false;$('access').hidden=true;$('work-area').hidden=false;completion();
 }
@@ -189,8 +233,18 @@ async function history(){const generation=identityGeneration,read=++historyGener
  else {lastAttempt=null;visibleAttempt=null;feedbackRevision='';view.setFeedback(null);text('grade-status','');watchAttempt(null);}
 }
 const attempt=(id,options)=>request((readonly?`/teacher/work/${person.courseId}/${person.ownerId}`:'')+'/attempts/'+encodeURIComponent(id),options);
+function feedbackFollowUp(grade){
+ if(document.body.dataset.completionGuide!=='1')return 'Sửa các mục còn thiếu rồi nộp lại.';
+ const rows=Object.values(grade.feedback);
+ const blank=rows.filter(row=>row.status==='blank').length;
+ const review=rows.filter(row=>row.status==='partial'||row.status==='incorrect').length;
+ const next=[];
+ if(review)next.push('Xem góp ý ở '+review+' mục cần sửa.');
+ if(blank)next.push('Điền thêm '+blank+' mục còn trống.');
+ return next.length?next.join(' ')+' Sau đó, bạn có thể nộp lại.':'Mở góp ý từng mục để xem hướng sửa.';
+}
 async function showAttempt(value){if(!draft||accessRevoked||value.runNo!==draft.runNo)return;lastAttempt=value.attemptId;visibleAttempt=value;clearTimeout(pollTimer);const grade=value.result,watching=watchAttempt(value.attemptId);
- if(value.status==='done'&&grade){const key=JSON.stringify([value.attemptId,grade]);if(key!==feedbackRevision){feedbackRevision=key;view.setFeedback({attemptId:value.attemptId,label:`Lượt ${value.runNo} · Nháp ${value.draftRevision}`,items:content.items.map(i=>({id:i.id,answer:value.snapshot.answers?.[i.id]||'',feedback:grade.feedback[i.id]})).filter(i=>i.feedback)});}const p=grade.grading.summary;text('grade-status',value.draftRevision!==draft.revision?'Nhận xét thuộc bản nộp trước. Bạn đang có nháp mới hơn; nộp lại để kiểm tra bản sửa.':p.allCorrect?`Đã đạt đủ ${p.total}/${p.total} mục.`:`Đã có góp ý: đạt ${p.correctCount}/${p.total} mục. Sửa các mục còn thiếu rồi nộp lại.`);}
+ if(value.status==='done'&&grade){const key=JSON.stringify([value.attemptId,grade]);if(key!==feedbackRevision){feedbackRevision=key;view.setFeedback({attemptId:value.attemptId,label:`Lượt ${value.runNo} · Nháp ${value.draftRevision}`,items:content.items.map(i=>({id:i.id,answer:value.snapshot.answers?.[i.id]||'',feedback:grade.feedback[i.id]})).filter(i=>i.feedback)});}const p=grade.grading.summary;text('grade-status',value.draftRevision!==draft.revision?'Nhận xét thuộc bản nộp trước. Bạn đang có nháp mới hơn; nộp lại để kiểm tra bản sửa.':p.allCorrect?`Đã đạt đủ ${p.total}/${p.total} mục.`:`Đã có góp ý: đạt ${p.correctCount}/${p.total} mục. ${feedbackFollowUp(grade)}`);}
  else if(['queued','processing'].includes(value.status)){renderGradeWait(value);if(!watching){const generation=identityGeneration;pollTimer=setTimeout(async()=>{if(generation!==identityGeneration||accessRevoked)return;try{const next=await attempt(value.attemptId);if(generation!==identityGeneration||lastAttempt!==value.attemptId)return;await showAttempt(next);await docsStatus();}catch(e){if(generation===identityGeneration&&lastAttempt===value.attemptId){if([401,403,423].includes(e.status))return revokeAccess(e);text('grade-status',problem(e)+' Bấm tải lại lịch sử để tiếp tục xem.');}}},2500);}}
  else text('grade-status','Bài đã nộp được giữ nguyên; lượt chấm chưa hoàn tất. '+(value.status==='needs_review'?(value.errorCode==='AI_VALIDATION_NEEDS_REVIEW'?'Nhận xét còn điểm cần giảng viên kiểm tra trước khi công bố.':'Cần kiểm tra kết nối trước khi gọi AI lại.'):'Bạn có thể tải lại lịch sử để kiểm tra.'));
  if(dirty||pendingSave)text('grade-status','Bạn đang sửa nháp. Nhận xét đang hiện thuộc lần nộp trước; nộp lại để được kiểm tra bản sửa.');
