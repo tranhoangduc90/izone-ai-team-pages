@@ -452,7 +452,23 @@ async function serverGrade(){
   if(teacher||!writable())return;
   closeModal();
   const button=document.querySelector('#grade-button');if(button)button.disabled=true;
-  try{await serverClient.flush();if(completed()<minimumRequired()){if(button)button.disabled=false;review();return;}trackServerAttempt(await serverClient.submit(),{announce:true});}catch(error){toast(window.ReadingSharePractice?.message(error.code)||'Chưa gửi chấm: '+error.message);if(button)button.disabled=false;}
+  try{
+    await serverClient.flush();
+    if(completed()<minimumRequired()){
+      if(button)button.disabled=false;
+      review();return;
+    }
+    trackServerAttempt(await serverClient.submit(),{announce:true});
+  }catch(error){
+    if(button)button.disabled=false;
+    if(!writable())return;
+    if(error.status===422&&error.code==='BELOW_COMPLETION_THRESHOLD'){
+      if(error.reviewCurrentDraft&&content.targets.some(target=>!filled(target)))review();
+      else toast('Máy chủ báo chưa đủ số mục. Kiểm tra bản nháp đã lưu trước khi thử nộp lại.');
+      return;
+    }
+    toast(window.ReadingSharePractice?.message(error.code)||'Chưa gửi chấm: '+error.message);
+  }
 }
 // Reload hoặc lịch sử nối lại đúng job; phản hồi muộn chỉ nhắc khi đang sửa nháp.
 function trackServerAttempt(attempt,{announce=false}={}){
