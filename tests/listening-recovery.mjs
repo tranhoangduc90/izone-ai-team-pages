@@ -46,3 +46,33 @@ test('Rời màn khi đang chờ kích hoạt audio vẫn cho Tiếp tục đún
  assert.equal(requests.length,1);assert.equal(requests[0].action,'resume');assert.equal(requests[0].input.attemptId,a.id);
  assert.equal(a.remainingMs,550000);assert.deepEqual(a.answers,{21:'B'});assert.equal(a.notes,'nháp đang nghe');assert.ok(buttons.every(b=>!b.disabled));
 });
+
+
+test('Nháp 201 mục giữ bản sao đầy đủ và chỉ gửi phần tô sáng đã chọn cùng 29 câu',async()=>{
+ const annotations=Array.from({length:201},(_,i)=>({id:String(i),quote:'fixture '+i}));
+ const answers=Object.fromEntries(Array.from({length:29},(_,i)=>[i+1,String(i)]));
+ const proof={id:'lease-1'},a={id:'attempt-1',leaseId:proof.id,no:1,sequence:5};
+ const original={attemptId:a.id,lease:proof,snapshot:{sequence:6,answers,annotations,audioPosition:17.5}};
+ const copy=new Map([['draft',JSON.stringify(original)]]),requests=[];
+ const notice={},confirmButton={},checkboxList={addEventListener(){}};
+ let confirm;
+ const context=vm.createContext({navigator:{onLine:true},current:()=>a,TAB:'tab-1',TextEncoder,
+  localStorage:{getItem:key=>copy.get(key),setItem:(key,value)=>copy.set(key,value)},cacheKey:()=> 'draft',
+  modal:{querySelector(selector){return selector==='ol'?checkboxList:selector==='[data-recovery-status]'?notice:confirmButton;},
+   querySelectorAll(){return annotations.slice(0,200).map((_,i)=>({value:String(i)}));}},
+  openModal(title,body,label,action){assert.match(body,/201|fixture 200/);confirm=action;},escape:String,
+  perform:(action,input)=>requests.push({action,input}),notify(message){throw new Error(message);}
+ });
+ vm.runInContext("let pendingOperation=null,annotationLimit=200;const MAX_DRAFT_BYTES=512*1024;const jsonBytes=value=>new TextEncoder().encode(JSON.stringify(value)).length;const annotationBackupKey=()=> 'backup';"+section('function resume(){','function pause('),context);
+ vm.runInContext('resume()',context);
+ assert.deepEqual(requests,[]);
+ assert.equal(confirmButton.disabled,false);
+ confirm();
+ assert.deepEqual(JSON.parse(copy.get('backup')),original);
+ assert.equal(requests.length,1);
+ assert.equal(requests[0].action,'resume');
+ assert.equal(requests[0].input.attemptId,a.id);
+ assert.equal(requests[0].input.recovery.snapshot.annotations.length,200);
+ assert.deepEqual(JSON.parse(JSON.stringify(requests[0].input.recovery.snapshot.answers)),answers);
+ assert.equal(requests[0].input.recovery.snapshot.audioPosition,17.5);
+});
