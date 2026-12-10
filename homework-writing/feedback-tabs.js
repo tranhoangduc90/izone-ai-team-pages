@@ -1,4 +1,4 @@
-import { feedbackCardsHtml } from './feedback-cards.js?v=20261208-feedback-notation';
+import { feedbackCardsHtml } from './feedback-cards.js?v=20261210-q51-keep-badge';
 import {feedbackBlockHtml,feedbackTextHtml,overallFeedback} from './feedback-format.js?v=20261208-feedback-notation';
 import {languageCards} from './language-cards.js';
 
@@ -11,7 +11,7 @@ export function teacherCommentsHtml(comments = [], esc, highlights={}) {
   return comments.length ? `<section class="teacher-extra-published"><h3>Nhận xét thêm của giảng viên</h3>${comments.map((c, i) => `<article class="teacher-note"><h4>Nhận xét ${i + 1}</h4>${c.anchor ? `<blockquote lang="en">${esc(c.anchor.quote)}</blockquote>` : '<small>Nhận xét chung cho bài</small>'}${feedbackBlockHtml(c.text,highlights['comment:'+c.id]?.ranges)}</article>`).join('')}</section>` : '';
 }
 
-export function feedbackTabsHtml(result, { esc, marked, editable = false }) {
+export function feedbackTabsHtml(result, { esc, marked, editable = false, showStudentKeepBadge = false }) {
   const marks=key=>result.teacherHighlights?.[key]?.ranges||[];
   const feedback=overallFeedback(result.feedback);
   return `${editable&&result.atomicReview?.items?.length?`<aside class="error-panel atomic-review-warning" role="note"><strong>Cần GV đối chiếu ${result.atomicReview.items.length} câu</strong><p>Một số chỗ sửa chưa đủ căn cứ để đánh dấu. GV cần kiểm tra cả câu sửa và lý do trước khi duyệt; các cụm không chắc chắn đã được bỏ khỏi phần tô sáng.</p></aside>`:''}<div class="feedback-tabs" data-feedback-tabs>
@@ -23,7 +23,7 @@ export function feedbackTabsHtml(result, { esc, marked, editable = false }) {
       ${editable ? editableText('review-feedback','Nhận xét chung',feedback,esc,marks('feedback'))+editableText('review-trcc','Ý và mạch bài · TR/CC',result.trcc,esc,marks('trcc')) : `${feedback?`<h3>Nhận xét chung</h3>${feedbackBlockHtml(feedback,marks('feedback'))}`:''}${result.trcc ? `<h3>Ý và mạch bài · TR/CC</h3>${feedbackBlockHtml(result.trcc,marks('trcc'))}` : ''}`}
     </section>
     <section id="feedback-panel-sentences" class="feedback-tab-panel" role="tabpanel" aria-labelledby="feedback-tab-sentences" tabindex="0" data-feedback-panel="sentences" hidden>
-      <h3 class="sr-only">Góp ý từng câu</h3>${feedbackCardsHtml(result.items, { esc, marked, editable, result })}
+      <h3 class="sr-only">Góp ý từng câu</h3>${feedbackCardsHtml(result.items, { esc, marked, editable, result, showStudentKeepBadge })}
     </section>
   </div>${editable ? '' : teacherCommentsHtml(result.teacherComments, esc,result.teacherHighlights)}`;
 }

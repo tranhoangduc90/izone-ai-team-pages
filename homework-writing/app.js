@@ -8,7 +8,7 @@ import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentV
 import { setupLoginForm } from './login-form.js';
 import { draftKey, loadBackup, saveBackup, flushBackups, listBackups } from './drafts.js';
 import { setupFeedbackCards } from './feedback-cards.js?v=20261208-feedback-notation';
-import { feedbackTabsHtml, setupFeedbackTabs, teacherCommentsHtml } from './feedback-tabs.js?v=20261208-feedback-notation';
+import { feedbackTabsHtml, setupFeedbackTabs, teacherCommentsHtml } from './feedback-tabs.js?v=20261210-q51-keep-badge';
 import {feedbackBlockHtml,overallFeedback} from './feedback-format.js?v=20261208-feedback-notation';
 import {setupSourceVersions} from './source-versions.js';
 import { setupTeacherComments } from './teacher-comments.js';
@@ -529,7 +529,7 @@ async function refreshQ51RoundOneStatus(){
 
 function renderStudent() {
   const { state, text } = model, a = state.assignment;
-  $('#app').innerHTML = studentViewHtml({ me, model, assignments, isLocked: locked(), feedback: state.publication ? resultHtml(state.publication.result, true) : '', compactStatus: lesson3Experience(a), delivery: state.submission && !lesson3Experience(a) && !runtime.richReviewDemo ? deliveryHtml(state.deliveries) : '' });
+  $('#app').innerHTML = studentViewHtml({ me, model, assignments, isLocked: locked(), feedback: state.publication ? resultHtml(state.publication.result, true, practice01Writing(a)) : '', compactStatus: lesson3Experience(a), delivery: state.submission && !lesson3Experience(a) && !runtime.richReviewDemo ? deliveryHtml(state.deliveries) : '' });
   if(a.experience==='writing-practice-q51'){
     const status=document.createElement('p');
     status.id='q51-round-one-status';
@@ -590,7 +590,7 @@ function renderStudent() {
     model.showContentOnEntry=false;
     if(integratedPublishedFeedback(a,state.publication.result))mountIntegratedReview($('#approved-feedback'),{
       result:state.publication.result,storageKey:feedbackKey,
-      showStudentKeepBadge:lesson3Experience(a),guideStudent:lesson3Experience(a),revisionTarget:model.kind==='revision'&&!locked()?$('#essay'):null
+      showStudentKeepBadge:lesson3Experience(a)||practice01Writing(a),guideStudent:lesson3Experience(a),revisionTarget:model.kind==='revision'&&!locked()?$('#essay'):null
     });
     else setupFeedbackCards($('#approved-feedback'), { storageKey: feedbackKey });
     $('.study-context').tabIndex = 0;
@@ -647,8 +647,8 @@ function marked(text, ranges, field) {
   }
   return out + esc(text.slice(at));
 }
-function resultHtml(result,useCards=false) {
-  if(useCards)return feedbackTabsHtml(result,{esc,marked});
+function resultHtml(result,useCards=false,showStudentKeepBadge=false) {
+  if(useCards)return feedbackTabsHtml(result,{esc,marked,showStudentKeepBadge});
   result={...result,feedback:overallFeedback(result.feedback)};
   const ranges=key=>result.teacherHighlights?.[key]?.ranges||[];
   return `<h3>Nhận xét chung</h3>${feedbackBlockHtml(result.feedback,ranges('feedback'))}${result.trcc?`<h3>Ý và mạch bài · TR/CC</h3>${feedbackBlockHtml(result.trcc,ranges('trcc'))}`:''}<h3>Nhận xét về ngôn ngữ</h3>${languageCards(result).map(card=>`<article class="sentence"><h4>Câu ${esc(card.item)}${card.correctionCount>1?' · Sửa '+(card.correctionIndex+1):''}</h4><div class="sentence-comparison"><div class="original"><small>Câu gốc</small><div>${marked(card.original_text,card.highlights,'original')}</div></div><div class="revised"><small>Gợi ý đã duyệt</small><div>${ranges('card:'+card.id+':revised').length?highlightHtml(card.revised_text,ranges('card:'+card.id+':revised')):marked(card.revised_text,card.revisedHighlights,'revised')}</div></div></div>${feedbackBlockHtml(card.explanation,ranges('card:'+card.id+':explanation'))}</article>`).join('')}${teacherCommentsHtml(result.teacherComments,esc,result.teacherHighlights)}`;
@@ -879,13 +879,14 @@ function setupPublicationHistory(root,data,role,id,gen){
   select.onchange=async()=>{
     const wanted=select.value,at=++request;if(!wanted){target.innerHTML='';return;}
     try{const value=await api('/'+role+'/submissions/'+encodeURIComponent(id)+'/publications/'+encodeURIComponent(wanted));if(gen!==generation||at!==request||!target.isConnected)return;
-      target.innerHTML='<h3>Bản đã trả '+value.publication_version+'</h3>'+resultHtml(value.result,true);
+      const practiceStudentFeedback=role==='student'&&practice01Writing(data.assignment);
+      target.innerHTML='<h3>Bản đã trả '+value.publication_version+'</h3>'+resultHtml(value.result,true,practiceStudentFeedback);
       // Mỗi snapshot là một vùng độc lập, kể cả quan hệ ARIA giữa tab và panel.
       const ids=new Map();target.querySelectorAll('[id]').forEach(element=>{const old=element.id,next='history-'+value.publication_version+'-'+old;ids.set(old,next);element.id=next;});
       for(const attribute of ['aria-controls','aria-labelledby'])target.querySelectorAll('['+attribute+']').forEach(element=>element.setAttribute(attribute,element.getAttribute(attribute).split(/\s+/).map(id=>ids.get(id)||id).join(' ')));
       setupFeedbackTabs(target);
       if((role==='teacher'&&integratedTeacherExperience(data.assignment))||
-        integratedPublishedFeedback(data.assignment,value.result))mountIntegratedReview(target,{result:value.result,showStudentKeepBadge:role==='student'&&lesson3Experience(data.assignment)});
+        integratedPublishedFeedback(data.assignment,value.result))mountIntegratedReview(target,{result:value.result,showStudentKeepBadge:practiceStudentFeedback||(role==='student'&&lesson3Experience(data.assignment))});
       else setupFeedbackCards(target);
     }catch(e){if(gen===generation&&at===request)target.textContent=e.message;}
   };

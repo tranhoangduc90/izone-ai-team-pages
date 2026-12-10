@@ -1,20 +1,28 @@
 // Cách đọc kế thừa thẻ LMS: mỗi thẻ giữ trọn câu gốc, gợi ý và nhận xét.
 // Module chỉ hiển thị dữ liệu đã công bố do caller cung cấp; không gọi API chấm.
 import {feedbackBlockHtml} from './feedback-format.js?v=20261208-feedback-notation';
-import {languageCards} from './language-cards.js';
+import {isConfirmedKeep,languageCards} from './language-cards.js?v=20261210-student-keep-badge';
 import {highlightHtml} from './text-highlights.js';
-export function feedbackCardsHtml(sourceItems, { esc, marked, editable = false, result = {items:sourceItems} }) {
+export function feedbackCardsHtml(sourceItems, { esc, marked, editable = false, result = {items:sourceItems}, showStudentKeepBadge = false }) {
   const demo=typeof document!=='undefined'&&document.body.classList.contains('fast-food-demo');
   const items=languageCards(result),marks=key=>result.teacherHighlights?.[key]?.ranges||[];
   if (!items.length) return '<p class="empty-inline">Bản đã duyệt này không có thẻ nhận xét từng câu.</p>';
   return `<div class="feedback-deck" data-feedback-deck role="region" aria-roledescription="bộ thẻ" aria-label="Nhận xét từng câu" tabindex="0">
     <div class="feedback-card-shell"><nav class="card-arrow-nav" aria-label="Chuyển thẻ nhận xét"><button type="button" data-card-prev disabled aria-label="${demo?'Trước':'Thẻ trước'}" title="Câu trước">${demo?'‹ &nbsp; Trước':'‹'}</button><button type="button" data-card-next ${items.length === 1 ? 'disabled' : ''} aria-label="${demo?'Tiếp':'Thẻ tiếp theo'}" title="Câu tiếp theo">${demo?'Tiếp &nbsp; ›':'›'}</button></nav>
-    <div class="feedback-cards">${items.map((item, i) => `<article class="feedback-card" data-feedback-card ${i ? 'hidden' : ''} aria-labelledby="feedback-card-title-${i}">
-      <header class="feedback-card-header"><h4 id="feedback-card-title-${i}" tabindex="-1">${demo?'Bài làm và Gợi ý chỉnh sửa · ':''}Câu ${esc(item.item)}${item.correctionCount>1?` · Sửa ${item.correctionIndex+1}/${item.correctionCount}`:''}</h4><span class="badge ${item.decision === 'KEEP' ? 'success' : 'attention'}">${item.decision === 'KEEP' ? 'Giữ nguyên' : item.decision === 'UPGRADE' ? 'Gợi ý nâng cấp' : 'Cần chỉnh sửa'}</span></header>
+    <div class="feedback-cards">${items.map((item, i) => {
+      const revisedMarks=marks('card:'+item.id+':revised');
+      const useKeepBadge=showStudentKeepBadge&&!editable;
+      const hasTeacherEdit=result.richReview?.cards?.some(card=>card.sourceId===item.id&&(card.original!=null||card.revised!=null));
+      const showKeepBadge=useKeepBadge&&!hasTeacherEdit&&isConfirmedKeep(result,item);
+      const sameSuggestion=item.original_text===item.revised_text&&
+        (!useKeepBadge||(!revisedMarks.length&&!item.revisedHighlights.length));
+      return `<article class="feedback-card" data-feedback-card ${i ? 'hidden' : ''} aria-labelledby="feedback-card-title-${i}">
+      <header class="feedback-card-header"><h4 id="feedback-card-title-${i}" tabindex="-1">${demo?'Bài làm và Gợi ý chỉnh sửa · ':''}Câu ${esc(item.item)}${item.correctionCount>1?` · Sửa ${item.correctionIndex+1}/${item.correctionCount}`:''}</h4>${useKeepBadge&&item.decision==='KEEP'?'':`<span class="badge ${item.decision === 'KEEP' ? 'success' : 'attention'}">${item.decision === 'KEEP' ? 'Giữ nguyên' : item.decision === 'UPGRADE' ? 'Gợi ý nâng cấp' : 'Cần chỉnh sửa'}</span>`}</header>
       ${editable&&item.needsReview?'<p class="section-note atomic-card-warning">Chưa xác định đủ từng cụm sửa. GV cần đối chiếu câu này trước khi trả bài.</p>':''}
-      <div class="card-comparison ${!editable && item.original_text === item.revised_text ? 'is-unchanged' : ''}"><section class="card-version original"><h5>${demo?'Câu gốc':editable?'Bài làm':'Bài của em'}</h5><div lang="en">${marked(item.original_text, item.highlights, 'original')}</div></section>${editable ? `<label class="field card-edit-field"><span>Gợi ý chỉnh sửa</span><textarea data-revised="${i}" data-card-key="${item.id}" ${demo?`data-auto-highlight="${esc(JSON.stringify(item.revisedHighlights.map(x=>x.revised)))}"`:''} rows="3" lang="en">${esc(item.revised_text)}</textarea></label>` : item.original_text === item.revised_text ? `<p class="same-suggestion ${item.decision === 'KEEP' ? 'confirmed' : ''}">${item.decision === 'KEEP' ? '✓ ' : ''}Gợi ý đã duyệt trùng với bài của em</p>` : `<section class="card-version revised"><h5>Gợi ý chỉnh sửa đã duyệt</h5><div lang="en">${marks('card:'+item.id+':revised').length?highlightHtml(item.revised_text,marks('card:'+item.id+':revised')):marked(item.revised_text,item.revisedHighlights,'revised')}</div></section>`}</div>
+      <div class="card-comparison ${!editable && !showKeepBadge && sameSuggestion ? 'is-unchanged' : ''}"><section class="card-version original"><h5>${demo?'Câu gốc':editable?'Bài làm':'Bài của em'}</h5><div lang="en">${marked(item.original_text, item.highlights, 'original')}</div></section>${editable ? `<label class="field card-edit-field"><span>Gợi ý chỉnh sửa</span><textarea data-revised="${i}" data-card-key="${item.id}" ${demo?`data-auto-highlight="${esc(JSON.stringify(item.revisedHighlights.map(x=>x.revised)))}"`:''} rows="3" lang="en">${esc(item.revised_text)}</textarea></label>` : showKeepBadge ? '<section class="card-version revised"><h5>Gợi ý chỉnh sửa</h5><span class="sentence-keep-badge">Không cần chỉnh sửa</span></section>' : sameSuggestion ? `<p class="same-suggestion ${!useKeepBadge && item.decision === 'KEEP' ? 'confirmed' : ''}">${!useKeepBadge && item.decision === 'KEEP' ? '✓ ' : ''}Gợi ý đã duyệt trùng với bài của em</p>` : `<section class="card-version revised"><h5>Gợi ý chỉnh sửa đã duyệt</h5><div lang="en">${revisedMarks.length?highlightHtml(item.revised_text,revisedMarks):marked(item.revised_text,item.revisedHighlights,'revised')}</div></section>`}</div>
       <section class="card-explanation">${editable ? `<label class="field"><span>${demo?'Giải thích':'Nhận xét'}</span><textarea data-explanation="${i}" data-card-key="${item.id}" rows="3">${esc(item.explanation)}</textarea></label>` : `<h5>Nhận xét</h5>${feedbackBlockHtml(item.explanation,marks('card:'+item.id+':explanation'))}`}</section>
-    </article>`).join('')}</div></div>
+    </article>`;
+    }).join('')}</div></div>
     <nav class="sentence-jumps" aria-label="Chọn câu nhận xét">${items.map((item, i) => `<button type="button" data-card-jump="${i}" aria-label="Xem câu ${esc(item.item)}${item.correctionCount>1?' · sửa '+(item.correctionIndex+1):''}" ${i === 0 ? 'aria-current="true"' : ''}>${esc(item.item)}${item.correctionCount>1?'.'+(item.correctionIndex+1):''}</button>`).join('')}</nav>
     <p class="card-position" data-card-position aria-live="polite" aria-atomic="true">Thẻ 1 / ${items.length}</p>
     <p class="deck-boundary" data-card-boundary></p>
