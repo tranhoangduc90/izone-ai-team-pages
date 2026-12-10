@@ -27,6 +27,7 @@ const homeworkDemo = window.IzoneReadingHomeworkDemo;
 const draftStorage = homeworkDemo ? sessionStorage : localStorage;
 const serverClient=window.ReadingServerClient;
 const serverMode=!!serverClient;
+const localDemo=serverClient?.demoMode===true;
 let teacher = query.get('teacher') === '1';
 const storageKey = homeworkDemo ? `izone:homework-demo:${homeworkDemo.content.code}:v1` : 'izone:reading-skills67:materials-mi:prototype:v1';
 let content, fixture, state, history = [], scenario = query.get('scenario') || 'current';
@@ -40,7 +41,7 @@ const lessonRenderer=()=>content?.type==='sentence_completion'?window.ReadingSen
 const totalTargets=()=>content?.targets?.length||20;
 const minimumRequired=()=>content?.minimumRequired||16;
 const panePositions = {passage: 0, questions: 0};
-const statusNames = {correct: 'Đúng', partial: 'Đúng một phần', incorrect: 'Cần sửa', blank: 'Bỏ trống'};
+const statusNames = {correct: localDemo ? 'Đã ghi nhận' : 'Đúng', partial: localDemo ? 'Thử sửa' : 'Đúng một phần', incorrect: 'Cần sửa', blank: 'Bỏ trống'};
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const e = escapeHtml;
 const materialsSupport=()=>window.MaterialsLearningSupport;
@@ -106,7 +107,7 @@ function summaryHtml(){
   if(!isResult())return '';
   const sections=content.targets.filter(t=>t.kind==='section');
   const correct=sections.filter(t=>state.feedback?.[t.id]?.status==='correct').length;
-  return `<div class="result-summary"><div><strong>${correct}/4</strong><p>Matching Information</p></div><div><strong>${materialsV2()?'16 phần cô đọng':'16 phần nén'}</strong><p>Phản hồi riêng dưới từng ô</p><small>Không quy đổi band IELTS</small></div></div>`;
+  return `<div class="result-summary"><div><strong>${correct}/4</strong><p>${localDemo?'Lựa chọn đoạn đã ghi nhận':'Matching Information'}</p></div><div><strong>${materialsV2()?'16 phần cô đọng':'16 phần nén'}</strong><p>Phản hồi riêng dưới từng ô</p><small>Không quy đổi band IELTS</small></div></div>`;
 }
 function render(){
   if(serverClient?.state?.accessRevoked){showAccessRevoked();return;}
@@ -278,11 +279,15 @@ function explanationFor(id,trigger){
     return;
   }
   const q=content.questions.find(q=>q.number===t.question);
-  const section=t.paragraph||fixture.answers[q?.targets.section]||'A';
+  const section=t.paragraph||(localDemo?state.answers[q?.targets.section]:fixture.answers[q?.targets.section])||'A';
   const p=content.paragraphs.find(p=>p.id===section);
   const radar=t.kind==='radar';
   explanation.innerHTML=`<div class="explanation-dialog-shell"><header class="explanation-dialog-header"><div><p class="kicker">PHẢN HỒI MÔ PHỎNG</p><h2 id="explanation-dialog-title">${e(t.label)}</h2></div><button class="explanation-dialog-close" data-close-explanation aria-label="Đóng giải thích">×</button></header><div class="explanation-dialog-columns"><section class="explanation-dialog-passage"><div class="explanation-dialog-pane-head"><strong>Nguồn đối chiếu</strong><span>${radar?'Câu hỏi '+q.number:'Đoạn '+section}</span></div><div class="explanation-dialog-passage-scroll">${q?'<h3>Câu '+q.number+'</h3><div class="evidence-box">'+e(q.text)+'</div>':''}<h3 style="font-size:14px;margin-top:22px">${e(content.title)}</h3>${content.paragraphs.map(pp=>`<div class="popup-paragraph ${pp.id===section&&!radar?'explanation-active-paragraph':''}" data-popup-paragraph="${pp.id}"><strong>${pp.id}</strong>${pp.text.split('\n\n').map(s=>'<p>'+e(s)+'</p>').join('')}</div>`).join('')}</div></section><section class="explanation-dialog-detail"><div class="explanation-dialog-detail-scroll"><div class="notice">Ví dụ để duyệt cách đọc nhận xét. Chưa có kết quả AI thật.</div><div class="explanation-dialog-answer"><span>Kết quả minh họa</span><strong>${e(statusNames[f.status])}</strong></div><h3>Bài làm minh họa</h3><div class="answer-copy">${e(state.answers[id]||'Chưa trả lời')}</div><h3>Vì sao?</h3><p>${e(f.reason)}</p><h3>Mẫu đối chiếu từ bộ chấm đang dùng</h3><div class="evidence-box">${e(f.modelAnswer)}</div><h3>Bước nên sửa / kiểm lại</h3><p>${e(f.nextStep)}</p><p class="minimum-note">Màu nền là lớp trình bày của prototype, không phải màu gốc của tài liệu.</p><div class="dialog-stepper"><button class="secondary" data-explain-offset="-1" ${explanationIndex===0?'disabled':''}>← Phần trước</button><span>${explanationIndex+1}/${totalTargets()}</span><button class="secondary" data-explain-offset="1" ${explanationIndex===totalTargets()-1?'disabled':''}>Phần sau →</button></div></div></section></div></div>`;
-  if(serverMode){
+  if(localDemo){
+    const modelHeading=[...explanation.querySelectorAll('h3')].find(node=>node.textContent==='Mẫu đối chiếu từ bộ chấm đang dùng');
+    if(modelHeading){modelHeading.nextElementSibling?.remove();modelHeading.remove();}
+    explanation.querySelector('.minimum-note').remove();
+  }else if(serverMode){
     explanation.querySelector('.kicker').textContent='PHẢN HỒI READ 67';
     const reviewedAttempt=state.serverAttempt||window.ReadingMaterialsExperience?.repair?.attempt;
     explanation.querySelector('.notice').textContent='Kết quả thật của bản đã gửi #'+(reviewedAttempt?.draftRevision||'')+'. Bài đang chỉnh được lưu thành nháp riêng.';
@@ -378,13 +383,13 @@ for(const dialog of [modal,explanation]){
   });
 }
 document.addEventListener('focusin',event=>{const q=event.target.closest('.question-block');if(q)activeQuestion=Number(q.dataset.questionNumber);});
-window.addEventListener('online',()=>{if(serverMode){serverClient.flush().catch(()=>{});toast('Đã có mạng. Đang thử lưu phần chưa gửi lên máy chủ.');}else toast('Đã có mạng. Prototype vẫn lưu bài trên thiết bị.');});
+window.addEventListener('online',()=>{if(serverMode){serverClient.flush().catch(()=>{});toast(localDemo?'Đã có mạng. Bài demo vẫn lưu trên trình duyệt.':'Đã có mạng. Đang thử lưu phần chưa gửi lên máy chủ.');}else toast('Đã có mạng. Prototype vẫn lưu bài trên thiết bị.');});
 window.addEventListener('offline',()=>toast('Đang ngoại tuyến. Bản đang viết được giữ trên thiết bị.'));
 async function bootstrap(){
   try{
     if(serverMode){
       const loaded=await serverClient.initialize();teacher=!!loaded.teacher;content=loaded.content;activeQuestion=content.questions[0]?.number||1;scenario='current';state={...newState(),...loaded.draft.body,id:'draft-'+loaded.identity.ownerId,status:'draft',savedAt:loaded.draft.savedAt};
-      window.ReadingMaterialsExperience?.bind({current:()=>({state,content,teacher}),history:()=>serverClient.initialHistory?.attempts||serverClient.initialHistory||[],
+      window.ReadingMaterialsExperience?.bind({localDemo,current:()=>({state,content,teacher}),history:()=>serverClient.initialHistory?.attempts||serverClient.initialHistory||[],
         draftRevision:()=>serverClient.revision,runNo:()=>serverClient.runNo,fetchAttempt:id=>serverClient.getAttempt(id),identity:()=>serverClient.identity,
         openAttempt:async id=>{closeModal();trackServerAttempt(await serverClient.getAttempt(id));},edit:()=>serverAction('repair-edit'),
         explain:(id,attempt)=>{state.feedback=attempt.result.feedback;fixture={answers:Object.fromEntries(content.targets.map(t=>[t.id,attempt.result.feedback[t.id]?.modelAnswer||'']))};explanationFor(id);},
@@ -420,6 +425,7 @@ function adaptServerSave(){
     statusRow=document.createElement('div');statusRow.className='footer-status';target.before(statusRow);statusRow.append(target);
   }
   target.textContent=saved.conflict?'Xung đột bản lưu · Bài trên máy vẫn được giữ':saved.status==='saving'?'Đang lưu lên máy chủ…':saved.status==='dirty'?'Có thay đổi chưa lưu máy chủ':saved.status==='error'?'Chưa lưu máy chủ · Giữ bản trên thiết bị':saved.savedAt?'Đã lưu máy chủ · '+timeLabel(saved.savedAt):'Chưa nhập bài · Máy chủ sẵn sàng';
+  if(localDemo)target.textContent=saved.status==='error'?'Nháp trong tab này · trình duyệt chưa cho lưu':saved.savedAt?'Đã lưu trên trình duyệt · '+timeLabel(saved.savedAt):'Nháp lưu trên trình duyệt';
   target.dataset.saveStatus=saved.status;
   if(!teacher&&saved.homework&&saved.homework.status!=='not_started'){
     let notice=document.querySelector('.homework-sync');if(!notice){notice=document.createElement(compact?'span':'div');notice.className=compact?'save-state homework-sync':'notice homework-sync';notice.setAttribute('role','status');if(compact)statusRow.append(notice);else document.querySelector('.lesson-head')?.after(notice);}
@@ -435,14 +441,15 @@ function adaptServerSave(){
 function adaptServerScreen(){
   const strip=document.querySelector('.prototype-strip');strip.querySelector('span').innerHTML='<strong>BẢN THỬ · BỘ CHẤM THẬT</strong> · Nháp và phản hồi lưu máy chủ';strip.querySelector('label').hidden=true;
   const config=serverClient.access?.config;
-  if(config)strip.querySelector('span').innerHTML='<strong>'+(config.demo?'DEMO · TÀI KHOẢN GIẢ':'BẢN THỬ · NHẬN DIỆN HỌC VIÊN')+'</strong> · '+(teacher?'Giảng viên chỉ xem · ':'')+'Nháp và phản hồi lưu máy chủ';
-  const learner=document.querySelector('.learner');if(learner)learner.innerHTML='<strong>'+e(serverClient.identity.name)+'</strong><span>· '+e(serverClient.identity.className)+'</span>'+(teacher?'':'<button class="quiet" data-action="identity">'+(config?'Đổi người học':'Đổi người thử')+'</button>');
+  if(localDemo)strip.hidden=true;
+  if(config&&!localDemo)strip.querySelector('span').innerHTML='<strong>'+(config.demo?'DEMO · TÀI KHOẢN GIẢ':'BẢN THỬ · NHẬN DIỆN HỌC VIÊN')+'</strong> · '+(teacher?'Giảng viên chỉ xem · ':'')+'Nháp và phản hồi lưu máy chủ';
+  const learner=document.querySelector('.learner');if(learner)learner.innerHTML='<strong>'+e(serverClient.identity.name)+'</strong><span>· '+e(serverClient.identity.className)+'</span>'+(teacher||localDemo?'':'<button class="quiet" data-action="identity">'+(config?'Đổi người học':'Đổi người thử')+'</button>');
   const teacherNotice=document.querySelector('.teacher-notice');if(teacherNotice)teacherNotice.textContent='Giảng viên · Chỉ xem bài đã lưu. Lưu lúc '+timeLabel(state.savedAt)+'. Không nộp hoặc chấm thay học viên.';
   const result=document.querySelector('.result-note');if(result)result.textContent='Phản hồi Read 67 thật · Bản gửi #'+(state.serverAttempt?.draftRevision||'')+'. Bài được chấm đúng phiên bản đã gửi; sửa tiếp dùng nháp riêng.';
   if(result){
     const f=Object.values(state.feedback||{}),counts={correct:0,partial:0,incorrect:0,blank:0};f.forEach(v=>{if(v.status in counts)counts[v.status]++;});
     const problem=content.targets.find(t=>state.feedback[t.id]?.status!=='correct');
-    result.innerHTML='<strong>Đã có bài chấm · Lượt làm '+(state.serverAttempt?.runNo||1)+'</strong><span> '+counts.correct+' đúng · '+counts.partial+' đúng một phần · '+counts.incorrect+' cần sửa · '+counts.blank+' bỏ trống</span>'+(problem?'<button class="quiet" data-action="repair-start">Xem phần cần sửa ↓</button>':'')+(state.serverAttempt?.fromCache?'<small> Bài không đổi — dùng lại kết quả đã lưu.</small>':'');
+    result.innerHTML='<strong>'+(localDemo?'Phản hồi mô phỏng · Lượt làm ':'Đã có bài chấm · Lượt làm ')+(state.serverAttempt?.runNo||1)+'</strong><span> '+counts.correct+(localDemo?' đã ghi nhận · ':' đúng · ')+counts.partial+(localDemo?' thử sửa · ':' đúng một phần · ')+counts.incorrect+' cần sửa · '+counts.blank+' bỏ trống</span>'+(problem?'<button class="quiet" data-action="repair-start">Xem phần cần sửa ↓</button>':'')+(state.serverAttempt?.fromCache?'<small> Bài không đổi — dùng lại kết quả đã lưu.</small>':'');
     if(state.serverAttempt?.recovery){const receipt=document.createElement('small');receipt.textContent='Đã phục hồi lượt chấm trước đó bị lỗi. Giữ nguyên bản nộp và lượt làm; lịch sử xử lý được lưu trên máy chủ.';result.append(receipt);}
   }
   const waiting=document.querySelector('.waiting-card');if(waiting){
@@ -510,7 +517,7 @@ function showServerAttempt(attempt,announce=false){
       const renderer=headings()?window.ReadingHeadingsRenderer:lessonRenderer(),summary=document.querySelector('.result-summary');
       if(summary){const template=document.createElement('template');template.innerHTML=renderer?renderer.shell(content,{state,teacher,writable:false,feedback:feedbackHtml,mobilePane,scale}):summaryHtml();const next=template.content.querySelector('.result-summary');if(next&&summary.innerHTML!==next.innerHTML)summary.replaceChildren(...next.childNodes);}
       const notice=document.querySelector('.result-note'),counts={correct:0,partial:0,incorrect:0,blank:0};Object.values(state.feedback).forEach(f=>{if(f.status in counts)counts[f.status]++;});
-      const countLabel=notice?.querySelector('span'),countText=' '+counts.correct+' đúng · '+counts.partial+' đúng một phần · '+counts.incorrect+' cần sửa · '+counts.blank+' bỏ trống';if(countLabel&&countLabel.textContent!==countText)countLabel.textContent=countText;
+      const countLabel=notice?.querySelector('span'),countText=' '+counts.correct+(localDemo?' đã ghi nhận · ':' đúng · ')+counts.partial+(localDemo?' thử sửa · ':' đúng một phần · ')+counts.incorrect+' cần sửa · '+counts.blank+' bỏ trống';if(countLabel&&countLabel.textContent!==countText)countLabel.textContent=countText;
       if(notice){const action=notice.querySelector('[data-action="repair-start"]'),needsRepair=content.targets.some(t=>state.feedback[t.id]?.status!=='correct');if(!needsRepair)action?.remove();else if(!action)notice.insertAdjacentHTML('beforeend','<button class="quiet" data-action="repair-start">Xem phần cần sửa ↓</button>');}
       updateProgress();window.ReadingMaterialsExperience?.outcome(attempt,{background:true});return;
     }
@@ -535,14 +542,14 @@ async function serverHistoryModal(){
   try{const data=await serverClient.historyDetail(),attempts=data.attempts,archives=data.archives||[];
     const rows=attempts.map(a=>'<div class="history-row"><div><strong>Lượt '+(a.runNo||1)+' · Bản gửi #'+a.draftRevision+'</strong><small>'+new Date(a.createdAt).toLocaleString('vi-VN')+' · '+e(({done:'Đã có phản hồi',queued:'Đang chờ chấm',processing:'Đang chấm',failed:'Chấm lỗi',needs_review:'Cần đối chiếu'})[a.status]||a.status)+'</small></div><button class="secondary" data-server-attempt="'+a.attemptId+'">Xem</button></div>').join('');
     const drafts=archives.map((a,i)=>'<div class="history-row"><div><strong>Nháp trước khi làm lại · Lượt '+a.runNo+'</strong><small>'+new Date(a.savedAt).toLocaleString('vi-VN')+' · Chỉ xem</small></div><button class="secondary" data-server-archive="'+i+'">Xem nháp</button></div>').join('');
-    showModal('Lịch sử đã lưu trên máy chủ',(data.firstCompleted?'<p>Lần hoàn thành đầu: lượt '+data.firstCompleted.runNo+' · '+new Date(data.firstCompleted.finishedAt).toLocaleString('vi-VN')+'</p>':'<p>Chưa có lần hoàn thành. Nháp hiện tại vẫn được lưu riêng.</p>')+'<div class="history-list">'+rows+drafts+'</div>','<button class="secondary" data-close-modal>Đóng</button><button class="primary" data-action="server-return-draft">Về nháp hiện tại</button>'+(!teacher?'<button class="secondary" data-action="reset">Làm lại từ đầu</button>':''));modal._serverArchives=archives;
+    showModal(localDemo?'Lịch sử trên trình duyệt':'Lịch sử đã lưu trên máy chủ',(data.firstCompleted?'<p>Lần hoàn thành đầu: lượt '+data.firstCompleted.runNo+' · '+new Date(data.firstCompleted.finishedAt).toLocaleString('vi-VN')+'</p>':'<p>Chưa có lần hoàn thành. Nháp hiện tại vẫn được lưu riêng.</p>')+'<div class="history-list">'+rows+drafts+'</div>','<button class="secondary" data-close-modal>Đóng</button><button class="primary" data-action="server-return-draft">Về nháp hiện tại</button>'+(!teacher?'<button class="secondary" data-action="reset">Làm lại từ đầu</button>':''));modal._serverArchives=archives;
   }catch(error){toast(error.message);}
 }
 async function serverAction(name){
   if(teacher&&name!=='server-return-draft')return;
   if(name==='identity'&&serverClient.access?.config){await serverClient.changeIdentity();return;}
   if(name==='identity'){showModal('Chọn học viên thử','<p>Đây là hai tài khoản thử cục bộ để kiểm nháp và phản hồi riêng. Chưa dùng đăng nhập hoặc roster production.</p>','<button class="secondary" data-preview-person="A">Học viên thử A</button><button class="primary" data-preview-person="B">Học viên thử B</button>');return;}
-  if(name==='reset'){closeModal();showModal('Mở nháp trống mới?','<p>Giữ toàn bộ lượt đã gửi và phản hồi trên máy chủ. Nháp hiện tại sẽ được thay bằng bản trống sau khi lưu.</p>','<button class="secondary" data-close-modal>Giữ nháp</button><button class="primary" data-action="confirm-reset">Mở nháp trống</button>');return;}
+  if(name==='reset'){closeModal();showModal('Mở nháp trống mới?','<p>'+(localDemo?'Lịch sử demo vẫn được giữ trên trình duyệt. Nháp hiện tại được cất vào lịch sử.':'Giữ toàn bộ lượt đã gửi và phản hồi trên máy chủ. Nháp hiện tại sẽ được thay bằng bản trống sau khi lưu.')+'</p>','<button class="secondary" data-close-modal>Giữ nháp</button><button class="primary" data-action="confirm-reset">Mở nháp trống</button>');return;}
   closeModal();
   if(name==='confirm-reset'){await serverClient.reset();window.ReadingMaterialsExperience?.clear();}
   else await serverClient.flush();
@@ -552,7 +559,7 @@ async function serverAction(name){
     const history=await serverClient.getHistory();await window.ReadingMaterialsExperience?.restore(history);window.ReadingMaterialsExperience?.focusCurrent();
   }
   focusHistoryDestination();
-  if(name==='edit')toast('Đang chỉnh nháp trên máy chủ. Bản đã chấm và phản hồi vẫn giữ riêng.');
+  if(name==='edit')toast(localDemo?'Đang sửa nháp demo. Lượt xem phản hồi trước vẫn có trong Lịch sử.':'Đang chỉnh nháp trên máy chủ. Bản đã chấm và phản hồi vẫn giữ riêng.');
 }
 window.addEventListener('reading67:server-state',()=>{if(serverMode&&content&&state)updateProgress();});
 window.addEventListener('reading67:practice-lock',()=>{if(content&&state&&document.body.hasAttribute('data-submit-progress'))updateProgressLabel(completed());});
