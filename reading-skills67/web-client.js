@@ -213,8 +213,13 @@
         {binding:journalBinding,kind:'submit.exchange',traceId:requestId,revision:submittedRevision});
       lastAttempt=value;refreshHomework();return value;
     }catch(error){
-      if(error.status===422&&error.code==='BELOW_COMPLETION_THRESHOLD'&&submittedGeneration===generation
-        &&submittedRevision===revision&&submittedRun===runNo&&!pending&&state.status==='saved'){
+      if(error.status===422&&error.code==='BELOW_COMPLETION_THRESHOLD'){
+        const currentDraft=submittedGeneration===generation&&submittedRevision===revision
+          &&submittedRun===runNo&&!pending&&state.status==='saved';
+        if(!currentDraft){
+          error.staleSubmitGate=true;
+          throw error;
+        }
         const details=error.details;
         const {filled_cells:filled,total_cells:total,minimum_required:minimum}=details||{};
         if(Number.isSafeInteger(filled)&&filled>=0&&filled<minimum
