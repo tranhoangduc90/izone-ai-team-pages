@@ -97,7 +97,7 @@
             <h2 id="materials-intro-main">Bước 2 · Homework chính</h2>
             <ul>
               <li>Đọc bài Materials và làm bài Matching Information.</li>
-              <li>Rê chuột hoặc chạm vào cụm từ gạch chân để xem nghĩa.</li>
+              <li>Rê chuột hoặc chạm vào cụm từ có nền xanh nhạt để xem nghĩa.</li>
             </ul>
           </section>
         </div>
@@ -235,22 +235,29 @@
     if (!root.querySelector(glossSelector)) return;
     const hint = document.createElement('p');
     hint.className = 'materials-gloss-hint';
-    hint.textContent = 'Rê chuột hoặc chạm vào cụm gạch chân để xem nghĩa.';
+    hint.textContent = 'Rê chuột hoặc chạm vào cụm từ có nền xanh nhạt để xem nghĩa.';
     head.after(hint);
   }
 
   function placeGloss() {
     if (!activeGloss?.isConnected) { closeGloss(); return; }
-    const {left, top, bottom} = activeGloss.getBoundingClientRect();
-    const pane=activeGloss.closest('.pane-scroll')?.getBoundingClientRect();
-    if (bottom < Math.max(0,pane?.top ?? 0) || top > Math.min(innerHeight,pane?.bottom ?? innerHeight)) {
-      closeGloss();
-      return;
-    }
-    const margin = 8, gap = 7;
-    tooltip.style.left = Math.max(margin, Math.min(left, innerWidth - tooltip.offsetWidth - margin)) + 'px';
-    const above = bottom + tooltip.offsetHeight + gap + margin > innerHeight;
-    tooltip.style.top = Math.max(margin, above ? top - tooltip.offsetHeight - gap : bottom + gap) + 'px';
+    const pane = activeGloss.closest('.pane-scroll')?.getBoundingClientRect();
+    const left = Math.max(0, pane?.left ?? 0) + 8;
+    const right = Math.min(innerWidth, pane?.right ?? innerWidth) - 8;
+    const top = Math.max(0, pane?.top ?? 0);
+    const bottom = Math.min(innerHeight, pane?.bottom ?? innerHeight);
+    // A wrapped inline has one rectangle per line. Anchor to the first visible one.
+    const lines = Array.from(activeGloss.getClientRects()).filter(rect =>
+      rect.bottom > top && rect.top < bottom && rect.right > left && rect.left < right);
+    if (!lines.length || right <= left || bottom <= top) { closeGloss(); return; }
+
+    tooltip.style.setProperty('--reading-width', (right - left) + 'px');
+    const first = lines[0], last = lines[lines.length - 1];
+    const {width, height} = tooltip.getBoundingClientRect();
+    const above = first.top - height - 5;
+    const y = above >= top ? above : last.bottom + 5;
+    tooltip.style.left = Math.max(left, Math.min(first.left, right - width)) + 'px';
+    tooltip.style.top = Math.max(top, Math.min(y, bottom - height)) + 'px';
   }
 
   function closeGloss() {
@@ -283,12 +290,21 @@
     if (event.pointerType === 'mouse' && activeGloss?.contains(event.target) &&
         !activeGloss.contains(event.relatedTarget) && document.activeElement !== activeGloss) closeGloss();
   });
+  // Touch may focus the term before click. Remember its state before that focus.
+  let pressedGloss;
+  document.addEventListener('pointerdown', event => {
+    const target = event.target.closest?.(glossSelector);
+    pressedGloss = event.pointerType !== 'mouse' && target === activeGloss ? target : undefined;
+    if (!target) closeGloss();
+  });
+  document.addEventListener('pointercancel', () => { pressedGloss = undefined; });
   document.addEventListener('focusin', event => showGloss(event.target.closest?.(glossSelector)));
   document.addEventListener('focusout', event => { if (event.target === activeGloss) closeGloss(); });
   document.addEventListener('click', event => {
     const target = event.target.closest?.(glossSelector);
-    if (target && event.pointerType !== 'mouse') showGloss(target);
-    if (!target) closeGloss();
+    if (!target || target === pressedGloss) closeGloss();
+    else if (event.pointerType !== 'mouse') showGloss(target);
+    pressedGloss = undefined;
   });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && activeGloss) closeGloss(); });
   document.addEventListener('selectionchange', () => { if (!getSelection()?.isCollapsed) closeGloss(); });
