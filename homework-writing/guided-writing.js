@@ -3,6 +3,8 @@ export const lesson9Experience = assignment => assignment?.experience==='lesson9
 export const trafficExperience = assignment => assignment?.experience==='lesson11-traffic-writing-v1';
 export const guidedWritingExperience = assignment => assignment?.experience==='lesson5-consumerism-body-v1'||lesson7Experience(assignment)||lesson9Experience(assignment)||trafficExperience(assignment);
 
+export const guidedWritingLessonNumber = assignment => trafficExperience(assignment) ? 11 : lesson9Experience(assignment) ? 9 : lesson7Experience(assignment) ? 7 : 5;
+
 export const wordCount=text=>text.trim()?text.trim().split(/\s+/u).length:0;
 
 export function splitWritingParts(text) {
