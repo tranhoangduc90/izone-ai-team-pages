@@ -112,8 +112,12 @@
   height: 100%;
 }
 .materials-gloss {
-  text-decoration: underline dotted #416080;
-  text-underline-offset: 0.18em;
+  background: #e6eef5;
+  color: #174265;
+  border-bottom: 1px dotted #174265;
+  border-radius: 3px;
+  padding: 0 2px;
+  font-size: inherit;
   cursor: help;
 }
 .materials-gloss:focus-visible { outline: 2px solid #416080; outline-offset: 2px; }
@@ -124,13 +128,17 @@
 }
 .materials-gloss-tooltip {
   position: fixed;
-  max-width: min(320px, calc(100vw - 16px));
-  padding: 7px 12px;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(210px, 50vw, var(--reading-width));
+  overflow-wrap: anywhere;
+  padding: 6px 9px;
   background: #152b4e;
   border-radius: 6px;
   color: white;
-  font-size: 1rem;
-  line-height: 1.35;
+  /* Pre-homework uses .88rem with an 18px root inside its iframe. */
+  font-size: calc(.88 * 18px);
+  line-height: 1.65;
   z-index: 1100;
   pointer-events: none;
 }
