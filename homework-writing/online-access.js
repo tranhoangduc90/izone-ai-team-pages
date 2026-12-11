@@ -192,7 +192,8 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
       const picker=mountStudentEntry(root,{
         personal:!!context,
         compact:compactStudentEntry&&!!context,
-        preselectVerifiedProfile:publicConfig.classroomIdeasNamePicker===true,
+        preselectVerifiedProfile:publicConfig.classroomIdeasNamePicker===true||
+          (q51DocsEntry()&&publicConfig.practice01NamePicker===true&&publicConfig.privateDocsEntry===true),
         rememberedDifferent:row=>{
           if(scopedIdentity(row)){const stored=scopedRemembered();return stored&&stored!==row.studentRef;}
           const stored=memory.read();
