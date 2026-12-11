@@ -4,7 +4,7 @@ import {setupRichReview} from './rich-review.js';
 import {mountIntegratedReview,equalReview} from './integrated-review.js?v=20261211-q51-review-parity';
 import {basicSubmissionError} from './submission-check.js';
 import {vietnameseWritingError} from './submission-language.js';
-import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentViewHtml, teacherListHtml, teacherReviewHtml, operatorViewHtml, operatorLibraryHtml, operatorReviewHtml } from './views.js?v=20261202-fashion&prior=20261208-feedback-notation&googlebudget=1&q51Review=20261211-parity';
+import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentViewHtml, teacherListHtml, teacherReviewHtml, operatorViewHtml, operatorLibraryHtml, operatorReviewHtml } from './views.js?v=20261211-traffic&prior=20261208-feedback-notation&googlebudget=1&q51Review=20261211-parity';
 import { setupLoginForm } from './login-form.js';
 import { draftKey, loadBackup, saveBackup, flushBackups, listBackups } from './drafts.js';
 import { setupFeedbackCards } from './feedback-cards.js?v=20261208-feedback-notation';
@@ -32,7 +32,7 @@ const q51AssignmentPattern=/^hw-classroom-writing-practice01-[0-9]+-[0-9]+$/;
 if(runtime.q51TermOrigin&&q51AssignmentPattern.test(personalAssignment??''))
   document.title='Writing thực chiến 01 · IZONE';
 
-import {guidedWritingExperience,splitWritingParts,splitFashionParts,joinWritingParts,wordCount} from './guided-writing.js?v=20261202-fashion';
+import {guidedWritingExperience,trafficExperience,splitWritingParts,splitFashionParts,splitTrafficParts,joinWritingParts,wordCount} from './guided-writing.js?v=20261211-traffic';
 const lesson3Experience = assignment => assignment?.experience==='fast-food-introduction-v1'||guidedWritingExperience(assignment);
 const practice01Writing = assignment => assignment?.experience==='writing-practice-q51';
 const integratedTeacherExperience = assignment => lesson3Experience(assignment)||practice01Writing(assignment);
@@ -391,6 +391,60 @@ async function openPractice01Worksheet(id,documentId,gen){
   root.replaceChildren(frame);
 }
 
+function openTrafficPreparation(id, documentId, gen) {
+  const access = onlineAccess;
+  const stamp = access.stamp();
+  const ref = access.verifiedDocsOwner();
+  if (!ref || !documentId) throw Error('Em hãy mở bài từ Docs cá nhân.');
+  const frame = document.createElement('iframe');
+  frame.title = 'Chuẩn bị bài Writing · Giảm ùn tắc giao thông';
+  frame.className = 'traffic-handout-frame';
+  const apiBase = frontend.apiBase + '/student/assignments/' + encodeURIComponent(id) + '/handout-editor';
+  const writingUrl = new URL('.',location.href);
+  writingUrl.search = new URLSearchParams({mode:'student',assignment:id,documentId,workspace:'k67'});
+  const isCurrent = () => frame.isConnected && generation===gen && onlineAccess===access && access.isCurrent(stamp);
+  frame.trafficBridge = Object.freeze({
+    apiBase, verifiedDocsStudent:ref, fixedWritingBar:true, writingUrl:writingUrl.href, isCurrent,
+    async request(input, options={}) {
+      if (!isCurrent()) throw Object.assign(Error('ACCOUNT_CHANGED'),{status:401});
+      const url=new URL(input);
+      if (!url.href.startsWith(apiBase+'/')) throw Error('HANDOUT_PATH_MISMATCH');
+      const headers=new Headers(options.headers);
+      const native=headers.get('Authorization');
+      if (native) headers.set('X-HW-Handout',native);
+      for (const [name,value] of Object.entries(access.headers())) headers.set(name,value);
+      headers.set('X-HW-Csrf',csrf);
+      headers.set('X-HW-Person',me.id);
+      return fetch(url,{...options,credentials:'include',headers});
+    },
+    openWriting(url) {
+      if (isCurrent() && url===writingUrl.href) void openStudent(id,{fromDocs:true}).catch(showPageError);
+    },
+  });
+  const frameUrl=new URL('../writing-handouts/lesson11/',import.meta.url);
+  frameUrl.searchParams.set('embedded','traffic');
+  frame.addEventListener('load',()=>{
+    const body=frame.contentDocument?.body;
+    if(!body||!isCurrent())return;
+    const resize=()=>{
+      if(!isCurrent()){observer.disconnect();return;}
+      const height=Math.ceil(body.getBoundingClientRect().height);
+      if(height>0)frame.style.height=height+'px';
+    };
+    const observer=new ResizeObserver(resize);
+    observer.observe(body);
+    resize();
+  },{once:true});
+  frame.src=frameUrl.href;
+  model=null;
+  const wrapper=document.createElement('section');
+  wrapper.className='traffic-preparation';
+  const heading=document.createElement('h1');
+  heading.textContent='Chuẩn bị';
+  wrapper.append(heading,frame);
+  $('#app').replaceChildren(wrapper);
+}
+
 async function openStudent(id, { resultSubmissionId = null, fromDocs = false } = {}) {
   clearTimeout(saveTimer); await flushBackups(); const gen = ++generation;
   const state = await api('/student/assignments/' + encodeURIComponent(id));
@@ -409,6 +463,7 @@ async function openStudent(id, { resultSubmissionId = null, fromDocs = false } =
     }else if(confirmedOutline?.status!=='ready'||confirmedOutline.assignmentId!==id||confirmedOutline.sourceVersion!==version||
         (lesson5&&confirmedOutline.sourceSessionRef!==state.outlineConfirmation?.sessionRef)||
         (linked&&confirmedOutline.outlineApproved!==true)){
+      if(trafficExperience(state.assignment))return openTrafficPreparation(id,documentId,gen);
       location.replace(linked?linkedHandoutUrl(id,documentId):devHandoutUrl(documentId));
       return;
     }
@@ -590,7 +645,9 @@ function renderStudent() {
       await persist();
       await saveDraft();
       if(model!==handoutModel||me?.id!==handoutPerson)return;
-      const url=linkedHandoutUrl(a.id,new URLSearchParams(location.search).get('documentId'));
+      const documentId=new URLSearchParams(location.search).get('documentId');
+      if(trafficExperience(a))return openTrafficPreparation(a.id,documentId,++generation);
+      const url=linkedHandoutUrl(a.id,documentId);
       url.searchParams.set('outline','review');
       location.assign(url);
     }:null,
@@ -633,8 +690,8 @@ function renderStudent() {
   $('#refresh').onclick = () => openStudent(model.id, { resultSubmissionId: model.resultSubmissionId }).catch(showPageError);
   if ($('#student-home')) $('#student-home').onclick = () => studentWorkspace().catch(editorError);
   if (!locked()) {
-    const edit = () => { const current = model;const body2=$('#essay-body2');const conclusion=$('#essay-conclusion');current.text=body2?joinWritingParts($('#essay').value,body2.value,...(conclusion?[conclusion.value]:[])):$('#essay').value;conclusion?.removeAttribute('aria-invalid');studentAlignment?.draw(null);$('#essay').removeAttribute('aria-invalid');body2?.removeAttribute('aria-invalid'); if($('#editor-error').dataset.errorCode==='SUBMISSION_INVALID')$('#editor-error').replaceChildren(); updateWordCounts(current.text); persist().then(() => { if (model === current && !current.backupError) setSaveStatus('Đã lưu trên thiết bị này · chờ đồng bộ'); }); clearTimeout(saveTimer); saveTimer = setTimeout(() => saveDraft().catch(editorError), 1500); };
-    for(const field of document.querySelectorAll('#essay,#essay-body2,#essay-conclusion'))field.oninput=edit;
+    const edit = () => { const current = model;const body2=$('#essay-body2');const conclusion=$('#essay-conclusion');const body1=$('#essay-body1');current.text=body1?joinWritingParts($('#essay').value,body1.value,body2.value,conclusion.value):body2?joinWritingParts($('#essay').value,body2.value,...(conclusion?[conclusion.value]:[])):$('#essay').value;body1?.removeAttribute('aria-invalid');conclusion?.removeAttribute('aria-invalid');studentAlignment?.draw(null);$('#essay').removeAttribute('aria-invalid');body2?.removeAttribute('aria-invalid'); if($('#editor-error').dataset.errorCode==='SUBMISSION_INVALID')$('#editor-error').replaceChildren(); updateWordCounts(current.text); persist().then(() => { if (model === current && !current.backupError) setSaveStatus('Đã lưu trên thiết bị này · chờ đồng bộ'); }); clearTimeout(saveTimer); saveTimer = setTimeout(() => saveDraft().catch(editorError), 1500); };
+    for(const field of document.querySelectorAll('#essay,#essay-body1,#essay-body2,#essay-conclusion'))field.oninput=edit;
     $('#save').onclick = () => saveDraft().catch(editorError);
     $('#submit').onclick = () => submitDraft().catch(editorError);
     if(onlineAccess)$('#sample')?.closest('.demo-tool').remove();else $('#sample').onclick = () => { $('#essay').value = a.writingPart==='introduction' ? 'People is eating fast food more often, and it cause health problems when consumed too frequently. Some argue that banning it completely is the only solution. I disagree because a total ban would be hard to enforce and clearer nutrition labels could help people make healthier choices.' : 'People is interested in learning together. Students can share their ideas and support each other.'; $('#essay').dispatchEvent(new Event('input')); };
@@ -653,14 +710,20 @@ function renderStudent() {
   }
 }
 function setEssayText(text){
+  const body1=$('#essay-body1');
   const body2=$('#essay-body2');
-  if(body2){const conclusion=$('#essay-conclusion');const [intro,body,last]=conclusion?splitFashionParts(text):splitWritingParts(text);$('#essay').value=intro;body2.value=body;if(conclusion)conclusion.value=last;}
+  if(body1){
+    const [intro,first,second,last]=splitTrafficParts(text);
+    $('#essay').value=intro;body1.value=first;body2.value=second;$('#essay-conclusion').value=last;
+  }else if(body2){const conclusion=$('#essay-conclusion');const [intro,body,last]=conclusion?splitFashionParts(text):splitWritingParts(text);$('#essay').value=intro;body2.value=body;if(conclusion)conclusion.value=last;}
   else $('#essay').value=text;
   updateWordCounts(text);
 }
 function updateWordCounts(text){
   const count=$('#word-count');
   if(count)count.textContent=wordCount(text)+' từ';
+  const first=$('#essay-body1');
+  if(first)$('#body1-word-count').textContent=wordCount(first.value)+' từ';
   const body=$('#essay-body2');
   if(body){
     $('#intro-word-count').textContent=wordCount($('#essay').value)+' từ';
@@ -691,7 +754,7 @@ function editorError(e) {
   const panel=$('#editor-error');if(!panel)return;
   panel.dataset.errorCode=e.code||'';const progress=$('#submit-progress');if(progress)progress.textContent='';
   panel.innerHTML = `<div class="error-panel"><strong>${esc(e.message)}</strong>${e.details?.errors ? '<ul>' + e.details.errors.map(x => `<li>${esc(x.message)}</li>`).join('') + '</ul>' : ''}</div>`;
-  if(e.code==='SUBMISSION_INVALID'){panel.tabIndex=-1;panel.focus({preventScroll:true});panel.scrollIntoView({block:'nearest'});for(const field of document.querySelectorAll('#essay,#essay-body2,#essay-conclusion'))field.setAttribute('aria-invalid','true');}
+  if(e.code==='SUBMISSION_INVALID'){panel.tabIndex=-1;panel.focus({preventScroll:true});panel.scrollIntoView({block:'nearest'});for(const field of document.querySelectorAll('#essay,#essay-body1,#essay-body2,#essay-conclusion'))field.setAttribute('aria-invalid','true');}
 }
 function showConflict() {
   const current = model.conflict;
@@ -776,10 +839,12 @@ async function submitDraft() {
     if (!compact) notice(m.kind === 'revision' ? 'Đã nhận bản sửa của em.' : 'Đã nhận bài hợp lệ và xếp hàng chấm.');
     await openStudent(m.id);
   } catch (e) {
-    if(['SUBMISSION_INVALID','HANDOUT_CHECK_REQUIRED','HANDOUT_CHECK_STALE','LESSON3_OUTLINE_NOT_CONFIRMED','LESSON5_OUTLINE_NOT_CONFIRMED','LESSON7_OUTLINE_NOT_CONFIRMED','LESSON9_OUTLINE_NOT_CONFIRMED'].includes(e.code)&&gen===generation&&model){model.pendingSubmit=null;await persist();}
-    if((e.code==='LESSON3_OUTLINE_NOT_CONFIRMED'&&onlineAccess?.personal||['LESSON7_OUTLINE_NOT_CONFIRMED','LESSON9_OUTLINE_NOT_CONFIRMED'].includes(e.code)&&onlineAccess)&&gen===generation&&model){
+    if(['SUBMISSION_INVALID','HANDOUT_CHECK_REQUIRED','HANDOUT_CHECK_STALE','LESSON3_OUTLINE_NOT_CONFIRMED','LESSON5_OUTLINE_NOT_CONFIRMED','LESSON7_OUTLINE_NOT_CONFIRMED','LESSON9_OUTLINE_NOT_CONFIRMED','LESSON11_OUTLINE_NOT_CONFIRMED'].includes(e.code)&&gen===generation&&model){model.pendingSubmit=null;await persist();}
+    if((e.code==='LESSON3_OUTLINE_NOT_CONFIRMED'&&onlineAccess?.personal||['LESSON7_OUTLINE_NOT_CONFIRMED','LESSON9_OUTLINE_NOT_CONFIRMED','LESSON11_OUTLINE_NOT_CONFIRMED'].includes(e.code)&&onlineAccess)&&gen===generation&&model){
       await persist();
-      location.assign(linkedHandoutUrl(model.id,new URLSearchParams(location.search).get('documentId')));
+      const documentId=new URLSearchParams(location.search).get('documentId');
+      if(trafficExperience(model.state.assignment))return openTrafficPreparation(model.id,documentId,++generation);
+      location.assign(linkedHandoutUrl(model.id,documentId));
       return;
     }
     if (e.network && phase === 'save') e.message = 'Bài chưa được gửi. Chưa xác nhận lưu nháp. Em giữ nguyên nội dung, thử lưu lại rồi mới nộp.';

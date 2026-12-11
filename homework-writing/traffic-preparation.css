@@ -1,0 +1,9 @@
+.traffic-preparation > h1 {
+  margin: 0 0 12px;
+}
+.traffic-handout-frame {
+  display: block;
+  width: 100%;
+  min-height: 620px;
+  border: 0;
+}

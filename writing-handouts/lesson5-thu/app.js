@@ -46,6 +46,7 @@ const lesson9=lesson.activity==='lesson9';
 const sharePractice=lesson.activity==='lesson4'||lesson6||lesson8;
 const lesson5=lesson.activity==='lesson5';
 const fixedOutlineWritingBar=lesson.activity==='lesson3'&&outline&&writingHandoff?.fixedWritingBar===true;
+const trafficHandoff=lesson.activity==='lesson11'&&typeof writingHandoff?.openWriting==='function';
 const fixedWritingBar=fixedOutlineWritingBar||((lesson5||lesson7||lesson9)&&writingHandoff?.fixedWritingBar===true);
 const homeworkTransferKey='izone-handout67:lesson5-homework-transfer';
 const homeworkResumeKey='izone-handout67:lesson5-homework-resume';
@@ -136,6 +137,11 @@ function render(){
    renderRegion('sections',renderMultiBodies(state,lesson,{field,comments,stepCard}));
    renderRegion('journey-nav',multiJourney(state,lesson));
    const done=[1,2].every(n=>ideaPassed(bodyView(state,n),2));
+   if(trafficHandoff){
+     syncFixedWritingBar(done&&state.steps.outline?.status==='passed'&&!conflict&&!Object.keys(dirty).length&&!outlineWritingAccessLost);
+     const button=$('lesson5-continue-writing');
+     if(button)button.onclick=()=>void continueLesson5Writing();
+   }
    $('completion').hidden=!done;renderRegion('completion',done?'<section class="completed"><span class="badge passed">✓ Cả hai thân bài đã hoàn thiện</span><h2>Handout Lesson '+lesson.number+' đã hoàn tất</h2><p>Bạn có thể xem lại nội dung và từ vựng trong bảng cuối của từng thân bài.</p></section>':'');
   }else{
   renderRegion('sections',isWhole(lesson)?wholeSections(state,{field,comments,stepCard}):`<section class="section-group" id="topic"><div class="group-header"><div><span class="group-number" aria-hidden="true">1</span><h2>Ý tưởng & Topic sentence</h2><p>Chốt cả hai idea trước khi phát triển từng ý.</p></div></div>${stepCard('topic')}</section><section class="section-group" id="idea1"><div class="group-header"><div><span class="group-number" aria-hidden="true">2</span><h2>Hoàn thiện ý 1</h2><p>Chốt B → kiểm A → xây X → mở từ vựng.</p></div><span class="badge ${ideaPassed(state,1)?'passed':''}">${ideaPassed(state,1)?'✓ Đã đạt':'Làm từng bước'}</span></div>${['b1','a1','x1'].map(stepCard).join('')}${vocabulary(1)}${ideaPassed(state,1)&&!state.idea2Open?'<div class="next-idea"><div><strong>Ý 1 đã hoàn thiện.</strong><p>Giữ nguyên ba điểm đã đạt và bắt đầu ý tiếp theo.</p></div><button class="primary" id="next-idea">Tiếp tục với ý 2 →</button></div>':''}</section>${state.idea2Open?`<section class="section-group" id="idea2"><div class="group-header"><div><span class="group-number" aria-hidden="true">3</span><h2>Hoàn thiện ý 2</h2><p>Tiếp tục quy trình B → A → X với idea thứ hai.</p></div></div>${['b2','a2','x2'].map(stepCard).join('')}${vocabulary(2)}</section>`:'<div id="idea2" class="lock-note">◌ &nbsp; Ý 2 sẽ mở sau khi bạn hoàn thiện ý 1 và nhấn tiếp tục.</div>'}`);
@@ -358,8 +364,8 @@ let outlineWritingAccessLost=false;
 function syncFixedWritingBar(visible){
  if(!writingBar){
   if(!visible)return;
-  const title=fixedOutlineWritingBar?'Dàn ý hai thân bài đã đạt':lesson9?'Dàn ý Thân bài 1 đã đạt':'Dàn ý Thân bài 2 đã đạt';
-  const nextStep=fixedOutlineWritingBar?'Tiếp theo, viết Mở bài.':lesson5?'Tiếp theo, viết Thân bài 2.':lesson9?'Tiếp theo, viết Mở bài, Thân bài 1 và Kết bài.':'Tiếp theo, viết Mở bài và Thân bài 2.';
+  const title=(trafficHandoff||fixedOutlineWritingBar)?'Dàn ý hai thân bài đã đạt':lesson9?'Dàn ý Thân bài 1 đã đạt':'Dàn ý Thân bài 2 đã đạt';
+  const nextStep=trafficHandoff?'Tiếp theo, viết cả bài.':fixedOutlineWritingBar?'Tiếp theo, viết Mở bài.':lesson5?'Tiếp theo, viết Thân bài 2.':lesson9?'Tiếp theo, viết Mở bài, Thân bài 1 và Kết bài.':'Tiếp theo, viết Mở bài và Thân bài 2.';
   const label=fixedOutlineWritingBar?'Xác nhận dàn ý và viết Mở bài':lesson5?'Tiếp tục viết Thân bài 2':'Xác nhận dàn ý và sang viết';
   writingBar=document.createElement('section');
   writingBar.className='lesson7-writing-bar';
@@ -396,19 +402,22 @@ function syncLesson5Writing(){
  triedLesson5Writing=key;
  queueMicrotask(()=>void continueLesson5Writing());
 }
+const writingOutlineReady=()=>trafficHandoff?
+  state.steps.outline?.status==='passed'&&[1,2].every(body=>ideaPassed(bodyView(state,body),2)):
+  ideaPassed(state,2);
 async function continueLesson5Writing(){
- if(writingHandoffInFlight||!ideaPassed(state,2))return;
+ if(writingHandoffInFlight||!writingOutlineReady())return;
  const epoch=generation,ref=state.ref;
  writingHandoffInFlight=true;
  try{
-  if(!await flush()||epoch!==generation||ref!==state.ref||!ideaPassed(state,2))return;
+  if(!await flush()||epoch!==generation||ref!==state.ref||!writingOutlineReady())return;
   const baseVersion=state.version,mutation=mutationVersion;
   const result=await api.handoff(ref,{baseVersion});
-  if(epoch!==generation||ref!==state.ref||lesson9&&(state.version!==baseVersion||mutationVersion!==mutation||Object.keys(dirty).length||conflict||outlineWritingAccessLost||!writingHandoff.isCurrent()))return;
+  if(epoch!==generation||ref!==state.ref||(lesson9||trafficHandoff)&&(state.version!==baseVersion||mutationVersion!==mutation||Object.keys(dirty).length||conflict||outlineWritingAccessLost||!writingHandoff.isCurrent()))return;
   if(result.url!==writingHandoff.writingUrl)throw Error('HANDOFF_TARGET_CHANGED');
-  location.assign(result.url);
+  if(trafficHandoff)writingHandoff.openWriting(result.url);else location.assign(result.url);
  }catch(failure){
-  if(lesson9&&[401,403].includes(failure.status)){outlineWritingAccessLost=true;syncFixedWritingBar(false);return;}
+  if((lesson9||trafficHandoff)&&[401,403].includes(failure.status)){outlineWritingAccessLost=true;syncFixedWritingBar(false);return;}
   const error=$('lesson5-writing-error');
   if(epoch===generation&&error)error.textContent=fixedWritingBar
    ? 'Chưa mở được màn viết. Hãy bấm lại để thử.'
