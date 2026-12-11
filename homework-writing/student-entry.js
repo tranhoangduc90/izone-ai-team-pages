@@ -26,7 +26,7 @@ const template = `<div class="login-layout hw-student-entry">
   </section>
 </div>`;
 
-export function mountStudentEntry(root, { personal, compact = false, rememberedDifferent, onTeacher, onChange, onChoose }) {
+export function mountStudentEntry(root, { personal, compact = false, preselectVerifiedProfile = false, rememberedDifferent, onTeacher, onChange, onChoose }) {
   root.innerHTML = template;
   const find = id => root.querySelector('#' + id);
   if (compact) {
@@ -43,7 +43,7 @@ export function mountStudentEntry(root, { personal, compact = false, rememberedD
   const verification = find('hw-entry-verification');
   const dialog = find('hw-entry-confirm');
   let candidates = [], match = null, pendingChoice = null;
-  let busy = false;
+  let busy = false, lockedProfile = false;
 
   function options(select, placeholder, items) {
     select.replaceChildren(new Option(placeholder, ''));
@@ -56,13 +56,15 @@ export function mountStudentEntry(root, { personal, compact = false, rememberedD
   function updateNames() {
     const members = candidates.flatMap((row, index) => row.classId === group.value ? [[String(index), row.name]] : []);
     options(name, 'Chọn tên của bạn', members);
-    name.disabled = busy || members.length === 0;
-    open.disabled = true;
+    if (lockedProfile) name.value = members[0][0];
+    name.disabled = busy || lockedProfile || members.length === 0;
+    open.disabled = busy || !selected();
   }
   function profiles(rows, selfMatch = null) {
     match = selfMatch;
     if (dialog.open) dialog.close();
     candidates = rows;
+    lockedProfile = preselectVerifiedProfile && personal && rows.length === 1 && !selfMatch;
     const classes = new Map(rows.map(row => [row.classId, row.classCode]));
     options(group, 'Chọn lớp của bạn', classes);
     if (classes.size === 1) group.value = classes.keys().next().value;
@@ -84,7 +86,7 @@ export function mountStudentEntry(root, { personal, compact = false, rememberedD
   function setBusy(value) {
     busy = value;
     group.disabled = busy || personal || new Set(candidates.map(row => row.classId)).size < 2;
-    name.disabled = busy || !group.value || !candidates.length;
+    name.disabled = busy || lockedProfile || !group.value || !candidates.length;
     open.disabled = busy || !selected();
     find('hw-entry-change').disabled = busy;
   }

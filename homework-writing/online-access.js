@@ -1,6 +1,6 @@
 import {createCourseStudentIdentity} from './identity/course-student-identity.js';
 import {createStudentIdentityMemory} from './identity/student-identity.js';
-import {mountStudentEntry} from './student-entry.js?v=20261116-single-confirmation';
+import {mountStudentEntry} from './student-entry.js?v=20261211-verified-profile-prefill';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const changed=()=>Object.assign(Error('Người hoặc bài đang mở đã đổi. Chưa dùng phản hồi cũ.'),{stale:true,handled:true});
@@ -192,6 +192,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
       const picker=mountStudentEntry(root,{
         personal:!!context,
         compact:compactStudentEntry&&!!context,
+        preselectVerifiedProfile:publicConfig.classroomIdeasNamePicker===true,
         rememberedDifferent:row=>{
           if(scopedIdentity(row)){const stored=scopedRemembered();return stored&&stored!==row.studentRef;}
           const stored=memory.read();
