@@ -31,13 +31,13 @@
   if(!config.demo){const remembered=await course.commit(prepared,{automatic:!!selection});if(!['ok','empty'].includes(remembered.status))window.dispatchEvent(new CustomEvent('reading67:access-warning',{detail:'Bài đã mở; chưa ghi nhớ được cho bài tiếp theo.'}));}
   return value;
  }
- async function choose(classes){
+ async function choose(classes,{profile,confirm=login}={}){
   if(entryContext)classes=classes.filter(c=>c.id===entryContext.classId);
   const app=document.querySelector('#app');
   app.innerHTML='<section class="access-card"><p class="kicker">READING 67 · VÀO BÀI</p><h1>'+escape(config.title)+'</h1><p>Chọn lớp và tên của bạn. Bài và nhận xét sẽ được lưu riêng.</p><label for="entry-class">Lớp học</label><select id="entry-class"><option value="">Chọn lớp…</option>'+classes.map(c=>'<option value="'+escape(c.id)+'">'+escape(c.classCode)+'</option>').join('')+'</select><label for="entry-student">Học viên</label><select id="entry-student" disabled><option>Chọn lớp trước</option></select><p id="entry-error" role="alert"></p><button class="primary" id="entry-open" disabled>Vào bài</button>'+(config.demo?'<p class="minimum-note">Tài khoản giả để thử giao diện; không ghi nhớ vào danh tính học viên thật.</p>':'<p class="minimum-note">Trình duyệt chỉ ghi nhớ mã người học cho các bài tiếp theo.</p>')+'</section>';
   let generation=0;const classInput=app.querySelector('#entry-class'),studentInput=app.querySelector('#entry-student'),button=app.querySelector('#entry-open'),error=app.querySelector('#entry-error');
   if(entryContext){const notice=document.createElement('p');notice.id='entry-owner';notice.setAttribute('role','status');notice.textContent='Link Homework này thuộc '+entryContext.name+' · '+entryContext.classCode+'. Hãy chọn đúng tên để tiếp tục; bài của người đang nhớ được giữ nguyên.';classInput.before(notice);}
-  classInput.onchange=async()=>{const version=++generation;studentInput.disabled=true;button.disabled=true;error.textContent='';try{const data=await request('/classes/'+encodeURIComponent(classInput.value)+'/students');if(version!==generation)return;const empty=config.type==='tfng'&&!data.students.length;studentInput.innerHTML='<option value="">'+(empty?'Chưa có tên học viên được đồng bộ':'Chọn tên của bạn…')+'</option>'+data.students.map(s=>'<option value="'+s.studentRef+'">'+escape(s.name)+'</option>').join('');studentInput.disabled=empty;if(empty)error.textContent='Lớp đã mở bài. Danh sách học viên đang chờ đồng bộ; bạn hãy quay lại sau.';}catch(e){if(version===generation)error.textContent=e.message;}};
+  classInput.onchange=async()=>{const version=++generation;studentInput.disabled=true;button.disabled=true;error.textContent='';try{const data=profile?{students:[profile]}:await request('/classes/'+encodeURIComponent(classInput.value)+'/students');if(version!==generation)return;const empty=config.type==='tfng'&&!data.students.length;studentInput.innerHTML='<option value="">'+(empty?'Chưa có tên học viên được đồng bộ':'Chọn tên của bạn…')+'</option>'+data.students.map(s=>'<option value="'+s.studentRef+'">'+escape(s.name)+'</option>').join('');studentInput.disabled=empty;if(empty)error.textContent='Lớp đã mở bài. Danh sách học viên đang chờ đồng bộ; bạn hãy quay lại sau.';}catch(e){if(version===generation)error.textContent=e.message;}};
   const loadRoster=classInput.onchange;
   classInput.onchange=async()=>{await loadRoster();if(entryContext){for(const option of [...studentInput.options])if(option.value&&option.value!==entryContext.studentRef)option.remove();}};
   studentInput.onchange=()=>button.disabled=!studentInput.value;
@@ -46,7 +46,7 @@
    const requested=classes.find(c=>c.classCode===params.get('class'));
    if(requested){classInput.value=requested.id;classInput.onchange();}
   }
-  return new Promise(resolve=>{button.onclick=async()=>{button.disabled=true;error.textContent='';try{await login(classInput.value,studentInput.value,null,classes);resolve();}catch(e){error.textContent=e.message;button.disabled=false;}};});
+  return new Promise(resolve=>{button.onclick=async()=>{button.disabled=true;error.textContent='';try{await confirm(classInput.value,studentInput.value,null,classes);resolve();}catch(e){error.textContent=e.message;button.disabled=false;}};});
  }
  // Reading thực chiến: đăng nhập ngay tại link Homework, giữ đúng học viên/lượt.
  async function teacherLogin(classId,studentRef){
@@ -66,12 +66,48 @@
    if(window.google?.accounts?.id)start();else{const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.onload=start;script.onerror=()=>error('Chưa tải được đăng nhập Google. Hãy tải lại trang.');document.head.append(script);}
   });
  }
+ async function chooseClassroomName(){
+  const endpoint='/student/classroom/name-picker';
+  const {choice}=await post(endpoint,{documentId:entryDocument});
+  if(!choice?.classId||!choice.studentRef||!choice.classCode||!choice.name)throw Error(entryErrors.HOMEWORK_ENTRY_NOT_FOUND);
+  const confirm=async(classId,studentRef,remembered)=>{
+   const prepared=remembered?course.automaticContext(remembered):course.prepare(studentRef,choice.classCode);
+   const result=await post(endpoint,{documentId:entryDocument,choice:{classId,studentRef}});
+   if(remembered&&!course.isCurrent(remembered))throw Error('Người học đã nhớ vừa đổi. Hãy tải lại trang.');
+   if(!result.token||result.identity?.classroomHomework!==true)throw Error(entryErrors.HOMEWORK_ENTRY_NOT_FOUND);
+   if(params.has('fresh')){
+    const current=new URL(location.href);
+    current.searchParams.delete('fresh');
+    try{history.replaceState(history.state,'',current);}catch{}
+   }
+   person=result.identity;
+   token=result.token;
+   try{sessionStorage.setItem(key,token);}catch{window.dispatchEvent(new CustomEvent('reading67:access-warning',{detail:'Bài đã mở; chưa giữ được phiên khi tải lại trang.'}));}
+   const saved=await course.commit(prepared,{automatic:!!remembered});
+   if(!['ok','empty'].includes(saved.status))window.dispatchEvent(new CustomEvent('reading67:access-warning',{detail:'Bài đã mở; chưa ghi nhớ được cho bài tiếp theo.'}));
+   course.pin(studentRef,{classRef:classId});
+  };
+  if(!params.has('fresh')){
+   const remembered=await course.resolve({classCode:choice.classCode,expectedRef:choice.studentRef,
+    allowedClassCodes:[choice.classCode]}).catch(()=>null);
+   if(remembered?.status==='unique'){
+    await confirm(choice.classId,choice.studentRef,remembered);
+    return {config};
+   }
+  }
+  await choose([{id:choice.classId,classCode:choice.classCode}],{profile:choice,confirm});
+  return {config};
+ }
  async function classroomOpen(){
   entryDocument=params.get('documentId');
   const version=params.get('contentVersion');
   const gate=await import(classroomModule);
   const entry=await gate.resolveClassroomHomeworkEntry(request,{documentId:entryDocument,code:config.code,version});
   key='reading67:classroom:'+JSON.stringify([entryDocument,config.code,version]);
+  if(entry.namePicker===true){
+   const {createCourseStudentIdentity,requestMappingStudentIdentity}=await import('../shared/course-student-identity.js?v=20261018-identity-v1');
+   course=createCourseStudentIdentity({product:'reading-skills67',entry:config.code,requestIdentity:requestMappingStudentIdentity});
+  }
   if(!params.has('fresh')){
    try{token=sessionStorage.getItem(key)||'';}catch{token='';}
    if(token){
@@ -79,6 +115,7 @@
     catch(error){token='';if(error.status!==401&&error.status!==403)throw error;}
    }
   }
+  if(entry.namePicker===true)return chooseClassroomName();
   const app=document.querySelector('#app');
   app.innerHTML='<section class="access-card"><h1>'+escape(config.title)+'</h1><p>Dùng tài khoản Google đã được giao Homework trong Classroom.</p><div id="classroom-google"></div></section>';
   const session=await gate.confirmClassroomHomework({entry,mount:app.querySelector('#classroom-google'),
@@ -146,7 +183,7 @@
   const target=new URL(location.href);target.searchParams.set('teacher','1');target.searchParams.set('mode','teacher');target.searchParams.set('classId',entryContext.classId);target.searchParams.set('studentRef',entryContext.studentRef);target.searchParams.delete('fresh');return target.href;
  }
  async function change(){
-  if(!classroomIntent&&!config.demo){const forgotten=await course.forget();if(forgotten.status!=='empty')throw Error('Chưa đổi được người; nháp vẫn được giữ.');}
+  if(course&&!config.demo){const forgotten=await course.forget();if(forgotten.status!=='empty')throw Error('Chưa đổi được người; nháp vẫn được giữ.');}
   await post('/student/logout',{});sessionStorage.removeItem(key);token='';person=null;
   if(entryContext||classroomIntent){const target=new URL(location.href);target.searchParams.set('mode','student');target.searchParams.set('documentId',entryDocument);target.searchParams.set('fresh','1');location.href=target.href;}
   else location.href=location.pathname+'?server=1';
