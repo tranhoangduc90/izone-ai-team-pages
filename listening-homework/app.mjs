@@ -184,6 +184,54 @@ async function login(classId,studentRef,automatic=false,selection=null){
 }
 async function loadRoster(classId,teacher=false){const key=teacher?'teacher':'student',generation=++rosterGeneration[key],select=$(teacher?'teacher-student':'student');select.replaceChildren(new Option('Chọn tên học viên',''));select.disabled=true;if(!teacher)entryReady();if(!classId)return;const value=await request((teacher?'/teacher/students/':'/classes/')+encodeURIComponent(classId)+(teacher?'':'/students'));if(generation!==rosterGeneration[key])return;const students=!teacher&&entryContext?value.students.filter(s=>classId===entryContext.classId&&s.studentRef===entryContext.studentRef):value.students;select.replaceChildren(new Option(students.length?'Chọn tên học viên':'Chưa có hồ sơ học viên được xác nhận',''));for(const s of students)select.add(new Option(s.name,s.studentRef));select.disabled=!students.length;if(!teacher&&entryContext&&students.length)select.value=entryContext.studentRef;if(!teacher)entryReady();if(!teacher)text('access-status',students.length?(entryContext?`Link Homework này thuộc ${entryContext.name} · ${entryContext.classCode}. Xác nhận đúng người học để mở bài.`:'Chọn đúng lớp và tên của bạn.'):'Lớp chưa có hồ sơ học viên đủ điều kiện trong nguồn quyền. Bài được giữ mở; cần hoàn tất hồ sơ để vào làm.');}
 function setClasses(id,classes){const select=$(id);select.replaceChildren(new Option('Chọn lớp',''));for(const c of classes)select.add(new Option(c.classCode,c.id));}
+async function chooseClassroomStudent(current){
+ const endpoint='/student/classroom/name-picker';
+ const {choice}=await request(endpoint,{method:'POST',body:{documentId:entryDocument}});
+ if(!current())return;
+ if(!choice?.classId||!choice.studentRef||!choice.classCode||!choice.name)throw Error('Chưa xác minh được người học của link Homework.');
+ const form=$('student-form'),group=$('class'),student=$('student');
+ async function confirmChoice(remembered){
+  if(!current()||loginPending)return;
+  loginPending=true;entryReady();
+  try{
+   const prepared=remembered?memory.automaticContext(remembered):memory.prepare(choice.studentRef,choice.classCode);
+   const session=await request(endpoint,{method:'POST',body:{documentId:entryDocument,
+    choice:{classId:choice.classId,studentRef:choice.studentRef}}});
+   if(!current())return;
+   if(remembered&&!memory.isCurrent(remembered))throw Error('Người học đã nhớ vừa đổi. Hãy tải lại trang.');
+   if(!session.token||session.identity?.classroomHomework!==true||!session.identity.courseId||!session.identity.ownerId)
+    throw Error('Phiên chưa đúng Homework Classroom.');
+   token=session.token;
+   const expected={classId:session.identity.courseId,studentRef:session.identity.ownerId};
+   const stored=storage.put(sessionKey,{token,...expected});
+   const saved=await memory.commit(prepared,{automatic:!!remembered});
+   if(!current())return;
+   await loadStudent(expected);
+   if(!stored||!['ok','empty'].includes(saved.status))warning('Bài đã mở; chưa giữ được phiên hoặc nhận diện bền trên thiết bị này.');
+  }finally{loginPending=false;entryReady();}
+ }
+ const remembered=params.has('fresh')?null:await memory.resolve({
+  classCode:choice.classCode,expectedRef:choice.studentRef,allowedClassCodes:[choice.classCode]
+ }).catch(()=>null);
+ if(!current())return;
+ if(remembered?.status==='unique')return confirmChoice(remembered);
+ setClasses('class',[{id:choice.classId,classCode:choice.classCode}]);
+ group.value=choice.classId;
+ group.disabled=true;
+ student.replaceChildren(new Option(choice.name,choice.studentRef));
+ student.value=choice.studentRef;
+ student.disabled=true;
+ text('access-title','Xác nhận người học');
+ text('access-status',remembered?.status==='wrong_owner'
+  ?'Thiết bị đang nhớ người học khác. Xác nhận lớp và tên bên dưới để mở bài này.'
+  :'Xác nhận lớp và tên rồi bấm Mở bài Listening.');
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  try{await confirmChoice(null);}catch(error){if(current())text('access-status',problem(error));}
+ };
+ form.hidden=false;
+ entryReady();
+}
 async function classroomAccess(generation){
  const entry=await resolveClassroomHomeworkEntry(request,{documentId:entryDocument,code,version:params.get('contentVersion')});
  const current=()=>!readonly&&generation===accessGeneration;
@@ -195,6 +243,7 @@ async function classroomAccess(generation){
   try{await loadStudent(saved);return;}
   catch(error){token='';if(error.status!==401&&error.status!==403)throw error;storage.remove(sessionKey);}
  }
+ if(entry.namePicker===true)return chooseClassroomStudent(current);
  text('access-title','Xác nhận người học');
  text('access-status','Dùng tài khoản Google đã được giao Homework trong Classroom.');
  const mount=document.createElement('div');
