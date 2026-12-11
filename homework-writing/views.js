@@ -44,7 +44,7 @@ function publicationHistoryHtml(data, includeLatest=false){
   const rows=data.publicationHistory||[];if(rows.length<(includeLatest?1:2))return '';
   return '<details class="history-panel block"><summary>Lịch sử trả bài · '+rows.length+' bản</summary><label class="field"><span>Bản nhận xét đã trả</span><select id="publication-history"><option value="">Chọn bản đã trả</option>'+rows.map(p=>'<option value="'+esc(p.id)+'">Bản '+p.publication_version+' · '+date(p.created_ms)+'</option>').join('')+'</select></label><div id="publication-history-content"></div></details>';
 }
-import {guidedWritingExperience,lesson7Experience,lesson9Experience,trafficExperience,splitWritingParts,splitFashionParts,splitTrafficParts,wordCount} from './guided-writing.js?v=20261211-traffic';
+import {guidedWritingExperience,lesson7Experience,lesson9Experience,trafficExperience,guidedWritingLessonNumber,splitWritingParts,splitFashionParts,splitTrafficParts,wordCount} from './guided-writing.js?v=20261211-traffic-labels';
 const compactLessonTitle = title => title.replace(/ · Viết mở bài$/u,'');
 const lesson3Badge = (status,id='') => status
   ? `<span ${id?`id="${id}"`:''} class="badge ${status==='returned'?'success':'attention'}">${lesson3StatusNames[status]}</span>`
@@ -59,7 +59,7 @@ export function studentViewHtml({ me, model, assignments, isLocked, feedback, de
   const [intro,firstBody,secondBody,last]=traffic?splitTrafficParts(text):lesson9?splitFashionParts(text):lesson7?splitWritingParts(text):[text,''];
   const body2=traffic?secondBody:firstBody;
   const conclusion=traffic?last:secondBody;
-  const lessonNumber=traffic?11:lesson9?9:lesson7?7:5;
+  const lessonNumber=guidedWritingLessonNumber(a);
   const compactRevision=compactStatus&&model.kind==='revision';
   const showRevisionGuide=compactRevision&&!!state.publication&&!isLocked;
   const cleanLanguage=state.publication?.result?.languageOutcome==='no_sentence_changes';

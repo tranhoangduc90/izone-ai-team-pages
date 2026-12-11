@@ -4,7 +4,7 @@ import {setupRichReview} from './rich-review.js';
 import {mountIntegratedReview,equalReview} from './integrated-review.js?v=20261211-q51-review-parity';
 import {basicSubmissionError} from './submission-check.js';
 import {vietnameseWritingError} from './submission-language.js';
-import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentViewHtml, teacherListHtml, teacherReviewHtml, operatorViewHtml, operatorLibraryHtml, operatorReviewHtml } from './views.js?v=20261211-traffic&prior=20261208-feedback-notation&googlebudget=1&q51Review=20261211-parity';
+import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentViewHtml, teacherListHtml, teacherReviewHtml, operatorViewHtml, operatorLibraryHtml, operatorReviewHtml } from './views.js?v=20261211-traffic-labels&prior=20261208-feedback-notation&googlebudget=1&q51Review=20261211-parity';
 import { setupLoginForm } from './login-form.js';
 import { draftKey, loadBackup, saveBackup, flushBackups, listBackups } from './drafts.js';
 import { setupFeedbackCards } from './feedback-cards.js?v=20261208-feedback-notation';
@@ -15,7 +15,7 @@ import { setupTeacherComments } from './teacher-comments.js';
 import { setupTeacherFilters } from './teacher-filters.js';
 import {lesson3Status} from './assignment-status.js';
 import { setupStudentFilters } from './student-filters.js';
-import { setupHandoutPreview } from './handout-preview.js?v=20261128-lesson7&prior=20261119-lesson5-full-outline';
+import { setupHandoutPreview } from './handout-preview.js?v=20261211-traffic-labels&prior=20261119-lesson5-full-outline';
 import {handoutReadOnlyHtml,setupReadOnlyHandout} from './handout-view.js';
 import {setupStudentAlignment,alignmentTeacherQueueHtml,alignmentTeacherViewHtml} from './handout-alignment.js';
 import {setWriting67Scope} from './master170-writing67.js';
@@ -28,11 +28,15 @@ import {highlightHtml} from './text-highlights.js';
 
 const $ = selector => document.querySelector(selector);
 const personalAssignment=new URLSearchParams(location.search).get('assignment');
+const initialPageTitle = document.title;
+const trafficPageTitle = 'Giảm ùn tắc giao thông · Homework Writing Lesson 11 · IZONE';
 const q51AssignmentPattern=/^hw-classroom-writing-practice01-[0-9]+-[0-9]+$/;
 if(runtime.q51TermOrigin&&q51AssignmentPattern.test(personalAssignment??''))
   document.title='Writing thực chiến 01 · IZONE';
+else if(/^hw-classroom-writing-lesson11-[0-9]+-[0-9]+$/.test(personalAssignment??''))
+  document.title=trafficPageTitle;
 
-import {guidedWritingExperience,trafficExperience,splitWritingParts,splitFashionParts,splitTrafficParts,joinWritingParts,wordCount} from './guided-writing.js?v=20261211-traffic';
+import {guidedWritingExperience,trafficExperience,splitWritingParts,splitFashionParts,splitTrafficParts,joinWritingParts,wordCount} from './guided-writing.js?v=20261211-traffic-labels';
 const lesson3Experience = assignment => assignment?.experience==='fast-food-introduction-v1'||guidedWritingExperience(assignment);
 const practice01Writing = assignment => assignment?.experience==='writing-practice-q51';
 const integratedTeacherExperience = assignment => lesson3Experience(assignment)||practice01Writing(assignment);
@@ -606,6 +610,8 @@ async function refreshQ51RoundOneStatus(){
 
 function renderStudent() {
   const { state, text } = model, a = state.assignment;
+  if(trafficExperience(a))document.title=trafficPageTitle;
+  else if(document.title===trafficPageTitle)document.title=initialPageTitle;
   const practiceFeedback=practice01Writing(a)&&!!state.publication;
   $('#app').innerHTML = studentViewHtml({ me, model, assignments, isLocked: locked(), feedback: state.publication ? resultHtml(state.publication.result, true, practiceFeedback) : '', compactStatus: lesson3Experience(a)||practiceFeedback, practiceFeedback, delivery: state.submission && !lesson3Experience(a) && !runtime.richReviewDemo ? deliveryHtml(state.deliveries) : '' });
   if(a.experience==='writing-practice-q51'){
@@ -906,6 +912,8 @@ async function openReview(id,{editPublished=false}={}) {
     delay=>notice('Đang chờ lượt mở bài. Hệ thống sẽ thử lại sau '+Math.ceil(delay/1000)+' giây.'));
   if (gen !== generation) return;
   setWriting67Scope([data.assignment.classId]);
+  if(trafficExperience(data.assignment))document.title=trafficPageTitle;
+  else if(document.title===trafficPageTitle)document.title=initialPageTitle;
   const directReview = integratedTeacherExperience(data.assignment);
   setLesson3Chrome(directReview||!!runtime.richReviewDemo);
   const editing=!!data.review&&(directReview||!data.publication||editPublished);data.editingReview=editing;
