@@ -244,8 +244,11 @@
     const pane = activeGloss.closest('.pane-scroll')?.getBoundingClientRect();
     const left = Math.max(0, pane?.left ?? 0) + 8;
     const right = Math.min(innerWidth, pane?.right ?? innerWidth) - 8;
-    const top = Math.max(0, pane?.top ?? 0);
-    const bottom = Math.min(innerHeight, pane?.bottom ?? innerHeight);
+    // On small screens the whole page scrolls behind the sticky controls.
+    const heading = activeGloss.closest('.study-pane')?.querySelector('.pane-heading');
+    const footer = support.root.querySelector('.study-footer')?.getBoundingClientRect();
+    const top = Math.max(0, pane?.top ?? 0, heading?.getBoundingClientRect().bottom ?? 0);
+    const bottom = Math.min(innerHeight, pane?.bottom ?? innerHeight, footer?.height ? footer.top : innerHeight);
     // A wrapped inline has one rectangle per line. Anchor to the first visible one.
     const lines = Array.from(activeGloss.getClientRects()).filter(rect =>
       rect.bottom > top && rect.top < bottom && rect.right > left && rect.left < right);

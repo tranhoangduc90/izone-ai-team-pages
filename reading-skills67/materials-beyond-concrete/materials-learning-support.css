@@ -136,8 +136,9 @@
   background: #152b4e;
   border-radius: 6px;
   color: white;
-  font-size: .88rem;
-  line-height: 1.35;
+  /* Pre-homework uses .88rem with an 18px root inside its iframe. */
+  font-size: calc(.88 * 18px);
+  line-height: 1.65;
   z-index: 1100;
   pointer-events: none;
 }
