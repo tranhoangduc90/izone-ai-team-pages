@@ -72,7 +72,7 @@ async function exercise(t,run){
       }
       if(!url.pathname.startsWith(prefix))return route.abort();
       const p=url.pathname.slice(prefix.length),h=req.headers();calls.push(p);
-      if(p==='/access/config')return send({version:1,product:'homework-writing-5667-local',mode:'online',teacherConsumer:'homeworkwriting',privateDocsEntry:true});
+      if(p==='/access/config')return send({version:1,product:'homework-writing-5667-local',mode:'online',teacherConsumer:'homeworkwriting',privateDocsEntry:true,selfMatchAssignment:assignment});
       if(h['x-hw-document']!==documentId||h['x-hw-assignment']!==assignment)return send({message:'Docs không khớp bài.'},403);
       if(p==='/access/student/link')return send({token,person,identity,csrf:'1'});
       if(h.authorization!=='Bearer '+token)return send({message:'Phiên không hợp lệ.'},401);
@@ -120,7 +120,11 @@ async function exercise(t,run){
     });
     async function enter(){
       await page.goto(writing);
-      await page.locator('#hw-entry-student').selectOption('0');
+      await page.locator('#hw-entry-student').waitFor();
+      assert.equal(await page.locator('#hw-entry-class').inputValue(),classId);
+      assert.equal(await page.locator('#hw-entry-student').inputValue(),'0');
+      assert.equal(await page.locator('#hw-entry-student').isDisabled(),true);
+      assert.equal(await page.locator('#online-login').isEnabled(),true);
       await page.locator('#online-login').click();
       await page.waitForURL('**/writing-handouts/lesson3-writing/**');
     }
@@ -262,7 +266,8 @@ test('An already submitted introduction still opens in Writing without starting 
   state.returned=true;
   await page.setViewportSize({width:1280,height:900});
   await page.goto(writing);
-  await page.locator('#hw-entry-student').selectOption('0');
+  await page.locator('#hw-entry-student').waitFor();
+  assert.equal(await page.locator('#hw-entry-student').inputValue(),'0');
   await page.locator('#online-login').click();
   await page.locator('#essay').waitFor();
   assert.equal(await page.locator('#essay').inputValue(),'Mở bài đã nộp.');

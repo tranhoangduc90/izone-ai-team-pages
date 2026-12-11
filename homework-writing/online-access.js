@@ -189,10 +189,12 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
     return new Promise((resolve,reject)=>{
       pendingReject=reject;
       let ready=initial,credential='';
+      const verifiedPrivateProfile=Boolean(context&&publicConfig.privateDocsEntry===true&&
+        publicConfig.selfMatchAssignment===context.assignmentId&&initial?.person?.role==='student'&&initial.identity?.erpId);
       const picker=mountStudentEntry(root,{
         personal:!!context,
         compact:compactStudentEntry&&!!context,
-        preselectVerifiedProfile:publicConfig.classroomIdeasNamePicker===true||
+        preselectVerifiedProfile:verifiedPrivateProfile||publicConfig.classroomIdeasNamePicker===true||
           (q51DocsEntry()&&publicConfig.practice01NamePicker===true&&publicConfig.privateDocsEntry===true),
         rememberedDifferent:row=>{
           if(scopedIdentity(row)){const stored=scopedRemembered();return stored&&stored!==row.studentRef;}
