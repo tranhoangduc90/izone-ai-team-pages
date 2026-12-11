@@ -2,8 +2,12 @@ import {createTeacherAuthState} from '../../shared/teacher-auth-state.js?v=20261
 import {LESSON6_STANCES} from '../shared/workflow.mjs?v=20261120-lesson6-writing';
 
 const base='https://ducizone.ddns.net/api/handout67/v1/teacher';
-const activity=document.documentElement.dataset.outlineActivity==='lesson6'?'lesson6':'lesson4';
+const requestedActivity=document.documentElement.dataset.outlineActivity;
+const activity=['lesson6','lesson8'].includes(requestedActivity)?requestedActivity:'lesson4';
 const lesson6=activity==='lesson6';
+const fashion=activity==='lesson8';
+const hasComparison=lesson6||fashion;
+const fashionStances={positive:'Tích cực',negative:'Tiêu cực'};
 const session=new URLSearchParams(location.hash.slice(1)).get('session')||'';
 const validSession=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(session);
 const byId=id=>document.getElementById(id);
@@ -12,6 +16,9 @@ const states={draft:'Chưa Check',pending:'Đang Check',revision:'Cần Check l�
 const relations={waiting:'Sẽ đối chiếu lại khi cả hai thân đạt.',passed:'Hai thân bài phù hợp với lập trường và bao quát các trọng tâm của đề.',
   stance:'Cần bổ sung dàn ý. Hướng lập luận của hai thân chưa khớp với lập trường đã chọn.',
   order:'Cần đổi thứ tự hai thân bài. Hướng học viên ủng hộ hơn cần ở Thân bài 2.'};
+const fashionRelations={waiting:relations.waiting,passed:'Lập trường trong Thân bài 2 khớp với phần đã chốt trong hội thoại.',
+  fashion_stance:'Lập trường trong Thân bài 2 chưa khớp với phần đã chốt trong hội thoại.',
+  fashion_stance_unknown:'Cần làm rõ lập trường trong hội thoại hoặc Thân bài 2.'};
 const dimensions={access:'việc truy cập thông tin',exchange:'việc trao đổi thông tin',rapid:'tốc độ tiếp cận hoặc lan truyền',uncontrolled:'yếu tố thiếu kiểm soát'};
 const auth=createTeacherAuthState({panel:byId('login'),notice:byId('notice'),retry:load,hideOnReady:true});
 let googleSetup;
@@ -38,14 +45,14 @@ function clear(){
 }
 
 function render(outline){
-  if(outline.ref!==session||(lesson6&&outline.activity!==activity)||outline.bodies?.length!==2||
+  if(outline.ref!==session||(hasComparison&&outline.activity!==activity)||outline.bodies?.length!==2||
       !outline.bodies.every((body,index)=>body.body===index+1&&body.fields))throw Error('Dàn ý trả về không khớp liên kết.');
   byId('student').textContent=outline.displayName+' · '+outline.classRef;
   byId('progress').textContent=outline.passed+'/2 thân bài đạt · Chỉ đọc';
-  if(lesson6){
-    byId('stance').textContent=LESSON6_STANCES[outline.stance]||'Chưa chọn';
+  if(hasComparison){
+    byId('stance').textContent=(fashion?fashionStances:LESSON6_STANCES)[outline.stance]||(fashion?'Chưa xác định':'Chưa chọn');
     const missing=(outline.missingDimensions||[]).map(key=>dimensions[key]).filter(Boolean);
-    byId('relation').textContent=outline.relation==='coverage'
+    byId('relation').textContent=fashion?(fashionRelations[outline.relation]||fashionRelations.waiting):outline.relation==='coverage'
       ? 'Cần bổ sung dàn ý để làm rõ '+missing.join(', ')+'.'
       : relations[outline.relation]||relations.waiting;
     byId('completion').textContent=outline.completed&&outline.passed===2?'Đã hoàn thành':'Chưa hoàn thành';
@@ -60,7 +67,7 @@ function render(outline){
       element('p',body.passed?'Đã đạt':states[body.status]||'Chưa đạt'),fields);
     if(body.feedback){
       const feedback=element('p',body.feedback);
-      if(lesson6)feedback.className='check-feedback';
+      if(hasComparison)feedback.className='check-feedback';
       panel.append(element('h4','Nhận xét lần Check gần nhất'),feedback);
     }
     if(body.feedbackFromEarlierVersion)panel.append(element('p','Lần Check gần nhất thuộc nội dung trước khi học viên sửa.'));
