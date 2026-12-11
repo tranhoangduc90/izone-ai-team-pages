@@ -34,9 +34,9 @@
  async function choose(classes,{profile,confirm=login}={}){
   if(entryContext)classes=classes.filter(c=>c.id===entryContext.classId);
   const app=document.querySelector('#app');
-  app.innerHTML='<section class="access-card"><p class="kicker">READING 67 · VÀO BÀI</p><h1>'+escape(config.title)+'</h1><p>'+(profile?'Xác nhận lớp và tên rồi bấm Vào bài.':'Chọn lớp và tên của bạn. Bài và nhận xét sẽ được lưu riêng.')+'</p><label for="entry-class">Lớp học</label><select id="entry-class"><option value="">Chọn lớp…</option>'+classes.map(c=>'<option value="'+escape(c.id)+'">'+escape(c.classCode)+'</option>').join('')+'</select><label for="entry-student">Học viên</label><select id="entry-student" disabled><option>Chọn lớp trước</option></select><p id="entry-error" role="alert"></p><button class="primary" id="entry-open" disabled>Vào bài</button>'+(config.demo?'<p class="minimum-note">Tài khoản giả để thử giao diện; không ghi nhớ vào danh tính học viên thật.</p>':'<p class="minimum-note">Trình duyệt chỉ ghi nhớ mã người học cho các bài tiếp theo.</p>')+'</section>';
+  app.innerHTML='<section class="access-card"><p class="kicker">READING 67 · VÀO BÀI</p><h1>'+escape(config.title)+'</h1><p>'+(profile||entryContext?'Xác nhận lớp và tên rồi bấm Vào bài.':'Chọn lớp và tên của bạn. Bài và nhận xét sẽ được lưu riêng.')+'</p><label for="entry-class">Lớp học</label><select id="entry-class"><option value="">Chọn lớp…</option>'+classes.map(c=>'<option value="'+escape(c.id)+'">'+escape(c.classCode)+'</option>').join('')+'</select><label for="entry-student">Học viên</label><select id="entry-student" disabled><option>Chọn lớp trước</option></select><p id="entry-error" role="alert"></p><button class="primary" id="entry-open" disabled>Vào bài</button>'+(config.demo?'<p class="minimum-note">Tài khoản giả để thử giao diện; không ghi nhớ vào danh tính học viên thật.</p>':'<p class="minimum-note">Trình duyệt chỉ ghi nhớ mã người học cho các bài tiếp theo.</p>')+'</section>';
   let generation=0;const classInput=app.querySelector('#entry-class'),studentInput=app.querySelector('#entry-student'),button=app.querySelector('#entry-open'),error=app.querySelector('#entry-error');
-  if(entryContext){const notice=document.createElement('p');notice.id='entry-owner';notice.setAttribute('role','status');notice.textContent='Link Homework này thuộc '+entryContext.name+' · '+entryContext.classCode+'. Hãy chọn đúng tên để tiếp tục; bài của người đang nhớ được giữ nguyên.';classInput.before(notice);}
+  if(entryContext){const notice=document.createElement('p');notice.id='entry-owner';notice.setAttribute('role','status');notice.textContent='Link Homework này thuộc '+entryContext.name+' · '+entryContext.classCode+'. Hãy xác nhận đây là bài của bạn.';classInput.before(notice);}
   classInput.onchange=async()=>{const version=++generation;studentInput.disabled=true;button.disabled=true;error.textContent='';try{const data=profile?{students:[profile]}:await request('/classes/'+encodeURIComponent(classInput.value)+'/students');if(version!==generation)return;const empty=config.type==='tfng'&&!data.students.length;studentInput.innerHTML='<option value="">'+(empty?'Chưa có tên học viên được đồng bộ':'Chọn tên của bạn…')+'</option>'+data.students.map(s=>'<option value="'+s.studentRef+'">'+escape(s.name)+'</option>').join('');studentInput.disabled=empty;if(empty)error.textContent='Lớp đã mở bài. Danh sách học viên đang chờ đồng bộ; bạn hãy quay lại sau.';}catch(e){if(version===generation)error.textContent=e.message;}};
   const loadRoster=classInput.onchange;
   classInput.onchange=async()=>{await loadRoster();if(entryContext){for(const option of [...studentInput.options])if(option.value&&option.value!==entryContext.studentRef)option.remove();}};
@@ -49,7 +49,16 @@
    studentInput.disabled=true;
    studentInput.onchange();
   }
-  else if(entryContext){classInput.value=entryContext.classId;classInput.disabled=true;classInput.onchange();}
+  else if(entryContext){
+   classInput.value=entryContext.classId;
+   classInput.disabled=true;
+   await classInput.onchange();
+   if([...studentInput.options].some(option=>option.value===entryContext.studentRef)){
+    studentInput.value=entryContext.studentRef;
+    studentInput.disabled=true;
+    studentInput.onchange();
+   }
+  }
   else if(params.get('fresh')==='1'){
    const requested=classes.find(c=>c.classCode===params.get('class'));
    if(requested){classInput.value=requested.id;classInput.onchange();}
