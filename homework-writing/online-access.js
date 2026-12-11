@@ -136,6 +136,14 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
     if(context&&publicConfig.privateDocsEntry){
       const value=await raw('/access/student/link',{});
       if(stamp!==epoch)throw changed();
+      const remembered=value.choiceRequired&&value.choices?.length===1?value.choices[0]:null;
+      if(publicConfig.classroomIdeasNamePicker===true&&!fresh&&remembered&&matchesRemembered(remembered)){
+        const entered=await raw('/access/student/link',{classId:remembered.classId,studentRef:remembered.studentRef});
+        if(stamp!==epoch)throw changed();
+        if(entered.identity?.ownerId!==remembered.studentRef||entered.identity.courseId!==remembered.classId)
+          throw Error('Phiên Homework chưa khớp người học đã nhớ.');
+        return completeStudent(entered,stamp);
+      }
       if(value.choiceRequired||fresh||!matchesRemembered(value.identity))return chooseStudent(root,stamp,value);
       return completeStudent(value,stamp);
     }
@@ -232,7 +240,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
         catch(e){
           if(stamp!==epoch)return;
           error.textContent=e.code==='GOOGLE_OWNER_MISMATCH'
-            ? (publicConfig.practice01NamePicker===true
+            ? (publicConfig.practice01NamePicker===true||publicConfig.classroomIdeasNamePicker===true
                 ? 'Hồ sơ đã chọn chưa khớp với bài được giao. Hãy mở lại từ Docs cá nhân.'
                 : 'Chưa xác nhận được tên cho tài khoản Google này. Dùng đúng tài khoản chủ Docs; nếu vẫn thiếu tên, nhờ giảng viên kiểm tra liên kết ERP và Classroom.')
             : e.message;
