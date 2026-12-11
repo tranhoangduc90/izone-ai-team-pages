@@ -1,0 +1,23 @@
+[data-traffic-embedded] .topbar,
+[data-traffic-embedded] .page-footer {
+  display: none;
+}
+[data-traffic-embedded] .work-content {
+  min-width: 0;
+}
+
+[data-traffic-embedded] .lesson7-writing-bar:not([hidden]) {
+  margin: 20px 0;
+}
+[data-traffic-embedded] .lesson7-writing-inner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+[data-traffic-embedded] .lesson7-writing-message {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
