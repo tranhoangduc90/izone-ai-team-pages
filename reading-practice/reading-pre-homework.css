@@ -1,0 +1,9 @@
+[data-deep-sea-gloss] {
+  background:#e6eef5;color:#174265;border-radius:3px;text-decoration:underline dotted;
+  text-underline-offset:3px;cursor:help;
+}
+#deep-sea-support-tooltip {
+  position:fixed;z-index:300;max-width:min(19rem,calc(100vw - 16px));width:max-content;
+  color:#fff;background:#152b4e;padding:6px 9px;border-radius:6px;pointer-events:none;
+}
+#deep-sea-support-tooltip[hidden] { display:none; }
