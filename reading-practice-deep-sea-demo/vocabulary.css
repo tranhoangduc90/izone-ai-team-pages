@@ -1,0 +1,22 @@
+[data-vocab] {
+  background: #e6eef5;
+  color: #174265;
+  border-radius: 3px;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+[data-vocab]:focus-visible { outline: 2px solid #174265; outline-offset: 2px; }
+#demo-vocabulary-tooltip {
+  z-index: 300;
+  position: fixed;
+  width: max-content;
+  max-width: min(19rem, calc(100vw - 16px));
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: #152b4e;
+  color: white;
+  font: 600 .95rem/1.35 "Source Sans 3", sans-serif;
+  pointer-events: none;
+}
+#demo-vocabulary-tooltip[hidden] { display: none; }
