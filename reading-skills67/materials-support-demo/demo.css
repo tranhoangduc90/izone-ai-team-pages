@@ -14,3 +14,9 @@
     white-space: normal;
   }
 }
+
+.materials-demo-pre-progress {
+  margin: .25rem 0 0;
+  color: #53657c;
+  font-size: .9rem;
+}
