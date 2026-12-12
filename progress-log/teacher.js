@@ -1,3 +1,4 @@
+import {beginScreen} from './screen-timings.js';
 import {renderClassAnalytics,renderStudentClassSummary} from './class-analytics-view.js?rev=20261007-comments';
 import {commentPanel,bindDialogDismiss} from './session-comments.js?rev=20261007-comments';
 import {commentEditor,journeyLinkManager,openStudentJourney,clearCommentDrafts} from './teacher-session-comments.js?rev=20261102-the24-v1';
@@ -19,7 +20,7 @@ import { createTeacherLoginPreference } from '../shared/teacher-login-preference
 import { createTeacherAuthState } from '../shared/teacher-auth-state.js?v=20261026-startup1';
 import { createTeacherSessionClient, teacherSessionRequestOptions } from '../shared/teacher-session-client.js?rev=20261026-startup1&startup=20261026-v2';
 import { renderCourseOverview, renderQuestionAnalytics, renderSessionDetail, updateCourseOverviewSchedule } from './teacher-course-overview.js?rev=20261030-the20-v2';
-import {createFormDraftEditor} from './teacher-form-editor.js?rev=20261130-answer-review-v1';
+// The form editor and its dependencies are loaded only when its panel is requested.
 import {resolveTeacherAssignment} from './teacher-entry-context.js?rev=20261019-v1';
 import {renderThuyRoster,showThuyDetail,mountThuyTeacherLayout} from './thuy-live/teacher-view.js?rev=20261104-the25-v1';
 import {keywordSelection} from './thuy-live/keyword-selection.js';
@@ -32,7 +33,8 @@ import {applyCalendarToJourney,renderPortalCalendar,watchPortalCalendar} from '.
 const config = window.PROGRESS_LOG_CONFIG || {};
 // Link chung luôn dùng preset đã duyệt; giữ tham số cũ chỉ cho đường tương thích được chỉ định rõ.
 const THUY_UI=new URLSearchParams(location.search).get('presentation')!=='legacy';
-const thuySkills=THUY_UI?await import('./thuy-live/course-skills.js?rev=20261102-the24-v1'):null;
+let thuySkills;
+const loadCourseSkills=()=>import('./thuy-live/course-skills.js?rev=20261102-the24-v1');
 if(THUY_UI)document.body.classList.add('thuy-live','thuy-teacher');
 const sessionClient = createTeacherSessionClient({
   apiBaseUrl: config.API_BASE_URL,
@@ -123,16 +125,35 @@ const draftDisplayTimings=createDraftDisplayTimings({
   active:()=>state.authenticated,
   generation:()=>state.authGeneration
 });
+const liveTraces=new WeakMap();
 const liveUpdates=createTeacherLiveUpdates({
-  read:async({assignmentId,after,force,signal})=>{
+  read:async({assignmentId,after,force,signal,reason})=>{
     const path='/teacher/assignments/'+encodeURIComponent(assignmentId)+'/live-updates?after='+after+'&force='+(force?'1':'0')+(state.questionResponses?'&view='+thuyReadView():'')+(state.submittedPartAnalytics?'&submittedParts=1':'')+(state.draftAnalytics?'&draftAnalytics=1':'');
-    if (!state.draftAnalytics) return (await apiRequest(path,{signal})).update;
-    return draftDisplayTimings.read(()=>apiRequest(path,{signal}),payload=>payload.update);
+    const trace=force||reason==='retry'?beginScreen('teacher','dashboard',reason):null;
+    if(reason==='retry')trace?.retry();
+    try{
+      const update=state.draftAnalytics?
+        await draftDisplayTimings.read(()=>apiRequest(path,{signal,trace}),payload=>payload.update):
+        (await apiRequest(path,{signal,trace})).update;
+      if(trace&&update)liveTraces.set(update,trace);
+      return update;
+    }catch(error){trace?.fail(error);throw error;}
   },
-  apply:applyLiveUpdate,url:id=>config.API_BASE_URL+'/api/learning/teacher/assignments/'+encodeURIComponent(id)+'/events',
+  apply(update){
+    const trace=liveTraces.get(update);
+    try{applyLiveUpdate(update);trace?.ready();}catch(error){trace?.fail(error);throw error;}
+  },
+  url:id=>config.API_BASE_URL+'/api/learning/teacher/assignments/'+encodeURIComponent(id)+'/events',
   active:()=>state.authenticated&&!document.hidden&&!elements.dashboardPanel.hidden,
   onState:value=>paintConnection(connectionHost,elements.refreshDashboardButton,value),
-  onAccessDenied:error=>{if(error.status===401)clearTeacherLogin();else showClassPortal();setNotice(error.message||'Quyền xem phiếu đã thay đổi.','error');}
+  onUnavailable:id=>{
+    if(!state.authenticated||elements.assignmentSelect.value!==id)return;
+    const row=state.assignments.find(item=>item.assignment_id===id);
+    if(row)row.live_updates_enabled=false;
+    state.liveEnabled=false;
+    if(!elements.dashboardPanel.hidden&&!document.hidden)void loadDashboard({quiet:true});
+  },
+  onAccessDenied:clearDeniedView
 });
 const journeyAnalytics=THUY_UI?mountJourneyAnalytics():null;
 function mountJourneyAnalytics(){
@@ -157,7 +178,13 @@ function mountJourneyAnalytics(){
     url:id=>config.API_BASE_URL+'/api/learning/teacher/assignments/'+encodeURIComponent(id)+'/events',
     active:()=>state.authenticated&&!document.hidden&&!elements.overviewPanel.hidden&&disclosure.open,
     onState:value=>paintConnection(status,refresh,value),
-    onAccessDenied:error=>{stop();if(error.status===401)clearTeacherLogin();else status.textContent=error.message||'Quyền xem buổi đã thay đổi.';},
+    onUnavailable:id=>{
+      if(id!==assignmentId)return;
+      const row=state.assignments.find(item=>item.assignment_id===id);
+      if(row)row.live_updates_enabled=false;
+      stop();journeyAnalytics.setClass(classId);
+    },
+    onAccessDenied:clearDeniedView,
     apply:update=>{
       if(update.assignmentId!==assignmentId||classId!==elements.overviewClassSelect.value)return;
       if(update.dashboard){
@@ -197,7 +224,7 @@ function mountJourneyAnalytics(){
   refresh.addEventListener('click',event=>{event.preventDefault();if(assignmentId)void stream.refresh({force:true});});
   return {stop,resume:()=>{if(assignmentId)stream.resume();},
     setClass(id){
-      const options=state.assignments.filter(row=>String(row.class_id)===id&&row.draft_analytics_enabled===true&&row.live_updates_enabled!==false&&['published','closed'].includes(row.status));
+      const options=state.assignments.filter(row=>String(row.class_id)===id&&row.draft_analytics_enabled===true&&row.live_updates_enabled===true&&['published','closed'].includes(row.status));
       const keep=classId===id&&options.some(row=>row.assignment_id===picker.value);
       const previous=keep?picker.value:elements.assignmentSelect.value;
       if(classId!==id||!keep)stop();
@@ -242,12 +269,24 @@ function showThuyMode(mode){
   if(previous!==thuyReadView())refreshThuyResults();
 }
 
+function clearDeniedView(error){
+  if(!state.authenticated)return;
+  const missing=error.status===404;
+  if(missing)try{history.replaceState(null,'',location.pathname+location.search);}catch{/* Không giữ dữ liệu cũ. */}
+  clearTeacherLogin();
+  if(missing&&THUY_UI)void initializeAuthentication();
+  else if(error.status===401){authView.signedOut();initializeGoogle();}
+  else authView.failed(error);
+  setNotice(error.message||'Quyền xem phiếu đã thay đổi.','error');
+}
+
 function showClassPortal(){
   liveUpdates.stop();state.dashboardGeneration++;state.analyticsGeneration++;state.analyticsController?.abort();
   clearThuyAnalytics(elements.questionAnalytics);elements.questionAnalytics.replaceChildren();
   for(const dialog of [elements.draftDialog,elements.journeyDetailDialog])if(dialog.open)dialog.close();
   try{history.replaceState(null,'',location.pathname+location.search);}catch{/* URL không được chặn xử lý bài hoặc màn đang xem. */}
-  renderTeacherClassPortal(classPortal,{classes:state.classes,assignments:state.assignments,onOpen:openClass});
+  state.refreshClassLabels=renderTeacherClassPortal(classPortal,{classes:state.classes,assignments:state.assignments,
+    pending:editorWorkspace?.deferred,onOpen:openClass});
   switchPanel('classes');
 }
 function clearThuyAssignmentLink(){
@@ -277,18 +316,90 @@ function openClass(classId){
   selectThuyClass(classId);
   switchPanel('dashboard');
 }
-const formEditor=createFormDraftEditor({host:document.getElementById('formDraftEditor'),apiRequest,libraryEnabled:THUY_UI,
+const editorHost=document.getElementById('formDraftEditor');
+const editorStatus=document.createElement('p');
+editorStatus.setAttribute('role','status');
+editorHost.before(editorStatus);
+editorStatus.hidden=true;
+let formEditor,editorRequest,editorWorkspace,restoreEditor;
+const editorModule=()=>import('./teacher-form-editor.js?rev=20261130-answer-review-v1');
+function mountFormEditor(createFormDraftEditor){
+  return createFormDraftEditor({host:editorHost,apiRequest,libraryEnabled:THUY_UI,
   onManagementChanged:async()=>{await loadWorkspace();await loadDashboard();},
   onPublished:published=>{
     if(!state.assignments.some(row=>row.assignment_id===published.assignmentId))state.assignments.unshift(withRosterUpdateCapability({
       assignment_id:published.assignmentId,public_token:published.publicToken,
       class_id:published.classId,class_name:state.classes.find(row=>String(row.class_id)===String(published.classId))?.class_name||'',
       session_number:published.sessionNumber,title:published.title,status:'published'}));
+    const list=editorWorkspace?.assignments;
+    if(list&&!list.some(row=>row.assignment_id===published.assignmentId)){
+      list.unshift(state.assignments.find(row=>row.assignment_id===published.assignmentId));
+    }
     refreshAssignmentSelect(published.assignmentId);
   }});
+}
+
+function prepareEditor(){
+  const workspace=editorWorkspace;
+  if(!workspace||!state.authenticated)return;
+  const context=()=>({classId:thuyLayout?.classes.value||workspace.classId,sessionNumber:state.dashboard?.sessionNumber||workspace.sessionNumber});
+  if(workspace.loaded){
+    if(THUY_UI)formEditor.setContext(context());
+    return;
+  }
+  if(editorRequest)return editorRequest;
+  const current=()=>workspace===editorWorkspace&&state.authenticated&&workspace.generation===state.authGeneration;
+  editorHost.hidden=true;
+  editorStatus.hidden=false;
+  editorStatus.textContent='Đang mở kho và biểu mẫu…';
+  const trace=beginScreen('teacher','editor',workspace.retry?'retry':'navigation');
+  if(workspace.retry)trace?.retry();
+  const request=Promise.all([editorModule(),apiRequest('/teacher/options?includeOrigins=1',{trace})])
+    .then(([module,options])=>{
+      if(!current())return;
+      if(options.reviewer?.email!==state.reviewer.email){
+        clearTeacherLogin();
+        throw Error('Tài khoản đã thay đổi. Hãy đăng nhập lại.');
+      }
+      // Use the full, freshly authorized targets here. The picker may still have snapshot labels.
+      const classes=(options.classes||[]).filter(row=>/^[1-9]\d{0,17}$/u.test(String(row.class_id)));
+      const assignments=workspace.assignments=(options.assignments||[]).map(withRosterUpdateCapability);
+      formEditor??=mountFormEditor(module.createFormDraftEditor);
+      formEditor.setWorkspace({classes,assignmentClasses:options.assignmentClasses,
+        assignmentClassStatus:options.assignmentClassStatus,assignments,...context()});
+      workspace.loaded=true;
+      editorHost.hidden=false;
+      editorStatus.hidden=true;
+      if(restoreEditor){formEditor.restoreNavigation(restoreEditor);restoreEditor=null;}
+      trace?.ready();
+    }).catch(error=>{
+      trace?.fail(error);workspace.retry=true;
+      if(!current())return;
+      const retry=document.createElement('button');
+      retry.type='button';retry.textContent='Thử lại';
+      retry.addEventListener('click',()=>void prepareEditor(),{once:true});
+      editorStatus.replaceChildren('Chưa mở được kho bài tập. '+error.message+' ',retry);
+    }).finally(()=>{trace?.cancel();if(editorRequest===request)editorRequest=null;});
+  editorRequest=request;
+  return request;
+}
+
+async function updateClassLabels(workspace){
+  try{
+    const options=await apiRequest('/teacher/options?view=class-status');
+    if(workspace!==editorWorkspace||options.reviewer?.email!==state.reviewer?.email||options.assignmentClassStatus!=='ready')return;
+    const labels=new Map(options.classes.map(row=>[String(row.class_id),row]));
+    for(const row of state.classes){
+      const value=labels.get(String(row.class_id));
+      if(value){row.class_status=value.class_status;row.class_started_at=value.class_started_at;}
+    }
+    workspace.deferred=false;
+    if(state.activePanel==='classes')state.refreshClassLabels?.();
+  }catch{/* Display-only metadata must not block a verified class or restore a previous login. */}
+}
 window.progressLogUpdateGuard=()=>state.authenticated&&!document.querySelector('dialog[open]')&&!getSelection()?.toString()
-  &&(state.activePanel==='classes'||state.activePanel==='create'&&formEditor.canUpdate());
-window.progressLogCapturePresentation=()=>({panel:state.activePanel,editor:formEditor.captureNavigation()});
+  &&(state.activePanel==='classes'||state.activePanel==='create'&&editorWorkspace?.loaded&&formEditor.canUpdate());
+window.progressLogCapturePresentation=()=>({panel:state.activePanel,editor:formEditor?.captureNavigation()});
 
 function setNotice(message, kind = '') {
   elements.teacherNotice.textContent = message;
@@ -296,10 +407,11 @@ function setNotice(message, kind = '') {
   elements.teacherNotice.toggleAttribute('data-idle',message==='Sẵn sàng.');
 }
 
-async function apiRequest(path, { method = 'GET', body, signal, keepSessionOnClassDenied = false } = {}) {
+async function apiRequest(path, { method = 'GET', body, signal, trace, keepSessionOnClassDenied = false } = {}) {
   if (!config.API_BASE_URL) throw new Error('Chưa cấu hình địa chỉ API.');
   if (!state.authenticated) throw new Error('Bạn chưa đăng nhập Google.');
   const generation = state.authGeneration;
+  trace?.request();
   const response = await fetch(`${config.API_BASE_URL}/api/learning${path}`, teacherSessionRequestOptions({
     method,
     headers: {
@@ -308,6 +420,7 @@ async function apiRequest(path, { method = 'GET', body, signal, keepSessionOnCla
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-store', signal
   }));
+  trace?.response(response);
   let payload;
   try{payload=await readLearningResponse(response,{signal});}
   catch(error){
@@ -373,8 +486,9 @@ function switchPanel(panel,{returning=false}={}) {
   classPortal.hidden=panel!=='classes';
   if(panel!=='overview')journeyAnalytics?.stop();
   if(panel!=='dashboard'){liveUpdates.stop();clearThuyAnalytics(elements.questionAnalytics);}
-  if(THUY_UI){thuyLayout.setPanel(panel);if(panel==='dashboard')showThuyMode(state.thuyMode||'progress');if(panel==='create')formEditor.setContext({classId:thuyLayout.classes.value,sessionNumber:state.dashboard?.sessionNumber});}
+  if(THUY_UI){thuyLayout.setPanel(panel);if(panel==='dashboard')showThuyMode(state.thuyMode||'progress');}
   const creating = panel === 'create';
+  if(creating)void prepareEditor();
   elements.createPanel.hidden = !creating;
   elements.dashboardPanel.hidden = panel !== 'dashboard';
   elements.overviewPanel.hidden = panel !== 'overview';
@@ -491,12 +605,13 @@ async function loadCourseOverview({preserve=true}={}) {
     teacherCalendarWatcher.set(null,null);renderPortalCalendar(overviewCalendar,null);
     elements.courseOverview.replaceChildren();elements.courseAnalytics.replaceChildren();elements.courseAnalyticsStatus.textContent='';}
   if (!classId) { elements.overviewStatus.textContent='Chưa có lớp được cấp quyền.';return; }
+  const trace=beginScreen('teacher','overview','navigation');
   const controller=new AbortController();state.overviewController=controller;
   const timer=setTimeout(()=>controller.abort(),15000);
   if(!keeping)elements.overviewStatus.textContent='Đang tải hành trình lớp…';
   elements.courseOverview.setAttribute('aria-busy','true');
   try {
-    const payload=await apiRequest('/teacher/classes/'+encodeURIComponent(classId)+'/overview',{signal:controller.signal});
+    const payload=await apiRequest('/teacher/classes/'+encodeURIComponent(classId)+'/overview',{trace,signal:controller.signal});
     if (generation!==state.overviewGeneration || classId!==elements.overviewClassSelect.value) return;
     if (String(payload.overview.classId)!==classId) throw new Error('Dữ liệu trả về không khớp lớp đã chọn.');
     state.overview=payload.overview;
@@ -505,7 +620,7 @@ async function loadCourseOverview({preserve=true}={}) {
     if(state.overview.progressLogMapped===false){
       elements.overviewStatus.textContent='Lớp này chưa có dữ liệu Progress Log.';
       elements.courseOverview.replaceChildren();elements.courseAnalytics.replaceChildren();
-      return;
+      trace?.ready();return;
     }
     const counts=state.overview.counts;
     elements.overviewStatus.textContent=state.overview.className+' · '+counts.currentStudents+' học viên hiện hành · '
@@ -523,27 +638,49 @@ async function loadCourseOverview({preserve=true}={}) {
       state.overview.scheduleStatus==='temporarily_unavailable'&&'Chưa đọc được lịch hiện hành; đang giữ dữ liệu đã lưu.'
     ].filter(Boolean).join(' · ');
     paintCourseOverview();
-    await loadClassBasicAnalytics(classId,generation,controller.signal);
+    if(!THUY_UI)trace?.ready();
+    await loadClassBasicAnalytics(classId,generation,controller.signal,THUY_UI?trace:null);
   } catch(error) {
+    trace?.fail(error,generation===state.overviewGeneration&&controller.signal.aborted);
     if (generation===state.overviewGeneration) elements.overviewStatus.textContent='Chưa tải được hành trình: '
       +(controller.signal.aborted?'Thời gian chờ đã hết. Hãy làm mới để thử lại.':error.message);
   } finally {
-    clearTimeout(timer);
+    trace?.cancel();clearTimeout(timer);
     if(generation===state.overviewGeneration) elements.courseOverview.setAttribute('aria-busy','false');
   }
 }
 
-// Chỉ đọc các phiếu của lớp, tối đa ba request cùng lúc; không xử lý hàng chờ AI.
-async function loadClassBasicAnalytics(classId,generation,signal) {
+// Use one authorized projection for the class. The legacy reads below also serve
+// tabs that remain open while the API rolls back.
+async function loadClassBasicAnalytics(classId,generation,signal,initialView) {
+  const trace=beginScreen('teacher','statistics','navigation');
   elements.courseAnalyticsStatus.textContent='Đang đọc kết quả từ các Progress Log đã có…';
   const forms=[],assignments=state.assignments.filter(a=>String(a.class_id)===String(classId)&&['published','closed'].includes(a.status));
   try {
+    const current=()=>generation===state.overviewGeneration&&classId===elements.overviewClassSelect.value&&!signal.aborted;
+    const view=THUY_UI?'skills':'questions';
+    const aggregate=state.courseAnalytics?apiRequest('/teacher/classes/'+encodeURIComponent(classId)+'/analytics?view='+view,{trace,signal})
+      .catch(error=>{
+        if(error.status===404&&['USE_FULL_READ','REQUEST_FAILED','NOT_FOUND',undefined].includes(error.code)){trace?.retry();return null;}
+        throw error;
+      }):null;
+    const [data,module]=await Promise.all([aggregate,THUY_UI?loadCourseSkills():null]);
+    if(!current())return;
+    if(THUY_UI)thuySkills=module;
+    if(data){
+      if(String(data.classId)!==String(classId)||data.view!==view||!Array.isArray(data.forms))throw Error('Dữ liệu thống kê chưa khớp lớp.');
+      for(const form of data.forms){
+        if(THUY_UI)forms.push({sessionNumber:form.sessionNumber,definition:form.definition,
+          dashboard:{students:form.students},live:{students:form.students}});
+        else forms.push(form);
+      }
+    }
     if(THUY_UI){
-      for(let offset=0;offset<assignments.length;offset+=3){
+      if(!data)for(let offset=0;offset<assignments.length;offset+=3){
         const rows=await Promise.all(assignments.slice(offset,offset+3).map(async assignment=>{
           const query='?assignment='+encodeURIComponent(assignment.assignment_id);
-          const {dashboard}=await apiRequest('/teacher/dashboard'+query,{signal});
-          const {live}=await apiRequest('/teacher/live-drafts'+query,{signal});
+          const {dashboard}=await apiRequest('/teacher/dashboard'+query,{trace,signal});
+          const {live}=await apiRequest('/teacher/live-drafts'+query,{trace,signal});
           if(dashboard.assignmentId!==assignment.assignment_id||live.assignmentId!==assignment.assignment_id||String(dashboard.classId)!==String(classId))throw Error('Dữ liệu kỹ năng chưa khớp phiếu và lớp.');
           return {sessionNumber:Number(assignment.session_number),definition:dashboard.definition,dashboard,live};
         }));
@@ -551,11 +688,11 @@ async function loadClassBasicAnalytics(classId,generation,signal) {
       }
       if(new Set(forms.map(form=>form.sessionNumber)).size!==forms.length)throw Error('Có nhiều phiếu cùng buổi cần đối chiếu; chưa gộp số liệu.');
       state.thuyCourse=thuySkills.buildSkillCourse(state.overview,forms);paintCourseOverview();elements.courseAnalytics.hidden=true;
-      elements.courseAnalyticsStatus.textContent='';return;
+      elements.courseAnalyticsStatus.textContent='';trace?.ready();initialView?.ready();return;
     }
-    for(let offset=0;offset<assignments.length;offset+=3){
+    if(!data)for(let offset=0;offset<assignments.length;offset+=3){
       const rows=await Promise.all(assignments.slice(offset,offset+3).map(async a=>{
-        const data=await apiRequest('/teacher/assignments/'+encodeURIComponent(a.assignment_id)+'/question-analytics',{signal});
+        const data=await apiRequest('/teacher/assignments/'+encodeURIComponent(a.assignment_id)+'/question-analytics',{trace,signal});
         if(data.analytics.assignmentId!==a.assignment_id)throw Error('Thống kê không khớp phiếu của lớp.');
         return {id:a.assignment_id,sessionNumber:Number(a.session_number),title:a.title,analytics:data.analytics};
       }));
@@ -570,9 +707,17 @@ async function loadClassBasicAnalytics(classId,generation,signal) {
       if(!elements.journeyDetailDialog.open)elements.journeyDetailDialog.showModal();
     }});
     elements.courseAnalyticsStatus.textContent='Đã đọc '+forms.length+' Progress Log của '+course.className+'. Buổi chưa có phiếu là bình thường.';
+    trace?.ready();
   } catch(error) {
-    if(generation===state.overviewGeneration&&classId===elements.overviewClassSelect.value)elements.courseAnalyticsStatus.textContent='Chưa đọc được thống kê lớp: '+(signal.aborted?'Quá thời gian chờ; hãy làm mới để thử lại.':error.message);
-  }
+    if(generation!==state.overviewGeneration||classId!==elements.overviewClassSelect.value)return;
+    trace?.fail(error,signal.aborted);initialView?.fail(error,signal.aborted);
+    const message='Chưa đọc được thống kê lớp. '+(signal.aborted?'Quá thời gian chờ. Hãy làm mới để thử lại.':error.message);
+    elements.courseAnalyticsStatus.textContent=message;
+    if(THUY_UI&&!state.thuyCourse){
+      elements.courseOverview.textContent=state.overview.className+' · '+state.overview.counts.currentStudents+
+        ' học viên · '+state.overview.counts.complete+' phiếu nộp đủ. '+message;
+    }
+  } finally {trace?.cancel();}
 }
 
 async function openJourneyDetail(target) {
@@ -618,7 +763,30 @@ async function openJourneyDetail(target) {
   } finally { clearTimeout(timer); }
 }
 
+// Keep the existing nodes (including open details, focus and text selection) on unchanged polls.
+// Attaching the comparison to the rendered node also invalidates it when a view is cleared.
+const renderedViews=new WeakMap();
+function paintWhenChanged(host,data,paint){
+  const signature=JSON.stringify(data,(key,value)=>['generatedAt','serverNow','capturedAt','observedAt'].includes(key)?undefined:value);
+  if(host.firstChild&&renderedViews.get(host.firstChild)===signature)return;
+  const result=paint();
+  if(host.firstChild)renderedViews.set(host.firstChild,signature);
+  return result;
+}
+function paintDashboardSections(){
+  const {assignmentId,classId,students,blockReleases,classInsights}=state.dashboard;
+  if(!THUY_UI)paintWhenChanged(elements.dashboardSummary,[assignmentId,students],()=>
+    elements.dashboardSummary.replaceChildren(...buildSummary(students)));
+  paintWhenChanged(elements.blockControls,[assignmentId,canManageClass(classId),blockReleases,
+    THUY_UI&&students.map(s=>s.checkpoints)],()=>
+    elements.blockControls.replaceChildren(...blockReleases.map(buildBlockControl)));
+  paintWhenChanged(elements.classInsights,[assignmentId,classInsights],()=>renderClassInsights(classInsights||[]));
+}
 function paintQuestionAnalytics(analytics,assignmentId){
+  if(!THUY_UI)return paintWhenChanged(elements.questionAnalytics,[assignmentId,analytics],()=>drawQuestionAnalytics(analytics,assignmentId));
+  return drawQuestionAnalytics(analytics,assignmentId);
+}
+function drawQuestionAnalytics(analytics,assignmentId){
   const assignment=state.assignments.find(item=>item.assignment_id===assignmentId);
   const changed=(THUY_UI?renderThuyAnalytics:renderQuestionAnalytics)(elements.questionAnalytics,analytics,{definition:state.dashboard?.definition,
     syncResponses:state.questionResponses?()=>{
@@ -831,17 +999,22 @@ function withRosterUpdateCapability(assignment){
   return {...assignment,rosterUpdateEnabled:state.rosterUpdateClasses?.has(String(assignment.class_id))===true};
 }
 
-async function loadWorkspace() {
+async function loadWorkspace(trace=beginScreen('teacher','classes','navigation')) {
   const generation = state.authGeneration;
   setNotice('Đang tải lớp của bạn…');
-  const options=await apiRequest('/teacher/options?includeOrigins=1');
-  if (generation !== state.authGeneration) return;
+  const requestId=state.workspaceSequence=(state.workspaceSequence||0)+1;
+  const options=await apiRequest('/teacher/options?view=entry',{trace}).catch(error=>{trace?.fail(error);throw error;});
+  if (generation !== state.authGeneration||requestId!==state.workspaceSequence){trace?.cancel();return;}
+  if(state.reviewer?.email&&state.reviewer.email!==options.reviewer?.email){
+    trace?.cancel();clearTeacherLogin();throw Error('Tài khoản đã thay đổi. Hãy đăng nhập lại.');
+  }
   state.reviewer = options.reviewer;
   // Chỉ đưa lớp có mã ERP hợp lệ vào bộ chọn; lớp thử mã âm không thuộc API lớp thật.
   state.classes = (options.classes || []).filter(item => /^[1-9]\d{0,17}$/u.test(String(item.class_id)));
   state.rosterUpdateClasses=new Set((options.capabilities?.rosterUpdateClasses||[]).map(String));
   state.assignments = (options.assignments || []).map(withRosterUpdateCapability);
   const entryAssignment = resolveTeacherAssignment(state.assignments,state.classes,location.href);
+  state.courseAnalytics=options.capabilities?.courseAnalytics===true;
   state.liveAvailable=THUY_UI&&options.capabilities?.liveUpdates===true;
   state.questionResponses=THUY_UI&&options.capabilities?.questionResponses===true;
   state.submittedPartAnalytics=THUY_UI&&options.capabilities?.submittedPartAnalytics===true;
@@ -849,9 +1022,10 @@ async function loadWorkspace() {
   state.liveEnabled=false;
   state.library=[];
   if(THUY_UI){fillSelect(thuyLayout.classes,state.classes,'class_id',c=>c.class_name);if(entryAssignment)thuyLayout.classes.value=String(entryAssignment.class_id);}
-  formEditor.setWorkspace({classes:state.classes,assignmentClasses:options.assignmentClasses,
-    assignmentClassStatus:options.assignmentClassStatus,assignments:state.assignments,
-    classId:entryAssignment?.class_id,sessionNumber:entryAssignment?.session_number});
+  editorRequest=null;
+  editorWorkspace={generation,classId:entryAssignment?.class_id,sessionNumber:entryAssignment?.session_number,
+    deferred:options.assignmentClassStatus==='deferred'};
+  if(editorWorkspace.deferred&&THUY_UI&&state.classes.length)void updateClassLabels(editorWorkspace);
   elements.teacherName.textContent = state.reviewer.name || state.reviewer.email;
   fillSelect(elements.teacherClassSelect, state.classes, 'class_id', item => item.class_name);
   fillSelect(elements.overviewClassSelect, state.classes, 'class_id', item => item.class_name);
@@ -873,12 +1047,16 @@ async function loadWorkspace() {
   renderLibrary();
   elements.teacherAccessView.hidden = true;
   elements.teacherWorkspace.hidden = false;
-  if(entryAssignment||!THUY_UI)switchPanel('dashboard');else showClassPortal();
   const restored=window.progressLogUpdatePresentation;
-  if(THUY_UI&&!entryAssignment&&restored?.panel==='create'){
-    if(state.classes.some(c=>String(c.class_id)===restored.editor?.classId))thuyLayout.classes.value=restored.editor.classId;
-    switchPanel('create');formEditor.restoreNavigation(restored.editor);delete window.progressLogUpdatePresentation;
-  }
+  const editorLink=location.hash==='#create'||new URLSearchParams(location.search).get('panel')==='create';
+  if(!entryAssignment&&(editorLink||THUY_UI&&restored?.panel==='create')){
+    restoreEditor=restored?.editor;
+    if(THUY_UI&&state.classes.some(c=>String(c.class_id)===restoreEditor?.classId))thuyLayout.classes.value=restoreEditor.classId;
+    delete window.progressLogUpdatePresentation;
+    switchPanel('create');
+  }else if(entryAssignment||!THUY_UI)switchPanel('dashboard');
+  else showClassPortal();
+  trace?.ready();
   setNotice(state.classes.length ? 'Sẵn sàng.' : 'Tài khoản chưa được cấp lớp nào.', state.classes.length ? '' : 'error');
 }
 
@@ -1354,7 +1532,10 @@ function renderStudentList() {
     mode:state.thuyMode||'progress',
     query:state.thuySearch||'',filter:state.thuyFilter||'all',onQuery:value=>{state.thuySearch=value;renderStudentList();},
     onFilter:value=>{state.thuyFilter=value;renderStudentList();},onOpen:openDraft,onAttendance:canAdjustAttendance()?openAttendance:null});return;}
-  elements.studentList.replaceChildren(...(state.dashboard?.students || []).map(buildStudentRow));
+  const dashboard=state.dashboard;
+  paintWhenChanged(elements.studentList,[dashboard?.assignmentId,dashboard?.journeyCommentsEnabled,
+    dashboard?.blockReleases,dashboard?.students,[...state.liveByStudent]],()=>
+    elements.studentList.replaceChildren(...(dashboard?.students || []).map(buildStudentRow)));
 }
 
 async function loadLiveDrafts({ quiet = false } = {}) {
@@ -1853,8 +2034,7 @@ function applyLiveUpdate(update){
     thuyLayout.learner.href=new URL('./thuy.html#assignment='+state.dashboard.publicToken,location.href).href;
     elements.dashboardTitle.textContent=state.dashboard.title;
     renderTeacherSubmissionWindow(state.dashboard.submissionWindow);
-    if(!THUY_UI)elements.dashboardSummary.replaceChildren(...buildSummary(state.dashboard.students));
-    elements.blockControls.replaceChildren(...state.dashboard.blockReleases.map(buildBlockControl));renderClassInsights(state.dashboard.classInsights||[]);
+    paintDashboardSections();
     if(!previous||update.full||JSON.stringify(previous.submissionWindow)!==JSON.stringify(state.dashboard.submissionWindow))assignmentManagement?.refresh();
     if(!THUY_UI&&previous?.assignmentId!==state.dashboard.assignmentId)void loadJourneyPlan();
   }
@@ -1885,7 +2065,7 @@ function applyLiveUpdate(update){
 async function loadDashboard({ quiet = false } = {}) {
   const assignmentId = elements.assignmentSelect.value;
   const selected=state.assignments.find(a=>a.assignment_id===assignmentId);
-  state.liveEnabled=state.liveAvailable&&selected?.live_updates_enabled!==false;
+  state.liveEnabled=state.liveAvailable&&selected?.live_updates_enabled===true;
   if(selected)try{history.replaceState(null,'',location.pathname+location.search+'#assignment='+encodeURIComponent(selected.public_token));}catch{/* URL không được chặn xử lý bài hoặc màn đang xem. */}
   if(state.attendanceContext?.assignmentId!==assignmentId&&elements.attendanceDialog.open)elements.attendanceDialog.close();
   if(state.dashboard?.assignmentId!==assignmentId){
@@ -1908,12 +2088,18 @@ async function loadDashboard({ quiet = false } = {}) {
     return;
   }
   if(state.liveEnabled){await liveUpdates.start(assignmentId);return;}
+  const trace=beginScreen('teacher','dashboard',quiet?'background':'navigation');
   if (!quiet) setNotice('Đang tải tình hình lớp…');
   state.dashboardLoading += 1;
   const generation = ++state.dashboardGeneration;
   try {
-    const payload = await apiRequest(`/teacher/dashboard?assignment=${encodeURIComponent(assignmentId)}`);
+    const payload = await apiRequest(`/teacher/dashboard?assignment=${encodeURIComponent(assignmentId)}`,{trace});
     if (generation !== state.dashboardGeneration) return;
+    if(payload.dashboard?.assignmentId!==assignmentId)throw Error('Dữ liệu không khớp phiếu đang xem.');
+    // Phiếu vừa giao chưa qua /options. Vẽ ngay rồi chỉ mở luồng khi máy chủ đã xác nhận.
+    if(selected&&selected.live_updates_enabled==null&&typeof payload.liveUpdatesEnabled==='boolean'){
+      selected.live_updates_enabled=payload.liveUpdatesEnabled;
+    }
     const previousAssignmentId = state.dashboard?.assignmentId;
     state.dashboard = payload.dashboard;
     syncCopyStudentLink();
@@ -1925,11 +2111,14 @@ async function loadDashboard({ quiet = false } = {}) {
       if(!THUY_UI)void loadJourneyPlan();
     }
     elements.dashboardTitle.textContent = THUY_UI?state.dashboard.title:state.dashboard.className+' · '+sessionHeading(state.dashboard,{title:state.dashboard.title||state.dashboard.definition?.title});
-    if(!THUY_UI)elements.dashboardSummary.replaceChildren(...buildSummary(state.dashboard.students));
-    elements.blockControls.replaceChildren(...state.dashboard.blockReleases.map(buildBlockControl));
-    renderClassInsights(state.dashboard.classInsights || []);
-    renderStudentList();
+    paintDashboardSections();
+    renderStudentList();trace?.ready();
     if (!quiet) setNotice(THUY_UI?'':`Đã cập nhật ${state.dashboard.students.length} học viên.`);
+    if(state.liveAvailable&&selected?.live_updates_enabled===true&&!elements.dashboardPanel.hidden){
+      state.liveEnabled=true;
+      await liveUpdates.start(assignmentId);
+      return;
+    }
     const view=state.questionResponses?thuyReadView():'full';
     const results=await Promise.all([
       ...(view==='overview'?[]:[loadLiveDrafts({quiet:true})]),
@@ -1939,10 +2128,11 @@ async function loadDashboard({ quiet = false } = {}) {
     paintConnection(connectionHost,elements.refreshDashboardButton,{kind:results.every(Boolean)?'fallback':'partial',lastRead:results.every(Boolean)?Date.now():0});
   } catch (error) {
     if(generation!==state.dashboardGeneration)return;
-    if(state.questionResponses&&error.code==='ASSIGNMENT_ACCESS_DENIED'&&elements.assignmentSelect.value===assignmentId)showClassPortal();
+    trace?.fail(error);
+    if([401,403,404].includes(error.status)&&elements.assignmentSelect.value===assignmentId)clearDeniedView(error);
     setNotice(`Chưa cập nhật được tình hình lớp: ${error.message}`, 'error');
   } finally {
-    state.dashboardLoading -= 1;
+    trace?.cancel();state.dashboardLoading -= 1;
   }
 }
 
@@ -2064,16 +2254,20 @@ function initializeGoogle(attempt = 0) {
     auto_select: loginPreference.read(),
     callback: async response => {
       if (!response.credential) return;
-      state.authGeneration += 1;
       clearTeacherLogin();
+      const generation=state.authGeneration;
       authView.checking();
+      const trace=beginScreen('teacher','classes','login');
       try {
         await sessionClient.login(response.credential);
+        if(generation!==state.authGeneration){trace?.cancel();return;}
         state.authenticated = true;
-        await loadWorkspace();
-        authView.ready();
+        await loadWorkspace(trace);
+        if(generation===state.authGeneration)authView.ready();
       } catch (error) {
-        if (state.authGeneration) setNotice(error.message, 'error');
+        if(generation!==state.authGeneration){trace?.cancel();return;}
+        trace?.fail(error);
+        setNotice(error.message, 'error');
         authView.failed(error);
       }
     }
@@ -2090,16 +2284,33 @@ function clearTeacherLogin() {
   state.activePanel=null;state.classPanel=null;state.panelScroll=new Map();state.suspendedDialogs=[];
   for(const dialog of [elements.draftDialog,elements.journeyDetailDialog]){if(dialog.open)dialog.close();dialog.hidden=false;}
   liveUpdates.stop();classPortal.replaceChildren();classPortal.hidden=true;
+  state.liveEnabled=false;state.dashboardGeneration++;
   if(state.reviewer?.email)clearCommentDrafts(state.reviewer.email);
   document.querySelectorAll('.journey-link-dialog[open]').forEach(dialog=>dialog.close());
   closeThuyCommentDialogs();
-  formEditor.clear();
+  formEditor?.clear();
+  editorRequest=editorWorkspace=restoreEditor=state.refreshClassLabels=null;
+  editorHost.hidden=editorStatus.hidden=true;
+  editorStatus.replaceChildren();
   assignmentManagement?.dispose();
   state.journeyPlanDrafts.clear();state.journeyPlanConflict=null;elements.journeyPlanConflict.hidden=true;
   state.analyticsController?.abort();state.journeyErpScheduleController?.abort();
   state.overviewGeneration+=1;state.analyticsGeneration+=1;state.detailGeneration+=1;
   state.overviewController?.abort();state.detailController?.abort();
-  state.overview=null;state.detailTarget=null;
+  state.overview=null;state.thuyCourse=null;state.detailTarget=null;state.draftStudent=null;
+  state.thuySearch='';state.thuyFilter='all';
+  teacherCalendarWatcher.set(null,null);
+  overviewCalendar.replaceChildren();overviewCalendar.hidden=true;
+  for(const select of [elements.teacherClassSelect,elements.overviewClassSelect,elements.assignmentSelect,thuyLayout?.classes])select?.replaceChildren();
+  if(thuyLayout){
+    // The shared header is outside teacherWorkspace. A denied deep link must
+    // not leave the previous class name on screen during or after an SSO change.
+    thuyLayout.setPanel('classes');
+    thuyLayout.count.textContent='';
+    thuyLayout.learner.removeAttribute('href');
+  }
+  elements.dashboardTitle.textContent=elements.liveUpdatedAt.textContent=elements.questionAnalyticsStatus.textContent='';
+  elements.blockControls.replaceChildren();
   clearThuyAnalytics(elements.questionAnalytics);
   elements.courseOverview.replaceChildren();elements.questionAnalytics.replaceChildren();elements.courseAnalytics.replaceChildren();elements.courseAnalyticsStatus.textContent="";elements.journeyDetailContent.replaceChildren();
   if(elements.journeyDetailDialog.open) elements.journeyDetailDialog.close();
@@ -2258,9 +2469,11 @@ elements.rememberTeacherLogin.addEventListener('change', () => {
   setNotice('Trình duyệt chưa lưu được lựa chọn tự đăng nhập.', 'error');
 });
 elements.teacherLogoutButton.addEventListener('click', async () => {
-  if(!formEditor.confirmDiscard())return;
-  try { await sessionClient.logout(); } catch { /* Vẫn xóa dữ liệu hiển thị trên máy dùng chung. */ }
+  if(formEditor&&!formEditor.confirmDiscard())return;
   clearTeacherLogin();
+  const generation=state.authGeneration;
+  try { await sessionClient.logout(); } catch { /* Đã xóa dữ liệu hiển thị trên máy dùng chung. */ }
+  if(generation!==state.authGeneration)return;
   window.google?.accounts?.id?.disableAutoSelect();
   authView.signedOut();
   const forgotten = loginPreference.set(false);
@@ -2270,38 +2483,47 @@ elements.teacherLogoutButton.addEventListener('click', async () => {
 });
 
 async function initializeAuthentication() {
+  const generation=state.authGeneration;
   authView.checking();
+  const trace=beginScreen('teacher','classes','restore',true);
   try {
     const restored = await sessionClient.restore();
+    if(generation!==state.authGeneration){trace?.cancel();return;}
     if (restored) {
       state.authenticated = true;
-      await loadWorkspace();
-      authView.ready();
+      await loadWorkspace(trace);
+      if(generation===state.authGeneration)authView.ready();
     } else {
       authView.signedOut();
       setNotice('Đăng nhập Google để mở lớp của bạn.');
     }
   } catch (error) {
-    clearTeacherLogin();
+    if(generation!==state.authGeneration){trace?.cancel();return;}
+    trace?.fail(error);clearTeacherLogin();
     setNotice(`Không thể khôi phục phiên: ${error.message}`, 'error');
     authView.failed(error);
-  } finally {
     initializeGoogle();
+  } finally {
+    if(generation===state.authGeneration)initializeGoogle();
   }
 }
 
 void initializeAuthentication();
 
 window.setInterval(() => {
-  if (state.liveEnabled||!state.authenticated || !state.dashboard || document.hidden || elements.dashboardPanel.hidden || state.dashboardLoading) return;
+  if (state.liveEnabled||!state.authenticated || !elements.assignmentSelect.value || document.hidden || elements.dashboardPanel.hidden || state.dashboardLoading) return;
   void loadDashboard({ quiet: true });
 }, 8_000);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden||!state.authenticated)return;
   if(!elements.overviewPanel.hidden)journeyAnalytics?.resume();
-  if(!elements.dashboardPanel.hidden){if(state.liveEnabled)liveUpdates.resume();else void loadDashboard({quiet:true});}
+  if(!elements.dashboardPanel.hidden){if(state.liveEnabled)liveUpdates.resume();else if(!state.dashboardLoading)void loadDashboard({quiet:true});}
 });
-window.addEventListener('online',()=>{if(state.liveEnabled)liveUpdates.resume();});
+window.addEventListener('online',()=>{
+  if(!state.authenticated||document.hidden||elements.dashboardPanel.hidden)return;
+  if(state.liveEnabled)liveUpdates.resume();
+  else if(!state.dashboardLoading)void loadDashboard({quiet:true});
+});
 window.addEventListener('storage',event=>{
   if(!['izone:teacher-sso-login','izone:teacher-sso-logout'].includes(event.key))return;
   clearTeacherLogin();

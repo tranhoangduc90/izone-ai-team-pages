@@ -36,7 +36,9 @@ export function watchPortalCalendar({visible,read,apply,onError=()=>{}}) {
     visibleBefore=current;
   }
   document.addEventListener('visibilitychange',resume);
-  window.addEventListener('focus',()=>{if(context&&visible()&&!document.hidden)void refresh();});
+  window.addEventListener('online',resumeAfterNetwork);
+  function resumeAfterNetwork(){if(context&&visible()&&!document.hidden)void refresh();}
+  window.addEventListener('focus',()=>{if(context&&visible()&&!document.hidden&&!timer)void refresh();});
   return {
     set(owner,calendar){
       if(!calendar){context=null;resume();return;}

@@ -53,3 +53,20 @@ test('Lỗi HTTP không cần chờ heartbeat để đọc lại; giữ backoff,
     live.stop();const stoppedCount=reads.length;await pause(1300);assert.equal(reads.length,stoppedCount);
   }finally{live.stop();}
 });
+
+test('Chỉ ngừng kết nối cho phiếu bị từ chối rõ phạm vi, bỏ qua lỗi của lớp cũ',async()=>{
+  const rejected=[],reads=[],denied=[];
+  const live=createTeacherLiveUpdates({read:input=>new Promise((resolve,reject)=>reads.push({input,resolve,reject})),
+    apply:()=>{},url:id=>id,EventSourceClass:Stream,active:()=>true,onUnavailable:id=>rejected.push(id),
+    onAccessDenied:e=>denied.push(e.status)});
+  const unavailable=()=>Object.assign(Error(),{status:503,code:'LIVE_UPDATES_UNAVAILABLE'});
+  try{
+    const a=live.start('A'),b=live.start('B'),stream=Stream.opened.at(-1);
+    reads[0].reject(unavailable());await a;assert.deepEqual(rejected,[]);
+    reads[1].reject(unavailable());await b;assert.equal(stream.closed,true);
+    stream.emit('error');live.resume();await live.refresh();assert.equal(reads.length,2);
+    assert.deepEqual(rejected,['B']);assert.deepEqual(denied,[]);
+    const c=live.start('C');reads[2].reject(Object.assign(Error(),{status:403}));await c;
+    assert.deepEqual(denied,[403]);assert.deepEqual(rejected,['B']);
+  }finally{live.stop();}
+});

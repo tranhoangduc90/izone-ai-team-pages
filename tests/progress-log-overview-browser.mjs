@@ -86,7 +86,11 @@ test('E01/E02/O01/O04: Hành trình lớp, lịch ERP và chi tiết trên 390/7
     // Lớp thử mã âm từ inventory admin không được chọn hoặc gửi vào API lớp thật.
     assert.equal(await page.locator('#overviewClassSelect').inputValue(),'1294','Overview chọn sẵn lớp ERP hợp lệ');
     assert.equal(await page.locator('#teacherClassSelect').inputValue(),'1294','Tạo phiếu thư viện chọn lớp hợp lệ');
+    assert.equal(await page.locator('#formDraftEditor select').count(),0,'Chưa mở Giao bài thì chưa dựng bộ soạn');
+    assert.equal(calls.filter(c=>c.query.includes('includeOrigins=1')).length,0);
+    await page.locator('#createTab').click();
     assert.equal(await page.locator('#formDraftEditor select').first().inputValue(),'1294','Bộ soạn chọn lớp hợp lệ');
+    assert.equal(calls.filter(c=>c.path.endsWith('/teacher/options')&&c.query.includes('includeOrigins=1')).length,1);
     assert.equal(calls.filter(c=>c.path.includes('-8062028')||c.query.includes('-8062028')).length,0,'Không đọc dữ liệu bằng mã lớp không hợp lệ');
 
     assert.equal(await page.locator('#journeyPlanSection').evaluate(e=>e.open),false);

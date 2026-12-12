@@ -31,6 +31,8 @@ test('J01–J03: Chrome báo chờ tức thì, deadline thật/retry/back, khôn
     await page.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url()),json=value=>route.fulfill({contentType:'application/json',body:JSON.stringify(value)});
       if(url.pathname.endsWith('/progress-log/config.js'))return route.fulfill({contentType:'text/javascript',body:`window.PROGRESS_LOG_CONFIG={API_BASE_URL:'${origin}'};`});
+      if(url.pathname.endsWith('/assignments/status'))return json({ok:true,assignment:{
+        assignmentId:'assignment-fixture',sessionNumber:2,class:{id:'1294'},blockReleases:[]}});
       if(url.pathname.endsWith('/assignments/open'))return json({ok:true,assignment:{assignmentId:'assignment-fixture',sessionNumber:2,title:'Phiếu thử',
         class:{id:'1294',name:'IC2305 · Lớp thử'},roster:[{studentRef,name:'Học viên giả'}],definition:{blocks:[]}}});
       if(url.pathname.endsWith('/student/course-journey')) {
