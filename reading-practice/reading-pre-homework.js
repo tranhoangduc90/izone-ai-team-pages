@@ -42,7 +42,10 @@ export function createPreHomeworkUi({request,app,identity}) {
   if(!refresh&&saved)return Promise.resolve(saved);
   if(requestInFlight)return requestInFlight;
   const generation=sessionGeneration;
-  requestInFlight=request('/pre-homework').then(data=>{
+  requestInFlight=request('/pre-homework').catch(error=>{
+   if(error.status===404&&!error.code)return {needsSupport:false};
+   throw error;
+  }).then(data=>{
    if(generation!==sessionGeneration)return null;
    saved=data;
    return data;

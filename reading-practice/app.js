@@ -264,7 +264,7 @@ async function request(path,body,teacher=false,keepalive=false,{signal}={}){
   if(teacher){const {teacherSessionRequestOptions}=await import('../shared/teacher-session-client.js?startup=20261026-v2');options=teacherSessionRequestOptions({...options,cache:'no-store'});}
   response=await fetch(`${API}${path}`,options);}
  catch(error){journalFinish?.('unknown',undefined,'NETWORK');if(signal?.aborted)throw signal.reason||error;networkFailed=true;throw Object.assign(new Error('Chưa kết nối được máy chủ. Bài đã tạm dừng; bản nháp được giữ trên thiết bị.'),{code:'NETWORK'});}
- let value;try{value=await response.json();}catch(error){journalFinish?.('unknown',response.status);throw error;}
+ let value;try{value=await response.json();}catch(error){journalFinish?.('unknown',response.status);throw Object.assign(error,{status:response.status});}
  journalFinish?.(response.ok?'confirmed':'rejected',response.status,value?.error?.code);
  if(!response.ok)throw Object.assign(new Error(value.error.message),{status:response.status,code:value.error.code});networkFailed=false;return value;
 }
