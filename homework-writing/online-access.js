@@ -1,6 +1,6 @@
 import {createCourseStudentIdentity} from './identity/course-student-identity.js';
 import {createStudentIdentityMemory} from './identity/student-identity.js';
-import {mountStudentEntry} from './student-entry.js?v=20261211-verified-profile-prefill';
+import {mountStudentEntry} from './student-entry.js?v=20261212-traffic-entry-title';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const changed=()=>Object.assign(Error('Người hoặc bài đang mở đã đổi. Chưa dùng phản hồi cũ.'),{stale:true,handled:true});
@@ -193,6 +193,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
         publicConfig.selfMatchAssignment===context.assignmentId&&initial?.person?.role==='student'&&initial.identity?.erpId);
       const picker=mountStudentEntry(root,{
         personal:!!context,
+        traffic:/^hw-classroom-writing-lesson11-[0-9]+-[0-9]+$/.test(context?.assignmentId??''),
         compact:compactStudentEntry&&!!context,
         preselectVerifiedProfile:verifiedPrivateProfile||publicConfig.classroomIdeasNamePicker===true||
           (q51DocsEntry()&&publicConfig.practice01NamePicker===true&&publicConfig.privateDocsEntry===true),
