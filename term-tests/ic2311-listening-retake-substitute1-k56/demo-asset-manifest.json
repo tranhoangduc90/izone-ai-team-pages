@@ -1,6 +1,6 @@
 {
   "testId": "substitute-test-1-k56-listening-makeup",
-  "build": "issue611-5c6d0af5f59aa7c9",
+  "build": "issue611-87093e5de9fa8470",
   "scopePath": "/term-tests/ic2311-listening-retake-substitute1-k56/",
   "assets": [
     {
@@ -104,6 +104,10 @@
       "sha256": "75fc5eb478535e39dd919006b4b1f3e33fb47db659b932f547a7013d2cb9dd76"
     },
     {
+      "path": "../shared/listening-required-images-v1.mjs",
+      "sha256": "57a430a4da50d3d75979687b2a8a3a2f8a6e139a095a4b1575025d0da70264b3"
+    },
+    {
       "path": "../shared/retake-media-observation-v1.mjs",
       "sha256": "db7ca659a6e847cd1f23451cfe68ea6603367fe1ec378b649d733d92ac817234"
     },
@@ -126,6 +130,10 @@
     {
       "path": "../substitute-assignment-full/assignment-student-entry.mjs?v=sitting-release-20261122",
       "sha256": "9796c964f609be780e441c87d81ffd571cc2feae3cec261930165f29c7c5a2ae"
+    },
+    {
+      "path": "../substitute-assignment-full/public-sitting-status-result-20261201-v1-close-v1.mjs",
+      "sha256": "3408d2a1bfabc9acd942ed2f8ab5ba5ef3aab47aa3b74e00b9807d93d733a866"
     },
     {
       "path": "../substitute-assignment-full/public-sitting-status-result-20261201-v1.mjs?v=result-20261201-email-v1",
@@ -156,6 +164,10 @@
       "sha256": "7f06e285bc9044e97ef7e39b84fa251c3e27af3857820f474afca75a00cb911c"
     },
     {
+      "path": "../substitute-shared/feedback-renderer.js?rev=20261009-results-v2",
+      "sha256": "9944c57ea967218ad0be6fde126a54e9b6b522656c0913e96ebb1234b9dc6cb7"
+    },
+    {
       "path": "../substitute-shared/izone-logo-color.png",
       "sha256": "a1ec7231da90c5948327196a31b1c0cec419c4853cbac2a859943d757fd31646"
     },
@@ -172,12 +184,48 @@
       "sha256": "cbad6d9a7308fcf18a6d027c4096f382cd5dbf567a1029e9b6de2f536ce87613"
     },
     {
+      "path": "../substitute-shared/lobby-steps-legacy-demo-v1.mjs",
+      "sha256": "a065c088f82a7430215d210f5402143d4107d3025a1656509343b90658547e33"
+    },
+    {
+      "path": "../substitute-shared/lobby-steps-v2.css",
+      "sha256": "c57b38c3f690eed6383f4f2bab274c4aff1c87770a662f061239c0c34e4cc5d9"
+    },
+    {
+      "path": "../substitute-shared/lobby-steps-v2.mjs",
+      "sha256": "638a2e34f09b83033614b3b4f4af5451c94373c9329dfdae80ab2d12fe284983"
+    },
+    {
       "path": "../substitute-shared/native-exam-ui.mjs",
       "sha256": "e832f8b3e8a08da40ed01399d5184634c9f4d78dff6e1a637c3cfd2656236a5c"
     },
     {
       "path": "../substitute-shared/standalone-listening-report-v1.mjs",
       "sha256": "da67852bcc8d52b39f40166bc6aa73b18a4bd7ead0ee7763a697754b80799aa3"
+    },
+    {
+      "path": "../substitute-shared/student-result-entry-20261201-email-v1.mjs",
+      "sha256": "31491ded89b42cc5fe5470808d60a3810afc5b3ac352e8c710a9dc273245d9cb"
+    },
+    {
+      "path": "../substitute-shared/student-result-google-auth.mjs",
+      "sha256": "b67a9788d97f20336d5b5fde97979435a3a63e80a438fe0bc2955bbbd9bb7af1"
+    },
+    {
+      "path": "../substitute-shared/student-result-legacy-entry-20261201-email-v1.mjs",
+      "sha256": "436937a54606400dfb5a481994156570434899d04a58fd7e481d3a7f81f310ba"
+    },
+    {
+      "path": "../substitute-shared/student-result-lobby-20261201-email-v1.mjs",
+      "sha256": "17dc55c383b709470ed06312978a567845b26832ecf19d1c5aa3a69b094195ed"
+    },
+    {
+      "path": "../substitute-shared/student-result-review-20261201-email-v1.css",
+      "sha256": "e40545a4502675effd04cab800e0b4303d407052e5a1338156461885bd16dff4"
+    },
+    {
+      "path": "../substitute-shared/student-result-review-20261201-email-v1.mjs",
+      "sha256": "b170a704e15d47e8b9d057e7be70692a890b20c12c4b2f0931377f00f4b09e33"
     },
     {
       "path": "../substitute-skill-shared/audio-departure-preview-v1.mjs",
@@ -226,6 +274,10 @@
     {
       "path": "../substitute-skill-shared/listening-journal-v1.mjs",
       "sha256": "5ff958d58187d2c119f2395d67c3e95e6e9f7e5202fa99ff76146d828c53d684"
+    },
+    {
+      "path": "../substitute-skill-shared/listening-map-retry-v1.mjs",
+      "sha256": "522fecb7d65ab4eab2fc98f8982de3636c47d1f8a4238f84c43c0c22318d5a03"
     },
     {
       "path": "../substitute-skill-shared/native-listening.mjs",
@@ -313,7 +365,11 @@
     },
     {
       "path": "./",
-      "sha256": "f8a4f4c2efd11550c6a1dab68195209b0beb53f95a57313ca341ec27625dfa26"
+      "sha256": "155dc87d3c22f75514469bd7656d3827e34665be555957954c126d19c2dbb398"
+    },
+    {
+      "path": "app-journey-listening-images-v2.mjs",
+      "sha256": "17da6bc49918dc5df6deef366aae007434e0f7ae5e8435fbc00c431b69019796"
     },
     {
       "path": "app-listening-report-v1.mjs?v=20261116-listening-report-v1",
@@ -332,6 +388,18 @@
       "sha256": "9a4664bf97efdb5408509a4a7cff06cb4b42b5bfc33052dce3b71e8f24b02519"
     },
     {
+      "path": "boot-journey-20261127-v1-journal-cloud-v1-close-v1.js",
+      "sha256": "91756c69b5558713ac0f6cba69bfac0a55539b62195a54d23601bab5b4846520"
+    },
+    {
+      "path": "boot-journey-20261127-v1-journal-cloud-v1.js?v=listening-recovery-20261125-v2",
+      "sha256": "182323277ba9ba3704f580819c1d2dd65afba2547d0936485392bf6459af229f"
+    },
+    {
+      "path": "boot-journey-listening-images-v2.js",
+      "sha256": "fca77ad984c179b6efad973ce205b20aa19d7238ad772581c8ca2681c7da94cf"
+    },
+    {
       "path": "boot-listening-recovery-v2.js?v=listening-recovery-20261125-v2",
       "sha256": "1afbc2a5345dac04119471d79aed76dbe3378bce61660cecea71ef163f97cf73"
     },
@@ -345,7 +413,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "f8a4f4c2efd11550c6a1dab68195209b0beb53f95a57313ca341ec27625dfa26"
+      "sha256": "155dc87d3c22f75514469bd7656d3827e34665be555957954c126d19c2dbb398"
     },
     {
       "path": "log-contract.mjs",
@@ -358,6 +426,10 @@
     {
       "path": "native-upgrades.css?v=20261106-controls-v3",
       "sha256": "289bab7823982e3dd76d452065c6e31434dc68588e0b61acb4c17119ba9ebd72"
+    },
+    {
+      "path": "offline-sw-listening-images-v2.js",
+      "sha256": "436bf4d952df191f2a114712ae347e4cdb0e37b65e0a2564d07c00cabafd0722"
     },
     {
       "path": "offline-sw-listening-report-v1.js",
@@ -394,38 +466,6 @@
     {
       "path": "telemetry.mjs?v=20261112-submission-reconciliation",
       "sha256": "45aaef9088cc2b8cc85f5ecd0330a8be61364f294bfb7cfad9dc7b0df7148e72"
-    },
-    {
-      "path": "../substitute-shared/student-result-legacy-entry-20261201-email-v1.mjs",
-      "sha256": "436937a54606400dfb5a481994156570434899d04a58fd7e481d3a7f81f310ba"
-    },
-    {
-      "path": "../substitute-shared/student-result-review-20261201-email-v1.css",
-      "sha256": "e40545a4502675effd04cab800e0b4303d407052e5a1338156461885bd16dff4"
-    },
-    {
-      "path": "../substitute-shared/student-result-entry-20261201-email-v1.mjs",
-      "sha256": "31491ded89b42cc5fe5470808d60a3810afc5b3ac352e8c710a9dc273245d9cb"
-    },
-    {
-      "path": "../substitute-shared/student-result-lobby-20261201-email-v1.mjs",
-      "sha256": "17dc55c383b709470ed06312978a567845b26832ecf19d1c5aa3a69b094195ed"
-    },
-    {
-      "path": "../substitute-shared/student-result-google-auth.mjs",
-      "sha256": "b67a9788d97f20336d5b5fde97979435a3a63e80a438fe0bc2955bbbd9bb7af1"
-    },
-    {
-      "path": "../substitute-shared/student-result-review-20261201-email-v1.mjs",
-      "sha256": "b170a704e15d47e8b9d057e7be70692a890b20c12c4b2f0931377f00f4b09e33"
-    },
-    {
-      "path": "../substitute-shared/feedback-renderer.js?rev=20261009-results-v2",
-      "sha256": "9944c57ea967218ad0be6fde126a54e9b6b522656c0913e96ebb1234b9dc6cb7"
-    },
-    {
-      "path": "boot-journey-20261127-v1-journal-cloud-v1.js?v=listening-recovery-20261125-v2",
-      "sha256": "182323277ba9ba3704f580819c1d2dd65afba2547d0936485392bf6459af229f"
     }
   ]
 }
