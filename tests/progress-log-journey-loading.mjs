@@ -1,4 +1,5 @@
 import {contentTitle,skillsLabel,sessionHeading,sessionState} from '../progress-log/session-presentation.js';
+import {readJourney} from '../progress-log/read-coordinator.js';
 import {dashboardSessionState} from '../progress-log/student-session-dashboard.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -22,7 +23,7 @@ function fixture(request) {
   const state = { assignment:{class:{id:'class-1'}}, publicToken:'token-1',
     confirmedStudent:{studentRef:'student-1'}, responses:{text:'Bài đang viết'}, journeyLoading:false };
   const views = [], timers = [];
-  const context = { THUY_UI:false,contentTitle,skillsLabel,sessionHeading,sessionState,dashboardSessionState,commentPanel:()=>null,paintJourneyComments:()=>{},loadJourneyStyle:()=>{},elements,state,AbortController,
+  const context = { THUY_UI:false,readJourney,beginScreen:()=>null,contentTitle,skillsLabel,sessionHeading,sessionState,dashboardSessionState,commentPanel:()=>null,paintJourneyComments:()=>{},loadJourneyStyle:()=>{},elements,state,AbortController,
     setTimeout: fn => { timers.push(fn); return timers.length; }, clearTimeout() {},
     document:{createElement:node}, showView:id=>views.push(id), setNotice() {}, apiRequest:request };
   vm.createContext(context);

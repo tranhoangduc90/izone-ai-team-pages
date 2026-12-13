@@ -43,19 +43,23 @@ export function bindDialogDismiss(dialog) {
 }
 // Một lượt đọc mỗi 30 giây khi tab đang thấy; đổi người/view hủy response cũ.
 export function createCommentPoller({request,context,onData,onError=()=>{}}) {
-  let timer,controller,generation=0,disposed=false;
+  let timer,controller,generation=0,disposed=false,activeKey;
   const key=value=>JSON.stringify(value);
   async function refresh() {
-    clearTimeout(timer);controller?.abort();const run=++generation,value=context();
+    const value=context();
+    if(activeKey&&value&&!document.hidden&&activeKey===key(value))return;
+    clearTimeout(timer);controller?.abort();activeKey=null;const run=++generation;
     if(disposed||document.hidden||!value)return;
-    controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),15000);
+    activeKey=key(value);
+    const current=controller=new AbortController();const timeout=setTimeout(()=>current.abort(),15000);
     try {
       const data=await request('/student/session-comments',{body:value,signal:controller.signal});
       if(run===generation&&key(context())===key(value)&&!disposed)onData(data,value);
     }catch(error){if(run===generation&&!disposed)onError(error);}
-    finally{clearTimeout(timeout);if(run===generation&&!disposed)timer=setTimeout(refresh,30000);}
+    finally{clearTimeout(timeout);if(run===generation&&!disposed){activeKey=null;timer=setTimeout(refresh,28000+Math.random()*2000);}}
   }
-  const visibility=()=>{if(document.hidden){clearTimeout(timer);controller?.abort();generation++;}else void refresh();};
+  const visibility=()=>{if(document.hidden){clearTimeout(timer);controller?.abort();activeKey=null;generation++;}else void refresh();};
   document.addEventListener('visibilitychange',visibility);
-  return {refresh,stop(){disposed=true;generation++;clearTimeout(timer);controller?.abort();document.removeEventListener('visibilitychange',visibility);}};
+  window.addEventListener('online',visibility);
+  return {refresh,stop(){disposed=true;generation++;clearTimeout(timer);controller?.abort();document.removeEventListener('visibilitychange',visibility);window.removeEventListener('online',visibility);}};
 }

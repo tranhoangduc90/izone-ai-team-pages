@@ -30,15 +30,29 @@ if(match){
   }
   window.addEventListener('error',reportStartupFailure,true);
  }
- const publicToken=new URLSearchParams(location.hash.slice(1)).get('assignment');
+ const params=new URLSearchParams(location.hash.slice(1));
+ const publicToken=params.get('assignment');
  const api=window.PROGRESS_LOG_CONFIG?.API_BASE_URL;
+ // POST responses carry Cache-Control: no-store. Default fetch mode reuses the browser preflight only.
+ if(api&&window.PROGRESS_LOG_RELEASE.entry==='journey.html'){
+  const accessToken=params.get('access');
+  if(/^[A-Za-z0-9_-]{32,200}$/.test(accessToken||'')){
+   const request=fetch(api+'/api/learning/student/course-journey',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({accessToken,includeSkills:true}),
+    cache:'default',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)
+   }).then(async response=>({ok:response.ok,status:response.status,headers:response.headers,payload:await response.json()}))
+    .catch(()=>null);
+   window.progressLogJourneyRead=token=>token===accessToken?request:null;
+  }
+ }
  if(api&&worksheet&&
     /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(publicToken||'')){
   const request=fetch(api+'/api/learning/assignments/open',{
    method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({publicToken}),cache:'no-store',referrerPolicy:'no-referrer',
+   body:JSON.stringify({publicToken}),cache:'default',referrerPolicy:'no-referrer',
    signal:AbortSignal.timeout(5000)
-  }).then(async response=>({status:response.status,ok:response.ok,payload:await response.json()})).catch(()=>null);
+  }).then(async response=>({status:response.status,ok:response.ok,headers:response.headers,payload:await response.json()})).catch(()=>null);
   window.progressLogOpeningRead={publicToken,request};
  }
  try{history.replaceState(history.state,'',canonical+location.search+location.hash);}catch{/* History failure must not stop the lesson. */}

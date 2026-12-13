@@ -1,7 +1,8 @@
+import {beginScreen,entrySource} from './screen-timings.js';
 import {contentTitle,skillsLabel,sessionHeading,sessionState} from './session-presentation.js';
 import {openDraftRecovery,changedDraftResponses,applyDraftResponses} from './draft-recovery.js';
 import {applyCalendarToJourney,renderPortalCalendar,watchPortalCalendar} from './portal-calendar.js';
-import {createReadCoordinator} from './read-coordinator.js';
+import {createReadCoordinator,visibleRefresh,assignmentStatus,unsupportedRead,readJourney} from './read-coordinator.js';
 import {pilotEntry} from './pilot-entry.js?rev=20261022-official-v2';
 import {dropdownOptionLabel} from './dropdown-option-label.js';
 import {commentPanel,paintJourneyComments,createCommentPoller,bindDialogDismiss} from './session-comments.js?rev=20261102-the24-v1';
@@ -261,7 +262,7 @@ function renderDashboardViews(){
   if(!elements.formView.hidden)studentDashboard?.render(state.journeyData,{currentId:state.assignment.assignmentId,
     available:!state.dashboardStale,showLatest:!state.attempt&&!state.thuyReadOnly});
 }
-async function loadStudentDashboard({force=false}={}){
+async function loadStudentDashboard({force=false,source='navigation'}={}){
   if(!studentDashboard||!dashboardStudent())return;
   const studentRef=dashboardStudent(),publicToken=state.publicToken,assignment=state.assignment,key=publicToken+':'+studentRef;
   if(state.dashboardKey===key&&(state.dashboardLoading||!force&&Date.now()-(state.dashboardReadAt||0)<30_000))return;
@@ -270,14 +271,30 @@ async function loadStudentDashboard({force=false}={}){
   if(state.dashboardKey!==key){studentDashboard.clear();state.dashboardReadAt=0;}state.dashboardKey=key;state.dashboardLoading=true;if(!state.dashboardReadAt)studentDashboard.loading();
   const current=()=>state.dashboardGeneration===generation&&dashboardStudent()===studentRef&&publicToken===state.publicToken&&assignment===state.assignment;
   const timer=setTimeout(()=>controller.abort(),15_000);
+  const trace=beginScreen('student','journey',source);
   try{
-    const {journey}=await apiRequest('/student/course-journey',{body:{publicToken,studentRef,identityConfirmed:true,includeSkills:true},signal:controller.signal});
+    const previous=state.journeyData?.student?.studentRef===studentRef&&String(state.journeyData.class?.classId)===String(assignment.class.id)
+      ?state.journeyData:null;
+    const journey=await readJourney((path,opt)=>apiRequest(path,{...opt,trace}),{publicToken,studentRef,identityConfirmed:true,includeSkills:true},previous,controller.signal);
     if(!current())return;
     if(journey.student?.studentRef!==studentRef||String(journey.class?.classId)!==String(assignment.class.id))throw Error('Danh sách chưa khớp học viên và lớp.');
-    state.journeyData=preserveSessionComments(state.journeyData,journey);
-    state.dashboardReadAt=Date.now();state.dashboardStale=false;renderDashboardViews();
+    state.dashboardReadAt=Date.now();
+    if(previous===journey&&!state.dashboardStale&&!state.dashboardDenied){trace?.ready();return;}
+    state.journeyData=!journey.version||journey.commentsStatus?preserveSessionComments(state.journeyData,journey):journey;
+    state.dashboardStale=false;
+    if(journey.version&&!journey.commentsStatus&&(!previous||previous.commentsVersion!==journey.commentsVersion)){
+      applyStudentComments({studentRef,classId:journey.class.classId,
+        comments:journey.sessions.map(row=>row.sessionComment).filter(Boolean)},{studentRef});
+    }else renderDashboardViews();
+    if(!elements.journeyView.hidden){
+      if(previous?.portalSchedule?.version!==journey.portalSchedule?.version||previous?.portalSchedule?.stale!==journey.portalSchedule?.stale)
+        startIntegratedCalendar({key,publicToken,studentRef,classId:String(assignment.class.id)},journey.portalSchedule);
+      if(previous?.skillsVersion!==journey.skillsVersion||previous?.dataVersion!==journey.dataVersion)
+        await loadThuyStudentSkills(journey,{signal:controller.signal,current});
+    }
     if(state.dashboardDenied){state.dashboardDenied=false;elements.reflectionForm.hidden=!state.attempt&&!state.thuyReadOnly;if(!elements.reflectionForm.hidden)renderCheckpoint();}
-  }catch(error){if(current()){
+    trace?.ready();
+  }catch(error){trace?.fail(error,current()&&controller.signal.aborted);if(current()){
     state.dashboardStale=true;
     if([401,403,404].includes(error.status)){
       storeLocalDraft();state.dashboardDenied=true;state.journeyData=null;studentDashboard.clear();elements.reflectionForm.hidden=true;
@@ -291,7 +308,7 @@ async function loadStudentDashboard({force=false}={}){
     }else renderDashboardViews();
     studentDashboard.error(controller.signal.aborted?'Quá thời gian chờ; hãy thử lại.':error.message);
   }}
-  finally{clearTimeout(timer);if(current())state.dashboardLoading=false;}
+  finally{trace?.cancel();clearTimeout(timer);if(current())state.dashboardLoading=false;}
 }
 async function openDashboardOnly(){
   if(!state.confirmedStudent)return;
@@ -307,8 +324,8 @@ async function openDashboardSession(session,status){
   if(THUY_UI){
     state.dashboardOpening=true;
     try{
-      const fresh=await apiRequest('/assignments/open',{body:{publicToken:session.publicToken,
-        ...(session.portalSessionNumber!=null?{verifyPortalSchedule:true}:{})},signal:AbortSignal.timeout(15000)});
+      const fresh=await assignmentStatus(apiRequest,{publicToken:session.publicToken,studentRef,
+        verifyPortalSchedule:session.portalSessionNumber!=null},AbortSignal.timeout(15000));
       if(!stillHere())return;
       if(!assignmentAllowsEntry(fresh.assignment,session,{studentRef,classId:assignment.class.id})){
         state.dashboardStale=true;renderDashboardViews();
@@ -397,25 +414,15 @@ function renderSubmissionWindow() {
 
 // Trang mở sẵn cập nhật bằng đồng hồ máy chủ; khi mất mạng giữ hạn đã biết và draft.
 setInterval(renderSubmissionWindow, 1000);
-setInterval(()=>{
-  if(THUY_UI&&!document.hidden&&!state.journeyLoading&&(!elements.formView.hidden||!elements.journeyView.hidden)){
-    void loadStudentDashboard({force:true});
-  }
-},30_000);
-setInterval(async () => {
-  if(!state.assignment?.definition||state.submitting||state.journeyOnly&&!observedWindow?.portalSession)return;
-  const token=state.publicToken;
-  try {
-    const payload = await apiRequest('/assignments/open', { body: { publicToken: token },
-      signal: AbortSignal.timeout(7000) });
-    if(token!==state.publicToken)return;
-    updateSubmissionWindow(payload.assignment.submissionWindow);
-    if(THUY_UI&&JSON.stringify(state.assignment.blockReleases)!==JSON.stringify(payload.assignment.blockReleases)){
-      state.assignment.blockReleases=payload.assignment.blockReleases||[];
-      if(!elements.formView.hidden)renderCheckpoint();
-    }
-  } catch { /* Lỗi mạng không xóa draft hoặc thay hạn đã nhận. Backend vẫn kiểm khi nộp. */ }
-}, 15000);
+visibleRefresh(30_000,source=>loadStudentDashboard({force:true,source}),{
+  visible:()=>THUY_UI&&!state.journeyLoading&&(!elements.formView.hidden||!elements.journeyView.hidden)
+});
+visibleRefresh(15_000,async source=>{
+  if(!state.assignment?.definition||state.submitting||state.startingAttempt||state.journeyOnly&&!observedWindow?.portalSession)return;
+  const trace=beginScreen('student','status',source);
+  try{await refreshBlockReleases({background:true,source,trace});trace?.ready();}
+  catch(error){trace?.fail(error);/* Keep the draft and the last observed deadline. Submit checks the server again. */}
+});
 
 function fail(title, message) {
   elements.errorTitle.textContent = title;
@@ -432,10 +439,11 @@ function readPublicToken() {
 
 const coordinatedRead=createReadCoordinator();
 function apiRequest(path,options={}){
-  if(/^\/(?:student\/|assignments\/open|attempts\/(?:result|resume))/.test(path))return coordinatedRead(path+JSON.stringify(options.body||null),signal=>performApiRequest(path,{...options,signal}),{signal:options.signal});
+  if(/^\/(?:student\/|assignments\/(?:open|status)|attempts\/(?:result|resume))/.test(path))return coordinatedRead(path+JSON.stringify(options.body||null),signal=>performApiRequest(path,{...options,signal}),{signal:options.signal});
   return performApiRequest(path,options);
 }
-async function performApiRequest(path, { method = 'POST', body, signal } = {}) {
+async function performApiRequest(path, { method = 'POST', body, signal, trace } = {}) {
+  trace?.request();
   if (!config.API_BASE_URL) throw new Error('Trang chưa được cấu hình địa chỉ API.');
   const response = await fetch(`${config.API_BASE_URL}/api/learning${path}`, {
     method,
@@ -444,9 +452,12 @@ async function performApiRequest(path, { method = 'POST', body, signal } = {}) {
       ...(config.DEMO_MODE ? { 'x-progress-log-demo': '1' } : {})
     },
     body: body === undefined ? undefined : JSON.stringify(body),
-    cache: 'no-store',
+    // Progress Log always sends no-store on data responses. Let the browser reuse
+    // only its CORS permission on POST/PATCH, never client-cache a read-only GET.
+    cache: !config.DEMO_MODE && (method === 'POST' || method === 'PATCH') ? 'default' : 'no-store',
     signal
   });
+  trace?.response(response);
   const payload = await response.json().catch(() => null);
   if (!response.ok || !payload?.ok) {
     const error = new Error(payload?.message || `Hệ thống trả về mã ${response.status}.`);
@@ -1559,10 +1570,53 @@ function renderCheckpoint() {
   renderSubmissionWindow();
 }
 
-async function refreshBlockReleases() {
-  const payload = await apiRequest('/assignments/open', { body: { publicToken: state.publicToken } });
-  state.assignment.blockReleases = payload.assignment.blockReleases || [];
-  updateSubmissionWindow(payload.assignment.submissionWindow);
+function renderRoster(assignment){
+  const options=assignment.roster.map(student=>new Option(displayStudent(student),student.studentRef));
+  elements.studentSelect.replaceChildren(new Option('Chọn tên của bạn',''),...options);
+  elements.chooseStudentButton.disabled=true;
+}
+let statusGeneration=0;
+async function refreshBlockReleases({background=false,source='navigation',trace}={}){
+  const generation=++statusGeneration;
+  const target=state.assignment,token=state.publicToken;
+  const current=()=>generation===statusGeneration&&token===state.publicToken&&target===state.assignment;
+  const signal=AbortSignal.timeout(background?7000:15000);
+  const body={publicToken:token};
+  let {assignment}=config.DEMO_MODE?await apiRequest('/assignments/open',{body,signal})
+    :await assignmentStatus((path,opt)=>apiRequest(path,{...opt,trace}),body,signal);
+  if(!current())return;
+  const different=next=>next.assignmentId!==target.assignmentId||next.definitionHash!==target.definitionHash
+    ||next.formVersionId!==target.formVersionId||String(next.class?.id)!==String(target.class.id)
+    ||Number(next.sessionNumber)!==Number(target.sessionNumber);
+  if(!different(assignment)&&assignment.rosterVersion&&target.rosterVersion!==assignment.rosterVersion&&!assignment.roster)
+    ({assignment}=await apiRequest('/assignments/open',{trace,body,signal}));
+  if(!current())return;
+  if(different(assignment)){
+    if(state.attempt)storeLocalDraft();
+    updateSubmissionWindow({canSubmit:false,reason:'version_changed'});
+    setNotice('Phiếu đã đổi. Kiểm tra lại đúng phiếu trước khi tiếp tục.','error');
+    throw Error('Phiếu đã đổi phiên bản.');
+  }
+  if(assignment.roster&&assignment.rosterVersion&&target.rosterVersion!==assignment.rosterVersion){
+    if(!state.startingAttempt&&!state.attempt&&!state.thuyReadOnly&&(!elements.identityView.hidden||!elements.confirmView.hidden)){
+      const chosen=state.selectedStudent;
+      const next=assignment.roster.find(row=>row.studentRef===chosen?.studentRef);
+      renderRoster(assignment);
+      if(chosen&&next&&displayStudent(chosen)===displayStudent(next)){
+        elements.studentSelect.value=next.studentRef;elements.chooseStudentButton.disabled=false;
+      }else if(chosen){
+        state.selectedStudent=state.confirmedStudent=null;studentMemory.busy=false;
+        showView('identityView');setNotice('Danh sách vừa thay đổi. Hãy chọn lại đúng tên.');
+      }
+    }
+    target.roster=assignment.roster;
+    target.rosterVersion=assignment.rosterVersion;
+  }
+  const changed=JSON.stringify(target.blockReleases)!==JSON.stringify(assignment.blockReleases);
+  target.blockReleases=assignment.blockReleases||[];
+  target.submissionWindow=assignment.submissionWindow;
+  updateSubmissionWindow(assignment.submissionWindow);
+  if(background&&changed&&THUY_UI&&!state.submitting&&!elements.formView.hidden)renderCheckpoint();
 }
 
 // Nộp từng phần độc lập; hoàn tất tự động chỉ sau khi máy chủ đã nhận mọi phần.
@@ -1853,7 +1907,8 @@ function renderPersonSkillsForStudent(root,overview,forms,person){
 async function loadThuyStudentSkills(journey,{signal,current}){
   let root=elements.journeyView.querySelector('#thuyStudentSkills');
   if(!root){root=document.createElement('section');root.id='thuyStudentSkills';elements.journeyView.querySelector('.studentJourney').before(root);}
-  const signature=JSON.stringify([journey.student,journey.skillForms,journey.sessions,journey.externalTests]);
+  const signature=JSON.stringify([journey.student,journey.skillForms,journey.sessions,journey.externalTests],
+    (key,value)=>['serverNow','checkedAt','scheduleCheckedAt','refreshInMs','generatedAt'].includes(key)?undefined:value);
   if(root.dataset.signature===signature)return;
   if(!root.hasChildNodes())root.textContent='Đang đọc kết quả bốn kỹ năng…';
   const records=new Map((journey.skillForms||[]).map(form=>[form.sessionNumber,form])),finals=journey.skillForms?[]:journey.sessions.filter(session=>['complete','incomplete'].includes(session.completeness));
@@ -1888,7 +1943,7 @@ function scheduleJourneyClock() {
   }, 60_000 - Date.now() % 60_000 + 20);
 }
 
-async function openStudentJourneyDetail(session) {
+async function openStudentJourneyDetail(session,source='navigation') {
   if(elements.journeyDetailView.hidden){state.journeyDetailReturnView=elements.formView.hidden?'journeyView':'formView';state.journeyDetailScroll=window.scrollY;}
   state.journeyDetailController?.abort();
   const generation = (state.journeyDetailGeneration || 0) + 1;
@@ -1901,8 +1956,10 @@ async function openStudentJourneyDetail(session) {
   const timer=setTimeout(()=>controller.abort(),15_000);
   elements.journeyDetailContent.replaceChildren();elements.journeyDetailRetryButton.hidden=true;
   elements.journeyDetailStatus.textContent='Đang tải toàn bộ bài làm…';showView('journeyDetailView');
+  const trace=beginScreen('student','session',source);
+  if(source==='retry')trace?.retry();
   try {
-    const payload=await apiRequest('/student/course-session-detail', {body:{publicToken,studentRef,
+    const payload=await apiRequest('/student/course-session-detail', {trace,body:{publicToken,studentRef,
       identityConfirmed:true,sessionNumber:session.sessionNumber},signal:controller.signal});
     if (!current()) return;
     const detail=payload.detail;
@@ -1911,11 +1968,13 @@ async function openStudentJourneyDetail(session) {
     ({renderSessionReview}=await import('./session-review.js?rev=20261104-the25-v1'));
     if (!current()) return;
     renderSessionReview(elements.journeyDetailContent,THUY_UI?legacyFeedbackForView(detail):detail,{session,studentView:true});elements.journeyDetailStatus.textContent='Bài đã nộp · chỉ để xem lại.';
+    trace?.ready();
   } catch(error) {
+    trace?.fail(error,current()&&controller.signal.aborted);
     if (!current()) return;
     elements.journeyDetailStatus.textContent='Chưa đọc được bài làm: '+(controller.signal.aborted?'Quá thời gian chờ; bạn có thể thử lại.':error.message);
     elements.journeyDetailRetryButton.hidden=false;
-  } finally {clearTimeout(timer);}
+  } finally {trace?.cancel();clearTimeout(timer);}
 }
 function backToJourneyList() {
   state.journeyDetailGeneration=(state.journeyDetailGeneration||0)+1;state.journeyDetailController?.abort();
@@ -1923,7 +1982,7 @@ function backToJourneyList() {
   requestAnimationFrame(()=>window.scrollTo(0,state.journeyDetailScroll||0));
 }
 
-async function openIntegratedJourney(returnView) {
+async function openIntegratedJourney(returnView,source='navigation') {
   if (state.journeyLoading || !state.assignment) return;
   const activeStudent=()=>THUY_UI?(state.attempt?.identity?.studentRef||state.thuyReadOnly?.student?.studentRef||state.confirmedStudent?.studentRef)
     :returnView==='resultView'?state.attempt?.identity?.studentRef:state.confirmedStudent?.studentRef;
@@ -1952,12 +2011,13 @@ async function openIntegratedJourney(returnView) {
   elements.journeyRetryButton.hidden = true;
   showView('journeyLoadingView');
   setNotice('Đang tải hành trình…');
+  const trace=beginScreen('student','journey',source);
+  if(source==='retry')trace?.retry();
   try {
-    const payload = await apiRequest('/student/course-journey', {
-      body: { publicToken, studentRef, identityConfirmed: true,includeSkills:THUY_UI }, signal: controller.signal
-    });
+    const previous=state.journeyData?.student?.studentRef===studentRef&&String(state.journeyData.class?.classId)===String(assignment.class.id)
+      ?state.journeyData:null;
+    const journey=await readJourney((path,opt)=>apiRequest(path,{...opt,trace}),{publicToken,studentRef,identityConfirmed:true,includeSkills:THUY_UI},previous,controller.signal);
     if (!current()) return;
-    const journey = payload.journey;
     if(state.automaticSelection&&courseIdentity&&!courseIdentity.isCurrent(state.automaticSelection))throw new Error('Người đã nhớ vừa đổi; chưa dùng phản hồi cũ.');
     if (journey.student?.studentRef !== studentRef
       || journey.class?.classId !== assignment.class.id) {
@@ -1965,7 +2025,7 @@ async function openIntegratedJourney(returnView) {
     }
     if(THUY_UI){state.dashboardStale=false;state.dashboardReadAt=Date.now();}
     renderIntegratedJourney(journey);
-    showView('journeyView');
+    showView('journeyView');trace?.ready();
     startIntegratedCalendar({key:publicToken+':'+studentRef,publicToken,studentRef,classId:String(journey.class.classId)},journey.portalSchedule);
     scheduleJourneyClock();
     setNotice('Hành trình của bạn đã được cập nhật.');
@@ -1977,12 +2037,13 @@ async function openIntegratedJourney(returnView) {
     }
   } catch (error) {
     if (!current()) return;
+    trace?.fail(error,timedOut);
     const message = timedOut ? 'Kết nối mất nhiều thời gian. Bạn có thể thử lại.' : error.message;
     elements.journeyLoadingStatus.textContent = `Chưa tải được hành trình: ${message}`;
     elements.journeyRetryButton.hidden = false;
     setNotice(`Chưa tải được hành trình: ${message}`, 'error');
   } finally {
-    clearTimeout(timeout);
+    trace?.cancel();clearTimeout(timeout);
     if (generation === state.journeyGeneration) {
       state.journeyLoading = false;
       state.journeyController = null;
@@ -2015,6 +2076,7 @@ async function openAssignment() {
     location.replace(new URL('./student.html',location.href));
     return;
   }
+  const trace=beginScreen('student','picker',entrySource(),true);
   try {
     setNotice('Đang mở phiếu…');
     let assignment;
@@ -2023,13 +2085,18 @@ async function openAssignment() {
       const opening=window.progressLogOpeningRead;
       delete window.progressLogOpeningRead;
       const prefetched=opening?.publicToken===state.publicToken?await opening.request:null;
+      if(opening?.publicToken===state.publicToken){
+        trace?.request();
+        if(prefetched)trace?.response(prefetched);
+        else trace?.retry();
+      }
       if(prefetched&&!prefetched.ok)throw Object.assign(new Error(prefetched.payload?.message||'Chưa mở được phiếu.'),{status:prefetched.status});
       const payload = prefetched?.payload?.ok?prefetched.payload:
-        await apiRequest('/assignments/open', { body: { publicToken: state.publicToken } });
+        await apiRequest('/assignments/open', { trace, body: { publicToken: state.publicToken } });
       assignment = payload.assignment;
     } catch (error) {
       if (error.status !== 404) throw error;
-      const payload = await apiRequest('/student/journey-context', {
+      const payload = await apiRequest('/student/journey-context', {trace,
         body: { publicToken: state.publicToken }
       });
       assignment = payload.assignment;
@@ -2037,7 +2104,7 @@ async function openAssignment() {
     }
     state.assignment = assignment;
     const nextEntry=!config.DEMO_MODE&&config.THUY_PILOT_CLASS_IDS?.includes(String(assignment.class.id))&&pilotEntry(location.href,assignment.class.id);
-    if(nextEntry){location.replace(nextEntry);return;}
+    if(nextEntry){trace?.cancel();location.replace(nextEntry);return;}
     updateSubmissionWindow(assignment.submissionWindow);
     const courseCode = String(state.assignment.courseCode || '').trim();
     elements.brandLabel.textContent = /^\d{2,3}$/.test(courseCode)
@@ -2046,14 +2113,7 @@ async function openAssignment() {
     elements.sessionLabel.textContent = `BUỔI ${state.assignment.sessionNumber}`;
     elements.assignmentTitle.textContent = contentTitle(state.assignment,state.assignment);
     elements.classLabel.textContent = state.assignment.class.name;
-    const options = state.assignment.roster.map(student => {
-      const option = document.createElement('option');
-      option.value = student.studentRef;
-      option.textContent = displayStudent(student);
-      return option;
-    });
-    elements.studentSelect.replaceChildren(new Option('Chọn tên của bạn', ''), ...options);
-    elements.chooseStudentButton.disabled = true;
+    renderRoster(assignment);
     installStudentMemory();
     if(config.DEMO_MODE&&config.DEMO_AUTO_STUDENT&&!state.journeyOnly&&assignment.roster.length){
       // Quyền giảng viên/run đã được boot kiểm; chỉ chọn người giả trong kho demo.
@@ -2068,9 +2128,11 @@ async function openAssignment() {
       : legacyDemo
       ? 'Mỗi tên demo dùng để nộp một lượt. Nếu tên đã hoàn tất, hãy chọn tên demo khác.'
       : 'Chọn đúng tên để bắt đầu.');
-    showView('identityView');
+    showView('identityView');trace?.ready();
+    if(!state.journeyOnly)void loadWorksheetQuestionViews().catch(()=>{});
     if(courseIdentity)try{await applyCommonStudentMemory();}catch(error){setNotice('Chưa kiểm được người đã nhớ. Bạn vẫn có thể chọn tên. '+error.message,'error');}
   } catch (error) {
+    trace?.fail(error);
     fail('Phiếu chưa sẵn sàng', error.message);
   }
 }
@@ -2089,6 +2151,7 @@ function loadWorksheetQuestionViews() {
 }
 
 async function startAttempt({selection=null,pinned=false}={}) {
+  let trace;
   try {
     if (!state.confirmedStudent || state.startingAttempt || state.journeyOnly) return;
     state.startingAttempt = true;
@@ -2098,22 +2161,40 @@ async function startAttempt({selection=null,pinned=false}={}) {
       await openIntegratedJourney('confirmView');setNotice('Phiếu hoặc phần đầu hiện đã đóng. Em có thể thử lại sau.');return;
     }
     const identityContext=courseIdentity&&!pinned?(selection?courseIdentity.automaticContext(selection):courseIdentity.prepare(chosenStudent.studentRef,'')):null;
+    trace=beginScreen('student','worksheet',state.retryingEntry?'retry':selection||pinned?'restore':
+      entrySource()==='journey'?'journey':'direct');
+    if(state.retryingEntry)trace?.retry();
+    state.retryingEntry=false;
     elements.confirmButton.disabled = true;
     elements.backToNamesButton.disabled = true;
     setNotice('Đang mở phần ghi nhận…');
-    // Load worksheet controls after the learner confirms the name and before creating an attempt.
+    // Retry a failed prefetch before creating an attempt. No student-specific data is prefetched.
     try {
       await loadWorksheetQuestionViews();
     } catch {
       throw new Error('Chưa tải được phần làm bài. Kiểm tra kết nối và thử lại.');
     }
     if (state.confirmedStudent !== chosenStudent) return;
+    let newAttempt=false;
     if(THUY_UI&&!config.DEMO_MODE){
       // Đọc bài đã nộp trên thiết bị khác trước; đường đọc này không tạo lượt hay điểm danh.
-      let previous;
-      try{previous=await apiRequest('/student/course-session-detail',{body:{publicToken:state.publicToken,
-        studentRef:chosenStudent.studentRef,identityConfirmed:true,sessionNumber:state.assignment.sessionNumber}});}
-      catch(error){if(error.code!=='JOURNEY_SUBMISSION_NOT_READY')throw error;}
+      const body={publicToken:state.publicToken,studentRef:chosenStudent.studentRef,
+        identityConfirmed:true,sessionNumber:state.assignment.sessionNumber};
+      let previous,prior;
+      try{
+        const result=await apiRequest('/student/submission-status',{trace,body,signal:AbortSignal.timeout(15000)});
+        prior=result.status;
+        if(prior?.assignmentId!==state.assignment.assignmentId||prior.studentRef!==chosenStudent.studentRef
+          ||String(prior.classId)!==String(state.assignment.class.id)||prior.sessionNumber!==body.sessionNumber
+          ||typeof prior.submitted!=='boolean')throw Error('Chưa kiểm được lượt nộp đúng người, lớp và buổi.');
+        newAttempt=!prior.submitted&&prior.active===false;
+      }catch(error){if(!unsupportedRead(error))throw error;}
+      if(!prior||prior.submitted){
+        try{previous=await apiRequest('/student/course-session-detail',{trace,body});}
+        catch(error){if(prior||error.code!=='JOURNEY_SUBMISSION_NOT_READY')throw error;}
+        if(prior&&!previous?.detail?.submissionId)throw Error('Chưa đọc được bài đã nộp. Hãy thử lại.');
+      }
+      if(state.confirmedStudent!==chosenStudent)return;
       const detail=previous?.detail;
       if(detail?.submissionId){
         if(detail.student.studentRef!==chosenStudent.studentRef||String(detail.classId)!==String(state.assignment.class.id)
@@ -2123,19 +2204,21 @@ async function startAttempt({selection=null,pinned=false}={}) {
         state.thuyReadOnly=detail;state.responses=detail.responses||{};state.checkpointSubmissions=new Map();
         if(courseIdentity){if(!pinned)await courseIdentity.commit(identityContext,{automatic:Boolean(selection),remember:elements.rememberStudent.checked&&officialStudent(chosenStudent)});courseIdentity.pin(chosenStudent.studentRef);stampProgressStudent();}
         elements.studentNameLabel.textContent=chosenStudent.name;elements.formContextLabel.textContent=state.assignment.class.name+' · Buổi '+state.assignment.sessionNumber;
-        state.confirmedStudent=null;renderCheckpoint();showView('formView');setSaveState('Bài đã nộp · Chỉ đọc','saved');setNotice('Đã mở lại bài đã nộp. Không tạo lượt làm mới.');return;
+        state.confirmedStudent=null;renderCheckpoint();showView('formView');trace?.ready();setSaveState('Bài đã nộp · Chỉ đọc','saved');setNotice('Đã mở lại bài đã nộp. Không tạo lượt làm mới.');return;
       }
     }
     const remembered = readSubmittedAttempt(state.confirmedStudent.studentRef);
-    const savedOutcome = remembered ? await apiRequest('/attempts/result', {
+    const savedOutcome = remembered ? await apiRequest('/attempts/result', {trace,
       body: { attemptToken: remembered.attemptToken }, signal: AbortSignal.timeout(15000)
     }) : null;
     if (remembered && !savedOutcome?.receipt) throw new Error('Chưa đọc lại được bài đã nộp. Hãy thử lại.');
     const openInput={
         publicToken:state.publicToken,studentRef:state.confirmedStudent.studentRef,clientIdempotencyKey:crypto.randomUUID(),identityConfirmed:true
     };
-    const payload = remembered ? { attempt: remembered } : await apiRequest('/attempts/resume',{body:openInput}).catch(error=>{
-      if(error.status!==404)throw error;return apiRequest('/attempts/start',{body:openInput});
+    const payload = remembered ? { attempt: remembered } : newAttempt
+      ?await apiRequest('/attempts/start',{trace,body:openInput})
+      :await apiRequest('/attempts/resume',{trace,body:openInput}).catch(error=>{
+      if(error.status!==404)throw error;return apiRequest('/attempts/start',{trace,body:openInput});
     });
     if(selection&&courseIdentity&&!courseIdentity.isCurrent(selection))throw new Error('Người đã nhớ vừa đổi. Phiếu chưa nhận phản hồi cũ; hãy chọn lại tên.');
     const opened=payload.attempt;
@@ -2174,7 +2257,7 @@ async function startAttempt({selection=null,pinned=false}={}) {
     }
     state.confirmedStudent = null;
     renderCheckpoint();
-    showView('formView');
+    showView('formView');trace?.ready();
     if(THUY_UI&&state.changeVersion)scheduleSave();
     // Khôi phục bài đã chốt bằng đường đọc; không gửi lại checkpoint hoặc điểm danh.
     if (savedOutcome) {
@@ -2189,11 +2272,13 @@ async function startAttempt({selection=null,pinned=false}={}) {
       }
     }
   } catch (error) {
+    state.retryingEntry=true;trace?.fail(error);
     setNotice(error.message, 'error');
     if(courseIdentity&&state.confirmedStudent&&!state.attempt)showView('confirmView');
     elements.confirmButton.disabled = false;
     elements.backToNamesButton.disabled = false;
   } finally {
+    trace?.cancel();
     state.startingAttempt = false;
     studentMemory.busy = Boolean(state.confirmedStudent && !state.attempt);
     syncStudentMemoryControls();
@@ -2334,7 +2419,7 @@ elements.journeyButton.addEventListener('click', () => void openIntegratedJourne
 elements.journeyResultButton.addEventListener('click', () => void openIntegratedJourney('resultView'));
 elements.journeyBackButton.addEventListener('click', backFromJourney);
 elements.journeyLoadingBackButton.addEventListener('click', backFromJourney);
-elements.journeyRetryButton.addEventListener('click', () => void openIntegratedJourney(state.journeyReturnView));
+elements.journeyRetryButton.addEventListener('click', () => void openIntegratedJourney(state.journeyReturnView,'retry'));
 elements.previousButton.addEventListener('click', () => {
   state.checkpointIndex = Math.max(0, state.checkpointIndex - 1);
   setNotice('');
@@ -2393,6 +2478,8 @@ function refreshVisibleComment(root,note){
 }
 commentPoller=createCommentPoller({request:apiRequest,context:()=>{
   if(config.DEMO_MODE)return null;
+  if(THUY_UI&&studentDashboard&&state.journeyData?.version&&!state.journeyData.commentsStatus&&
+    state.journeyData.student?.studentRef===dashboardStudent()&&(!elements.formView.hidden||!elements.journeyView.hidden))return null;
   if(THUY_UI&&!elements.formView.hidden){
     if(state.attempt?.attemptToken)return {attemptToken:state.attempt.attemptToken};
     if(state.thuyReadOnly)return {publicToken:state.publicToken,studentRef:state.thuyReadOnly.student.studentRef,identityConfirmed:true};
@@ -2402,7 +2489,8 @@ commentPoller=createCommentPoller({request:apiRequest,context:()=>{
   if((!elements.journeyView.hidden||!elements.journeyDetailView.hidden)&&state.journeyData)
     return {publicToken:state.publicToken,studentRef:state.journeyData.student.studentRef,identityConfirmed:true};
   return null;
-},onData:(data,context)=>{
+},onData:applyStudentComments});
+function applyStudentComments(data,context){
   const person=context.studentRef||state.attempt?.identity?.studentRef;
   if(data.studentRef!==person||String(data.classId)!==String(state.assignment?.class.id))return;
   const byNumber=new Map(data.comments.map(note=>[note.sessionNumber,note]));
@@ -2417,12 +2505,12 @@ commentPoller=createCommentPoller({request:apiRequest,context:()=>{
     renderDashboardViews();}
   if(!elements.journeyDetailView.hidden)refreshVisibleComment(elements.journeyDetailContent,byNumber.get(state.journeyDetailSession?.sessionNumber));
   refreshVisibleComment(elements.resultView,byNumber.get(state.assignment.sessionNumber));
-}});
+}
 bindDialogDismiss(elements.journeySummaryDialog);
 void openAssignment().finally(()=>document.body.classList.remove('progress-starting'));
 
 elements.journeyDetailBackButton.addEventListener('click',backToJourneyList);
-elements.journeyDetailRetryButton.addEventListener('click',()=>void openStudentJourneyDetail(state.journeyDetailSession));
+elements.journeyDetailRetryButton.addEventListener('click',()=>void openStudentJourneyDetail(state.journeyDetailSession,'retry'));
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!elements.journeyDetailView.hidden)backToJourneyList();});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.journeyData&&!elements.journeyView.hidden)renderIntegratedJourney(state.journeyData);});
 

@@ -42,7 +42,7 @@ test('Thủy GV: bảng một cột điểm danh, đổi người giữ nháp, c
   if(['/teacher/dashboard','/teacher/live-drafts'].includes(path)&&u.searchParams.get('assignment')!==id)
     return route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({ok:false,message:'Dữ liệu gửi lên không hợp lệ.'})});
   if(req.method()!=='GET')writes.push({path,body});
-  if(path==='/teacher/options')return send({ok:true,reviewer:{name:'Giảng viên mẫu',email:'teacher@example.invalid'},classes:[{class_id:'1294',class_name:'IC2305'}],assignments:[{assignment_id:id,public_token:id,class_id:'1294',class_name:'IC2305',session_number:11,title:definition.title,status:'published',draft_analytics_enabled:true}]});
+  if(path==='/teacher/options')return send({ok:true,reviewer:{name:'Giảng viên mẫu',email:'teacher@example.invalid'},classes:[{class_id:'1294',class_name:'IC2305'}],assignments:[{assignment_id:id,public_token:id,class_id:'1294',class_name:'IC2305',session_number:11,title:definition.title,status:'published',draft_analytics_enabled:true,live_updates_enabled:true}]});
   if(path==='/teacher/question-library')return send({ok:true,items:[]});
   if(path==='/teacher/form-drafts'&&req.method()==='POST'){savedDraft={...body,id:uid(90),revision:1,status:'draft'};return send({ok:true,draft:savedDraft});}
   if(path==='/teacher/form-drafts/'+uid(90)){if(req.method()==='PUT')savedDraft={...savedDraft,...body,revision:savedDraft.revision+1};return send({ok:true,draft:savedDraft});}

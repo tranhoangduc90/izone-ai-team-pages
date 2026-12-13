@@ -1,3 +1,4 @@
+import {readJourney} from '../progress-log/read-coordinator.js';
 import {contentTitle,skillsLabel,sessionHeading,sessionState} from '../progress-log/session-presentation.js';
 import {dashboardSessionState} from '../progress-log/student-session-dashboard.js';
 import assert from 'node:assert/strict';
@@ -36,7 +37,7 @@ function contextFor(journey) {
     journeyLoading: false
   };
   const calls = [];
-  const context = { THUY_UI:false,
+  const context = { THUY_UI:false,readJourney,beginScreen(){},
     contentTitle,skillsLabel,sessionHeading,sessionState,dashboardSessionState,commentPanel:()=>null,paintJourneyComments:()=>{}, AbortController, setTimeout, clearTimeout,
     document: { createElement: () => new Node() }, elements, state,loadJourneyStyle:()=>{},
     apiRequest: async (path, options) => { calls.push({ path, options }); return { journey }; },
@@ -132,7 +133,7 @@ test('link phiếu đã đóng vẫn chọn tên để xem Journey và không m�
     title: 'Phiếu buổi 2', roster: [{ studentRef: 'student-1', name: 'Học viên giả' }]
   };
   const context = {
-    contentTitle,sessionHeading,state, elements, config: {},courseIdentity:null,window:{},
+    contentTitle,sessionHeading,state, elements, config: {},courseIdentity:null,window:{},beginScreen(){},entrySource(){},
     readPublicToken: () => '11111111-1111-4111-8111-111111111111',
     apiRequest: async path => {
       calls.push(path);
@@ -148,7 +149,9 @@ test('link phiếu đã đóng vẫn chọn tên để xem Journey và không m�
     showView: view => calls.push(view),
     fail: (_title, message) => { throw new Error(message); }
   };
-  const open = vm.runInNewContext(`${app.slice(begin, finish)}
+  const roster=app.slice(app.indexOf('function renderRoster('),app.indexOf('let statusGeneration='));
+  assert.match(roster,/function renderRoster/);
+  const open = vm.runInNewContext(`${roster}\n${app.slice(begin, finish)}
 openAssignment`, context);
   await open();
   assert.equal(state.journeyOnly, true);

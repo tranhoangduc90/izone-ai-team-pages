@@ -1,5 +1,5 @@
 // Nhận thông báo máy chủ và đọc bù theo revision. Chỉ áp dụng sau khi đọc đủ; không gửi lại thao tác ghi.
-export function createTeacherLiveUpdates({read,apply,url,onState=()=>{},onAccessDenied=()=>{},
+export function createTeacherLiveUpdates({read,apply,url,onState=()=>{},onAccessDenied=()=>{},onUnavailable=()=>{},
   EventSourceClass=globalThis.EventSource,active=()=>!document.hidden,
   fallbackMs=3000,repairMs=30000,heartbeatTimeoutMs=35000}) {
   let context='',epoch=0,revision='0',target='0',source=null,timer=null,reconnect=null,debounce=null;
@@ -10,7 +10,7 @@ export function createTeacherLiveUpdates({read,apply,url,onState=()=>{},onAccess
   const ahead=()=>BigInt(target)>BigInt(revision);
   function closeStream(){source?.close();source=null;streamOpen=false;clearTimeout(reconnect);reconnect=null;}
   function stop(){stopped=true;epoch++;context='';closeStream();clearInterval(timer);clearTimeout(debounce);debounce=null;controller?.abort();queued=false;forceQueued=false;state('idle');}
-  async function refresh({force=false}={}) {
+  async function refresh({force=false,reason='navigation'}={}) {
     if(stopped||!context)return;
     if(running){queued=true;forceQueued||=force;return running;}
     force||=needsFull;const version=epoch,id=context;
@@ -19,7 +19,7 @@ export function createTeacherLiveUpdates({read,apply,url,onState=()=>{},onAccess
     state('updating');
     const work=(async()=>{
       try{
-        const result=await read({assignmentId:id,after:revision,force,signal:requestController.signal});
+        const result=await read({assignmentId:id,after:revision,force,signal:requestController.signal,reason:failures?'retry':reason});
         if(version!==epoch||stopped)return;
         if(!result||result.assignmentId!==id||!/^\d{1,18}$/.test(result.revision))throw Error('Dữ liệu cập nhật không khớp phiếu.');
         // Apply phải hoàn tất trước khi ghi mốc; lỗi một vùng giữ mốc cũ để lần thử lại đọc đủ.
@@ -31,6 +31,10 @@ export function createTeacherLiveUpdates({read,apply,url,onState=()=>{},onAccess
       }catch(error){
         if(version!==epoch||stopped)return;
         if([401,403,404].includes(error.status)){stop();onAccessDenied(error);return;}
+        // Chỉ đổi đường đọc khi máy chủ xác nhận phiếu nằm ngoài phạm vi.
+        if(error.status===503&&error.code==='LIVE_UPDATES_UNAVAILABLE'){
+          stop();onUnavailable(id);return;
+        }
         failures++;needsFull||=force;
         // SSE có thể vẫn tốt khi HTTP/body lỗi. Đọc lại riêng, có backoff/jitter, không phát lại thao tác ghi.
         retryAt=error.retryable===false?Infinity:Date.now()+Math.min(30000,1000*2**Math.min(failures-1,5)*(.8+Math.random()*.4));
@@ -87,11 +91,11 @@ export function createTeacherLiveUpdates({read,apply,url,onState=()=>{},onAccess
       if(failures){if(now>=retryAt&&!running)void refresh({force:needsFull});return;}
       const period=fallbackMs*Math.min(8,2**failures);
       if(!streamOpen&&now-lastRead>=period&&now-lastRepair>=period){lastRepair=now;void refresh();}
-      else if(streamOpen&&now-lastRepair>=repairMs){lastRepair=now;void refresh({force:true});}
+      else if(streamOpen&&now-lastRepair>=repairMs){lastRepair=now;void refresh({force:true,reason:'background'});}
     },1000+Math.random()*250);
     return initial;
   }
-  function resume(){if(stopped)return;lastRepair=Date.now();connect();void refresh({force:true});}
+  function resume(){if(stopped)return;lastRepair=Date.now();connect();void refresh({force:true,reason:'resume'});}
   return {start,stop,refresh,resume};
 }
 

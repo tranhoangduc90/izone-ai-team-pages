@@ -12,7 +12,7 @@ const uid=n=>`b0000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const assignmentId=uid(3),block=uid(4),item=uid(5);
 async function until(check,message,timeout=3000){const start=performance.now();while(performance.now()-start<timeout){if(await check())return;await new Promise(done=>setTimeout(done,40));}assert.fail(message);}
 
-async function fixture({libraryUnavailable=false,liveAllowed=true,questionResponses=false,liveParts=false}={}){
+async function fixture({libraryUnavailable=false,liveAllowed=true,liveRejected=false,confirmed,questionResponses=false,liveParts=false}={}){
   let count=liveParts?0:14,gradedCount=liveParts?0:14,revision=1,unavailable=false,breakNextRead=false,writeCount=0,draftText='Bản đầu';const streams=new Set(),requests=[];
   const readViews=[];let responseReads=0,laggingSummary=null;
   const students=()=>Array.from({length:17},(_,i)=>({studentRef:uid(100+i),name:`Học viên ${String(i+1).padStart(2,'0')}`,
@@ -42,6 +42,8 @@ async function fixture({libraryUnavailable=false,liveAllowed=true,questionRespon
       if(u.pathname.startsWith('/api/learning/')){
         const path=u.pathname.slice('/api/learning'.length);requests.push(path);
         if(req.method!=='GET')writeCount++;
+        if(liveRejected&&(path.endsWith('/events')||path.endsWith('/live-updates')))
+          return json({ok:false,error:'LIVE_UPDATES_UNAVAILABLE',message:'Lớp đọc theo chu kỳ.'},503);
         if(path.endsWith('/events')){res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'});res.write(`event: change\ndata: ${JSON.stringify({assignmentId,revision:String(revision)})}\n\n`);streams.add(res);res.on('close',()=>streams.delete(res));return;}
         if(path.endsWith('/live-updates')){
           const view=u.searchParams.get('view')||'full';readViews.push(view);
@@ -56,8 +58,8 @@ async function fixture({libraryUnavailable=false,liveAllowed=true,questionRespon
         }
         if(path==='/teacher/options')return json({ok:true,reviewer:{name:'Giảng viên mẫu',email:'teacher@example.test'},capabilities:{liveUpdates:true,questionResponses,submittedPartAnalytics:liveParts},
           classes:[{class_id:'1294',class_name:'IC2305',class_status:'on_going'},{class_id:'1252',class_name:'IC2264',class_status:'on_going'},{class_id:'1001',class_name:'Lớp cũ',class_status:'completed'}],
-          assignments:[{assignment_id:assignmentId,public_token:assignmentId,class_id:'1294',class_name:'IC2305',session_number:11,title:definition.title,status:'published',live_updates_enabled:liveAllowed}]});
-        if(path==='/teacher/dashboard')return json({ok:true,dashboard:dashboard()});
+          assignments:[{assignment_id:assignmentId,public_token:assignmentId,class_id:'1294',class_name:'IC2305',session_number:11,title:definition.title,status:'published',live_updates_enabled:liveAllowed===null?undefined:liveAllowed}]});
+        if(path==='/teacher/dashboard')return json({ok:true,dashboard:dashboard(),liveUpdatesEnabled:confirmed});
         if(path==='/teacher/live-drafts')return json({ok:true,live:live()});
         if(path==='/teacher/session-comments/editor')return json({ok:true,classId:u.searchParams.get('classId'),studentRef:u.searchParams.get('studentRef'),sessionNumber:Number(u.searchParams.get('sessionNumber')),comment:null,draft:null});
         if(path.endsWith('/question-analytics')){readViews.push(u.searchParams.get('view')||'full');return json({ok:true,analytics:laggingSummary||analytics()});}
@@ -292,3 +294,42 @@ for(const liveAllowed of [true,false]){
     }finally{await f.close();}
   });
 }
+
+for(const flags of [{liveAllowed:null,liveRejected:true},{liveAllowed:true,liveRejected:true},{liveAllowed:null,confirmed:true}]){
+  test('Phiếu vừa giao và phạm vi cập nhật '+JSON.stringify(flags),{timeout:35000},async()=>{
+    const f=await fixture(flags);
+    try{
+      await f.page.goto(f.origin+'/progress-log/teacher.html#assignment='+assignmentId);
+      await f.page.locator('.thuy-roster tbody tr').first().waitFor();
+      const count=part=>f.requests.filter(path=>path.endsWith('/'+part)).length;
+      assert.equal(count('dashboard'),1);
+      if(flags.confirmed){
+        await until(()=>count('events')===1&&count('live-updates')===1,'Chưa bật SSE sau xác nhận đúng phiếu');
+      }else{
+        const before=count('live-updates');
+        assert.equal(before,flags.liveAllowed===true?1:0);
+        const events=count('events');
+        if(!flags.liveAllowed)assert.equal(events,0);
+        await until(()=>count('dashboard')>=2,'Bảng không đọc lại theo chu kỳ',10500);
+        assert.equal(count('events'),events);assert.equal(count('live-updates'),before);
+      }
+      assert.equal(f.writes,0);assert.deepEqual(f.errors,[]);
+    }finally{await f.close();}
+  });
+}
+
+test('Đăng xuất ở tab khác xóa lớp cả trong đầu trang và đường dẫn học viên',async()=>{
+  const f=await fixture({liveAllowed:false});
+  try{
+    await f.page.goto(f.origin+'/progress-log/teacher.html#assignment='+assignmentId);
+    await f.page.locator('.thuy-roster tbody tr').first().waitFor();
+    const breadcrumb=f.page.locator('.thuy-breadcrumb');
+    assert.match(await breadcrumb.innerText(),/IC2305/);
+    await f.page.evaluate(()=>window.dispatchEvent(new StorageEvent('storage',{key:'izone:teacher-sso-logout',newValue:'1'})));
+    assert.equal(await breadcrumb.innerText(),'Quản lý lớp');
+    assert.equal(await f.page.locator('#teacherWorkspace').isVisible(),false);
+    assert.equal(await f.page.locator('#thuyStudentPortal').getAttribute('href'),null);
+    assert.equal(await f.page.locator('#studentList').textContent(),'');
+    assert.equal(f.writes,0);assert.deepEqual(f.errors,[]);
+  }finally{await f.close();}
+});

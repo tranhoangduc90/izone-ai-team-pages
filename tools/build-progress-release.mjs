@@ -14,7 +14,7 @@ await walk('progress-log');await walk('shared');files.sort();
 const source=new Map(await Promise.all(files.map(async f=>{const bytes=await readFile(path.join(repo,f));return [f,/\.(?:js|mjs|html|css|json|svg)$/.test(f)?Buffer.from(bytes.toString().replaceAll('\r\n','\n')):bytes];})));
 const entries=['index.html','thuy.html','teacher.html','teacher-thuy.html','student.html','journey.html'];
 
-const worksheetEntries = new Set(['index.html', 'thuy.html']);
+const worksheetEntries = new Set(['index.html', 'thuy.html', 'journey.html', 'teacher.html', 'teacher-thuy.html']);
 const worksheetRedirect = `(() => {
   const entry = document.currentScript.dataset;
   const localPreview = ['localhost', '127.0.0.1'].includes(location.hostname)
@@ -32,19 +32,23 @@ const worksheetLoader = /<script [^>]*data-progress-entry[^>]*><\/script>/;
 function worksheetEntryTemplate(html) {
   if (!generatedRedirect.test(html)) return html;
   return html.replace(generatedRedirect, '')
-    .replace(/script-src 'self' 'sha256-[A-Za-z0-9+/]+={0,2}';/, "script-src 'self';")
+    .replace('<script defer type="module" src="release-loader.js?bootstrap=1"', '<script type="module" src="release-loader.js?bootstrap=1"')
+    .replace(/script-src 'self' 'sha256-[A-Za-z0-9+/]+={0,2}'(?=[ ;])/, "script-src 'self'")
     .replace('<script defer src="release-loader.js?bootstrap=2"', '<script src="release-loader.js?bootstrap=2"');
 }
 
 function withWorksheetRedirect(html, entry, release) {
   const stable = worksheetEntryTemplate(html);
-  if (!worksheetLoader.test(stable) || !stable.includes("script-src 'self';")) {
+  if (!worksheetLoader.test(stable) || !stable.includes('</title>') || !/script-src 'self'(?: https:\/\/accounts\.google\.com)?;/.test(stable)) {
     throw Error('Worksheet entry is missing its loader or script policy: ' + entry);
   }
   const script = '<script data-progress-shell-redirect="' + entry + '" data-fallback="' + release + '">'
     + worksheetRedirect + '</script>';
-  return stable.replace("script-src 'self';", "script-src 'self' 'sha256-" + worksheetRedirectHash + "';")
-    .replace(worksheetLoader, tag => script + tag.replace('<script ', '<script defer '));
+  // Redirect before any stylesheet or SSO script can block the first navigation.
+  // Preserve the existing Google sign-in source on teacher entries.
+  return stable.replace("script-src 'self'", "script-src 'self' 'sha256-" + worksheetRedirectHash + "'")
+    .replace('</title>', '</title>'+script)
+    .replace(worksheetLoader, tag => tag.replace('<script ', '<script defer '));
 }
 
 // The loader's fallback is generated output, excluded from the source identity.
@@ -72,17 +76,29 @@ if(!requiredRuntime.every(file=>included.has(file)))throw Error('Missing release
 const version=hash(Buffer.concat([Buffer.from((await readFile(fileURLToPath(import.meta.url),'utf8')).replaceAll('\r\n','\n')),...files.flatMap(f=>[Buffer.from(f+'\0'),source.get(f)])])).slice(0,16);
 const base='/izone-ai-team-pages/progress-log/releases/'+version+'/';
 const output=path.join(repo,'progress-log/releases',version),assets=[];
-const appModules=new Set();
-function collectAppImports(file){
- if(appModules.has(file))return;
- appModules.add(file);
- for(const match of source.get(file).toString().matchAll(/^\s*import\s+[^;]+?from\s+['"]([^'"]+)['"]\s*;/gm)){
-  const target=path.posix.normalize(path.posix.join(path.posix.dirname(file),match[1].split(/[?#]/)[0]));
-  if(source.has(target))collectAppImports(target);
+function modulePreloads(entry){
+ const appModules=new Set();
+ function collectAppImports(file){
+  if(appModules.has(file))return;
+  appModules.add(file);
+  for(const match of source.get(file).toString().matchAll(/^\s*import\s+[^;]+?from\s+['"]([^'"]+)['"]\s*;/gm)){
+   const target=path.posix.normalize(path.posix.join(path.posix.dirname(file),match[1].split(/[?#]/)[0]));
+   if(source.has(target))collectAppImports(target);
+  }
  }
+ collectAppImports(entry);
+ return [...appModules].map(file=>`<link rel="modulepreload" href="${base}${file}">`).join('');
 }
-collectAppImports('progress-log/app.js');
-const preloads=[...appModules].map(file=>`<link rel="modulepreload" href="${base}${file}">`).join('');
+const preloads=modulePreloads('progress-log/app.js');
+// Keep the worksheet graph inert until the learner actually asks to enter a worksheet.
+const journeyPreloads=modulePreloads('progress-log/journey.js');
+const nextModules=preloads.match(/<link [^>]+>/g).filter(link=>!journeyPreloads.includes(link));
+const nextStyles=[...source.get('progress-log/thuy.html').toString().matchAll(/<link rel="stylesheet" href="([^"]+)"/g)]
+  .map(([,spec])=>assetURL('progress-log/thuy.html',spec.startsWith('.')?spec:'./'+spec))
+  .filter(href=>href.startsWith(base))
+  .map(href=>'<link rel="preload" as="style" href="'+href+'">');
+const nextWorksheet='<template id="worksheetResources">'+nextModules.join('')+nextStyles.join('')+'</template>';
+const teacherPreloads=modulePreloads('progress-log/teacher.js');
 const openingScript=['config.js','release-runtime.js'].map(file=>source.get('progress-log/'+file).toString()).join('\n');
 if(/<\/script/i.test(openingScript))throw Error('Invalid inline worksheet bootstrap');
 const openingHash=createHash('sha256').update(openingScript).digest('base64');
@@ -105,13 +121,18 @@ for(const file of files){
   });
   if(entries.some(entry=>file==='progress-log/'+entry)){
    const runtime=`<script src="${base}progress-log/release-runtime.js"></script>`;
-   if(/progress-log\/(?:index|thuy)\.html$/.test(file)){
+   if(/progress-log\/(?:index|thuy|journey)\.html$/.test(file)){
     if(!html.includes("script-src 'self';"))throw Error('Worksheet CSP is missing its script policy');
     html=html.replace(/^[ \t]*<script\s+src="[^"]+\/progress-log\/config\.js"><\/script>\r?\n/m,'')
       .replace("script-src 'self';",`script-src 'self' 'sha256-${openingHash}';`)
       .replace('</title>',`</title><script data-release-source="${base}progress-log/release-runtime.js">${openingScript}</script>`);
-    html=html.replace('</head>',preloads+'</head>');
-   }else html=html.replace('</head>',runtime+'</head>');
+    const journey=file.endsWith('/journey.html');
+    html=html.replace('</head>',(journey?journeyPreloads:preloads)+'</head>');
+    if(journey)html=html.replace('</body>',nextWorksheet+'</body>');
+   }else{
+     const modules=/teacher(?:-thuy)?\.html$/u.test(file)?teacherPreloads:'';
+     html=html.replace('</head>',modules+runtime+'</head>');
+   }
    html=html.replace('</head>',`<script type="module" src="${base}progress-log/release-updater.js"></script></head>`);
   }
   bytes=Buffer.from(html);

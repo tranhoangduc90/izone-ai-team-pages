@@ -56,10 +56,10 @@ export function studentEntryState(session,now=Date.now(),available=true){
     action:session.sessionComment||session.testResult?'Xem kết quả và nhận xét':null,readOnly:true};
 }
 export function assignmentAllowsEntry(assignment,session,{studentRef,classId}){
-  const first=assignment?.definition?.blocks?.[0];
+  const first=assignment?.definition?.blocks?.[0]||assignment?.firstBlockId&&{blockId:assignment.firstBlockId};
   return Boolean(first&&assignment.assignmentId===session.assignmentId
     &&String(assignment.class?.id)===String(classId)&&Number(assignment.sessionNumber)===Number(session.sessionNumber)
-    &&assignment.roster?.some(student=>student.studentRef===studentRef)
+    &&(assignment.roster?.some(student=>student.studentRef===studentRef)||studentRef&&assignment.entryStudentRef===studentRef)
     &&assignment.submissionWindow?.canSubmit===true
     &&assignment.blockReleases?.some(release=>release.blockId===first.blockId&&release.status==='open'));
 }

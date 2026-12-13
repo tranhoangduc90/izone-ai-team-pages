@@ -148,7 +148,8 @@ test('hành trình dùng link cá nhân trong fragment và chỉ mở timeline k
   assert.match(html, /LỜI NHẮN TỪ GIẢNG VIÊN/);
   assert.match(app, /window\.location\.hash/);
   assert.match(app, /params\.get\('access'\)/); // Access stays in the fragment; logout may explicitly clear it.
-  assert.match(app, /\/student\/course-journey/);
+  assert.match(app, /readJourney\(/);
+  assert.match(await source('read-coordinator.js'), /\/student\/course-journey/);
   assert.match(app, /referrerPolicy:\s*'no-referrer'/);
   assert.doesNotMatch(app, /searchParams\.get\(['"]access/);
 });
