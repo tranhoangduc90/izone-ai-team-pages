@@ -4,8 +4,17 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Tạo phiếu và theo dõi Progress Log dành cho giảng viên">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ducizone.ddns.net https://accounts.google.com; frame-src 'self' https://accounts.google.com; img-src 'self' data: https://*.googleusercontent.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; script-src 'self' https://accounts.google.com; base-uri 'none'; form-action 'self'">
-    <title>IZONE · Progress Log · Giảng viên</title>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ducizone.ddns.net https://accounts.google.com; frame-src 'self' https://accounts.google.com; img-src 'self' data: https://*.googleusercontent.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; script-src 'self' 'sha256-O5K+AjqCoETJX8S1HPbw/nbblDtJiotFu2t6SErph6Q=' https://accounts.google.com; base-uri 'none'; form-action 'self'">
+    <title>IZONE · Progress Log · Giảng viên</title><script data-progress-shell-redirect="teacher.html" data-fallback="ad9502342b765582">(() => {
+  const entry = document.currentScript.dataset;
+  const localPreview = ['localhost', '127.0.0.1'].includes(location.hostname)
+    && !new URLSearchParams(location.search).has('release-test');
+  if (localPreview || !/^[a-f0-9]{16}$/.test(entry.fallback || '')) return;
+  const target = new URL('./releases/' + entry.fallback + '/progress-log/' + entry.progressShellRedirect, location.href);
+  target.search = location.search;
+  target.hash = location.hash;
+  location.replace(target);
+})();</script>
     <link rel="icon" type="image/svg+xml" href="../shared/izone-favicon.svg?v=20261105">
     <link rel="stylesheet" href="styles.css?rev=20261025-docs-import-v1">
     <link rel="stylesheet" href="teacher.css?rev=20261025-docs-import-v1">
@@ -159,6 +168,6 @@
     <script type="text/progress-source" src="config.js?rev=20261022-official-v2"></script>
     <link rel="stylesheet" href="session-comments.css?rev=20261007">
     <link rel="stylesheet" href="teacher-realtime.css?rev=20261023-live-v1">
-    <script type="module" src="release-loader.js?bootstrap=1" data-progress-entry="teacher.html" data-app="teacher.js" data-fallback="db55e125e3f606ae"></script>
+    <script defer type="module" src="release-loader.js?bootstrap=1" data-progress-entry="teacher.html" data-app="teacher.js" data-fallback="ad9502342b765582"></script>
   </body>
 </html>

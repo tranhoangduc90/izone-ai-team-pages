@@ -5,8 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Hành trình học tập cá nhân của học viên IZONE">
     <meta name="referrer" content="no-referrer">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ducizone.ddns.net; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
-    <title>Hành trình học tập</title>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ducizone.ddns.net; img-src 'self' data:; style-src 'self'; script-src 'self' 'sha256-O5K+AjqCoETJX8S1HPbw/nbblDtJiotFu2t6SErph6Q='; base-uri 'none'; form-action 'none'">
+    <title>Hành trình học tập</title><script data-progress-shell-redirect="journey.html" data-fallback="ad9502342b765582">(() => {
+  const entry = document.currentScript.dataset;
+  const localPreview = ['localhost', '127.0.0.1'].includes(location.hostname)
+    && !new URLSearchParams(location.search).has('release-test');
+  if (localPreview || !/^[a-f0-9]{16}$/.test(entry.fallback || '')) return;
+  const target = new URL('./releases/' + entry.fallback + '/progress-log/' + entry.progressShellRedirect, location.href);
+  target.search = location.search;
+  target.hash = location.hash;
+  location.replace(target);
+})();</script>
     <link rel="icon" type="image/svg+xml" href="../shared/izone-favicon.svg?v=20261105">
     <link rel="stylesheet" href="styles.css?rev=20260915-journey-v1">
     <link rel="stylesheet" href="journey.css?rev=20260924-speaking-v1">
@@ -87,6 +96,6 @@
     </main>
     <script type="text/progress-source" src="config.js?rev=20261022-official-v2"></script>
     <link rel="stylesheet" href="session-comments.css?rev=20261007">
-    <script type="module" src="release-loader.js?bootstrap=1" data-progress-entry="journey.html" data-app="journey.js" data-fallback="db55e125e3f606ae"></script>
+    <script defer type="module" src="release-loader.js?bootstrap=1" data-progress-entry="journey.html" data-app="journey.js" data-fallback="ad9502342b765582"></script>
   </body>
 </html>
