@@ -58,9 +58,9 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
   const persist=()=>{const ok=store(key,{noteText:input.value,expectedRevision:revision,expectedDraftRevision:draftRevision,pending});if(!ok)status.textContent='Chưa giữ được bộ đệm trên trình duyệt. Giữ trang đang mở hoặc sao chép nội dung trước khi chuyển người.';return ok;};
   const recount=()=>{count.textContent=[...input.value.trim()].length+' / 1.000 ký tự';};recount();
   function buttons(){
-    save.disabled=send.disabled=!ready||busy||!editing;more.disabled=!compact&&(!ready||busy);more.hidden=!compact&&!visible();
+    save.disabled=send.disabled=!ready||busy||!editing||comparison;resolve.disabled=busy;more.disabled=!compact&&(!ready||busy);more.hidden=!compact&&!visible();
     if(compact)edit.hidden=remove.hidden=!visible();
-    edit.disabled=remove.disabled=!ready||busy;input.readOnly=!editing;
+    edit.disabled=remove.disabled=!ready||busy||comparison;input.readOnly=!editing;
     hint.textContent=visible()?(editing?'Học viên vẫn đang thấy nhận xét đã gửi trước đó cho đến khi bạn gửi lại.':compact?'Nhận xét này đã gửi cho học viên. Chọn Chỉnh sửa trong menu ⋮ để sửa.':'Nhận xét này đã gửi cho học viên. Chọn Chỉnh sửa trong Lựa chọn khác để sửa.'):'Nháp chỉ có giảng viên đang soạn đọc được.';
   }
   const closeMenu=()=>{menu.hidden=true;more.setAttribute('aria-expanded','false');};
@@ -70,7 +70,112 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
   const outside=event=>{if(!section.isConnected){document.removeEventListener('pointerdown',outside);return;}if(!actions.contains(event.target))closeMenu();};
   document.addEventListener('pointerdown',outside);
   edit.addEventListener('click',()=>{closeMenu();editing=true;buttons();input.focus();});
-  input.addEventListener('input',()=>{pending=null;editing=true;persist();recount();status.textContent='Chưa lưu thay đổi này vào tài khoản.';});
+  let verifyOperations=false,checking=false,comparison=false;
+  const review=node('div','','comment-comparison');
+  review.hidden=true;
+  const resolve=node('button','Kiểm tra lần trước','mini-action');
+  resolve.type='button';resolve.hidden=true;
+  const changedSince=operation=>operation.action!=='delete' && input.value.trim()!==operation.body.noteText;
+  const sameNote=note=>!note || (note.studentRef===target.studentRef && note.sessionNumber===target.sessionNumber
+    && Number.isSafeInteger(note.revision) && note.revision>0);
+  function showComparison(data) {
+    comparison=true;
+    const mine=node('button','Giữ nội dung tôi đang soạn','button');
+    const latest=node('button','Dùng bản hiện hành','button');
+    mine.type=latest.type='button';
+    const choose=takeLatest=>{
+      if(!active() || busy)return;
+      saved=data.comment;
+      revision=Number(saved?.revision||0);
+      draftRevision=Number(data.draft?.revision||0);
+      if(takeLatest){
+        input.value=data.draft?.noteText ?? (visible()?saved.noteText:'');
+        if(data.draft?.noteText!=null) revision=Number(data.draft.baseCommentRevision);
+        recount();
+      }
+      pending=null;comparison=false;editing=true;review.hidden=true;review.replaceChildren();
+      resolve.hidden=true;
+      if(persist())status.textContent='Đã chọn bản để tiếp tục soạn. Chưa gửi thay đổi cho học viên.';
+      buttons();input.focus();
+    };
+    mine.addEventListener('click',()=>choose(false));
+    latest.addEventListener('click',()=>choose(true));
+    review.replaceChildren(node('strong','Đã có thay đổi ở nơi khác'),
+      node('p','Bản học viên thấy · '+(data.comment?.visibility==='visible'?data.comment.noteText:'Chưa có')),
+      node('p','Nháp trong tài khoản · '+(data.draft?.noteText??'Chưa có nháp')),mine,latest);
+    review.hidden=false;resolve.hidden=true;
+    status.textContent='Nội dung đang gõ vẫn ở trên. Chọn bản cần giữ trước khi tiếp tục.';
+    buttons();
+  }
+  function needCheck() {
+    resolve.hidden=false;
+    status.textContent='Chưa rõ kết quả lần trước. Nội dung vẫn ở ô soạn. Bấm “Kiểm tra lần trước” để đối chiếu.';
+  }
+  async function checkPending(operation,signal) {
+    checking=true;
+    resolve.hidden=true;
+    status.textContent='Đang kiểm tra lần trước…';
+    try {
+      const data=await request('/teacher/session-comments/operation-status',{method:'POST',signal,
+        body:{...operation.body,action:operation.action}});
+      if(!active()||operation!==pending)return;
+      if(!matchesPending({pending:{body:data}},target) || !sameNote(data.draft) || !sameNote(data.comment)
+         || data.operationId!==operation.body.operationId || !['accepted','not_recorded'].includes(data.operationStatus)) {
+        throw Error('Chưa đối chiếu được đúng lượt nhận xét.');
+      }
+      const isDraft=operation.action==='draft',isDelete=operation.action==='delete';
+      const previous=operation.body;
+      const beforeNote=previous.expectedRevision;
+      const beforeDraft=previous.expectedDraftRevision;
+      const noteRev=Number(data.comment?.revision||0);
+      const draftRev=Number(data.draft?.revision||0);
+      if(data.operationStatus==='not_recorded'){
+        if(noteRev!==beforeNote || !isDelete && draftRev!==beforeDraft){showComparison(data);return;}
+        operation.notRecorded=true;
+        persist();
+        status.textContent='Máy chủ chưa ghi nhận lần trước. Kiểm tra nội dung rồi bấm lại nút bạn muốn.';
+        return;
+      }
+      const wanted=(isDraft?beforeDraft:beforeNote)+1;
+      const received=isDraft?data.draft:data.comment;
+      if(data.operationRevision!==wanted)throw Error('Chưa khớp phiên bản.');
+      if(received?.revision!==wanted || (isDraft && noteRev!==beforeNote)
+        || (!isDraft && !isDelete && draftRev!==(beforeDraft?beforeDraft+1:0))
+        || (isDelete?received.visibility!=='hidden':received.noteText!==previous.noteText)
+        || (operation.action==='send' && received.visibility!=='visible')){
+        showComparison(data);return;
+      }
+      const changed=changedSince(operation);
+      saved=data.comment;
+      revision=noteRev;draftRevision=draftRev;
+      pending=null;
+      editing=isDraft || isDelete || changed;
+      if(changed || isDelete)persist();else store(key,null);
+      if(saved)onSaved(saved);
+      status.textContent=(isDraft?'Đã xác nhận nháp trong tài khoản.':isDelete?'Đã xác nhận xóa nhận xét.':'Đã xác nhận gửi cho học viên.')
+        +(changed?' Phần vừa sửa vẫn trong ô soạn, chưa gửi.':'');
+    }catch(error){
+      if(active()&&pending===operation) {
+        needCheck();
+        if(error.status===409)status.textContent='Lượt này chưa khớp. Xem lịch sử để đối chiếu trước khi gửi.';
+      }
+    }finally{checking=false;}
+  }
+  async function resolvePending() {
+    if(busy||checking||!active()||!pending||!verifyOperations)return;
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
+    busy=true;buttons();
+    try{await checkPending(pending,controller.signal);}
+    finally{clearTimeout(timeout);busy=false;buttons();}
+  }
+  resolve.addEventListener('click',()=>void resolvePending());
+  input.addEventListener('input',()=>{
+    editing=true;
+    if(!persist())return;
+    recount();
+    if(pending && !pending.notRecorded && verifyOperations)needCheck();
+    else status.textContent='Chưa lưu thay đổi này vào tài khoản.';
+  });
   async function load({preserve=false}={}){
     if(busy||!current())return;busy=true;buttons();status.textContent='Đang đọc nhận xét và nháp riêng…';
     const before=input.value,controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),25000);
@@ -79,6 +184,8 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
       if(!active())return;
       if(String(data.classId)!==String(target.classId)||data.studentRef!==target.studentRef||data.sessionNumber!==target.sessionNumber
         ||data.draft&&(data.draft.studentRef!==target.studentRef||data.draft.sessionNumber!==target.sessionNumber))throw Error('Nháp trả về không khớp học viên/buổi.');
+      verifyOperations=data.checkCommentOperations===true && globalThis.PROGRESS_LOG_CONFIG?.COMMENT_RECOVERY!==false;
+      if(!sameNote(data.draft)||!sameNote(data.comment))throw Error('Bản đọc chưa đúng người, buổi hoặc phiên bản.');
       saved=data.comment;draftRevision=Number(data.draft?.revision||0);revision=Number(saved?.revision||0);
       if(!preserve&&legacyDraft&&local&&store(key,legacyDraft))store(priorKey,null);
       if(!preserve&&local){
@@ -91,14 +198,19 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
         if(hasDraft)revision=Number(data.draft.baseCommentRevision);
         status.textContent=hasDraft?'Đã mở nháp riêng trong tài khoản. Học viên chưa thấy bản này.':visible()?'Đã đọc nhận xét đã gửi.':'Chưa có nhận xét.';
       }
-      ready=true;input.disabled=false;recount();if(focusWhenReady&&editing)input.focus();
+      ready=true;input.disabled=false;recount();
+      if(verifyOperations && pending)await checkPending(pending,controller.signal);
+      else if(verifyOperations && local && !preserve && (Number(data.comment?.revision||0)!==revision
+        ||Number(data.draft?.revision||0)!==draftRevision))showComparison(data);
+      if(focusWhenReady&&editing)input.focus();
     }catch(error){if(active()){
       ready=false;status.textContent=controller.signal.aborted?'Chưa đọc được nháp trong thời gian chờ. Nội dung trên thiết bị vẫn được giữ.':error.message;
       const retry=node('button','Thử đọc lại nháp','mini-action');retry.type='button';retry.addEventListener('click',()=>void load({preserve}));status.append(' ',retry);
     }}finally{clearTimeout(timeout);busy=false;buttons();}
   }
   async function mutate(action) {
-    if(busy||!ready||!active())return;
+    if(busy||!ready||!active()||comparison)return;
+    if(verifyOperations && pending && !pending.notRecorded){await resolvePending();return;}
     const text=input.value.trim();
     if(action!=='delete'&&(!text||[...text].length>1000)){status.textContent='Nhận xét cần từ 1 đến 1.000 ký tự. Để trống không xóa nhận xét đã gửi.';return;}
     if(action==='delete'&&!window.confirm(`Xóa nhận xét đã gửi cho ${studentName} · Buổi ${displaySessionNumber}? Học viên sẽ không còn thấy bản này; lịch sử vẫn được giữ.`))return;
@@ -108,15 +220,22 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
     const fingerprint=JSON.stringify([action,text,expectedRevision,draftRevision]);
     if(pending?.fingerprint!==fingerprint)pending={fingerprint,action,body:{...target,expectedRevision,operationId:crypto.randomUUID(),
       ...(action!=='delete'?{noteText:text,expectedDraftRevision:draftRevision}:{})}};
-    const operation=pending;persist();busy=true;buttons();status.textContent=action==='draft'?'Đang lưu nháp vào tài khoản…':action==='send'?'Đang gửi cho học viên…':'Đang xóa nhận xét đã gửi…';
+    const operation=pending;
+    delete operation.notRecorded;
+    resolve.hidden=true;
+    persist();busy=true;buttons();status.textContent=action==='draft'?'Đang lưu nháp vào tài khoản…':action==='send'?'Đang gửi cho học viên…':'Đang xóa nhận xét đã gửi…';
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),25000);
     try{
       const data=await request('/teacher/session-comments/'+action,{method:action==='draft'?'PUT':'POST',signal:controller.signal,body:operation.body});
       if(!active())return;
+      if(verifyOperations && (data.operationId!==operation.body.operationId || !matchesPending({pending:{body:data}},target))) {
+        throw Error('Chưa kiểm được đúng lớp, buổi và lượt gửi.');
+      }
       const note=action==='draft'?data.draft:data.comment;
       if(!note||note.studentRef!==target.studentRef||note.sessionNumber!==target.sessionNumber
         ||note.revision!==(action==='draft'?operation.body.expectedDraftRevision:operation.body.expectedRevision)+1
         ||action!=='delete'&&note.noteText!==text||action==='delete'&&note.visibility!=='hidden')throw Error('Nhận xét trả về không khớp học viên/buổi/nội dung.');
+      if(note.replayed && verifyOperations){await checkPending(operation,controller.signal);return;}
       if(note.replayed){
         const latest=await request('/teacher/session-comments/editor?'+new URLSearchParams(target),{signal:controller.signal});
         if(!active())return;
@@ -133,6 +252,7 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
       else{saved=note;revision=note.revision;if(action==='send')draftRevision=note.draftRevision;onSaved(note);}
       const unchanged=input.value.trim()===text;
       pending=null;
+      resolve.hidden=true;
       if(unchanged){store(key,null);if(action==='send')editing=false;}
       else{editing=true;persist();}
       status.textContent=action==='draft'?'Đã lưu nháp vào tài khoản. Có thể mở trên thiết bị khác; học viên chưa thấy bản này.':
@@ -140,7 +260,15 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
       if(!unchanged)status.textContent+=' Phần vừa gõ thêm chưa được lưu.';
       if(action==='delete'&&unchanged){editing=true;persist();}
     }catch(error){if(active()){
-      status.textContent=controller.signal.aborted?'Chưa xác định được kết quả. Nội dung được giữ; bấm lại cùng nút để kiểm tra thao tác.':error.message;
+      if(verifyOperations && pending===operation && (!error.status || error.status>=500 || [408,409,429].includes(error.status))){
+        const read=new AbortController(),timer=setTimeout(()=>read.abort(),12000);
+        try{await checkPending(operation,read.signal);}finally{clearTimeout(timer);}
+        return;
+      }
+      if(error.status>=400&&error.status<500 && error.status!==408 && error.status!==429){
+        pending=null;resolve.hidden=true;persist();
+      }
+      status.textContent=controller.signal.aborted?'Chưa xác định được kết quả. Nội dung được giữ. Bấm lại cùng nút để kiểm tra thao tác.':error.message;
       if(error.status===409){const reload=node('button','Tải bản hiện hành, giữ nội dung đang gõ','mini-action');reload.type='button';reload.addEventListener('click',()=>void load({preserve:true}));status.append(' ',reload);}
     }}finally{clearTimeout(timeout);busy=false;buttons();}
   }
@@ -159,7 +287,7 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
     }catch(error){status.textContent=error.message;}});
     actions.append(history);
   }
-  actions.prepend(save,send,more,menu);section.append(hint,input,count,actions,status,historyBox);buttons();
+  actions.prepend(save,send,more,menu);section.append(hint,input,count,actions,status,resolve,review,historyBox);buttons();
   queueMicrotask(()=>void load());
   return {element:section,focus(){focusWhenReady=true;if(ready&&editing)input.focus();input.scrollIntoView({block:'center',behavior:'smooth'});}};
 }

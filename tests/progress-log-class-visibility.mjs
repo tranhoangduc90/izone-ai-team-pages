@@ -6,8 +6,10 @@ test('Giao diện chuẩn: Hành trình mặc định hiện lớp có Progress 
  const showAll={checked:false},elements={overviewClassSelect:{value:''},teacherClassSelect:{},teacherName:{},teacherAccessView:{},teacherWorkspace:{}};
  const state={authGeneration:1,authenticated:true},selected=new Map(),requests=[];let editorClasses,loaded=0;
  const classes=[{class_id:'1294',class_name:'IC2305'},{class_id:'1200',class_name:'IC2264'},{class_id:'1000',class_name:'Lớp đã dạy'}];
- const context={beginScreen(){},state,elements,window:{},THUY_UI:false,resolveTeacherAssignment,URLSearchParams,
-  editorModule:async()=>({}),editorHost:{},editorStatus:{},thuyLayout:null,restoreEditor:null,location:{href:'https://example.test/progress-log/teacher.html'},document:{getElementById(){return showAll;}},setNotice(){},renderLibrary(){},switchPanel(){},refreshAssignmentSelect(){},
+ const warning={setAttribute(){},replaceChildren(...args){this.content=args;}};
+ const classPortal={hidden:false,contains:node=>node===warning};
+ const context={classPortal,config:{},beginScreen(){},state,elements,window:{},THUY_UI:false,resolveTeacherAssignment,URLSearchParams,
+  editorModule:async()=>({}),editorHost:{},editorStatus:{},thuyLayout:null,restoreEditor:null,location:{href:'https://example.test/progress-log/teacher.html'},document:{getElementById(){return showAll;},createElement(tag){return tag==='div'?warning:{addEventListener(){}};}},setNotice(){},renderLibrary(){},switchPanel(){},refreshAssignmentSelect(){},
   formEditor:{setWorkspace(value){editorClasses=value.classes;}},loadCourseOverview(){loaded++;},
   fillSelect(element,rows){selected.set(element,rows);element.value=rows[0]?.class_id || '';},
   apiRequest:async path=>{requests.push(path);return {reviewer:{name:'Giảng viên giả',email:'fixture@example.test'},classes,assignments:[{class_id:'1294',session_number:8}]};}};
@@ -16,10 +18,19 @@ test('Giao diện chuẩn: Hành trình mặc định hiện lớp có Progress 
  vm.runInContext(source.slice(source.indexOf('function withRosterUpdateCapability('),source.indexOf('async function publishReflection(')),context);
  await context.loadWorkspace();assert.deepEqual(selected.get(elements.overviewClassSelect).map(c=>c.class_name),['IC2305']);
  assert.equal(editorClasses,undefined);
+ assert.equal(warning.hidden,true);
  assert.deepEqual(requests,['/teacher/options?view=entry']);
  await Promise.all([context.prepareEditor(),context.prepareEditor()]);
  assert.deepEqual(requests,['/teacher/options?view=entry','/teacher/options?includeOrigins=1']);
  assert.equal(editorClasses.length,3);assert.equal(selected.get(elements.teacherClassSelect).length,3);
  showAll.checked=true;showAll.onchange();assert.equal(selected.get(elements.overviewClassSelect).length,3);assert.equal(loaded,1);
  showAll.checked=false;showAll.onchange();assert.equal(selected.get(elements.overviewClassSelect).length,1);
+ const previous=state.classes,request=context.apiRequest;
+ context.apiRequest=async()=>{throw Error('Tạm mất liên lạc');};
+ await assert.rejects(context.loadWorkspace(),/Tạm mất liên lạc/);
+ assert.equal(warning.hidden,false);
+ assert.equal(warning.content.at(-1).textContent,'Thử lại');
+ assert.equal(state.classes,previous);
+ assert.equal(selected.get(elements.overviewClassSelect).length,1);
+ context.apiRequest=request;
 });

@@ -1,8 +1,12 @@
 const retentionMs = 30 * 24 * 60 * 60 * 1000;
 
-export async function openDraftRecovery({key, definitionHash, attemptToken}) {
+export async function draftMarker(attemptToken) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(attemptToken));
-  const marker = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export async function openDraftRecovery({key, definitionHash, attemptToken}) {
+  const marker = await draftMarker(attemptToken);
   const prefix = key + ':recovery:';
   const pointer = prefix + 'resume';
   const documentId = crypto.randomUUID();
@@ -30,11 +34,11 @@ export async function openDraftRecovery({key, definitionHash, attemptToken}) {
     return result.sort((a, b) => b.expiresAt - a.expiresAt);
   }
   return {
-    key, documentId,
+    key, marker, documentId,
     list,
     resume: () => list().find(entry => entry.id === previousId),
-    store({revision, base, responses, conflict}) {
-      const entry = {id: documentId, marker, definitionHash, revision, base, responses, conflict, expiresAt: Date.now() + retentionMs};
+    store({revision, base, responses, conflict, pending, verifyScore}) {
+      const entry = {id: documentId, marker, definitionHash, revision, base, responses, conflict, pending, verifyScore, expiresAt: Date.now() + retentionMs};
       localStorage.setItem(prefix + documentId, JSON.stringify(entry));
       try { sessionStorage.setItem(pointer, documentId); } catch { /* The saved copy can be recovered explicitly. */ }
     },

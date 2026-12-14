@@ -1,583 +1,588 @@
 {
-  "version": "97ae836564c4e113",
+  "version": "0611cb544cc01531",
   "assets": [
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/ai-import-example.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/ai-import-example.js",
       "sha256": "40336f7cf6d14b888a9ccca70a20edc0cd5f98fa8c767477bebe26f66a1a9315",
       "bytes": 1942
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/answer-option-label.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/answer-option-label.js",
       "sha256": "de1946a8b02abe4cf96003dd8ead34273732ade6b0d384344c8345bf3a2cbd0a",
       "bytes": 332
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/answer-review.js",
-      "sha256": "45e2d23c74bcbc9196058d0957e1d02e764ed1c2660a364527f866c121535ddd",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/answer-review.js",
+      "sha256": "b1f9610963969911b8c8826e608256f3d36a75ac79ba0e2b34f6e96b7e0639a4",
       "bytes": 8075
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/api-response.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/api-response.js",
       "sha256": "301f6832b0a8011d445158f6e868388ff59b337f9d8b1b52c9018b8378cda0e4",
       "bytes": 1871
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/app.js",
-      "sha256": "022d03827923a7c1ff9bd87a9f78ec4ccb3adf5f654f51da7958da721a00debd",
-      "bytes": 146597
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/app.js",
+      "sha256": "5ad21ac2f9cf82d8fecdf40e0c97ab5f739e19d85ddd4598c9bc22d3b7d96bd1",
+      "bytes": 154739
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/authoring-action.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/authoring-action.js",
       "sha256": "7922ac935f51160ea1c06106857a0d6db46640db9d6f1a4b26eef15d8ce5f266",
       "bytes": 1158
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/authoring-answers.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/authoring-answers.js",
       "sha256": "10ae869152844bf9dc91d43605a5a2ca880356c428b011764e45ec7f4e5e08c8",
       "bytes": 6909
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/authoring-parts.js",
-      "sha256": "4a3191b53c421cd565a48f9187bd3ab649d4d457e1e4578605752392984076fc",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/authoring-parts.js",
+      "sha256": "73d68544cca7f1d4eeca4e341aa8e27be0ab6f955b706030ca09617a07bed206",
       "bytes": 7082
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/authoring-validation.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/authoring-validation.js",
       "sha256": "f5daa1d42904e3bcfcbc78999a662b6ae47b7b1406746a8c482ff3bc68060d29",
       "bytes": 5231
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/class-analytics-view.js",
-      "sha256": "2c54cf6ea34a6205664c83d03524a88309b16458c1054a77621de2468fa1530f",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/class-analytics-view.js",
+      "sha256": "ec437fd37e69f5b795222a612a33c246a2c5a3ecf1efcab86f2a69c12aa35f23",
       "bytes": 5293
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/compact-exercises.js",
-      "sha256": "aa58095819bfc2f540e5bc6ee7dc673e648c07adc31f28e3f64efdda11ca3b0e",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/compact-exercises.js",
+      "sha256": "5a2704f259fe74e596ae527f621bf6113ffc956f4c35f6fffa20da132b83f5ec",
       "bytes": 6128
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/config.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/config.js",
       "sha256": "42d077dadc06dfb2c8ee38df02ab260fb5615d5adef0519925645a9ff7f6faab",
       "bytes": 596
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/course-analytics.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/course-analytics.js",
       "sha256": "fc96a6d338d825296ac6c3734c6df59170f836c5de2fb0654588215243a64f1f",
       "bytes": 3496
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/demo/boot.js",
-      "sha256": "7e56eaec8f651b23df99b856f1904d245792c280b4429175b42296da11ed717f",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/demo/boot.js",
+      "sha256": "914bdece1f18cec110ec9351470a9054b38e35f1e1e83ece7e2c359fb6f362ae",
       "bytes": 3915
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/demo/config.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/demo/config.js",
       "sha256": "e2dfe42f3da874b9239e90176bf5d8a747be61a753bcddddc576f336510f21cb",
       "bytes": 475
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/demo/demo.css",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/demo/demo.css",
       "sha256": "37ab4af5ee77edd1f7bb7a7bdbc060b64e5dbafdb19d0c1a6a1f405458d5e44e",
       "bytes": 450
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/demo/index.html",
-      "sha256": "e70c6b3d1e2a116b830a99bb012e28d85f8c0f9970fa3bbb9cde7ed600915141",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/demo/index.html",
+      "sha256": "01b9b9444fcd9a705735ea0a626e2460e0269296e1f5e9b79668041efc2ec9ec",
       "bytes": 10903
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/demo/thuy.html",
-      "sha256": "05672a30750ad8d3a7197b63ea5f877c292856f0878e7299c720328a5a79f59f",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/demo/thuy.html",
+      "sha256": "55bceffd3c6f65a5349e028063ad12d2beb37262c1037e42e8485814b1c62c3d",
       "bytes": 11138
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/demo/worksheet.css",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/demo/worksheet.css",
       "sha256": "d87e6a6531622d6eaebf9e4b9c9d36f11bf2bfd97df19a1febcdca58b3cde65f",
       "bytes": 891
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/docs-batch-import.js",
-      "sha256": "761497beb8ce919988b79c332546d6575e20c7414405ce38889d89bfbc014d93",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/docs-batch-import.js",
+      "sha256": "4a412b707f54017fb6181cc9148ac77366b47d2b389d4d1f332064f5ed68582a",
       "bytes": 16454
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/docs-import-review.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/docs-import-review.js",
       "sha256": "5ea1bb329be12bd610b94765df0e74ebfe7d594660d9cd70603600806a9b5409",
       "bytes": 5610
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/docs-source-table.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/docs-source-table.js",
       "sha256": "21f82e0263c901ef9770d7b878ba56f8c0df0aa7c35e62fbafa15c27aa8e7aac",
       "bytes": 2513
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/draft-recovery.js",
-      "sha256": "7c837bc1695d231c669bd5769cb9172f84f62c27d364467aa251fd93edca882f",
-      "bytes": 2843
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/draft-recovery.js",
+      "sha256": "ed94c7a87924bdef9cf2cc52f677ee9b3a9b3abcb6407837033fe1759e20bced",
+      "bytes": 2990
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/dropdown-flowchart.js",
-      "sha256": "97e6647694d1cc320e4e2335098a8e71ffa0c589f13bec38059ada6d863127f6",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/dropdown-flowchart.js",
+      "sha256": "bb3f416a61e5c94a78700180d1bcef5ab6a7d40a68ee6f4f143d53596951c707",
       "bytes": 4207
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/dropdown-option-label.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/dropdown-option-label.js",
       "sha256": "2ffa388e69773ec47da3f21f9b1250acfb138d600a992c9276c4fb4f59930931",
       "bytes": 352
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/gap-authoring.js",
-      "sha256": "dee680c0e71cee047de954e07161e79e1c13c9cdbe1a41faa63d0710371769c9",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/gap-authoring.js",
+      "sha256": "a531b35de401b69b9ab079b37bcd0944f89829e3855ebcf15a463751415c29fa",
       "bytes": 17407
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/index.html",
-      "sha256": "13a68e2b424a22c7cba5f47b870c8348d2ca724281d7fd9fd6456b78b728ea50",
-      "bytes": 17467
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/index.html",
+      "sha256": "c7e7d115e46f2e4090c2d23e686b3992ceeafec908511430acebacc3d362a84d",
+      "bytes": 17588
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/item-kind.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/item-kind.js",
       "sha256": "060afd7d76475b738f77a308189c1a1d4c22c31667bede2901c0ac219b415741",
       "bytes": 301
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/journey.css",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/journey.css",
       "sha256": "a9a913ab23381512a602313145ceddd55d2d1c0b7074a91b56928cbf0c93e5a2",
       "bytes": 4208
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/journey.html",
-      "sha256": "71b26e5ac18fa1e548badb0746222b4effacba3be91672c5f9d3b8d1ef4c795b",
-      "bytes": 13731
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/journey.html",
+      "sha256": "7dc8c168ffedfea6423cf5b46e92ba29a888ad61aad0808e893f21d693d1f8aa",
+      "bytes": 13852
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/journey.js",
-      "sha256": "0863841d15da9e8216e58a0b01e91d7d6b3f327c2d46dfe39e885afc6369d74d",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/journey.js",
+      "sha256": "7e7da80c6cbfe6c2f22511ca987928f7ef4c8eca8f0942090db793187efb0ea5",
       "bytes": 31402
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/legacy-sentences.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/legacy-sentences.js",
       "sha256": "f1e9cd2e6ed32c79249ab9298afafa887d680134d7138b1ed2c9e485cb121181",
       "bytes": 771
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/pilot-entry.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/pilot-entry.js",
       "sha256": "e4424618d61e8c56c6dfd92be389ce15052488f3bcd44d902c55072a8f5d618c",
       "bytes": 657
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/portal-calendar.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/portal-calendar.js",
       "sha256": "966fa8e1d1c3cb75a9cf446dc63dff55e776cee3238ed23986242e971de465ac",
       "bytes": 6135
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/read-coordinator.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/read-coordinator.js",
       "sha256": "566d9fa912887b953ef87d04e1eadf5689029c2d6ee256e23a38fc41ff496fa8",
       "bytes": 4725
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/reference-components.css",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/reference-components.css",
       "sha256": "0e3987060ccf13504c0607fff74de09ad2627c9b445afb2b1896d4f5e43af119",
       "bytes": 33083
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/release-loader.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/release-loader.js",
       "sha256": "6188b28c18fa2ccd00a2353ca6113023065073c957512b3fe80aa432ff0addc9",
       "bytes": 1424
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/release-runtime.js",
-      "sha256": "a691dc83349b228228f3bd43e1aa2d00c131ae9f126ad93abc5265b4eb3f3cdf",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/release-runtime.js",
+      "sha256": "c39c6a2d9cda1b77da28af0cf60beeee70c574dd1ffffcae41e26ebcb773ddc8",
       "bytes": 3348
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/release-updater.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/release-updater.js",
       "sha256": "27c86b7a931175e554748d2bd1fc2a5bfab69684b1b245b0bfccaa951bf4840c",
       "bytes": 4235
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/screen-timings.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/score-draft.js",
+      "sha256": "57737156c00d3be9e05a975e5a35c2fd6887db9279cc0a8a054e239cc445310d",
+      "bytes": 5025
+    },
+    {
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/screen-timings.js",
       "sha256": "be92b573099d364f97f67ae8a22c8dcea772267f13203ba4e043324077c9c979",
       "bytes": 2856
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/selection-authoring.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/selection-authoring.js",
       "sha256": "29aaa2c7d0ba241d460e8804a49bbb8876b50fda51989bc21d275c9cb0264109",
       "bytes": 6668
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/session-comments.css",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/session-comments.css",
       "sha256": "3490218c1d69bc958515da36feaf21713d4735a018ac201b288857812c0a0d9a",
       "bytes": 3241
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/session-comments.js",
-      "sha256": "8b458bda3686421ce89109dc5238741e18248b199fabb3ba12a88c72727c9b60",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/session-comments.js",
+      "sha256": "0f79fd8389923b460a59c0a021954c6f67d7cca2c1f1e4ded9fe658cd3e9c29b",
       "bytes": 5390
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/session-history.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/session-history.js",
       "sha256": "73eb5982551aa7ff3deaaec00f24917c73f9bc6f41df636990196bd016cfef34",
       "bytes": 5713
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/session-presentation.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/session-presentation.js",
       "sha256": "1195ab8bff0fe3740c25d2223eeacad14f1af596ede3f53d370d68d31a7c855f",
       "bytes": 3740
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/session-review.js",
-      "sha256": "d7eae124ae2d3826a44a4f81ac657f05e0faefbcea170423c16566477defc8ef",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/session-review.js",
+      "sha256": "0d1a620dc8a34b605e0a8da37bcfd3a469712b8a8acc998a05b522df0aac532f",
       "bytes": 5378
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/startup.css",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/startup.css",
       "sha256": "70b758ac12e3f4e1c73ae605d0dad9a933329c265a13f43e69668ee290110abc",
       "bytes": 463
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/student-assignment-link.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/student-assignment-link.js",
       "sha256": "f6fbcf27abc0b246367a55c66eebc5e4e0c834325985b49214f4c04357fdf02f",
       "bytes": 1454
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/student-instructions.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/student-instructions.js",
       "sha256": "1001867a3d92293937bef060de749eef09bae7d1072763d26aa08380aaebfd9d",
       "bytes": 289
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/student-portal.js",
-      "sha256": "c29eef71c031add49019776bd7ff83681c8cbf41a20a6d3eb33b76814545dad3",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/student-portal.js",
+      "sha256": "0f002b79a58b8b9d9faa5aa46ee4b73bef8a8c0dbe899679835f8fef85f4e9ee",
       "bytes": 9218
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/student-session-dashboard.css",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/student-session-dashboard.css",
       "sha256": "293d26ad1e4d41fcffdf5e9f148c6c98ba8f531eea32dd4cafceec3eb084bdd8",
       "bytes": 1866
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/student-session-dashboard.js",
-      "sha256": "ecb970c3ae90f531092e463cc704b44e0d96b0b1a31514c2835128ea413cdd87",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/student-session-dashboard.js",
+      "sha256": "463f139763edabbc75a78c7344d56b9174f91f3aff1d8796640b2f758215d566",
       "bytes": 11836
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/student-session-memory.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/student-session-memory.js",
       "sha256": "cfa363ecda08cb0b7ea82bc2fce7b91ecdebc5d284d3461ae5e4274bc4f67333",
       "bytes": 1696
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/student-test-results.js",
-      "sha256": "e61a838b565b18890a3c9478e768afdd182849602f318794211d78aaf018e2e2",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/student-test-results.js",
+      "sha256": "f3a18c3f2008aef2179b735bb637539116e01029ccbb92fc82f39ccb5578a4a8",
       "bytes": 3160
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/student-the20.css",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/student-the20.css",
       "sha256": "153d357282fa9a9d7c22dfcbb20bd3b9a2b9a3aa6998c2cb86cb7a9df84f0cc3",
       "bytes": 6573
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/student.html",
-      "sha256": "6682e30aa7f00d1700ba84fa49911aa7dd5fcbadbc53749fa98b0d30a5f2f9aa",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/student.html",
+      "sha256": "470d7f8d0e85d3d9bf93b22ca35678f02fa9eaab28441532225e2bfbd5e682ba",
       "bytes": 3274
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/styles.css",
-      "sha256": "3e1dc235023fe33363c12fa3c247748d96c2528bb9fd9d6859b004217949c80c",
-      "bytes": 19534
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/styles.css",
+      "sha256": "5cbb4f02a15389e329227dd4388a0e3bc9cd66f37b52727f6f6b0239c9d7fb16",
+      "bytes": 20016
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/submission-window.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/submission-window.js",
       "sha256": "417d76b24ec9388480eb6a82fa04e9a42b235ed012874723747911ad545ba2ef",
       "bytes": 2346
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/teacher-assignment-dialog.js",
-      "sha256": "df35641453ee251e789e833d6f544fb80c5c4af8cdccfa5a8cc7d2527e79bb09",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/teacher-assignment-dialog.js",
+      "sha256": "425e7e24cb2dcd37e1d8ea5f40af0c2a2678384ea81eec1c2789e3288ed79a8c",
       "bytes": 22196
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/teacher-class-portal.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/teacher-class-portal.js",
       "sha256": "7aaa409986bf5d6587ec165f8ae2fc54e00cd8b2db8a845e89ce5f9e1e480110",
       "bytes": 3628
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/teacher-course-overview.js",
-      "sha256": "1c35f464fc01d655473c221f87a85c2f80e7fdf9446728570b4032865110eea2",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/teacher-course-overview.js",
+      "sha256": "5b8a13a90d619210705c12173dcadbf0d2a1e48ef81f33dc0b6319f808e52b72",
       "bytes": 12902
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/teacher-draft-display-timings.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/teacher-draft-display-timings.js",
       "sha256": "194dbe303d54c76c759512aa61e59a9911e09affa55768dff1bb42492c0f64c2",
       "bytes": 2539
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/teacher-entry-context.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/teacher-entry-context.js",
       "sha256": "efe5482a7b3d41f63c97f400bb3f50ddf033bc1032ecf6a861b817af76bcd77b",
       "bytes": 754
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/teacher-form-editor.js",
-      "sha256": "befe2cb76871a886a17f918ddd7041b664c7f668647e3fbf6599ed011916ef0d",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/teacher-form-editor.js",
+      "sha256": "6f28c33e09ac8174dd4b193b34678de8580df759081c5caf838688374c08b415",
       "bytes": 115213
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/teacher-form-library.js",
-      "sha256": "5c8d336daf0e6e7b497bcd8eafedfbb17c6d2f8ae2d7d1d952ff24dc26e6ed21",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/teacher-form-library.js",
+      "sha256": "57c74b3c4e6313fe5ded691ad03671b37a8e47e6d4c316189d1c701378fd4065",
       "bytes": 32755
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/teacher-live-updates.js",
-      "sha256": "6b3c6323bd5ae634403588163f93756283614033761e13f51b3f9c9357014f86",
-      "bytes": 8182
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/teacher-live-updates.js",
+      "sha256": "32443530986a6a24a245fc0ab6636ebbb38ff521be17404d7f5b29441b8ee386",
+      "bytes": 8469
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/teacher-peer-library.js",
-      "sha256": "caaf96dbe95b66e8b6bd3c1c816a9276fa2989e6bb1fec445ad19fa4334139a4",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/teacher-peer-library.js",
+      "sha256": "088d0d078601d90a74be390857963dfed71588e9fd0d005469dbc23aae32f9da",
       "bytes": 14582
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/teacher-realtime.css",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/teacher-realtime.css",
       "sha256": "5810c323956c1dc18965b8ecd73f0db42254bfe3ef43ae2b2a9e2af33c64b950",
       "bytes": 2937
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/teacher-session-comments.js",
-      "sha256": "1b6c424c310cfec0a930d358c4861f045deab3ea6fa95c8d4560fa2e1b444e57",
-      "bytes": 23863
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/teacher-session-comments.js",
+      "sha256": "0ace4288f7528e14771eef6f5eb6f68c0deb0bfa9d3293448f8f354975662a7b",
+      "bytes": 30954
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/teacher-thuy.html",
-      "sha256": "8d2617fa7b1e1d0fec239f8f85beefaf025acd04815dae872cdee94526c480f4",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/teacher-thuy.html",
+      "sha256": "cffd2f97978b63a986128d5758bc2771284f307601503d68c3e32009f0330c10",
       "bytes": 22998
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/teacher.css",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/teacher.css",
       "sha256": "7b77b955e7ef1ff80a38c8051e57a0f91c30afcf1101470e3d2978ec9b92d7d8",
       "bytes": 17515
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/teacher.html",
-      "sha256": "8d2617fa7b1e1d0fec239f8f85beefaf025acd04815dae872cdee94526c480f4",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/teacher.html",
+      "sha256": "cffd2f97978b63a986128d5758bc2771284f307601503d68c3e32009f0330c10",
       "bytes": 22998
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/teacher.js",
-      "sha256": "ad7292659eabb25bf9f52097fc09110e05db254cc8b723c666970b013613a9af",
-      "bytes": 152165
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/teacher.js",
+      "sha256": "98a30c442eb74bbf92f08c9d1a1079463e1fa625994ade10e5955d0267d08bc9",
+      "bytes": 155716
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/the24.css",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/the24.css",
       "sha256": "0143fd89b7dc440c58f14b783ba48b0c7c4ae8727b0e8e1a06b79698d9f39864",
       "bytes": 10193
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-live/assignment-management.js",
-      "sha256": "e59efee4aa926ff1dd9c8a9a0a7242b85e3f42b8ba8cb6d660bf554bcbeafa0c",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-live/assignment-management.js",
+      "sha256": "01235739de0e01d398a57252bef3635a9007a67c9fb1b2ad9debbdbbad8f86bb",
       "bytes": 10735
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-live/comparison-table.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-live/comparison-table.js",
       "sha256": "af1406fbe6a3b833dfd3a1c8b8f385aded03da0cfce233a404f97464d4527ec8",
       "bytes": 2844
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-live/course-skills.js",
-      "sha256": "3ce352eadb0bfa4bcd8ca0307d1ca1767a2fc28eb4dcda831d454cbe4c1f16e6",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-live/course-skills.js",
+      "sha256": "6125da1eb01fb347697a4894d478e3e9b584fb19c5fc1fb38610caf59c43b729",
       "bytes": 25530
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-live/feedback-policy.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-live/feedback-policy.js",
       "sha256": "c5f88916c4fc5d029df1194e51a7199c8894ae8c2fcaf8d02e0af80d0ec6e27d",
       "bytes": 630
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-live/keyword-selection.css",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-live/keyword-selection.css",
       "sha256": "50ed44d945b928b5165a37f573f772420275dcc8f3fd00a3a8bdbb2fbcb1c37b",
       "bytes": 805
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-live/keyword-selection.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-live/keyword-selection.js",
       "sha256": "3a2ff97ff006107540da66af203d1c324b1d7a27b0a5f3fe15f701037c055847",
       "bytes": 1839
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-live/learner-view.js",
-      "sha256": "b8d79ddf6da3b2ccc2e083c6e046629691c7097beb65070106f757b7878656a5",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-live/learner-view.js",
+      "sha256": "404db45435c367b077f11677fb4539c1063cdeedfc837c3c9b5095c63ab227d3",
       "bytes": 5216
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-live/part-feedback.js",
-      "sha256": "7cb49fe2bcd45d6014f9931876dffd54554a41a1c4d0c2d540d4305b04edb838",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-live/part-feedback.js",
+      "sha256": "0a7402a4acaa1ca054b14bc27f5529bb8554346417d397f01e1982b056dbb882",
       "bytes": 4162
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-live/question-analytics.js",
-      "sha256": "e86fafae0c1c207bca61d8ccdf4a8be3c2e79ea0e58dba1dd7ec778c8d22d72f",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-live/question-analytics.js",
+      "sha256": "eaebe0f13f1754a4dc193388be8aa3cc5e5b035d9b8502361239336e5ad927e5",
       "bytes": 9649
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-live/question-presentation.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-live/question-presentation.js",
       "sha256": "4339024041b8d1e047515527d85aac883e694d3a8ec4e4d46baec80a477267f1",
       "bytes": 1675
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-live/question-responses.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-live/question-responses.js",
       "sha256": "fb6836fecfa168cb50d188d1dfed5b1f869feab6a1eefc4e00f810f7eefda3f2",
       "bytes": 12872
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-live/question-review.css",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-live/question-review.css",
       "sha256": "33abd644e0da8788cc8e2a4492904c03ef6d157bb2bb4570271c09616d29c5fb",
       "bytes": 899
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-live/question-review.js",
-      "sha256": "8d5b20dd06904cc2792e33f7f8d3809a7b6cf2ff2f9127fe1aa4c0c6715d5993",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-live/question-review.js",
+      "sha256": "9ec10fe910a478c31781ee83223990c88f414e7def3cd612dc660964bffe9210",
       "bytes": 5485
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-live/revisions.css",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-live/revisions.css",
       "sha256": "e8c0392d613c6a80f0de1d4ea68bb6e71d5ec123e1e53a98cd252c750bc39e31",
       "bytes": 18452
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-live/student-skills-journey.js",
-      "sha256": "f1105cf048e3be8e50ed28708ecc4dc3b6cb1825f117082f698afb8431ed7b75",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-live/student-skills-journey.js",
+      "sha256": "cb4a5f11d43446723ad69d1d8acf3d97a433715840750ea77173ed3dba74aea7",
       "bytes": 3016
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-live/styles.css",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-live/styles.css",
       "sha256": "7eaf4eb9f6391356375838a356ab6efeb6c3e821457fea6b319c9f5d7d9aa023",
       "bytes": 48398
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-live/teacher-view.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-live/teacher-view.js",
       "sha256": "60e5f356b23c3f1638fc73066b6a4aec7c84891933df28439f3291ad87b17e17",
       "bytes": 17995
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-review/fonts.css",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-review/fonts.css",
       "sha256": "0291b696320fd3dc475150d931dc5be0cada3654a9e801c6fdf62d3946040ba5",
       "bytes": 1912
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-review/fonts/geologica-0.woff2",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-review/fonts/geologica-0.woff2",
       "sha256": "73249ccb96d45b9fb3cc3a5fb531b045e990d841216f63e63430ea920f686206",
       "bytes": 11488
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-review/fonts/geologica-1.woff2",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-review/fonts/geologica-1.woff2",
       "sha256": "a7dc739efa0c2d4066164b40b15276440978d8efb6003b5f10a6b9c3e5c1cd30",
       "bytes": 16428
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-review/fonts/geologica-2.woff2",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-review/fonts/geologica-2.woff2",
       "sha256": "bfdc6f24e4a293fcd4330a8d48d26c804e9aa7820fe9222183e9a76e0bea75dc",
       "bytes": 10928
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-review/fonts/geologica-3.woff2",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-review/fonts/geologica-3.woff2",
       "sha256": "7920935f257c10fa233ff9379a8072fb27b1216be7ffde3141f66262b4885b92",
       "bytes": 8328
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-review/fonts/geologica-4.woff2",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-review/fonts/geologica-4.woff2",
       "sha256": "85ea5e8563c66d7fc38c97e7fabf398643c719e76ce058704b3690317d6d0993",
       "bytes": 22404
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-review/fonts/geologica-5.woff2",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-review/fonts/geologica-5.woff2",
       "sha256": "b14f1edee95a57f8782d505232e54584c80c673acbd25a0e7c6366332977b47d",
       "bytes": 24944
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy-review/model.mjs",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy-review/model.mjs",
       "sha256": "8ff0bf40511ab5ac771946d5c297b2e006a3832bb55d24e800f3d5a6a4349e5d",
       "bytes": 15840
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/thuy.html",
-      "sha256": "6d9e10983f96e6fc05d8f8f4040a47f3f61431793a9be969382fcbb03272120d",
-      "bytes": 17505
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/thuy.html",
+      "sha256": "f571f058ac0a351a3f14e2da9e8ab2690461163fba31f1d0b8c7f9aec540fb1e",
+      "bytes": 17626
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/worksheet-preview.js",
-      "sha256": "f3e6184143233b747a6adfa2ad6fb55a57b48516687ae8ce207c687d6bdedd41",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/worksheet-preview.js",
+      "sha256": "88080d117c509496f06bedf7bcaa29d18a6471935679a0642b943699353a4f07",
       "bytes": 2247
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/progress-log/worksheet-question-views.js",
-      "sha256": "2f3d79b88fc0d6ad7da0c37ddb717c2fa670db299baeb84a0482fa3f90a298d3",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/progress-log/worksheet-question-views.js",
+      "sha256": "b76a28dfc793dac8fa53f7710ae4ed696d5720b30664aa5d6718f6e7286e8cbb",
       "bytes": 982
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/shared/course-student-identity.js",
-      "sha256": "ad46acbe2b1a472edf59e2019c4551b8043b3f869e8da33fbdd49cdd6f8a8ec0",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/shared/course-student-identity.js",
+      "sha256": "1be4add680cc7b8459570879d17939f1c0774e51ba0d9fb1f3d9fe0c2c2b12ca",
       "bytes": 5336
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/shared/izone-favicon.svg",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/shared/izone-favicon.svg",
       "sha256": "dccacd0f15fb7b10cb6a95f1ef91484bc6bca1fb9b0863a3382e0ac2e91f0df1",
       "bytes": 493695
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/shared/progress-log-test-slugs.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/shared/progress-log-test-slugs.js",
       "sha256": "7af0bbb4af00cebe086a7ffb9864a4db8c62c4c3b28f82c4f30624d66d285c88",
       "bytes": 234
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/shared/red-focus-glow.css",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/shared/red-focus-glow.css",
       "sha256": "92ec0173cb14704d3d2f3beafd12356ccc3e47ca5ff9fe13a1d4c3f6aba80438",
       "bytes": 781
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/shared/red-focus-glow.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/shared/red-focus-glow.js",
       "sha256": "21bdf68ed43d91865eb6116b03759741c54a88f2274d28e63754afc4dc34e50c",
       "bytes": 6676
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/shared/student-identity-client.js",
-      "sha256": "776e2e084087811877c82d758979ff1cb12a87dfd9030e735a8befb949d964e0",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/shared/student-identity-client.js",
+      "sha256": "d6e22ca276d3e52ae1efd7e39d06abfc238917307c4292d33b426695602d29d5",
       "bytes": 6326
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/shared/student-identity-migration.js",
-      "sha256": "db2bf41c2402e756549002645b3e04f496f4cc6d1aa452634ebd640dcb599f55",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/shared/student-identity-migration.js",
+      "sha256": "0b363ddd6fed2846f288f19635c84454d579516ea3e14724547107200addc5b5",
       "bytes": 5560
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/shared/student-identity.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/shared/student-identity.js",
       "sha256": "7ebfce327fae4c12fa8e6079605e49cf79987841dcff1786a5bb166a2addb625",
       "bytes": 7422
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/shared/student-memory.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/shared/student-memory.js",
       "sha256": "52001d6e855d0890c793443faced3c6d95482d4c4ec5561a6c8595f0ce4cec89",
       "bytes": 3693
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/shared/teacher-auth-state.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/shared/teacher-auth-state.js",
       "sha256": "940c025ca99faee0225cde8270cce0a7a4ceda2062e0fd8a31271c7dbae1f5c2",
       "bytes": 2147
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/shared/teacher-entry.css",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/shared/teacher-entry.css",
       "sha256": "c9231e0e3542f78c586b8f94f67cf08105b1ac8953ca64dc6cb8e7f8d1283604",
       "bytes": 1023
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/shared/teacher-login-preference.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/shared/teacher-login-preference.js",
       "sha256": "b6640ff8815415ba121acff2b7af6ac567b38f5c41633c2b8c715eeb3f031e4c",
       "bytes": 606
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/shared/teacher-session-client.js",
-      "sha256": "39575ed0d5cf924ab03de26613aa5b4e859c0e4915da5aad28e138c7a1724c1a",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/shared/teacher-session-client.js",
+      "sha256": "ef5764c5e5ad5b7b2325bfd0f31d655ff853118d73b24e4aac9e3e553ab8453e",
       "bytes": 2688
     },
     {
-      "path": "/izone-ai-team-pages/progress-log/releases/97ae836564c4e113/shared/teacher-single-sign-on.js",
+      "path": "/izone-ai-team-pages/progress-log/releases/0611cb544cc01531/shared/teacher-single-sign-on.js",
       "sha256": "245dc0f2eb5660c8aa73174b2c821b9234f20c59066ec6921ea2500d293e60da",
       "bytes": 9993
     }
