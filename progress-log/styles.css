@@ -113,6 +113,15 @@ select:focus, textarea:focus, input[type="text"]:focus { border-color: #dc7581; 
 .matching_heading_dropdown .heading-choice-preview,
 .matching_heading_dropdown .heading-feedback { grid-column: 1 / -1; }
 .matching-heading-select { min-width: 0; }
+.question.matching_heading_dropdown { container-type: inline-size; }
+.matching_heading_dropdown .question-content,
+.thuy-part-review article { min-width: 0; overflow-wrap: anywhere; }
+.thuy-part-review article .matching-heading-select { max-width: 100%; }
+.matching_heading_dropdown .heading-choice-preview { font-size: 0.875rem; color: var(--ink); }
+@container (max-width: 34rem) {
+  .matching_heading_dropdown .question-content { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .matching_heading_dropdown .matching-heading-select { width: 100%; max-width: 100%; padding-inline: 8px; font-size: 1rem; }
+}
 .answer-option-dropdown .question-content { grid-template-columns: minmax(0, 1fr); }
 .answer-option-dropdown .matching-heading-select { width: 100%; }
 .answer-dropdown-group { padding: 22px 31px; border-top: 1px solid #efede9; }
@@ -264,3 +273,9 @@ select:focus, textarea:focus, input[type="text"]:focus { border-color: #dc7581; 
 .docs-source-table tbody th { max-width: 180px; }
 .docs-source-table p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .progress-release-notice{position:fixed;bottom:16px;right:16px;z-index:5000;max-width:420px;padding:12px;background:#fff;border:1px solid #e2e7eb;border-radius:8px;box-shadow:0 2px 12px #17426622;display:flex;gap:12px;align-items:center;font-size:13px}
+
+.journey-history-group { display:grid; gap:8px; padding:12px; min-width:0; border:1px solid var(--line); border-radius:12px; }
+.journey-history-group[hidden],.journey-history-group > [hidden] { display:none; }
+.journey-history-group > h3 { margin:0; font-size:1rem; }
+.journey-history-group .studentSessionCard { width:100%; min-width:0; }
+.history-subject { display:block; margin-block:4px; white-space:normal; overflow-wrap:anywhere; }

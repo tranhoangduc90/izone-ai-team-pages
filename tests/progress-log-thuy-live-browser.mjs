@@ -38,8 +38,22 @@ test('Bản Thủy thật: gạch chân, bảng điền, nháp riêng, nộp đ�
   if(!u.pathname.startsWith('/api/learning/'))return route.continue();
   const path=u.pathname.slice('/api/learning'.length);requests.push({path,body});
   if(path==='/student/portal-classes')return send({ok:true,classes:[]});
+  if(path==='/assignments/status'){
+   assert.equal(body.publicToken,assignmentId);
+   return send({ok:true,assignment:{assignmentId,class:{id:'1294'},sessionNumber:11,definitionHash:'a'.repeat(64),
+    blockReleases:[block1,block2].map(blockId=>({blockId,status:'open'})),submissionWindow:window()}});
+  }
   if(path==='/assignments/open')return send({ok:true,assignment:{assignmentId,publicToken:assignmentId,class:{id:'1294',name:'IC2305'},courseCode:'56',sessionNumber:11,definition,definitionHash:'a'.repeat(64),roster:[person(A),person(B)],blockReleases:[{blockId:block1,status:'open'},{blockId:block2,status:'open'}],submissionWindow:window()}});
   if(path==='/student/course-journey'){if(journeyFailure==='denied')return send({ok:false,message:'Quyền đọc đã bị thu hồi'},403);if(journeyFailure)return send({ok:false,message:'Nguồn danh sách tạm lỗi'},503);return send({ok:true,journey:{student:person(body.studentRef),class:{classId:'1294',name:'IC2305'},summary:{totalSessions:11,submittedComplete:0,attendedSessions:0,availableReports:0},sessions:[{assignmentId,publicToken:assignmentId,sessionNumber:11,sessionDate:'2026-01-01',title:definition.title,assignmentStatus:'published',submissionWindow:window(),completeness:state(body.studentRef).final?'incomplete':null}],reports:[]}});}
+  if(path==='/student/submission-status'){
+   assert.equal(body.publicToken,assignmentId);
+   assert.equal(body.identityConfirmed,true);
+   assert.equal(body.sessionNumber,11);
+   assert.ok([A,B].includes(body.studentRef));
+   const s=state(body.studentRef);
+   return send({ok:true,status:{classId:'1294',assignmentId,sessionNumber:11,studentRef:body.studentRef,
+     submitted:s.final,active:!s.final&&requests.some(r=>r.path==='/attempts/start'&&r.body?.studentRef===body.studentRef)}});
+  }
   if(path==='/student/course-session-detail'){
    const s=state(body.studentRef);if(!s.final)return send({ok:false,error:'JOURNEY_SUBMISSION_NOT_READY',message:'Buổi này chưa có bài nộp cuối'},409);
    return send({ok:true,detail:{classId:'1294',sessionNumber:11,student:person(body.studentRef),submissionId:uid(40),definition,responses:s.draft,gradingItems:result(s).items.map(item=>item.itemVersionId===uid(90)?{...item,expectedAnswer:['Tham khảo sau khi mở lại','B',uid(99)]}:item),status:'incomplete'}});

@@ -51,6 +51,9 @@ for(const mode of ['one','multi','hidden','lost-receipt','reload','closed-after-
         body:`window.PROGRESS_LOG_CONFIG={API_BASE_URL:'https://ducizone.ddns.net/mapping-api',DEMO_MODE:${mode==='demo'}};`});
       if(!url.pathname.includes('/api/learning/'))return route.continue();
       calls.push(url.pathname);
+      if(url.pathname.endsWith('/assignments/status'))return json({assignment:{assignmentId:uid(300),
+        definitionHash:'a'.repeat(64),sessionNumber:7,class:{id:'-99'},
+        blockReleases:blocks.map(block=>({blockId:block.blockId,status:'open'}))}});
       if(url.pathname.endsWith('/assignments/open'))return json({assignment:{assignmentId:uid(300),publicToken:uid(300),
         sessionNumber:7,class:{id:'-99',name:'Lớp giả'},roster:[{studentRef:uid(400),name:'Học viên giả'}],
         definitionHash:'a'.repeat(64),definition:{title:'Phiếu kiểm luồng cuối',blocks},

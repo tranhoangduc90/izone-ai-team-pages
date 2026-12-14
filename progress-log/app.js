@@ -1,3 +1,4 @@
+import {historyCards,arrangeHistory,distinctWorksheets} from './session-history.js';
 import {beginScreen,entrySource} from './screen-timings.js';
 import {contentTitle,skillsLabel,sessionHeading,sessionState} from './session-presentation.js';
 import {openDraftRecovery,changedDraftResponses,applyDraftResponses} from './draft-recovery.js';
@@ -9,7 +10,7 @@ import {commentPanel,paintJourneyComments,createCommentPoller,bindDialogDismiss}
 import {observeSubmissionWindow, windowCanSubmit, submissionWindowMessage} from './submission-window.js?rev=20261130-portal-window-v1';
 import {createCourseStudentIdentity,requestMappingStudentIdentity} from '../shared/course-student-identity.js?v=20261018-identity-v1';
 import {legacyFeedbackForView} from './thuy-live/feedback-policy.js';
-import {assignmentAllowsEntry,createStudentSessionDashboard,dashboardSessionState,latestAssignedSession,preserveSessionComments,renderLatestSession,studentEntryState,visibleStudentSessions} from './student-session-dashboard.js?rev=20261104-the25-v1';
+import {assignmentAllowsEntry,createStudentSessionDashboard,dashboardSessionState,latestAssignedSession,preserveSessionComments,renderLatestSession,studentEntryState,studentHistoryRows,visibleStudentSessions} from './student-session-dashboard.js?rev=20261104-the25-v1';
 import {stampProgressStudent,markProgressLogout,progressPinWasLoggedOut,consumeProgressStudentHandoff} from './student-session-memory.js?rev=20261102-the24-v1';
 import {writingResultLink} from './student-test-results.js?rev=20261030-the22-23-v1';
 import {studentInstructions} from './student-instructions.js?rev=20261104-the25-v1';
@@ -1023,9 +1024,13 @@ function buildChoice(item, option, inputType, optionIndex) {
       }
       const selected = controls.filter(control => control.checked).map(control => control.value);
       const limit = item.interactionConfig?.maxSelections;
-      if (input.checked && item.kind !== 'survey' && Number.isInteger(limit) && selected.length > limit) {
+      const feedback = label.parentElement.querySelector('[data-selection-feedback]');
+      if (feedback) feedback.textContent = '';
+      if (input.checked && Number.isInteger(limit) && selected.length > limit) {
         input.checked = false;
-        setNotice(`Em chỉ được chọn tối đa ${limit} phương án. Hãy bỏ một phương án trước khi chọn thêm.`, 'error');
+        const message = `Em chỉ được chọn tối đa ${limit} phương án. Hãy bỏ một phương án trước khi chọn thêm.`;
+        if (feedback) feedback.textContent = message;
+        else setNotice(message, 'error');
         return;
       }
       recordResponse(item.itemVersionId, selected);
@@ -1295,6 +1300,8 @@ function buildQuestion(item) {
     select.value = String(responseFor(item) || '');
     const preview = document.createElement('p');
     preview.className = 'heading-choice-preview';
+    preview.id = label.id + '-choice';
+    select.setAttribute('aria-describedby',preview.id);
     const showSelection = () => {
       const selected = item.options.find(option => option.id === select.value);
       preview.textContent = selected ? dropdownOptionLabel(selected) : '';
@@ -1324,6 +1331,15 @@ function buildQuestion(item) {
       ? 'checkbox'
       : 'radio';
     choices.append(...item.options.map((option, index) => buildChoice(item, option, inputType, index)));
+    if (inputType === 'checkbox' && Number.isInteger(item.interactionConfig?.maxSelections)) {
+      const feedback = document.createElement('span');
+      feedback.dataset.selectionFeedback = '';
+      feedback.setAttribute('role', 'status');
+      feedback.setAttribute('aria-live', 'polite');
+      feedback.style.gridColumn = '1 / -1';
+      feedback.style.color = 'var(--error, #a01d2a)';
+      choices.append(feedback);
+    }
     content.append(choices);
   }
   return wrapper;
@@ -1439,6 +1455,11 @@ function showCheckpointFeedback(block) {
     const dropdown = question.querySelector('.matching-heading-select');
     if (dropdown) {
       dropdown.value = String(item.rawAnswer || '');
+      const summary = question.querySelector('.heading-choice-preview');
+      if (summary) {
+        summary.textContent = dropdown.value ? dropdown.selectedOptions[0]?.textContent || '' : '';
+        summary.hidden = !summary.textContent;
+      }
       const feedback = document.createElement('p');
       feedback.className = 'heading-feedback ' + (item.verdict === 'correct' ? 'is-correct' : 'is-incorrect');
       feedback.textContent = (item.verdict === 'correct' ? 'Em chọn đúng.' : 'Em chọn sai.')
@@ -1775,8 +1796,11 @@ function startIntegratedCalendar(owner,calendar){
     if(updated!==current)renderIntegratedJourney(updated);
   },
   onError(){
-    if(state.journeyData?.portalSchedule)
-      renderPortalCalendar(integratedCalendar,{...state.journeyData.portalSchedule,stale:true});
+    if(state.journeyData?.portalSchedule){
+      const calendar={...state.journeyData.portalSchedule,stale:true};
+      renderPortalCalendar(integratedCalendar,calendar);
+      if(!state.journeyData.portalSchedule.stale)renderIntegratedJourney(applyCalendarToJourney(state.journeyData,calendar));
+    }
   }
   });
   integratedCalendarWatcher.set(owner,calendar);
@@ -1785,7 +1809,7 @@ function renderIntegratedJourney(journey) {
   state.journeyData=journey;
   const now=Date.now(),history=journey.portalSchedule?journey.sessions.filter(session=>session.erpSessionId||session.assignmentId
     ||session.sessionKind==='test'||session.sessionComment||session.attendanceStatus||session.completeness):journey.sessions;
-  const visible=THUY_UI?visibleStudentSessions(history,now):history;
+  const {groups,items:visible}=historyCards(journey,THUY_UI?studentHistoryRows(history,now):history);
   const latest=THUY_UI?latestAssignedSession(visible,now):null;
   const activeSessionNumber=state.attempt||state.thuyReadOnly?state.assignment.sessionNumber:null;
   const statusFor=session=>THUY_UI?studentEntryState(session,now,!state.dashboardStale):dashboardSessionState(session,now);
@@ -1804,10 +1828,11 @@ function renderIntegratedJourney(journey) {
   elements.submittedCount.textContent = journey.summary.submittedComplete;
   elements.reportCount.textContent = journey.summary.availableReports;
   if(elements.journeyAssignedCount) {
-    elements.journeyAssignedCount.textContent=(journey.sessions||[]).filter(s=>s.assignmentId).length;
+    const sheets=distinctWorksheets(journey.sessions||[]);
+    elements.journeyAssignedCount.textContent=sheets.filter(s=>s.assignmentId).length;
     elements.journeyPlanCount.textContent='Trong kế hoạch '+journey.summary.totalSessions+' buổi';
-    elements.journeyCorrectCount.textContent=(journey.sessions||[]).reduce((n,s)=>n+(s.quizSummary?.correct||0),0);
-    elements.journeyIncorrectCount.textContent=(journey.sessions||[]).reduce((n,s)=>n+(s.quizSummary?.incorrect||0),0);
+    elements.journeyCorrectCount.textContent=sheets.reduce((n,s)=>n+(s.quizSummary?.correct||0),0);
+    elements.journeyIncorrectCount.textContent=sheets.reduce((n,s)=>n+(s.quizSummary?.incorrect||0),0);
     elements.journeyListTitle.textContent=THUY_UI?'Các buổi học':journey.summary.totalSessions+' buổi học, từng bước rõ ràng';
   }
   const owner=journey.class.classId+':'+journey.student.studentRef,keep=new Set();
@@ -1833,7 +1858,7 @@ function renderIntegratedJourney(journey) {
     if (completed) {item.type='button';item.addEventListener('click',()=>void openStudentJourneyDetail(session));}
     const heading = document.createElement('div'); heading.className='studentSessionTop';
     const displayNumber=session.portalSessionNumber??session.sessionNumber;
-    const number=session.scheduleStatus==='cancelled'?'Buổi đã nghỉ':THUY_UI?'Buổi '+displayNumber:'BUỔI '+String(displayNumber).padStart(2,'0');
+    const number=session.historyCaption|| (session.scheduleStatus==='cancelled'?'Buổi đã nghỉ':THUY_UI?'Buổi '+displayNumber:'BUỔI '+String(displayNumber).padStart(2,'0'));
     const date=/^\d{4}-\d{2}-\d{2}$/u.test(session.sessionDate||'')?session.sessionDate.split('-').reverse().join('/'):'Chưa xác nhận ngày';
     const time=session.sessionStartTime?.slice(0,5);
     heading.append(journeyText('b',number),journeyText('span',time?date+' · '+time:date));
@@ -1857,10 +1882,7 @@ function renderIntegratedJourney(journey) {
   });
   for(const [key,card]of integratedSessionCards)if(!keep.has(key)){card.element.remove();integratedSessionCards.delete(key);}
   if(!sessions.length)elements.journeySessions.replaceChildren(journeyText('p',THUY_UI?'Chưa có buổi học để hiển thị.':'Chưa có buổi học nào được ghi nhận.','muted'));
-  else {
-    for(const [index,card]of sessions.entries())if(elements.journeySessions.children[index]!==card)elements.journeySessions.insertBefore(card,elements.journeySessions.children[index]||null);
-    for(const extra of [...elements.journeySessions.children].slice(sessions.length))extra.remove();
-  }
+  else arrangeHistory(elements.journeySessions,groups,new Map(sessions.map(card=>[Number(card.dataset.sessionNumber),card])));
   paintJourneyComments(elements.journeyView,elements.journeySessions,visible,session=>void openStudentJourneyDetail(session),{showLatest:!THUY_UI});
   const reports = (journey.reports || []).map(report => {
     const item = document.createElement('article');
@@ -1922,11 +1944,11 @@ async function loadThuyStudentSkills(journey,{signal,current}){
     }
     if(!current())return;
     const person={...journey.student,externalTests:journey.externalTests||[],cells:journey.sessions.map(session=>({...session,status:session.completeness,testResult:session.testResult}))};
-  const overview={classId:journey.class.classId,sessions:journey.sessions,students:[person],coverage:journey.coverage};
+  const overview={classId:journey.class.classId,sessions:journey.sessions,portalSchedule:journey.portalSchedule,students:[person],coverage:journey.coverage};
     const forms=journey.sessions.map(session=>{
       const source=records.get(session.sessionNumber),detail=source?legacyFeedbackForView(source):null,definition=detail?.definition||{blocks:[]};
       const student={...journey.student,submissionId:detail?.submissionId,sessionComment:session.sessionComment,teacherSessionFeedback:session.teacherSessionFeedback||detail?.teacherSessionFeedback};
-      return {sessionNumber:session.sessionNumber,definition,dashboard:{students:[student]},live:{students:[{studentRef:person.studentRef,submissionId:detail?.submissionId,finalResponses:detail?.responses||{}}]}};
+      return {sessionNumber:session.sessionNumber,assignmentId:session.assignmentId,definition,dashboard:{students:[student]},live:{students:[{studentRef:person.studentRef,submissionId:detail?.submissionId,finalResponses:detail?.responses||{}}]}};
     });
     renderPersonSkillsForStudent(root,overview,forms,person);
     root.dataset.signature=signature;

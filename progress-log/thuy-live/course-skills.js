@@ -1,3 +1,4 @@
+import {historyGroups,historyLabel,historyMembers,historyCellLabel,distinctWorksheets} from '../session-history.js';
 // Chỉ dùng số câu tự báo hợp lệ của bài đã nhận và điểm Test có nguồn.
 // Các hàm thống kê dùng lại đúng quy tắc đã duyệt trong bản Thủy; không gọi AI hoặc sinh dữ liệu.
 import {practiceReport,priority,latestLessonFirst,speakingAnalytics,speakingSummary,publishedSourceFeedback} from '../thuy-review/model.mjs';
@@ -7,7 +8,12 @@ const skills={listening:'Listening',reading:'Reading',speaking:'Speaking',writin
 const node=(tag,text='',className='')=>{const element=document.createElement(tag);element.textContent=text;element.className=className;return element;};
 const percent=value=>Number.isFinite(value)?value.toLocaleString('vi-VN',{maximumFractionDigits:1})+'%':'Chưa có dữ liệu';
 const tests=['Mini Test','Term Test 1','Term Test 2'];
-const views=new WeakMap();
+const views=new WeakMap(),personViews=new WeakMap();
+const versionless=(key,value)=>['generatedAt','capturedAt','serverNow','observedAt','checkedAt','refreshInMs'].includes(key)?undefined:value;
+function displayNumber(course,number){
+ const slot=course.overview?.sessions?.find(s=>s.sessionNumber===number);
+ return slot?.scheduleStatus==='connected'&&slot.portalSessionNumber!=null?slot.portalSessionNumber:number;
+}
 export const teacherSkillPeople=root=>views.get(root)?.people||[];
 function portalSourceNote(people){
  const records=people.flatMap(testRecords).filter(r=>r.source==='erp_56_mini_test');if(!records.length)return null;
@@ -24,12 +30,13 @@ export function publishedSpeakingComments(course,studentRef){
 
 export function buildSkillCourse(overview,forms){
  const syllabus=new Map(overview.sessions.map(session=>[session.sessionNumber,session]));
- const sessions=forms.map(form=>{
+ const sessions=distinctWorksheets(forms).map(form=>{
   const slot=syllabus.get(form.sessionNumber);
+  const byStudent=new Map(form.live.students.map(student=>[student.studentRef,student]));
   return {number:form.sessionNumber,date:slot?.historicalSessionDate||slot?.sessionDate,
    startTime:slot?.historicalSessionStartTime||slot?.sessionStartTime,
    definition:form.definition,students:form.dashboard.students.map(person=>{
-   const live=form.live.students.find(s=>s.studentRef===person.studentRef),submissionId=live?.submissionId||person.submissionId;
+   const live=byStudent.get(person.studentRef),submissionId=live?.submissionId||person.submissionId;
    const detail={submissionId:submissionId||null,responses:submissionId?live?.finalResponses||{}:{}};
    return {...person,submitted:Boolean(submissionId),detail,publishedFeedback:publishedSourceFeedback(person),
     reports:Object.fromEntries(['listening','reading'].map(skill=>[skill,practiceReport(form.definition,detail,skill)]))};
@@ -38,7 +45,7 @@ export function buildSkillCourse(overview,forms){
  return {overview,sessions,people:overview.students};
 }
 export function skillReports(course,studentRef,skill){
- return course.sessions.flatMap(session=>{const value=session.students.find(s=>s.studentRef===studentRef)?.reports[skill];return value?[{...value,sessionNumber:session.number,date:session.date,startTime:session.startTime}]:[];});
+ return course.sessions.flatMap(session=>{const value=session.students.find(s=>s.studentRef===studentRef)?.reports[skill];return value?[{...value,sessionNumber:session.number,displayNumber:displayNumber(course,session.number),date:session.date,startTime:session.startTime}]:[];});
 }
 export function testRecords(person){
  return [...(person.externalTests||[]),...(person.cells||[]).flatMap(cell=>cell.testResult?[{...cell.testResult,sessionNumber:cell.sessionNumber}]:[])];
@@ -69,20 +76,22 @@ function explanation(){
 function chart(reports){
  const root=node('figure','','thuy-skill-chart');root.append(node('figcaption','Tỷ lệ đúng tự báo theo buổi'));
  if(!reports.length){root.append(node('p','Chưa có số tự báo hợp lệ.'));return root;}
- const ordered=[...reports].sort((a,b)=>latestLessonFirst(b,a)),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 460 140');svg.setAttribute('role','img');svg.setAttribute('aria-label',ordered.map(r=>`Buổi ${r.sessionNumber}: ${percent(r.percent)}`).join('; '));
+ const ordered=[...reports].sort((a,b)=>latestLessonFirst(b,a)),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 460 140');svg.setAttribute('role','img');svg.setAttribute('aria-label',ordered.map(r=>`Buổi ${r.displayNumber??r.sessionNumber}: ${percent(r.percent)}`).join('; '));
  const make=(tag,attrs)=>{const el=document.createElementNS(svg.namespaceURI,tag);for(const [key,value]of Object.entries(attrs))el.setAttribute(key,value);return el;};
  for(const value of [0,50,100]){const y=115-value;svg.append(make('line',{x1:30,x2:440,y1:y,y2:y,stroke:'#e2e7eb'}));const label=make('text',{x:0,y:y+4,'font-size':10,fill:'#586477'});label.textContent=String(value);svg.append(label);}
  const points=ordered.map((r,index)=>({x:40+index*390/Math.max(1,ordered.length-1),y:115-r.percent,report:r}));
  svg.append(make('polyline',{points:points.map(p=>p.x+','+p.y).join(' '),fill:'none',stroke:'#174266','stroke-width':2}));
- for(const point of points){const circle=make('circle',{cx:point.x,cy:point.y,r:4,fill:'#db0829'}),title=make('title',{});title.textContent=`Buổi ${point.report.sessionNumber}: ${percent(point.report.percent)}`;circle.append(title);svg.append(circle);const label=make('text',{x:point.x,y:135,'text-anchor':'middle','font-size':10,fill:'#586477'});label.textContent=String(point.report.sessionNumber);svg.append(label);}
+ for(const point of points){const circle=make('circle',{cx:point.x,cy:point.y,r:4,fill:'#db0829'}),title=make('title',{});title.textContent=`Buổi ${point.report.displayNumber??point.report.sessionNumber}: ${percent(point.report.percent)}`;circle.append(title);svg.append(circle);const label=make('text',{x:point.x,y:135,'text-anchor':'middle','font-size':10,fill:'#586477'});label.textContent=String(point.report.displayNumber??point.report.sessionNumber);svg.append(label);}
  root.append(svg);return root;
 }
 
 export function renderPersonSkills(root,course,person,{onOpen,history=true,studentView=false,teacherView=false,writingResultUrl}={}){
- if(!studentView){delete root.dataset.studentSkillsFingerprint;delete root.dataset.studentSkillsOwner;}
- const fingerprint=JSON.stringify({course,person,history,studentView,teacherView},(key,value)=>['generatedAt','capturedAt','serverNow','observedAt'].includes(key)?undefined:value);
+ if(!studentView){personViews.delete(root);delete root.dataset.studentSkillsOwner;}
+ const fingerprint=JSON.stringify({classId:course.overview.classId,coverage:course.overview.coverage,
+  calendar:course.overview.portalSchedule,slots:course.overview.sessions,person,history,studentView,teacherView,
+  reports:course.sessions.map(s=>[s.number,s.date,s.startTime,s.definition,s.students.find(p=>p.studentRef===person.studentRef)])},versionless);
  const previous=root.querySelector(':scope > .thuy-four-skills');
- if(studentView&&previous&&root.dataset.studentSkillsFingerprint===fingerprint)return;
+ if(studentView&&previous&&personViews.get(root)===fingerprint)return;
  const heading=node('h2',studentView&&!teacherView?'Tổng quan':'Tổng quan · '+person.name),grid=node('div','','thuy-four-skills');
  const allRecords=testRecords(person),records=studentTestRecords(allRecords);
  for(const skill of ['listening','reading']){const values=skillReports(course,person.studentRef,skill),summary=priority(values),card=node('section','','card');card.append(node('h3',skills[skill]),node('strong',percent(summary.average)));
@@ -102,12 +111,12 @@ export function renderPersonSkills(root,course,person,{onOpen,history=true,stude
   if(summary.flagged)card.append(node('p','Ưu tiên xem · TB ba buổi gần nhất '+percent(summary.recentAverage),'thuy-priority'));grid.append(card);}
  const speaking=speakingSummary(course.sessions,person.studentRef),speech=node('section','','card');speech.append(node('h3','Speaking'));
  if(studentView){
-  if(speaking.latest){const feedback=node('section','','thuy-skill-block');feedback.append(node('h4','Nhận xét của giảng viên'),node('small','Buổi '+speaking.latest.number),node('p',speaking.latest.text,'thuy-feedback-excerpt'),action('Xem thêm',()=>modal('Nhận xét Speaking · Buổi '+speaking.latest.number,node('p',speaking.latest.text)),'button text-button'));speech.append(feedback);}
+  if(speaking.latest){const feedback=node('section','','thuy-skill-block');feedback.append(node('h4','Nhận xét của giảng viên'),node('small','Buổi '+displayNumber(course,speaking.latest.number)),node('p',speaking.latest.text,'thuy-feedback-excerpt'),action('Xem thêm',()=>modal('Nhận xét Speaking · Buổi '+displayNumber(course,speaking.latest.number),node('p',speaking.latest.text)),'button text-button'));speech.append(feedback);}
   const self=node('section','','thuy-skill-block');self.append(node('h4','Tự nhận xét'));for(const group of speaking.frequencies)self.append(node('p',group.label));
   if(!speaking.frequencies.length)self.append(node('p','Chưa có tự nhận xét Speaking.','muted'));speech.append(self);
  }else{
   for(const group of speaking.frequencies)speech.append(node('p',`${group.label}: ${group.count} buổi`));if(!speaking.frequencies.length)speech.append(node('p','Chưa có phản hồi Speaking đã nộp.'));
-  if(speaking.latest)speech.append(action('Xem nhận xét',()=>modal('Nhận xét Speaking · Buổi '+speaking.latest.number,node('p',speaking.latest.text))));
+  if(speaking.latest)speech.append(action('Xem nhận xét',()=>modal('Nhận xét Speaking · Buổi '+displayNumber(course,speaking.latest.number),node('p',speaking.latest.text))));
  }grid.append(speech);
  const writing=node('section','','card');writing.append(node('h3','Writing'));
  if(studentView){
@@ -129,7 +138,7 @@ export function renderPersonSkills(root,course,person,{onOpen,history=true,stude
  if(studentView&&previous&&root.dataset.studentSkillsOwner===owner&&previous.children.length===grid.children.length){
   for(const [index,card]of [...grid.children].entries())if(previous.children[index].innerHTML!==card.innerHTML)previous.children[index].replaceWith(card);
  }else root.replaceChildren(heading,grid,...(studentView?[]:[explanation()]));
- if(studentView){root.dataset.studentSkillsFingerprint=fingerprint;root.dataset.studentSkillsOwner=owner;root.classList.add('thuy-student-skills');
+ if(studentView){personViews.set(root,fingerprint);root.dataset.studentSkillsOwner=owner;root.classList.add('thuy-student-skills');
   const stale=records.some(r=>r.sourceCoverage==='stale_snapshot'),unavailable=['testResults','portalTests'].some(k=>course.overview.coverage?.[k]==='temporarily_unavailable');
   let warning=root.querySelector(':scope > .thuy-test-warning');
   if(stale||unavailable){if(!warning){warning=node('p','','thuy-test-warning');warning.setAttribute('role','status');root.append(warning);}warning.textContent=stale?'Nguồn điểm tạm gián đoạn. Đang hiển thị dữ liệu đã đọc trước đó.':'Chưa tải đủ điểm Test. Em có thể thử lại.';}
@@ -137,28 +146,65 @@ export function renderPersonSkills(root,course,person,{onOpen,history=true,stude
  }
  const source=!studentView&&portalSourceNote([person]);if(source)heading.after(source);
  if(!history)return;
- const list=node('section','','thuy-skill-history');list.append(node('h3','Lịch sử buổi học'));
- for(const cell of person.cells||[]){const session=course.overview.sessions.find(s=>s.sessionNumber===cell.sessionNumber);list.append(action('Buổi '+cell.sessionNumber+' · '+(session?.sessionDate||'Chưa có ngày')+' · '+({complete:'Đã nộp',incomplete:'Đã nộp · còn câu trống',test_result:'Có kết quả Test',no_assignment:'Chưa có phiếu',not_submitted:'Chưa nộp'}[cell.status]||'Dữ liệu hiện có'),()=>onOpen?.(person.studentRef,cell.sessionNumber),'button text-button'));}
- const previousHistory=root.querySelector(':scope > .thuy-skill-history');if(previousHistory){if(previousHistory.innerHTML!==list.innerHTML)previousHistory.replaceWith(list);}else root.append(list);
+ const overview=course.overview;
+ const cells=new Map((person.cells||[]).map(cell=>[cell.sessionNumber,cell]));
+ const slots=(overview.sessions||[]).filter(row=>cells.has(row.sessionNumber));
+ const groups=historyGroups(overview,slots,person.studentRef);
+ const list=node('section','','thuy-skill-history');
+ const total=overview.totalSessions??overview.coverage?.plannedSessions;
+ list.append(node('h3','Lịch sử buổi học'),node('p',groups.length+' mục lịch sử'+(total?' · Kế hoạch '+total+' buổi':''),'muted'));
+ const labels={complete:'Đã nộp',incomplete:'Đã nộp · còn câu trống',test_result:'Có kết quả Test',test_pending:'Chờ điểm Test',
+  scheduled:'Sắp tới',no_assignment:'Chưa có phiếu',not_assigned:'Chưa được giao',not_submitted:'Chưa nộp',needs_review:'Cần đối chiếu'};
+ for(const group of groups){
+  const members=historyMembers(group,cells),multi=members.length>1;
+  const where=historyLabel(group)+' · '+(members[0].row.sessionDate||'Chưa có ngày');
+  const host=multi?node('section','','journey-history-group'):list;
+  if(multi){host.append(node('h4',where));list.append(host);}
+  for(const entry of members){
+   const {cell}=entry;
+   const flags=[labels[cell.status]||'Dữ liệu hiện có',cell.sessionComment&&'Có nhận xét',
+     (cell.hasOwnDraft||cell.hasLocalDraft)&&'Nháp riêng'].filter(Boolean).join(' · ');
+   const open=action((multi?historyCellLabel(entry):where)+' · '+flags,
+     ()=>onOpen?.(person.studentRef,cell.sessionNumber),'button text-button');
+   open.dataset.historySlot=String(cell.sessionNumber);host.append(open);
+  }
+ }
+ const old=root.querySelector(':scope > .thuy-skill-history');
+ if(!old)root.append(list);
+ else if(old.innerHTML!==list.innerHTML){
+   const active=old.contains(document.activeElement)?document.activeElement.dataset.historySlot:null;
+   const top=root.scrollTop;old.replaceWith(list);root.scrollTop=top;
+   if(active)list.querySelector('[data-history-slot="'+active+'"]')?.focus({preventScroll:true});
+ }
 }
 
 export function renderTeacherSkills(root,course,{onSummary,onOpen,onViewChange}){
  const previous=views.get(root),saved=previous?.classId===course.overview.classId?previous:{};
- const modelFingerprint=JSON.stringify(course,(key,value)=>['generatedAt','capturedAt','observedAt','serverNow'].includes(key)?undefined:value);
+ const modelFingerprint=JSON.stringify(course,versionless);
  if(root.childElementCount&&saved.modelFingerprint===modelFingerprint)return;
  let {skill='listening',query='',filter='all',order='name'}=saved;
- const paint=()=>{
+ const active=saved.modelFingerprint&&root.contains(document.activeElement)&&document.activeElement.matches('input[type=search]')?document.activeElement:null;
+ const selection=active&&[active.selectionStart,active.selectionEnd,active.selectionDirection];
+ // Giữ ô gõ và bộ gõ tiếng Việt trong lúc lọc. Dữ liệu tính lại khi đổi lớp hoặc nhận báo cáo mới.
+ const summaries=new Map();
+ let results;
+ const paint=(listOnly=false)=>{
   views.set(root,{classId:course.overview.classId,skill,query,filter,order,modelFingerprint});
-  const nav=node('nav','','thuy-skill-tabs');nav.setAttribute('aria-label','Bốn kỹ năng');for(const [key,label]of Object.entries(skills)){const button=action(label,()=>{skill=key;filter='all';order='name';paint();});button.setAttribute('aria-pressed',String(skill===key));nav.append(button);}
-  const toolbar=node('div','','thuy-roster-tools'),input=node('input');input.type='search';input.value=query;input.placeholder='Tìm học viên';input.setAttribute('aria-label','Tìm trong hành trình lớp');input.addEventListener('input',()=>{query=input.value;paint();const restored=root.querySelector('input');restored.focus();});
-  const select=node('select');select.setAttribute('aria-label','Lọc dữ liệu kỹ năng');for(const [id,label]of [['all','Tất cả học viên'],['data','Có dữ liệu'],['missing','Chưa có dữ liệu'],...(['listening','reading'].includes(skill)?[['priority','Ưu tiên xem']]:[])]){const option=node('option',label);option.value=id;select.append(option);}select.value=filter;select.addEventListener('change',()=>{filter=select.value;paint();});
   const writingTests=[1,2];
-  const sort=node('select');sort.setAttribute('aria-label','Sắp xếp kỹ năng');for(const [id,label]of [['name','Tên học viên'],...(['listening','reading'].includes(skill)?[['low','TB thấp lên trước'],['high','TB cao lên trước']]:skill==='writing'?writingTests.flatMap(index=>[['test-low-'+index,tests[index]+' ↑'],['test-high-'+index,tests[index]+' ↓']]):[])]){const option=node('option',label);option.value=id;sort.append(option);}sort.value=order;sort.addEventListener('change',()=>{order=sort.value;paint();});toolbar.append(input,select,sort);
-  const people=course.people.map(person=>{
+  let nav,toolbar;
+  if(!listOnly){
+  nav=node('nav','','thuy-skill-tabs');nav.setAttribute('aria-label','Bốn kỹ năng');for(const [key,label]of Object.entries(skills)){const button=action(label,()=>{skill=key;filter='all';order='name';paint();});button.setAttribute('aria-pressed',String(skill===key));nav.append(button);}
+  toolbar=node('div','','thuy-roster-tools');const input=node('input');input.type='search';input.value=query;input.placeholder='Tìm học viên';input.setAttribute('aria-label','Tìm trong hành trình lớp');input.addEventListener('input',()=>{query=input.value;paint(true);});
+  const select=node('select');select.setAttribute('aria-label','Lọc dữ liệu kỹ năng');for(const [id,label]of [['all','Tất cả học viên'],['data','Có dữ liệu'],['missing','Chưa có dữ liệu'],...(['listening','reading'].includes(skill)?[['priority','Ưu tiên xem']]:[])]){const option=node('option',label);option.value=id;select.append(option);}select.value=filter;select.addEventListener('change',()=>{filter=select.value;paint(true);});
+  const sort=node('select');sort.setAttribute('aria-label','Sắp xếp kỹ năng');for(const [id,label]of [['name','Tên học viên'],...(['listening','reading'].includes(skill)?[['low','TB thấp lên trước'],['high','TB cao lên trước']]:skill==='writing'?writingTests.flatMap(index=>[['test-low-'+index,tests[index]+' ↑'],['test-high-'+index,tests[index]+' ↓']]):[])]){const option=node('option',label);option.value=id;sort.append(option);}sort.value=order;sort.addEventListener('change',()=>{order=sort.value;paint(true);});toolbar.append(input,select,sort);
+  }
+  if(!summaries.has(skill))summaries.set(skill,course.people.map(person=>{
    const summary=priority(skillReports(course,person.studentRef,skill));
    const hasData=['listening','reading'].includes(skill)?summary.count>0:skill==='speaking'?speakingSummary(course.sessions,person.studentRef).frequencies.length>0||Boolean(speakingSummary(course.sessions,person.studentRef).latest):testRecords(person).some(r=>writingTests.includes(testIndex(r))&&(Number.isFinite(r.writing?.score)||[1,2].some(t=>Number.isFinite(r.writing?.tasks?.[t]?.score)||r.writing?.tasks?.[t]?.feedback?.trim())));
    return {person,summary,hasData};
-  }).filter(({person,summary,hasData})=>person.name.toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi'))&&(filter==='all'||filter==='priority'&&summary.flagged||filter==='data'&&hasData||filter==='missing'&&!hasData));
+  }));
+  const search=query.toLocaleLowerCase('vi');
+  const people=summaries.get(skill).filter(({person,summary,hasData})=>person.name.toLocaleLowerCase('vi').includes(search)&&(filter==='all'||filter==='priority'&&summary.flagged||filter==='data'&&hasData||filter==='missing'&&!hasData));
   people.sort((a,b)=>{if(order==='name')return (['listening','reading'].includes(skill)?Number(b.summary.flagged)-Number(a.summary.flagged)||Number(b.hasData)-Number(a.hasData):0)||a.person.name.localeCompare(b.person.name,'vi');const score=value=>order.startsWith('test-')?namedTest(value.person,Number(order.split('-').at(-1)))?.writing?.score:value.summary.average,aa=score(a),bb=score(b);return Number(!Number.isFinite(aa))-Number(!Number.isFinite(bb))||(Number.isFinite(aa)&&Number.isFinite(bb)?(aa-bb)*(order==='high'||order.startsWith('test-high')?-1:1):0)||a.person.name.localeCompare(b.person.name,'vi');});
   views.get(root).people=people.map(value=>value.person);
   const content=node('div'),table=node('table','','thuy-roster'),head=node('tr'),sessions=[...course.sessions].sort((a,b)=>a.number-b.number);
@@ -168,7 +214,7 @@ export function renderTeacherSkills(root,course,{onSummary,onOpen,onViewChange})
    if(skill==='writing')for(const i of writingTests){const cell=node('td');cell.append(writingFeedback(namedTest(person,i)));row.append(cell);}
    else if(skill==='speaking'){
     const value=speakingSummary(course.sessions,person.studentRef),comments=publishedSpeakingComments(course,person.studentRef),teacher=node('td'),self=node('td');
-    for(const comment of comments)teacher.append(node('p','Buổi '+comment.sessionNumber+': '+comment.text,'thuy-speaking-comment'));
+    for(const comment of comments)teacher.append(node('p','Buổi '+displayNumber(course,comment.sessionNumber)+': '+comment.text,'thuy-speaking-comment'));
     if(!comments.length)teacher.append(node('p','Chưa có nhận xét'));
     for(const group of [...value.frequencies].sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label,'vi')))self.append(node('p',group.label+' ('+group.count+')','thuy-speaking-self'));
     if(!value.frequencies.length)self.append(node('p','Chưa có phản hồi'));row.append(teacher,self);
@@ -185,6 +231,17 @@ export function renderTeacherSkills(root,course,{onSummary,onOpen,onViewChange})
    if(!counts.groups.length)chart.append(node('p','Chưa có phản hồi Speaking đã nộp.'));
    stats.append(node('small','Số lần chọn · Một học viên có thể có phản hồi ở nhiều buổi.'),chart);content.prepend(stats);
   }
-  root.replaceChildren(nav,toolbar,content,explanation());const source=portalSourceNote(course.people);if(source)toolbar.after(source);onViewChange?.();
+  if(listOnly)results.replaceWith(content);
+  else{
+   root.replaceChildren(nav,toolbar,content,explanation());
+   const source=portalSourceNote(course.people);if(source)toolbar.after(source);
+  }
+  results=content;
+  onViewChange?.();
  };paint();
+ if(selection){
+  const field=root.querySelector('.thuy-roster-tools input[type=search]');
+  field?.focus({preventScroll:true});
+  field?.setSelectionRange(...selection);
+ }
 }

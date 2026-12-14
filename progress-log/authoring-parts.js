@@ -6,14 +6,16 @@ export const PART_SKILLS=[['','Kỹ năng'],['general','Chung'],['listening','Li
 export function partAllows(kind,type){return PART_TYPES[kind]?.some(([id])=>id===type||id==='short_answer'&&type==='gapfill')||false;}
 export function selectedLimit(item,key,kind){
   if(item.layoutType!=='multiple_choice_cards')return;
-  if(kind==='survey')delete item.interactionConfig.maxSelections;
-  else item.interactionConfig.maxSelections=Math.max(1,key?.expectedOptionIds?.length||1);
+  if(kind!=='survey')item.interactionConfig.maxSelections=Math.max(1,key?.expectedOptionIds?.length||1);
 }
 export function preparePartItem(item,kind){
   item.kind=kind;
   item.skillCodes=[];
   if(['choice_cards','multiple_choice_cards','matching_heading_dropdown'].includes(item.layoutType))item.options=Array.from({length:item.layoutType==='multiple_choice_cards'?5:4},()=>({id:crypto.randomUUID(),label:''}));
-  if(kind==='survey'){item.graderType='none';item.maxScore=0;}
+  if(kind==='survey'){
+    item.graderType='none';item.maxScore=0;
+    if(item.layoutType==='multiple_choice_cards')delete item.interactionConfig.maxSelections;
+  }
   selectedLimit(item,null,kind);return item;
 }
 export function missingSkills(definition){return definition.blocks.flatMap(b=>b.items).filter(i=>!i.skillCodes?.length).map(i=>i.position);}

@@ -173,8 +173,11 @@ test('Live: 14 → 15 bài cập nhật trong panel, giữ nháp/câu chọn; L�
 });
 
 // Ngân sách bao trùm khởi động/dọn Chrome; deadline đọc 15s và cửa sổ phục hồi 5s bên dưới giữ nguyên.
-for(const mode of ['truncated','html'])test(`Phản hồi 200 lỗi ${mode}: giữ số cũ/nháp và tự đọc lại, không báo mã 200`,{timeout:90000},async()=>{
+// Lab giữ HTTP/SSE nội bộ ngay cả khi máy báo mất mạng. Kiểm cả hai trạng thái,
+// cố định biến đầu vào để không phụ thuộc thiết bị đang chạy Chromium.
+for(const online of [true,false])for(const mode of ['truncated','html'])test(`Phản hồi 200 lỗi ${mode}, mạng=${online}: giữ số cũ/nháp và tự đọc lại, không báo mã 200`,{timeout:90000},async()=>{
   const f=await fixture();try{
+    await f.page.addInitScript(value=>Object.defineProperty(navigator,'onLine',{get:()=>value}),online);
     await f.page.goto(f.origin+'/progress-log/teacher.html#assignment='+assignmentId);
     await f.page.locator('.thuy-roster tbody tr').first().waitFor();
     await f.page.locator('[data-thuy-mode=results]').click();
@@ -184,7 +187,7 @@ for(const mode of ['truncated','html'])test(`Phản hồi 200 lỗi ${mode}: gi�
     const comment=f.page.locator('#draftDialog .session-comment-editor textarea');
     await comment.fill('Nháp giữ qua lần đọc gián đoạn');
     f.breakNextRead(mode);f.advance(15);
-    await until(async()=>(await f.page.locator('#teacherConnectionStatus').getAttribute('data-state'))==='partial','Không thấy lỗi body bị đứt');
+    await until(async()=>(await f.page.locator('#teacherConnectionStatus').getAttribute('data-state'))===(online?'partial':'offline'),'Không thấy lỗi body bị đứt');
     assert.match(await f.page.locator('#questionAnalytics').textContent(),/2\/14 sai/,'Chưa được áp dụng số liệu từ body lỗi');
     assert.doesNotMatch(await f.page.locator('#teacherConnectionStatus').getAttribute('title'),/mã 200/,'HTTP thành công không phải nguyên nhân đọc thất bại');
     await until(async()=>(await f.page.locator('#questionAnalytics').textContent()).includes('2/15 sai'),'Không tự đọc lại sau lỗi body trong khi SSE vẫn mở',5000);

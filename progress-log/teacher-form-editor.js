@@ -1,6 +1,7 @@
 /* Nhận lớp, phiếu nguồn và API của phiên giảng viên. Soạn đúng 8 dạng đang dùng,
  * lưu nháp ở máy chủ, đối chiếu khi xung đột, xem thử tách biệt rồi duyệt/phát hành.
  * Đáp án chỉ giữ trong bộ nhớ tab; lỗi mạng giữ phần đang soạn và không báo đã lưu. */
+import {checkedImport, renderSelectionRules, removeOptionWarning, sameDraftContent, selectionSummary} from './selection-authoring.js';
 import {createFormLibrary} from './teacher-form-library.js?rev=20261130-personal-drafts-v1';
 import {bindDialogDismiss} from './session-comments.js';
 import {openWorksheetPreview} from './worksheet-preview.js?rev=20261030-personal-assign-v1';
@@ -22,7 +23,6 @@ export const EDITOR_TYPES=[['reflection','Câu trả lời mở'],['mcq','Chọn
 
 const uuid=()=>crypto.randomUUID();
 const clone=value=>structuredClone(value);
-const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
 function el(tag,text,attributes={}) {
   const node=document.createElement(tag);if(text!==undefined)node.textContent=text;
   Object.assign(node,attributes);return node;
@@ -97,7 +97,7 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
     if(focus)requestAnimationFrame(()=>{const select=editor.querySelector('select[aria-invalid=true]');select?.focus({preventScroll:true});select?.scrollIntoView({block:'center'});});
     const error=Error('Chọn kỹ năng ở câu được đánh dấu.');error.editorValidation=true;throw error;
   }
-  function removeItemKeys(id){for(const name of ['items','explanations','referenceAnswers','referenceAnswersBySlot','authoringState','savedExerciseKeys','importReviews','importSources'])delete draft.gradingKey[name]?.[id];}
+  function removeItemKeys(id){for(const name of ['items','explanations','referenceAnswers','referenceAnswersBySlot','authoringState','savedExerciseKeys','importReviews','importSources','selectionSources'])delete draft.gradingKey[name]?.[id];}
   function checkAnswerRows(){const first=draft&&incompleteAnswerRows(draft.gradingKey)[0];if(!first)return;
     requestAnimationFrame(()=>{const input=editor.querySelector('[data-answer-row="'+first.rowId+'"]');input?.focus();input?.setAttribute('aria-invalid','true');const error=input?.parentElement.querySelector('.thuy-answer-error');if(error)error.hidden=false;});
     throw Error('Câu '+draft.definition.blocks.flatMap(b=>b.items).find(i=>i.itemVersionId===first.itemId)?.position+': hãy nhập đáp án hoặc bỏ ô đáp án còn trống.');
@@ -142,7 +142,8 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
     }
     if(!pending.length){reviewSummary.textContent='';return;}
     const {item}=pending[0],saved=!reviewMode&&draft.id&&!dirty&&!saveFailed;
-    const status=(saved?'Đã lưu nháp. ':'')+'Còn '+pending.length+' câu cần xác nhận đáp án trước khi duyệt, xuất bản hoặc giao.';
+    const what=pending.some(({item})=>draft.gradingKey.importReviews[item.itemVersionId].selectionReview)?'quy tắc lựa chọn hoặc đáp án':'đáp án';
+    const status=(saved?'Đã lưu nháp. ':'')+'Còn '+pending.length+' câu cần xác nhận '+what+' trước khi duyệt, xuất bản hoặc giao.';
     const label=reviewJumpLabel(pending[0]);
     if(reviewSummary.textContent!==status)reviewSummary.textContent=status;
     if(jumpToReview.textContent!==label)jumpToReview.textContent=label;
@@ -170,7 +171,7 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
     }
     if(draft?.scope==='izone')paintActions();
     const ids=new Set(draft?.definition.blocks.flatMap(b=>b.items).map(i=>i.itemVersionId)||[]);
-    for(const name of ['importReviews','importSources'])if(draft?.gradingKey[name])for(const id of Object.keys(draft.gradingKey[name]))if(!ids.has(id))delete draft.gradingKey[name][id];
+    for(const name of ['importReviews','importSources','selectionSources'])if(draft?.gradingKey[name])for(const id of Object.keys(draft.gradingKey[name]))if(!ids.has(id))delete draft.gradingKey[name][id];
     if(libraryEnabled){clearTimeout(autosaveTimer);const current=generation;autosaveTimer=setTimeout(()=>{
       if(current!==generation||busy||!dirty||!draft||reviewMode||draft.status==='published')return;
       void run(()=>save({background:true}),{background:true});
@@ -247,6 +248,21 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
     })));}
   }
   function statusLabel(value) {return {draft:'Đang soạn',pending_review:'Chờ duyệt',approved:'Đã duyệt',published:'Đã phát hành'}[value]||value;}
+  async function updateDraft(id,revision,local,operationId){
+    const path='/teacher/form-drafts/'+id;
+    try{
+      return await request(path,{method:'PUT',body:{...local,expectedRevision:revision,selectionVersion:1,...(operationId?{operationId}:{})}});
+    }catch(error){
+      if(error.status && error.status<500 && error.status!==409)throw error;
+      // Đọc lại sau mất hồi đáp. Không gửi lại lệnh tạo đề và không ghi đè một revision khác.
+      let readBack;
+      try{readBack=(await request(path)).draft;}catch{throw error;}
+      if(readBack?.id===id && readBack.revision===revision+1 && sameDraftContent(local,readBack))
+        return {draft:readBack};
+      if(readBack && readBack.revision!==revision)error.status=409;
+      throw error;
+    }
+  }
   async function save(options={}) {
     if(!draft||reviewMode||draft.status==='published')return;
     if(draft.scope==='izone'&&!draft.definition.courseCode){
@@ -257,13 +273,13 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
     const local=payload(),current=generation;
     try {
       let result;
-      if(draft.id)result=await request('/teacher/form-drafts/'+draft.id,{method:'PUT',body:{...local,expectedRevision:draft.revision}});
+      if(draft.id)result=await updateDraft(draft.id,draft.revision,local,options.operationId);
       else{
         // Khi mất phản hồi tạo nháp, gửi lại đúng gói cũ; phần gõ thêm được lưu sau bằng revision vừa nhận.
         pendingCreate??={...clone(local),...(['izone','personal'].includes(draft.scope)?{scope:draft.scope}:{classId:draft.classId}),operationId:uuid()};const operation=pendingCreate;
         result=await request('/teacher/form-drafts',{method:'POST',body:operation});if(current!==generation)return;
         if(JSON.stringify([operation.definition,operation.gradingKey,operation.sessionNumber])!==JSON.stringify([local.definition,local.gradingKey,local.sessionNumber]))
-          result=await request('/teacher/form-drafts/'+result.draft.id,{method:'PUT',body:{...local,expectedRevision:result.draft.revision}});
+          result=await updateDraft(result.draft.id,result.draft.revision,local,options.operationId);
       }
       if(current!==generation)return;
       pendingCreate=null;
@@ -415,11 +431,15 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
   function paintLegacyItem(parent,item,block,readonly) {
     const card=el('fieldset',undefined,{className:'editor-item',disabled:readonly});card.append(el('legend',`Câu ${item.position} · ${EDITOR_TYPES.find(([id])=>id===editorType(item))?.[1]||'Dạng không hỗ trợ'}`));
     const importReview=draft.gradingKey.importReviews?.[item.itemVersionId];if(importReview)card.append(importReviewCard(importReview,{item,gradingKey:draft.gradingKey,readonly,onChange:()=>{markDirty();paint();}}));
+    card.dataset.question=item.itemVersionId;
+    let refreshRules;
     if(libraryEnabled&&editorType(item)==='conditional_explanation'){
       card.append(el('p','Ô giải thích phụ thuộc vào phương án của câu cha.'));
       const change=button('Tách thành câu điền từ',()=>askQuestionTypeChange(item,'conditional_explanation',change),readonly);
       card.append(change);paintQuestionUndo(card,item,readonly);
     }else field(card,'Dạng bài',editorType(item),type=>{
+      if(editorType(item)==='multi' && (item.interactionConfig.maxSelections||item.interactionConfig.exclusiveOptionId)
+        && !window.confirm('Đổi dạng sẽ bỏ quy tắc chọn hiện tại. Bạn muốn đổi dạng câu này?')){paint();return;}
       const next=newEditorItem(type,item.position);next.itemVersionId=item.itemVersionId;next.itemFamilyId=item.itemFamilyId;next.prompt=item.prompt;next.helpText=item.helpText;
       for(const key of Object.keys(item))delete item[key];Object.assign(item,next);
       delete draft.gradingKey.items[item.itemVersionId];delete draft.gradingKey.referenceAnswers?.[item.itemVersionId];delete draft.gradingKey.explanations?.[item.itemVersionId];paint();
@@ -440,7 +460,8 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
     }else if(item.options.length){
       const options=el('div');card.append(options);options.append(el('h4','Phương án'));
       for(const option of item.options){const row=el('div',undefined,{className:'field-grid'});
-        field(row,'Mã phương án',option.id,value=>{option.id=value;});field(row,'Nội dung phương án',option.label,value=>{option.label=value;});
+        field(row,'Mã phương án',option.id,value=>{option.id=value;refreshRules?.();},{disabled:editorType(item)==='multi'});
+        field(row,'Nội dung phương án',option.label,value=>{option.label=value;refreshRules?.();});
         row.append(addButton('Thêm ô giải thích cho phương án này',()=>{
           if(draft.definition.blocks.flatMap(value=>value.items).some(value=>value.interactionConfig.visibleWhenItemVersionId===item.itemVersionId
             &&value.interactionConfig.visibleWhenValue===option.id)){notice('Phương án này đã có ô giải thích.');return;}
@@ -449,12 +470,20 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
           if(item.interactionType==='multi_choice_group'){child.interactionType='long_text';child.layoutType='inline_option_text';}
           block.items.splice(block.items.indexOf(item)+1,0,child);resequence();markDirty();paint();
         },readonly||draft.definition.blocks.flatMap(value=>value.items).length>=100));
-        row.append(removeButton('Bỏ phương án',()=>{item.options=item.options.filter(o=>o!==option);markDirty();paint();},readonly||item.options.length<=2));options.append(row);}
-      options.append(addButton('Thêm phương án',()=>{item.options.push({id:'option-'+(item.options.length+1),label:'Phương án mới'});markDirty();paint();},readonly||item.options.length>=40));
+        row.append(removeButton('Bỏ phương án',()=>{const warning=removeOptionWarning(item,option);if(warning){notice(warning);return;}
+          if(draft.definition.blocks.some(b=>b.items.some(i=>i.interactionConfig.visibleWhenItemVersionId===item.itemVersionId&&i.interactionConfig.visibleWhenValue===option.id))){notice('Phương án có ô giải thích. Đổi quan hệ trước khi bỏ.');return;}
+          item.options=item.options.filter(o=>o!==option);markDirty();paint();},readonly||item.options.length<=2));options.append(row);}
+      options.append(addButton('Thêm phương án',()=>{item.options.push({id:uuid(),label:'Phương án mới'});markDirty();paint();},readonly||item.options.length>=40));
     }
     const config=item.interactionConfig,type=editorType(item);
     if(type==='reflection')field(card,'Gợi ý trả lời (học viên bấm để xem khi làm)',config.hintText||'',value=>{if(value.trim())config.hintText=value;else delete config.hintText;},{kind:'textarea'});
     if(type==='multi'){
+      field(card,'Chế độ câu hỏi',item.graderType==='none'?'survey':'exercise',value=>{
+        changeQuestionKind(item,draft.gradingKey,value,'multi');paint();
+      },{options:[['exercise','Bài tập'],['survey','Khảo sát']]});
+      if(item.graderType==='none')refreshRules=renderSelectionRules(card,item,field,readonly);
+    }
+    if(type==='multi'&&item.graderType!=='none'){
       field(card,'Số lựa chọn tối đa',config.maxSelections,value=>{config.maxSelections=value;},{kind:'number',min:1,max:Math.min(10,item.options.length)});
       card.append(el('p','Đánh dấu các đáp án đúng. Học viên sẽ dùng ô vuông để chọn nhiều.'));
       for(const option of item.options)field(card,'Đáp án đúng · '+option.id+' · '+option.label,draft.gradingKey.items[item.itemVersionId]?.expectedOptionIds.includes(option.id),checked=>{
@@ -533,7 +562,7 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
   // Không chuyển qua mô hình demo, vì chuyển đổi có thể làm mất dạng câu hoặc ID nguồn cũ.
   const thuyNames={mcq:'Trắc nghiệm',multi:'Chọn nhiều đáp án',short_answer:'Điền từ',dropdown:'Danh sách xổ xuống',reflection:'Trả lời mở',matching:'Nối cặp',self_reported_score:'Ghi số câu đúng',keyword_selection:'Gạch chân từ khóa'};
   const questionUndo=new WeakMap();
-  const questionPrivateFields=['items','referenceAnswers','referenceAnswersBySlot','savedExerciseKeys','authoringState','importReviews'];
+  const questionPrivateFields=['items','referenceAnswers','referenceAnswersBySlot','savedExerciseKeys','authoringState','importReviews','selectionSources'];
   function questionSnapshot(item){
     const id=item.itemVersionId,key=draft.gradingKey;
     return {item:clone(item),entries:questionPrivateFields.map(field=>[field,clone(key[field]?.[id])])};
@@ -695,6 +724,9 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
     else field(card,'Nội dung câu hỏi',item.prompt,value=>{item.prompt=value;},{kind:'textarea'});
     if(['mcq','multi','dropdown','speaking_checklist'].includes(type)){
       const objective=['exact_option','exact_option_set'].includes(item.graderType);
+      const refreshRules=type==='multi'&&!objective?renderSelectionRules(card,item,field,readonly):null;
+      const gradedSummary=type==='multi'&&objective?el('p',selectionSummary(item)):null;
+      if(gradedSummary)card.append(gradedSummary);
       const answerLabel=el('p',objective?'Các lựa chọn · Đánh dấu đáp án đúng':'Các lựa chọn',{className:'thuy-editor-options-label'});answerLabel.dataset.validationField='answer';card.append(answerLabel);
       for(const [j,option]of item.options.entries()){
         const row=el('div',undefined,{className:'thuy-editor-option'}),single=['mcq','dropdown'].includes(type),checked=single?draft.gradingKey.items[item.itemVersionId]?.expectedOptionId===option.id:draft.gradingKey.items[item.itemVersionId]?.expectedOptionIds?.includes(option.id);
@@ -705,16 +737,17 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
             if(exclusive===option.id)selected.clear();else if(exclusive)selected.delete(exclusive);
             selected.add(option.id);
           }else selected.delete(option.id);if(selected.size)draft.gradingKey.items[item.itemVersionId]={graderType:'exact_option_set',expectedOptionIds:[...selected]};else delete draft.gradingKey.items[item.itemVersionId];}
-          selectedLimit(item,draft.gradingKey.items[item.itemVersionId],kind);markDirty();
+          selectedLimit(item,draft.gradingKey.items[item.itemVersionId],kind);if(gradedSummary)gradedSummary.textContent=selectionSummary(item);markDirty();
           if(config.exclusiveOptionId&&!single){
             const ids=draft.gradingKey.items[item.itemVersionId]?.expectedOptionIds||[];
             const controls=[...card.querySelectorAll('[data-answer-control]')];
             controls.forEach((control,index)=>{control.checked=ids.includes(item.options[index].id);});
           }
         });row.append(input);}else row.append(el('span',String.fromCharCode(65+j)));
-        const text=el('input',undefined,{type:'text',value:option.label,placeholder:'Phương án '+(j+1)});text.className='thuy-option-content';text.dataset.option=option.id;text.setAttribute('aria-label','Lựa chọn '+String.fromCharCode(65+j)+' câu '+item.position);text.addEventListener('input',()=>{option.label=text.value;markDirty();});row.append(text,removeButton('×',()=>{
+        const text=el('input',undefined,{type:'text',value:option.label,placeholder:'Phương án '+(j+1)});text.className='thuy-option-content';text.dataset.option=option.id;text.setAttribute('aria-label','Lựa chọn '+String.fromCharCode(65+j)+' câu '+item.position);text.addEventListener('input',()=>{option.label=text.value;refreshRules?.();markDirty();});row.append(text,removeButton('×',()=>{
           if(draft.definition.blocks.flatMap(b=>b.items).some(i=>i.interactionConfig.visibleWhenItemVersionId===item.itemVersionId&&i.interactionConfig.visibleWhenValue===option.id)){notice('Phương án có ô giải thích. Đổi quan hệ trước khi bỏ.');return;}
-          item.options.splice(j,1);if(config.exclusiveOptionId===option.id)delete config.exclusiveOptionId;const key=draft.gradingKey.items[item.itemVersionId];if(key?.expectedOptionId===option.id)delete draft.gradingKey.items[item.itemVersionId];if(key?.expectedOptionIds){key.expectedOptionIds=key.expectedOptionIds.filter(id=>id!==option.id);if(!key.expectedOptionIds.length)delete draft.gradingKey.items[item.itemVersionId];}selectedLimit(item,draft.gradingKey.items[item.itemVersionId],kind);markDirty();paint();
+          const warning=removeOptionWarning(item,option);if(warning){notice(warning);return;}
+          item.options.splice(j,1);const key=draft.gradingKey.items[item.itemVersionId];if(key?.expectedOptionId===option.id)delete draft.gradingKey.items[item.itemVersionId];if(key?.expectedOptionIds){key.expectedOptionIds=key.expectedOptionIds.filter(id=>id!==option.id);if(!key.expectedOptionIds.length)delete draft.gradingKey.items[item.itemVersionId];}selectedLimit(item,draft.gradingKey.items[item.itemVersionId],kind);markDirty();paint();
         },readonly||item.options.length<=2,'Xóa phương án '+String.fromCharCode(65+j)+' câu '+item.position));card.append(row);
       }
       card.append(addButton('+ Thêm lựa chọn',()=>{item.options.push({id:uuid(),label:''});markDirty();paint();},readonly||item.options.length>=40));
@@ -857,40 +890,55 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
       void run(async current=>{
         try{
           const raw=input.value;importText=raw;if(!raw.trim()||raw.length>60000)throw Error('Dán từ 1 đến 60.000 ký tự để AI nhận dạng; nội dung dài hơn hãy chia thành các lượt nhỏ.');
-          if(aiApplied?.text===raw&&aiApplied.draftId===draft.id)throw Error('Nội dung này đã được thêm vào phiếu. Kiểm các câu trong bộ soạn trước khi nhập tiếp.');
-          if(dirty||!draft.id)await save();if(current!==generation||!dialog.open)return;
-          const before=draft,id=draft.id,revision=draft.revision,targetId=importTargetBlockId;
-          const {preview}=await requestAiImport(id,raw,revision);
-          if(current!==generation||!dialog.open||draft!==before||draft.id!==id||draft.revision!==revision)return;
-          if(!preview?.payload||preview.baseRevision!==revision||(preview.errors||[]).length)throw Error((preview?.errors||[]).map(e=>e.message).join(' ')||'Kết quả chưa hợp lệ; bản nháp chưa thay đổi.');
-          const next=clone(preview.payload),existing=new Map(draft.definition.blocks.flatMap(b=>b.items).map(i=>[i.itemVersionId,i])),nextItems=next.definition.blocks.flatMap(b=>b.items);
-          if([...existing].some(([key,item])=>JSON.stringify(canonical(nextItems.find(i=>i.itemVersionId===key)))!==JSON.stringify(canonical(item))))throw Error('Kết quả làm đổi câu đã có; giữ nguyên nháp để đối chiếu.');
-          const added=nextItems.filter(i=>!existing.has(i.itemVersionId)),target=next.definition.blocks.find(b=>b.blockId===targetId);
-          if(!target||!added.length||new Set(nextItems.map(i=>i.itemVersionId)).size!==nextItems.length)throw Error('Phần nhận hoặc định danh câu chưa khớp; chưa thêm câu nào.');
-          for(const block of next.definition.blocks)block.items=block.items.filter(i=>existing.has(i.itemVersionId));
-          for(const item of added){if(!['exercise','survey'].includes(item.kind))throw Error('AI chưa xác định Bài tập/Khảo sát cho từng câu; chưa thêm câu nào.');if(!item.skillCodes?.length)item.skillCodes=['general'];}
-          target.items.push(...added);const oldBlocks=new Set(draft.definition.blocks.map(b=>b.blockId));next.definition.blocks=next.definition.blocks.filter(b=>oldBlocks.has(b.blockId));
-          draft.definition=next.definition;draft.gradingKey=next.gradingKey;resequence();dirty=true;applied=true;aiApplied={text:raw,draftId:id};aiPopupOpen=false;paint();
+          const targetId=importTargetBlockId;
+          if(aiApplied?.text===raw&&aiApplied.draftId===draft.id&&aiApplied.targetId===targetId)
+            throw Error('Nội dung này đã được thêm vào phần này. Kiểm các câu trong bộ soạn trước khi nhập tiếp.');
+          if(dirty||!draft.id)await save();
+          if(current!==generation||!dialog.open||aiView!==dialog||targetId!==importTargetBlockId)return;
+          const before=draft,id=draft.id,revision=draft.revision,operationId=uuid();
+          const part=before.definition.blocks.find(b=>b.blockId===targetId);
+          if(!part)throw Error('Phần nhận không còn trong nháp.');
+          const capacity=Math.min(40-part.items.length,100-before.definition.blocks.flatMap(b=>b.items).length);
+          if(capacity<1)throw Error('Phần này đã đầy. Mỗi phần có tối đa 40 câu và mỗi phiếu có tối đa 100 câu.');
+          const {preview}=await requestAiImport(id,raw,revision,operationId,targetId);
+          if(current!==generation||!dialog.open||aiView!==dialog||targetId!==importTargetBlockId||draft!==before||draft.id!==id||draft.revision!==revision)return;
+          const {next,added}=checkedImport(draft,preview,{targetId,operationId});
+          draft.definition=next.definition;draft.gradingKey=next.gradingKey;resequence();dirty=true;applied=true;
+          aiApplied={text:raw,draftId:id,targetId,operationId};aiPopupOpen=false;paint();
+          const pending=added.filter(item=>next.gradingKey.importReviews?.[item.itemVersionId]).length;
           status.textContent='Đã thêm '+added.length+' câu. Đang lưu nháp…';
           const warning=(preview.warnings||[]).join('\n'),remaining=preview.unmappedText?.trim();
-          details.replaceChildren();if(warning)details.append(el('p',warning,{className:'notice error'}));
+          details.replaceChildren();
+          for(const item of added)details.append(el('p','Câu '+item.position+' · '+selectionSummary(item)));
+          if(warning)details.append(el('p',warning,{className:'notice error'}));
           if(remaining){details.append(el('h3','Nội dung nguồn chưa được chuyển'),el('pre',remaining));}
-          await save();
-          const message='Đã thêm và lưu '+added.length+' câu trong phiếu.'+(remaining?' Còn nội dung chưa chuyển; hãy đối chiếu phần bên dưới.':'')+(warning?' Kiểm các cảnh báo ở từng câu trước khi xuất bản.':'');
-          status.textContent=message;notice(message);if(!remaining&&!warning)dialog.close();
+          await save({operationId});
+          if(current!==generation||draft?.id!==id)return;
+          const message='Đã thêm và lưu '+added.length+' câu trong phiếu.'+(pending?' Còn '+pending+' câu cần đối chiếu.':'')+
+            (remaining?' Còn nội dung chưa chuyển. Hãy đối chiếu phần bên dưới.':'')+(warning?' Kiểm các cảnh báo ở từng câu trước khi xuất bản.':'');
+          status.textContent=message;notice(message);if(!remaining&&!warning&&!pending)dialog.close();
         }catch(error){status.textContent=(applied?'Các câu đã được giữ trong nháp. Chưa lưu được: ':'Chưa tạo được: ')+error.message;
-          if(applied){const retry=button('Thử lưu nháp',()=>void run(async()=>{await save();status.textContent='Đã lưu các câu vừa tạo. Bạn có thể đóng để kiểm nội dung.';retry.remove();}));details.append(retry);}
+          if(applied&&!conflict){
+            const token=aiApplied;
+            const retry=button('Thử lưu nháp',()=>void run(async()=>{
+              if(token!==aiApplied||token.draftId!==draft?.id||conflict)throw Error('Mở đúng nháp và kiểm tra phiên bản trước khi lưu.');
+              if(dirty)await save({operationId:token.operationId});
+              status.textContent='Đã lưu các câu vừa tạo. Bạn có thể đóng để kiểm nội dung.';retry.remove();
+            }));details.append(retry);
+          }
           throw error;
         }
       }).finally(()=>{running=false;input.disabled=false;create.disabled=applied;});
     });
     create.classList.add('primary');input.addEventListener('input',()=>{importText=input.value;});
-    body.append(el('p','Dán câu hỏi, các phương án và đáp án rõ ràng. Có thể dán nhiều bài cùng lúc'),input,create,status,details);
+    const part=draft.definition.blocks.find(b=>b.blockId===importTargetBlockId);
+    const free=Math.min(100-draft.definition.blocks.flatMap(b=>b.items).length,40-(part?.items.length||0));
+    body.append(el('p','Dán câu hỏi, các phương án, quy tắc chọn và đáp án nếu có. Phần này còn chỗ cho '+free+' câu.'),input,create,status,details);
     dialog.append(head,body);document.body.append(dialog);aiView=dialog;bindDialogDismiss(dialog);
     dialog.addEventListener('close',()=>{importText=input.value;aiPopupOpen=false;if(aiView===dialog)aiView=null;dialog.remove();editor.querySelector('[data-ai-target-block="'+importTargetBlockId+'"]')?.focus({preventScroll:true});},{once:true});dialog.showModal();
   }
-  async function requestAiImport(id,text,revision){
-    try{return await request('/teacher/form-drafts/'+id+'/ai-import-preview',{method:'POST',body:{text,expectedRevision:revision},timeoutMs:300000});}
+  async function requestAiImport(id,text,revision,operationId,targetBlockId){
+    try{return await request('/teacher/form-drafts/'+id+'/ai-import-preview',{method:'POST',body:{text,expectedRevision:revision,operationId,selectionVersion:1,...(targetBlockId?{targetBlockId}:{})},timeoutMs:300000});}
     catch(error){
       if(error.name==='AbortError'||error.name==='TimeoutError')throw Error('Đã hết thời gian chờ AI. Nội dung nguồn và nháp được giữ nguyên; bạn có thể thử lại hoặc chia nội dung thành lượt nhỏ.');
       if(error.name==='TypeError')throw Error('Không kết nối được máy chủ. Nội dung nguồn và nháp được giữ nguyên; hãy kiểm tra kết nối mạng rồi bấm Tạo bài để thử lại.');
@@ -941,15 +989,11 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
     })),button('Tạo bài tập bằng AI',()=>void run(async current=>{
       const raw=text.value;importText=raw;if(!raw.trim()||raw.length>60000)throw new Error('Dán từ 1 đến 60.000 ký tự để AI nhận dạng; nội dung dài hơn hãy chia thành các lượt nhỏ.');
       if(dirty)await save();notice('AI đang nhận dạng nội dung. Chưa thêm câu hoặc phát hành phiếu…');
-      const reply=await requestAiImport(draft.id,raw,draft.revision);
-      if(current!==generation)return;importPreview=reply.preview;
-      if(libraryEnabled&&importTargetBlockId&&importPreview.payload){
-        const existing=new Set(draft.definition.blocks.flatMap(b=>b.items).map(i=>i.itemVersionId)),blockIds=new Set(draft.definition.blocks.map(b=>b.blockId)),blocks=importPreview.payload.definition.blocks,target=blocks.find(b=>b.blockId===importTargetBlockId);
-        if(!target)throw Error('Phần nhận câu đã thay đổi. Mở lại AI từ đúng phần.');
-        const added=blocks.flatMap(b=>b.items).filter(i=>!existing.has(i.itemVersionId));for(const item of added)item.kind??=item.graderType==='none'?'survey':'exercise';
-        for(const block of blocks)block.items=block.items.filter(i=>existing.has(i.itemVersionId));target.items.push(...added);
-        importPreview.payload.definition.blocks=blocks.filter(b=>blockIds.has(b.blockId)||b.items.length);importPreview.payload.definition.blocks.flatMap(b=>b.items).forEach((item,index)=>{item.position=index+1;});
-      }
+      const before=draft,revision=draft.revision,operationId=uuid(),targetId=libraryEnabled?importTargetBlockId:undefined;
+      const reply=await requestAiImport(draft.id,raw,revision,operationId,targetId);
+      if(current!==generation||draft!==before||draft.revision!==revision||text.value!==raw)return;
+      const {next,added}=checkedImport(draft,reply.preview,{targetId,operationId});
+      importPreview={...reply.preview,payload:next,operationId,summaries:added.map(i=>'Câu '+i.position+' · '+selectionSummary(i))};
       importOpen=true;paint();notice('AI đã tạo bản đề xuất. Đối chiếu nguồn, đáp án và phần chưa nhận dạng trước khi thêm.');
     })),el('p','Với AI: dán nguyên đề có sẵn, không cần chia cột. AI không tự soạn câu mới, đoán đáp án hoặc giao bài. Với CSV: dùng Xem trước lô câu hỏi.'),result);
     if(libraryEnabled)for(const control of section.querySelectorAll('button'))if(control.textContent==='Tạo bài tập bằng AI')control.hidden=true;
@@ -957,6 +1001,7 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
       if(importPreview.source)result.append(el('p','Nguồn: '+importPreview.source.title+' · Đọc cấu trúc Docs, chưa gọi AI · Key chưa được tự động duyệt.'));
       if(importPreview.coverage){const c=importPreview.coverage;result.append(el('p',`Đã chuyển ${c.convertedQuestions}/${c.sourceQuestions} câu nguồn thành ${c.generatedControls} trường nhập. `+
         (c.deferredQuestions?`Còn ${c.deferredQuestions} câu CHƯA CHUYỂN, cần xử lý riêng; không được coi là đã nhập đủ.`:'Không có câu nguồn bị bỏ khỏi đề xuất.'),{className:c.deferredQuestions?'notice error':'notice',role:c.deferredQuestions?'alert':'status'}));}
+      for(const summary of importPreview.summaries||[])result.append(el('p',summary));
       for(const row of importPreview.rows||[])if(row.keyStatus&&row.keyStatus!=='not_required')result.append(importReviewCard(row));
       for(const warning of importPreview.warnings||[])result.append(el('p',warning,{className:'notice error'}));
       if(importPreview.unmappedText){const remaining=el('details');remaining.append(el('summary','Nội dung nguồn chưa được chuyển — cần đối chiếu'),el('pre',importPreview.unmappedText));result.append(remaining);}
@@ -964,13 +1009,13 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
       for(const error of importPreview.errors)result.append(el('p',`Dòng ${error.line}: ${error.message}`,{className:'notice error'}));
       result.append(addButton(importPreview.coverage?.deferredQuestions?'Xác nhận thêm các câu đã chuyển vào nháp':'Xác nhận thêm lô này vào nháp',()=>void run(async()=>{
         if(!importPreview?.payload||importPreview.baseRevision!==draft.revision)throw new Error('Lô nhập đã cũ. Hãy xem trước lại.');
-        const deferred=importPreview.coverage?.deferredQuestions||0;
+        const deferred=importPreview.coverage?.deferredQuestions||0,operationId=importPreview.operationId;
         const existing=new Set(draft.definition.blocks.flatMap(block=>block.items).map(item=>item.itemVersionId));
         draft.definition=clone(importPreview.payload.definition);draft.gradingKey=clone(importPreview.payload.gradingKey);
         if(libraryEnabled)for(const block of draft.definition.blocks)for(const item of block.items)if(!existing.has(item.itemVersionId)){
           const kind=item.graderType==='none'?'survey':'exercise',type=editorType(item);if(PART_TYPES[kind].some(([code])=>code===type||code==='short_answer'&&type==='gapfill'))item.kind??=kind;
         }
-        dirty=true;aiPopupOpen=false;paint();await save();
+        importPreview=null;dirty=true;aiPopupOpen=false;paint();await save({operationId});
         notice(deferred?`Đã thêm các câu đã chuyển vào nháp. Còn ${deferred} câu cần xử lý riêng; phiếu lớp chưa thay đổi.`:'Đã thêm cả lô vào nháp; phiếu lớp chưa thay đổi.');
       }),Boolean(importPreview.errors.length)||!importPreview.payload));
     }
