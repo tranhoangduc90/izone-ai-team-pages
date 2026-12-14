@@ -1,0 +1,17 @@
+/* The sticky footer in the shared layout can hide the last lines of this full essay. */
+#app .student-layout.living-alone .editor-card .editor-bottom {
+  position: static;
+  margin-top: .75rem;
+}
+#app .student-layout.living-alone .editor-card .writing-area {
+  text-align: start;
+  line-height: 1.7;
+  scroll-margin-block: 24px;
+}
+#app .student-layout.living-alone .editor-card p[lang="en"] { text-align: start; }
+@media (max-width: 720px) {
+  #app .student-layout.living-alone .editor-card .writing-area {
+    font-size: 16px;
+    min-height: 22rem;
+  }
+}

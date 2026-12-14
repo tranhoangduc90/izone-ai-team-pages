@@ -5,7 +5,7 @@ import { IzoneLogo } from './izone-logo.tsx';
 import { WritingResultPanes } from './writing-result-panes.tsx';
 import { WritingReview } from './writing-review.tsx';
 
-function ResultPage({roundOne, prompt, learner, nextHref, switchAccount}) {
+function ResultPage({roundOne, prompt, learner, nextHref, switchAccount, practiceLabel}) {
   const [details, setDetails] = useState(true);
   const [dark, setDark] = useState(false);
   const grade = roundOne.score?.writingGrade;
@@ -43,7 +43,7 @@ function ResultPage({roundOne, prompt, learner, nextHref, switchAccount}) {
             </button>}
             <div className="flex flex-col gap-1">
               <h1 className="text-2xl font-semibold leading-8 text-assessment-heading">{details ? 'Kết quả Writing' : 'Kết quả bài thi'}</h1>
-              <p className="text-sm text-muted-foreground">Writing thực chiến 01 · Lớp IC2304</p>
+              <p className="text-sm text-muted-foreground">{practiceLabel || 'Writing thực chiến 01'}</p>
               <p className="flex flex-wrap items-center gap-x-2 text-sm">
                 {learner && <span className="font-medium">{learner}</span>}
                 <button type="button" className="font-medium text-assessment-emphasis hover:underline" onClick={switchAccount}>{learner ? 'Đổi người học' : 'Đăng xuất'}</button>

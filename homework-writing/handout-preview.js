@@ -21,7 +21,7 @@ export function setupHandoutPreview(root,{assignment,person,initialMode='handout
   handout.classList.toggle('handout-lesson5',lesson5);
   if(revisitOutline){
     const button=document.createElement('button');
-    button.type='button';button.textContent='Về Handout Lesson '+guidedWritingLessonNumber(assignment);
+    button.type='button';button.textContent=assignment.experience==='writing-practice-q25'?'Chỉnh sửa dàn ý':'Về Handout Lesson '+guidedWritingLessonNumber(assignment);
     handout.querySelector('.handout-actions').prepend(button);
     button.onclick=async()=>{
       button.disabled=true;
@@ -44,6 +44,7 @@ export function setupHandoutPreview(root,{assignment,person,initialMode='handout
       if(lesson5&&shownOutline&&result.status!=='ready')throw Error(result.message||'Chưa tải được dàn ý mới.');
       const snapshot=result.readMode==='snapshot';
       const retained=result.readMode==='confirmed-outline';
+      handout.querySelector('#reload-handout').hidden=retained&&assignment.experience==='writing-practice-q25'&&Boolean(revisitOutline);
       handout.querySelector('#reload-handout').textContent=retained?'Thử lại kết nối':snapshot?'Xem lại bản đã lấy':'Tải lại handout';
       status.textContent=retained?'Đang xem dàn ý đã xác nhận':result.readAt ? (snapshot?'Bản đọc K67 lúc ':'Đã đọc bản mới nhất · ')+new Date(result.readAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
       const scroll=side.scrollTop;

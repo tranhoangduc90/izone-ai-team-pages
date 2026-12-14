@@ -1,5 +1,5 @@
-const template = traffic => `<div class="login-layout hw-student-entry">
-  <div class="login-intro"><p class="hw-login-lesson">Homework Lesson ${traffic ? 11 : 3}</p><h1>${traffic ? 'Giảm ùn tắc giao thông' : 'Fast Food · Viết mở bài'}</h1><p>${traffic ? 'Chốt ý và viết cả bài.' : 'Chốt dàn ý rồi viết phần mở bài.'}</p></div>
+const template = (traffic, practice) => `<div class="login-layout hw-student-entry">
+  <div class="login-intro"><p class="hw-login-lesson">${practice ? (practice === '02' ? 'Writing thực chiến 02 · Living Alone' : 'Writing thực chiến 01') : 'Homework Lesson ' + (traffic ? 11 : 3)}</p><h1>${practice ? 'IELTS Writing Task 2' : traffic ? 'Giảm ùn tắc giao thông' : 'Fast Food · Viết mở bài'}</h1><p>${practice ? ('Lượt 1 · Tự viết trong ' + (practice === '02' ? '45' : '40') + ' phút. Lượt 2 · Viết lại có hướng dẫn.') : traffic ? 'Chốt ý và viết cả bài.' : 'Chốt dàn ý rồi viết phần mở bài.'}</p></div>
   <section class="card login-card" aria-labelledby="hw-student-title">
     <h2 id="hw-student-title">Bạn học lớp nào?</h2>
     <p class="hw-login-subtitle">Chọn đúng lớp và tên trước khi bắt đầu.</p>
@@ -26,8 +26,8 @@ const template = traffic => `<div class="login-layout hw-student-entry">
   </section>
 </div>`;
 
-export function mountStudentEntry(root, { personal, compact = false, traffic = false, preselectVerifiedProfile = false, rememberedDifferent, onTeacher, onChange, onChoose }) {
-  root.innerHTML = template(traffic);
+export function mountStudentEntry(root, { personal, compact = false, traffic = false, practice = null, preselectVerifiedProfile = false, rememberedDifferent, onTeacher, onChange, onChoose }) {
+  root.innerHTML = template(traffic, practice);
   const find = id => root.querySelector('#' + id);
   if (compact) {
     const form = root.querySelector('.login-card');
