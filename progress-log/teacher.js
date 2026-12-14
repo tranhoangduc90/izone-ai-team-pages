@@ -114,7 +114,10 @@ const thuyLayout=THUY_UI?mountThuyTeacherLayout(elements,{onMode:showThuyMode,on
   if(state.activePanel==='create'&&['dashboard','overview'].includes(state.classPanel))switchPanel(state.classPanel,{returning:true});else showClassPortal();
 },onClass:classId=>{
   selectThuyClass(classId);
-  if(!elements.overviewPanel.hidden)void loadCourseOverview();else void loadDashboard();
+  if (!elements.overviewPanel.hidden) {
+    void loadCourseOverview();
+    void loadJourneyPlan();
+  } else void loadDashboard();
 }}):null;
 document.body.classList.remove('progress-starting');
 const connectionHost=document.getElementById('teacherConnectionStatus');
@@ -1898,10 +1901,19 @@ function renderJourneyPlan(plan) {
 
 async function loadJourneyPlan({ force = false } = {}) {
   const assignmentId = currentJourneyContext();
-  if (!assignmentId || (state.journeyPlanDirty && !force
-    && state.journeyPlanAssignmentId === assignmentId)) return;
+  if (!assignmentId) {
+    ++state.journeyPlanGeneration;
+    elements.journeyPlanForm.hidden = true;
+    return;
+  }
+  if (state.journeyPlanDirty && !force && !elements.journeyPlanForm.hidden
+    && state.journeyPlanAssignmentId === assignmentId) return;
   if(state.journeyPlan&&state.journeyPlanDirty)cacheJourneyPlanDraft();
   const generation = ++state.journeyPlanGeneration;
+  if (state.journeyPlanAssignmentId !== assignmentId) {
+    elements.journeyPlanConflict.hidden = true;
+    elements.journeyPlanTests.setCustomValidity?.('');
+  }
   const classId=assignmentId.startsWith('class:')?assignmentId.slice(6):String(state.assignments.find(row=>row.assignment_id===assignmentId)?.class_id||'');
   if(!canManageClass(classId)){
     elements.journeyPlanForm.hidden=true;
