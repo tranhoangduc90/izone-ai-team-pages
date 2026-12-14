@@ -250,6 +250,11 @@ export function createSpeakingIdentity({ apiBase, identityBase, assignmentCode, 
           ? `Bài của lớp ${code}. Chọn đúng tên của bạn để làm bài trong file Homework này.`
           : `Bài của ${roster.get(next.selectedStudentRef)} · ${code}. Nếu không phải bạn, hãy mở link Homework của mình.`;
       }
+      if (form && !selfMatchForm) {
+        $('assignment-context').textContent = `Bài của lớp ${code}. Chọn tên thông thường không ghép tài khoản Google.`;
+        message('Chưa thể xác nhận tài khoản cho bài này. Em hãy báo giáo viên kiểm tra email Classroom và tên trong lớp. Chỉ chọn tên của mình.', 'error');
+        return;
+      }
       message(roster.size ? `Đã tải ${roster.size} học viên của lớp ${code}.${next.assignmentStatus === 'closed' ? ' Homework đã đóng. Chỉ học viên đã nộp bài mới có thể vào luyện thêm.' : useDocument(code) ? ' Bài sẽ được ghi vào đúng file Homework của link này.' : ''}` : 'Lớp này chưa có học viên hợp lệ để mở bài.');
     } catch (error) {
       if (current !== revision || error.name === 'AbortError') return;

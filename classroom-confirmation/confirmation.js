@@ -69,9 +69,13 @@ try {
   offer=await request('form');
   if(offer.state==='linked') navigate(offer.entryUrl);
   else if(offer.state==='choose'&&Array.isArray(offer.students)) {
-    $('status').textContent=offer.students.length?`Lớp ${offer.classCode}`:'Bạn có thể chọn tên từ danh sách lớp.';
+    const blocked=['NO_ELIGIBLE_PROFILE','TOO_MANY_PROFILES'].includes(offer.reason);
+    $('status').textContent=offer.students.length?`Lớp ${offer.classCode}`:
+      blocked?`Chưa thể xác nhận tài khoản ở lớp ${offer.classCode}. Em hãy báo giáo viên kiểm tra email Classroom và tên trong lớp. Đừng chọn tên người khác.`:
+        'Bạn có thể chọn tên từ danh sách lớp.';
     const fallback=$('fallback');
     fallback.hidden=false;
+    if(blocked)fallback.textContent='Quay về danh sách lớp (không ghép tài khoản)';
     fallback.href='#';
     fallback.addEventListener('click',event=>{event.preventDefault();if(!busy)navigate(offer.fallbackUrl);});
     if(offer.students.length) {
