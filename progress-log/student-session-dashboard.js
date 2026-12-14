@@ -1,3 +1,4 @@
+import {historyCards,arrangeHistory} from './session-history.js';
 import {scheduleWindowLabel} from './submission-window.js?rev=20261130-portal-window-v1';
 import {contentTitle,sessionState,startsAt,vietnamDate} from './session-presentation.js';
 import {commentPanel,node} from './session-comments.js';
@@ -8,6 +9,11 @@ export function visibleStudentSessions(sessions,now=Date.now()){
   return sessions.filter(s=>s.assignmentId&&s.attemptStatus!=='not_assigned'&&(
     startsAt(s.sessionDate)!==null&&s.sessionDate<=today
     ||s.portalSessionNumber===null&&['complete','incomplete'].includes(s.completeness)));
+}
+export function studentHistoryRows(sessions,now=Date.now()){
+  const visible=new Set(visibleStudentSessions(sessions,now));
+  return sessions.filter(row=>visible.has(row)||row.testResult||row.sessionComment?.visibility==='visible'
+    ||['complete','incomplete'].includes(row.completeness));
 }
 export function latestAssignedSession(sessions,now=Date.now()){
   const visible=visibleStudentSessions(sessions,now).filter(s=>startsAt(s.sessionDate)!==null&&s.scheduleStatus!=='cancelled');
@@ -97,7 +103,7 @@ export function createStudentSessionDashboard({before,after,onOpen,onJourney,onR
   function card(session,currentId,state){
     const box=node('article','','studentSessionCard session-'+state.kind);box.dataset.sessionNumber=String(session.sessionNumber);
     const top=node('div','','studentSessionTop'),date=startsAt(session.sessionDate)!==null?session.sessionDate.split('-').reverse().join('/'):'Chưa xác nhận ngày';
-    const label=session.scheduleStatus==='cancelled'?'Buổi đã nghỉ':'BUỔI '+String(session.portalSessionNumber??session.sessionNumber).padStart(2,'0');
+    const label=session.historyCaption||(session.scheduleStatus==='cancelled'?'Buổi đã nghỉ':'BUỔI '+String(session.portalSessionNumber??session.sessionNumber).padStart(2,'0'));
     const time=session.sessionStartTime?.slice(0,5);
     top.append(node('b',label),node('span',time?date+' · '+time:date));
     box.append(top,node('h3',contentTitle(session,{title:session.assignmentId||session.sessionKind==='test'?session.title:''})),node('p',state.label));
@@ -113,18 +119,17 @@ export function createStudentSessionDashboard({before,after,onOpen,onJourney,onR
     error(message){status.textContent='Chưa tải được danh sách: '+message;retry.hidden=false;},
     render(journey,{currentId,now=Date.now(),showLatest=false,available=true}={}){
       const key=journey.class.classId+':'+journey.student.studentRef;if(owner!==key){this.clear();owner=key;}
-      const sessions=visibleStudentSessions(journey.sessions||[],now).sort((a,b)=>Number(a.sessionNumber)-Number(b.sessionNumber));
+      const {groups,items:sessions}=historyCards(journey,visibleStudentSessions(journey.sessions||[],now));
       empty.hidden=Boolean(sessions.length);retry.hidden=true;status.textContent='';
       renderLatestSession(latestHost,sessions,{now,onOpen,available,show:showLatest});
       const keep=new Set();
       for(const session of sessions){
         const state=studentEntryState(session,now,available);
-        const id=String(session.sessionNumber)+':'+session.assignmentId,sig=signature(session)+':'+JSON.stringify(state)+':'+currentId;keep.add(id);
+        const id=String(session.sessionNumber)+':'+session.assignmentId,sig=signature(session)+(session.historyCaption||'')+':'+JSON.stringify(state)+':'+currentId;keep.add(id);
         let record=cards.get(id);if(!record||record.signature!==sig){const element=card(session,currentId,state);if(record)record.element.replaceWith(element);record={element,signature:sig};cards.set(id,record);}
       }
       for(const [id,record]of cards)if(!keep.has(id)){record.element.remove();cards.delete(id);}
-      const ordered=sessions.map(s=>cards.get(String(s.sessionNumber)+':'+s.assignmentId).element);
-      for(let i=0;i<ordered.length;i++)if(list.children[i]!==ordered[i])list.insertBefore(ordered[i],list.children[i]||null);
+      arrangeHistory(list,groups,new Map(sessions.map(s=>[s.sessionNumber,cards.get(String(s.sessionNumber)+':'+s.assignmentId).element])));
     }
   };
 }

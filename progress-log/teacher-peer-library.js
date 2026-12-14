@@ -89,7 +89,7 @@ function worksheet(definition){
   return body;
 }
 
-export function createTeacherPeerLibrary({request,getCourse,onRevoked,openDraft}){
+export function createTeacherPeerLibrary({request,getCourse,onRevoked,openDraft,onCount=()=>{}}){
   const host=node('div','','thuy-peer-library');
   const bar=node('div','','thuy-peer-filters'),buttons=node('div','','thuy-peer-courses');
   buttons.setAttribute('aria-label','Lọc theo khóa');
@@ -128,22 +128,28 @@ export function createTeacherPeerLibrary({request,getCourse,onRevoked,openDraft}
     const qs=new URLSearchParams({offset:String(offset)});
     if(course)qs.set('courseCode',course);
     if(owner.value)qs.set('ownerId',owner.value);
-    if(search.value.trim())qs.set('query',search.value.trim());
+    const query=search.value.trim().replace(/\s+/gu,' ');
+    if(query)qs.set('query',query);
     rows.replaceChildren();
     status.textContent='Đang tải Kho giảng viên…';
     try{
       const data=await request('/teacher/peer-library?'+qs);
       if(run!==sequence||!visible)return;
+      if(Number.isInteger(data.available))onCount(data.available);
       for(const [code,title] of courses)filters.get(code).textContent=title+' '+data.counts[code||'all'];
       const selected=owner.value;
       owner.replaceChildren(new Option('Tất cả giảng viên',''));
       for(const person of data.teachers)owner.append(new Option(person.name,person.id));
       owner.value=selected;
       const count=data.counts[course||'all'];
-      status.textContent=count+' bài';
+      status.textContent=count?(offset+1)+'–'+(offset+data.entries.length)+' / '+count+' bài':'0 bài phù hợp';
       if(!data.entries.length){
         if(offset>0){offset=0;await load();return;}
-        rows.append(node('p',search.value||selected?'Không tìm thấy bài phù hợp.':'Chưa có bài trong kho này.','thuy-library-empty'));
+        const noMatch=query||selected||course&&data.counts.all;
+        rows.append(node('p',noMatch?'Không tìm thấy bài phù hợp.':'Chưa có bài trong kho này.','thuy-library-empty'));
+        if(query)rows.append(button('Xóa tìm kiếm',()=>{
+          search.value='';offset=0;search.focus({preventScroll:true});void load();
+        }));
         return;
       }
       const wrap=node('div','','thuy-library-scroll'),table=node('table'),head=node('thead'),headers=node('tr'),body=node('tbody');
@@ -261,7 +267,7 @@ export function createTeacherPeerLibrary({request,getCourse,onRevoked,openDraft}
   }
 
   search.addEventListener('input',()=>{
-    sequence++;offset=0;clearTimeout(timer);
+    sequence++;offset=0;clearTimeout(timer);rows.replaceChildren();status.textContent='Đang tìm bài…';
     timer=setTimeout(()=>void load(),220);
   });
   owner.addEventListener('change',()=>{offset=0;void load();});
@@ -276,7 +282,8 @@ export function createTeacherPeerLibrary({request,getCourse,onRevoked,openDraft}
   return {host,show,reset(){
     session++;show(false);clearTimeout(timer);
     for(const modal of dialogs)modal.close();
-    operations.clear();rows.replaceChildren();status.textContent='';
+    operations.clear();rows.replaceChildren();status.textContent='';onCount(null);
+    for(const [code,title] of courses)filters.get(code).textContent=title;
     search.value='';owner.replaceChildren(new Option('Tất cả giảng viên',''));offset=0;course=null;
   }};
 }

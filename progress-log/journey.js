@@ -1,3 +1,4 @@
+import {historyCards,arrangeHistory} from './session-history.js';
 import {beginScreen,entrySource} from './screen-timings.js';
 import {assignmentStatus,visibleRefresh,readJourney} from './read-coordinator.js';
 import {contentTitle,sessionHeading,sessionState,skillsLabel} from './session-presentation.js';
@@ -6,7 +7,7 @@ import {renderSessionReview} from './session-review.js?rev=20261104-the25-v1';
 import {commentPanel,paintJourneyComments,createCommentPoller,bindDialogDismiss} from './session-comments.js?rev=20261102-the24-v1';
 import {createCourseStudentIdentity,requestMappingStudentIdentity} from '../shared/course-student-identity.js?v=20261018-identity-v1';
 import {markProgressLogout,stampProgressStudent,progressPinWasLoggedOut} from './student-session-memory.js?rev=20261030-the20-v2';
-import {assignmentAllowsEntry,dashboardSessionState,latestAssignedSession,preserveSessionComments,renderLatestSession,studentEntryState,visibleStudentSessions} from './student-session-dashboard.js?rev=20261104-the25-v1';
+import {assignmentAllowsEntry,dashboardSessionState,latestAssignedSession,preserveSessionComments,renderLatestSession,studentEntryState,studentHistoryRows,visibleStudentSessions} from './student-session-dashboard.js?rev=20261104-the25-v1';
 'use strict';
 
 const config = window.PROGRESS_LOG_CONFIG || {};
@@ -39,7 +40,11 @@ const calendarWatcher=watchPortalCalendar({
     if(updated!==journeyData){journeyData=updated;repaintSessionCards();}
   },
   onError(){
-    if(journeyData?.portalSchedule)renderPortalCalendar(portalCalendarHost,{...journeyData.portalSchedule,stale:true});
+    if(journeyData?.portalSchedule){
+      const calendar={...journeyData.portalSchedule,stale:true};
+      renderPortalCalendar(portalCalendarHost,calendar);
+      if(!journeyData.portalSchedule.stale){journeyData=applyCalendarToJourney(journeyData,calendar);repaintSessionCards();}
+    }
   }
 });
 
@@ -136,7 +141,7 @@ function buildSession(session,view,highlight) {
   else if(learn)item.href='./thuy.html#'+new URLSearchParams({assignment:session.publicToken,student:journeyData.student.studentRef});
   if(read){item.type='button';item.addEventListener('click',()=>void openHistory(session));}
   const top=document.createElement('div');top.className='studentSessionTop';
-  const b=document.createElement('b');b.textContent=session.scheduleStatus==='cancelled'?'Buổi đã nghỉ':'Buổi '+(session.portalSessionNumber??session.sessionNumber);
+  const b=document.createElement('b');b.textContent=session.historyCaption||(session.scheduleStatus==='cancelled'?'Buổi đã nghỉ':'Buổi '+(session.portalSessionNumber??session.sessionNumber));
   const d=document.createElement('span');
   const date=session.sessionDate?.split('-').reverse().join('/')||'Chưa xác nhận ngày';
   d.textContent=session.sessionStartTime?date+' · '+session.sessionStartTime.slice(0,5):date;top.append(b,d);
@@ -154,7 +159,7 @@ const isThuy=()=>document.body.classList.contains('thuy-student');
 const displayedSessions=()=>{
   const sessions=journeyData.portalSchedule?journeyData.sessions.filter(session=>session.erpSessionId||session.assignmentId
     ||session.sessionKind==='test'||session.sessionComment||session.attendanceStatus||session.completeness):journeyData.sessions;
-  return isThuy()?visibleStudentSessions(sessions):sessions;
+  return isThuy()?studentHistoryRows(sessions):sessions;
 };
 let accessStale=false,refreshingAccess=false,openingLatest=false;
 const emptySessions=document.createElement('p');emptySessions.textContent='Chưa có buổi học để hiển thị.';emptySessions.className='muted';
@@ -164,7 +169,7 @@ function paintSessionCards(){
  const owner=journeyData.class.classId+':'+journeyData.student.studentRef;
  if(owner!==sessionOwner){elements.sessionList.replaceChildren();sessionCards.clear();sessionOwner=owner;}
  const keep=new Set(),ordered=[];
- const sessions=displayedSessions(),latest=isThuy()?latestAssignedSession(sessions)?.sessionNumber:null;
+ const {groups,items:sessions}=historyCards(journeyData,displayedSessions()),latest=isThuy()?latestAssignedSession(sessions)?.sessionNumber:null;
  emptySessions.hidden=!isThuy()||Boolean(sessions.length);
  if(isThuy())elements.timelineCount.textContent='';
  for(const session of [...sessions].sort((a,b)=>Number(a.sessionNumber)-Number(b.sessionNumber))){
@@ -174,7 +179,7 @@ function paintSessionCards(){
   keep.add(key);let card=sessionCards.get(key);if(!card||card.signature!==signature){const element=buildSession(session,state,highlight);if(card)card.element.replaceWith(element);card={element,signature};sessionCards.set(key,card);}ordered.push(card.element);
  }
  for(const [key,card]of sessionCards)if(!keep.has(key)){card.element.remove();sessionCards.delete(key);}
- for(const [index,card]of ordered.entries())if(elements.sessionList.children[index]!==card)elements.sessionList.insertBefore(card,elements.sessionList.children[index]||null);
+ arrangeHistory(elements.sessionList,groups,new Map(ordered.map(card=>[Number(card.dataset.sessionNumber),card])));
 }
 const historyDialog=document.createElement('dialog');historyDialog.className='draft-dialog referenceRegion';historyDialog.id='journeyDetailDialog';
 const close=document.createElement('button');close.type='button';close.className='button';close.textContent='Đóng chi tiết';close.addEventListener('click',()=>historyDialog.close());
@@ -329,7 +334,7 @@ function refreshJourneySummary(journey){
     ? originalTitle.slice(prefix[0].length).replace(/^[\s:·–—-]+/u, '').trim()
     : originalTitle;
   elements.latestSpeakingFeedbackScope.textContent = latestFeedbackSession
-    ? [`Buổi ${latestFeedbackSession.sessionNumber}`, title].filter(Boolean).join(' · ') : '';
+    ? [`Buổi ${latestFeedbackSession.portalSessionNumber??latestFeedbackSession.sessionNumber}`, title].filter(Boolean).join(' · ') : '';
   elements.latestSpeakingFeedbackText.textContent = latestFeedbackSession?.teacherSessionFeedback.noteText || '';
   elements.timelineCount.textContent = `${journey.summary.totalSessions} buổi`;
   paintSessionCards();

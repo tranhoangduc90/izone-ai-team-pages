@@ -6,19 +6,43 @@ function store(key,value) {try{const storage=draftStorage();value?storage.setIte
 export function clearCommentDrafts(teacherEmail) {
   const storage=draftStorage();for(let i=storage.length-1;i>=0;i--){const key=storage.key(i);if(key.startsWith(prefix+teacherEmail+':'))storage.removeItem(key);}
 }
-// Nháp máy chủ theo tài khoản/lớp/người/buổi; bộ đệm trình duyệt giữ chữ khi lỗi mạng.
-export function commentEditor({target,studentName,comment,displaySessionNumber=target.sessionNumber,reviewerKey,request,historyRequest=request,current,onSaved,compact=false,host,className}) {
+function scopedDraftKeys(target,reviewerKey){
   const scope=prefix+reviewerKey+':'+target.classId+':'+target.studentRef+':';
   const oldKey=scope+target.sessionNumber;
-  const key=target.portalSessionId?scope+'portal:'+target.portalSessionId:oldKey;
-  const currentDraft=stored(key);
-  const legacyDraft=key!==oldKey&&target.assignmentId&&!currentDraft?stored(oldKey):null;
-  const local=currentDraft||legacyDraft;
+  const previous=target.portalSessionId?scope+'portal:'+target.portalSessionId:null;
+  return {oldKey,previous,key:previous?previous+':storage:'+target.sessionNumber:oldKey};
+}
+function matchesPending(draft,target){
+  const body=draft?.pending?.body;
+  return !body||(String(body.classId)===String(target.classId)&&body.studentRef===target.studentRef
+    &&Number(body.sessionNumber)===Number(target.sessionNumber)
+    &&String(body.portalSessionId??'')===String(target.portalSessionId??'')
+    &&String(body.assignmentId??'')===String(target.assignmentId??''));
+}
+export function hasLocalCommentDraft(target,reviewerKey){
+  const {key,oldKey,previous}=scopedDraftKeys(target,reviewerKey);
+  return Boolean(stored(key)||stored(oldKey)||previous&&stored(previous));
+}
+// Nháp máy chủ theo tài khoản/lớp/người/buổi; bộ đệm trình duyệt giữ chữ khi lỗi mạng.
+export function commentEditor({target,studentName,comment,displaySessionNumber=target.sessionNumber,reviewerKey,request,historyRequest=request,current,onSaved,compact=false,host,className}) {
+  const {key,oldKey,previous}=scopedDraftKeys(target,reviewerKey);
+  const currentDraft=stored(key),prior=previous?stored(previous):null;
+  const unbound=prior&&!prior.pending?.body;
+  const priorKey=prior&&!unbound&&matchesPending(prior,target)?previous:target.assignmentId&&oldKey!==key?oldKey:null;
+  const legacyDraft=!currentDraft&&priorKey?stored(priorKey):null;
+  const candidate=currentDraft||legacyDraft;
+  const local=matchesPending(candidate,target)?candidate:null;
 
   let saved=comment,revision=Number(comment?.revision||0),draftRevision=0,ready=false,busy=false;
   let pending=local?.pending||null,editing=Boolean(local),focusWhenReady=false;
   const section=node('section','','session-comment-editor');
   section.append(node('h3','Nhận xét dành cho học viên'),node('p',`${studentName} · Buổi ${displaySessionNumber} · Tùy chọn`,'muted'));
+  if(unbound||candidate&&!local){
+    const recover=node('details','','notice');
+    recover.append(node('summary','Có nháp cũ trên thiết bị. Kiểm tra đúng buổi trước khi chép lại.'),
+      node('p',(unbound?prior:candidate).noteText||'Chưa rõ trạng thái gửi. Hãy đối chiếu lịch sử nhận xét.'));
+    section.append(recover);
+  }
   const input=node('textarea');input.value=local?.noteText??(comment?.visibility==='hidden'?'':comment?.noteText||'');input.disabled=true;
   input.rows=5;input.setAttribute('aria-label','Nhận xét dành cho '+studentName);input.placeholder='Viết nhận xét cho buổi học này…';
   const count=node('small'),status=node('p','','notice');status.setAttribute('role','status');
@@ -56,7 +80,7 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
       if(String(data.classId)!==String(target.classId)||data.studentRef!==target.studentRef||data.sessionNumber!==target.sessionNumber
         ||data.draft&&(data.draft.studentRef!==target.studentRef||data.draft.sessionNumber!==target.sessionNumber))throw Error('Nháp trả về không khớp học viên/buổi.');
       saved=data.comment;draftRevision=Number(data.draft?.revision||0);revision=Number(saved?.revision||0);
-      if(!preserve&&legacyDraft&&store(key,legacyDraft))store(oldKey,null);
+      if(!preserve&&legacyDraft&&local&&store(key,legacyDraft))store(priorKey,null);
       if(!preserve&&local){
         revision=Number(local.expectedRevision??data.draft?.baseCommentRevision??revision);
         draftRevision=Number(local.expectedDraftRevision??draftRevision);editing=true;

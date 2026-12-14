@@ -6,7 +6,7 @@ import {mountWorksheetFrame} from './worksheet-preview.js?rev=20261030-multi-lim
 import {mountAssignmentManagement} from './thuy-live/assignment-management.js?rev=20261030-the22-23-v1';
 const addToPersonalLabel='Thêm vào kho cá nhân';
 const button=(label,action)=>{const b=node('button',label,'button');b.type='button';b.addEventListener('click',action);return b;};
-const fold=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').replace(/đ/giu,'d').toLocaleLowerCase('vi');
+const fold=s=>String(s||'').trim().replace(/\s+/gu,' ').normalize('NFD').replace(/\p{M}/gu,'').replace(/đ/giu,'d').toLocaleLowerCase('vi');
 export function currentLibraryRows(entries,drafts,used){
   const values=new Map(),key=e=>e.source+':'+(e.source==='used'?e.id:e.worksheetId||e.sourceDraftId||e.id);
   for(const entry of entries)if(!values.has(key(entry)))values.set(key(entry),entry);
@@ -16,6 +16,7 @@ export function currentLibraryRows(entries,drafts,used){
 export function createFormLibrary({host,request,onCopy,onCreate=()=>{},onOpenDraft=()=>{},onEditShared=()=>{},onCopyUsed=()=>{},onAssign=()=>{},onRefresh=()=>{},getClassContext=()=>({}),onManagementChanged=()=>{}}){
   let scope='izone',canManageShared=false,canBrowsePeerLibrary=false,generation=0,lifecycle=0,entries=[],used=[],drafts=[],publicationRows=[],publications=new Map(),listSignature='';
   let shared={createCourses:[],reviewCourses:[],selfApproveCourses:[]},sharedDrafts=[];
+  let readState='waiting',readError='',usedReady=false,moreError='';
   let personalDrafts=[],personalCursor=null,loadingMore=false;
   function ownDraftEntry(d){
     return {id:d.id,title:d.definition?.title||d.title||'Phiếu chưa đặt tên',source:'personal',draft:d,
@@ -32,7 +33,8 @@ export function createFormLibrary({host,request,onCopy,onCreate=()=>{},onOpenDra
   search.type='search';search.placeholder='Tìm tên bài tập';search.setAttribute('aria-label','Tìm bài tập');status.setAttribute('role','status');nav.setAttribute('role','tablist');nav.setAttribute('aria-label','Nguồn bài tập');
   const tabs=new Map(),sourceName=s=>({izone:'Kho chung',personal:'Kho cá nhân',used:'Phiếu đã giao'})[s];
   const peer=createTeacherPeerLibrary({request,getCourse:()=>getClassContext().courseCode,
-    onRevoked:()=>{setPeerAvailable(false);paint();},openDraft:async id=>{
+    onCount:count=>{peerTab.textContent='Kho giảng viên'+(count==null?'':' '+count);},
+    onRevoked:()=>{setPeerAvailable(false);paint();status.textContent='Bạn chưa có quyền mở Kho giảng viên.';},openDraft:async id=>{
       if(!await onOpenDraft({id,peerCopy:true}))return false;
       scope='personal';search.value='';highlighted=id;paint();
       await load();return true;
@@ -60,19 +62,44 @@ export function createFormLibrary({host,request,onCopy,onCreate=()=>{},onOpenDra
     tools.hidden=list.hidden=viewingPeer;
     peer.show(viewingPeer);
     historyTools.hidden=scope!=='used';historyManagement.refresh();
-    const values=all(),selected=values.filter(entry=>entry.source===scope&&fold(entry.title).includes(fold(search.value)));
-    for(const [id,b]of tabs){b.setAttribute('aria-selected',String(scope===id));b.tabIndex=scope===id?0:-1;if(id!=='peer')b.querySelector('span').textContent=String(values.filter(e=>e.source===id).length);}
+    const values=all(),query=fold(search.value);
+    const available=values.filter(entry=>entry.source===scope);
+    const selected=query?available.filter(entry=>fold(entry.title).includes(query)):available;
+    const ready=key=>key==='used'?usedReady:readState==='ready';
+    const partial=scope==='personal'&&Boolean(personalCursor);
+    for(const [id,b]of tabs){b.setAttribute('aria-selected',String(scope===id));b.tabIndex=scope===id?0:-1;if(id!=='peer')b.querySelector('span').textContent=ready(id)?String(values.filter(e=>e.source===id).length):'…';}
     if(tabs.has('peer'))tabs.get('peer').hidden=!canBrowsePeerLibrary;
-    status.textContent=selected.length+' bài tập';
-    create.hidden=viewingPeer||scope==='used'||scope==='izone'&&!shared.createCourses.length;
+    status.textContent=(query||partial?selected.length+' / '+available.length:available.length)+' bài tập'+(partial?' đã tải':'');
+    create.hidden=!ready(scope)||viewingPeer||scope==='used'||scope==='izone'&&!shared.createCourses.length;
     create.title=scope==='izone'?'Tạo bài trong Kho chung':'Tạo bài trong Kho cá nhân';
     if(viewingPeer)return;
-    const signature=JSON.stringify([scope,canManageShared,search.value,scope==='personal'&&personalCursor,selected.map(e=>[e.id,e.source,e.title,e.meta,e.itemCount,e.sourceRevision,
+    if(!ready(scope)){
+      status.textContent=readState==='waiting'?'Đăng nhập để mở kho bài.':
+        scope==='used'&&readState==='ready'?'Đang đọc phiếu đã giao…':readError||'Đang đọc kho…';
+      if(listSignature!==readState){
+        listSignature=readState;list.replaceChildren();
+        if(readState==='failed')list.append(button('Thử đọc lại kho',()=>void load()));
+      }
+      return;
+    }
+    const signature=JSON.stringify([scope,canManageShared,query,available.length,partial&&[personalCursor,loadingMore,moreError],selected.map(e=>[e.id,e.source,e.title,e.meta,e.itemCount,e.sourceRevision,
       e.contentHash,e.canEditShared,e.canArchive,e.draft?.canUseSharedDraftActions,e.draft?.sharedBaseState,e.publication])]);
     if(signature===listSignature)return;listSignature=signature;list.replaceChildren();
     const more=scope==='personal'&&personalCursor?button('Tải thêm bản trong Kho cá nhân',event=>void loadMorePersonal(event.currentTarget)):null;
+    if(more){
+      more.disabled=loadingMore;
+      if(loadingMore)more.textContent='Đang tải thêm…';
+      if(moreError){more.textContent='Thử tải thêm lần nữa';status.textContent=moreError;}
+    }
     if(!selected.length){
-      list.append(node('p',scope==='izone'?'Chưa có bài chuẩn trong Kho chung.':scope==='personal'?'Chưa thấy bài phù hợp trong danh sách đã tải.':'Chưa có phiếu đã giao phù hợp.','thuy-library-empty'));
+      const empty={izone:'Chưa có bài chuẩn trong Kho chung.',personal:'Chưa có bài trong Kho cá nhân.',used:'Chưa có phiếu đã giao.'};
+      const missed=query&&(available.length||partial);
+      const message=node('div','','thuy-library-empty');
+      message.append(node('p',missed?'Không tìm thấy bài phù hợp.':partial?'Chưa có bài trong phần đã tải.':empty[scope]));
+      if(missed)message.append(button('Xóa tìm kiếm',()=>{
+        search.value='';paint();search.focus({preventScroll:true});
+      }));
+      list.append(message);
       if(more)list.append(more);
       return;
     }
@@ -151,23 +178,35 @@ export function createFormLibrary({host,request,onCopy,onCreate=()=>{},onOpenDra
   async function loadMorePersonal(control){
     if(!personalCursor||loadingMore)return;
     const run=generation,params=new URLSearchParams({scope:'personal',...personalCursor});
-    loadingMore=true;control.disabled=true;
+    loadingMore=true;moreError='';control.disabled=true;control.textContent='Đang tải thêm…';
     try{
       const page=await request('/teacher/form-drafts?'+params);
       if(run!==generation)return;
       const previous=new Set(personalDrafts.map(draft=>draft.id));
       const added=(page.drafts||[]).filter(draft=>!previous.has(draft.id)).map(ownDraftEntry);
-      personalDrafts.push(...added);personalCursor=page.next||null;paint();
-      if(scope==='personal'&&added.length)list.querySelector('[data-entry-id="'+CSS.escape(added[0].id)+'"] button')?.focus({preventScroll:true});
-    }catch(error){if(run===generation)status.textContent='Chưa tải được thêm bài trong Kho cá nhân. '+error.message;}
-    finally{loadingMore=false;control.disabled=false;}
+      personalDrafts.push(...added);personalCursor=page.next||null;
+    }catch(error){
+      if(run===generation){
+        if([401,403].includes(error.status)){denyAccess();return;}
+        moreError='Chưa tải được thêm bài trong Kho cá nhân. '+error.message;
+      }
+    }finally{if(run===generation){loadingMore=false;paint();}}
   }
-  async function load(){const run=++generation;status.textContent='Đang đọc kho…';
+  function denyAccess(){
+    resetLibrary();
+    readState='denied';readError='Bạn chưa có quyền đọc kho. Hãy kiểm tra tài khoản đăng nhập.';paint();
+  }
+  async function load(){
+    const run=++generation;
+    loadingMore=false;moreError='';readError='';
+    if(readState!=='ready'){readState='loading';paint();}
+    else status.textContent='Đang cập nhật kho…';
     try{
       const [common,personal,personalPage]=await Promise.all([
         request('/teacher/form-library?scope=izone'),request('/teacher/form-library?scope=personal'),
         request('/teacher/form-drafts?scope=personal')
       ]);
+      if(run!==generation)return false;
       const access=common.shared||{createCourses:[],reviewCourses:[],selfApproveCourses:[]};
       const [own,queue]=await Promise.all([
         access.createCourses.length?request('/teacher/form-drafts?scope=izone'):null,
@@ -185,9 +224,15 @@ export function createFormLibrary({host,request,onCopy,onCreate=()=>{},onOpenDra
         courseCode:d.definition.courseCode,sourceRevision:d.revision,contentHash:d.contentHash,
         meta:'Khóa '+d.definition.courseCode+' · Bản '+d.revision+' · '+({draft:'Nháp',pending_review:'Chờ duyệt',approved:'Đã duyệt'}[d.status]||d.status)
       }));
-      paint();return true;
+      readState='ready';paint();return true;
+    }catch(error){
+      if(run!==generation)return false;
+      if([401,403].includes(error.status))denyAccess();
+      else{
+        clearShared();readState='failed';readError='Chưa đọc được kho. '+error.message;paint();
+      }
+      return false;
     }
-    catch(error){if(run===generation){clearShared();listSignature='';paint();status.textContent='Chưa đọc được kho: '+error.message;const retry=button('Thử đọc lại kho',()=>void load());list.replaceChildren(retry);}return false;}
   }
   async function readEntry(entry){
     if(entry.definition&&entry.detail)return entry;
@@ -252,7 +297,8 @@ export function createFormLibrary({host,request,onCopy,onCreate=()=>{},onOpenDra
       const pending=pendingImportReviews(full.definition,full.detail.gradingKey);
       if(pending.length){
         const {revision,contentHash}=full.detail;
-        const message='Đã lưu nháp. Chưa giao vì còn '+pending.length+' câu cần xác nhận đáp án.';
+        const hasSelection=pending.some(({item})=>full.detail.gradingKey.importReviews[item.itemVersionId]?.selectionReview);
+        const message='Đã lưu nháp. Chưa giao vì còn '+pending.length+(hasSelection?' câu cần kiểm tra quy tắc lựa chọn và đáp án.':' câu cần xác nhận đáp án.');
         throw Object.assign(Error(message),{reviewLabel:reviewJumpLabel(pending[0]),openReview:()=>onOpenDraft({
           ...entry,assignmentPrompt:message,answerIssue:{revision,contentHash,itemVersionId:pending[0].item.itemVersionId,field:'importReview'}
         })});
@@ -338,5 +384,10 @@ export function createFormLibrary({host,request,onCopy,onCreate=()=>{},onOpenDra
     publicationNotice.textContent=error?'Đã xuất bản thành công. Chưa cập nhật đủ danh sách kho: '+error:published?'Đã xuất bản thành công vào '+sourceName(scope)+'.':'Đã xuất bản. Đang cập nhật '+sourceName(scope)+'…';
     if(retry)publicationNotice.append(button('Tải lại danh sách',async()=>{try{await retry();}catch(e){publicationNotice.firstChild.textContent='Đã xuất bản. Chưa tải lại được: '+e.message;}}));
     requestAnimationFrame(()=>{list.querySelector('[data-entry-id="'+CSS.escape(id)+'"]')?.scrollIntoView({block:'center'});});
-  },setPublications(rows){publicationRows=rows;publications=new Map(rows.filter(row=>row.draftId).map(row=>[row.draftId,row]));paint();},setUsed(assignments){used=assignments.map(a=>({id:a.assignment_id,title:a.title,source:'used',meta:a.class_name+' · Buổi '+a.session_number,assignment:a}));paint();},setDrafts(rows){drafts=rows.map(ownDraftEntry);paint();},clear(){generation++;lifecycle++;clearShared();publicationNotice.hidden=true;highlighted=null;for(const dialog of dialogs){dialog.close();dialog.remove();}dialogs.clear();for(const manager of managers)manager.dispose?.();managers.clear();managers.add(historyManagement);entries=[];used=[];drafts=[];personalDrafts=[];personalCursor=null;publicationRows=[];publications.clear();sourceOperations.clear();listSignature='';list.replaceChildren();status.textContent='Đăng nhập để mở kho bài.';}};
+  },setPublications(rows){publicationRows=rows;publications=new Map(rows.filter(row=>row.draftId).map(row=>[row.draftId,row]));paint();},setUsed(assignments){usedReady=true;used=assignments.map(a=>({id:a.assignment_id,title:a.title,source:'used',meta:a.class_name+' · Buổi '+a.session_number,assignment:a}));paint();},setDrafts(rows){drafts=rows.map(ownDraftEntry);paint();},clear:resetLibrary};
+  function resetLibrary(){
+    generation++;lifecycle++;clearShared();scope='izone';search.value='';
+    readState='waiting';readError='';usedReady=false;loadingMore=false;moreError='';pendingActions.clear();
+    publicationNotice.hidden=true;highlighted=null;for(const dialog of dialogs){dialog.close();dialog.remove();}dialogs.clear();for(const manager of managers)manager.dispose?.();managers.clear();managers.add(historyManagement);entries=[];used=[];drafts=[];personalDrafts=[];personalCursor=null;publicationRows=[];publications.clear();sourceOperations.clear();listSignature='';list.replaceChildren();paint();
+  }
 }

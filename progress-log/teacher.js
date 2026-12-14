@@ -1,7 +1,7 @@
 import {beginScreen} from './screen-timings.js';
 import {renderClassAnalytics,renderStudentClassSummary} from './class-analytics-view.js?rev=20261007-comments';
 import {commentPanel,bindDialogDismiss} from './session-comments.js?rev=20261007-comments';
-import {commentEditor,journeyLinkManager,openStudentJourney,clearCommentDrafts} from './teacher-session-comments.js?rev=20261102-the24-v1';
+import {hasLocalCommentDraft,commentEditor,journeyLinkManager,openStudentJourney,clearCommentDrafts} from './teacher-session-comments.js?rev=20261102-the24-v1';
 import {contentTitle,sessionHeading} from './session-presentation.js';
 import {createTeacherLiveUpdates,paintConnection} from './teacher-live-updates.js?rev=20261023-read-recovery-v2';
 import {createDraftDisplayTimings} from './teacher-draft-display-timings.js?rev=20261201-display-timing';
@@ -461,13 +461,23 @@ const teacherCalendarWatcher=watchPortalCalendar({
     const refreshed=applyCalendarToJourney(state.overview,calendar);
     if(refreshed!==state.overview){
       state.overview=refreshed;
-      updateCourseOverviewSchedule(elements.courseOverview,refreshed);
+      if(THUY_UI&&state.thuyCourse&&String(state.thuyCourse.overview.classId)===owner.classId){
+        state.thuyCourse={...state.thuyCourse,overview:refreshed,people:refreshed.students};
+        paintCourseOverview();
+      }else updateCourseOverviewSchedule(elements.courseOverview,{...refreshed,students:refreshed.students.map(person=>personWithDrafts(person,refreshed))});
     }
     renderPortalCalendar(overviewCalendar,refreshed.portalSchedule);
   },
   onError(_error,owner){
-    if(String(state.overview?.classId)===owner.classId&&state.overview.portalSchedule)
-      renderPortalCalendar(overviewCalendar,{...state.overview.portalSchedule,stale:true});
+    if(String(state.overview?.classId)===owner.classId&&state.overview.portalSchedule){
+      const calendar={...state.overview.portalSchedule,stale:true};
+      if(!state.overview.portalSchedule.stale){
+        state.overview=applyCalendarToJourney(state.overview,calendar);
+        if(THUY_UI&&state.thuyCourse)state.thuyCourse={...state.thuyCourse,overview:state.overview};
+        paintCourseOverview();
+      }
+      renderPortalCalendar(overviewCalendar,calendar);
+    }
   }
 });
 
@@ -502,12 +512,22 @@ function switchPanel(panel,{returning=false}={}) {
   if(previous==='create'||panel==='create')requestAnimationFrame(()=>{if(state.activePanel===panel)window.scrollTo(0,state.panelScroll.get(panel)||0);});
 }
 
+function personWithDrafts(person,overview){
+  if(!state.reviewer?.email||!overview?.portalSchedule)return person;
+  const slots=new Map(overview.sessions.map(row=>[row.sessionNumber,row]));
+  return {...person,cells:person.cells.map(cell=>{
+    const target={classId:overview.classId,studentRef:person.studentRef,sessionNumber:cell.sessionNumber,
+      portalSessionId:slots.get(cell.sessionNumber)?.erpSessionId,assignmentId:cell.assignmentId};
+    return hasLocalCommentDraft(target,state.reviewer.email)?{...cell,hasLocalDraft:true}:cell;
+  })};
+}
 function showThuyPersonSummary(person,{open=true}={}) {
   if(open){state.detailController?.abort();state.detailGeneration++;state.detailTarget=null;}
   const dialog=elements.journeyDetailDialog;dialog.dataset.summaryStudent=person.studentRef;
   elements.retryJourneyDetailButton.hidden=true;elements.journeyDetailStatus.textContent='';
   const onOpen=(studentRef,sessionNumber)=>void openJourneyDetail({classId:state.overview.classId,studentRef,sessionNumber});
-  const course={...state.thuyCourse,overview:{...state.thuyCourse.overview,coverage:{testResults:state.overview.testCoverage,portalTests:state.overview.portalTestCoverage}}};
+  person=personWithDrafts(person,state.overview);
+  const course={...state.thuyCourse,overview:{...state.overview,coverage:{testResults:state.overview.testCoverage,portalTests:state.overview.portalTestCoverage}}};
   thuySkills.renderPersonSkills(elements.journeyDetailContent,course,person,{onOpen,studentView:true,teacherView:true,writingResultUrl:(result,task)=>writingResultLink(result,task,{teacherClassId:state.overview.classId,studentRef:person.studentRef})});
   const header=dialog.querySelector('.report-heading');header.querySelector('b').textContent='Hành trình · '+person.name;
   let nav=header.querySelector('.thuy-summary-nav');if(!nav){nav=document.createElement('span');nav.className='thuy-summary-nav';header.append(nav);}
@@ -532,7 +552,8 @@ function paintCourseOverview() {
     if(selected&&elements.journeyDetailDialog.open){const person=state.thuyCourse.people.find(p=>p.studentRef===selected);if(person)showThuyPersonSummary(person,{open:false});}
     return;
   }
-  renderCourseOverview(elements.courseOverview,state.overview,{filter:elements.overviewFilter.value,
+  const visibleOverview={...state.overview,students:state.overview.students.map(person=>personWithDrafts(person,state.overview))};
+  renderCourseOverview(elements.courseOverview,visibleOverview,{filter:elements.overviewFilter.value,
     onOpen:(student,cell)=>void openJourneyDetail({classId:state.overview.classId,
       studentRef:student.studentRef,sessionNumber:cell.sessionNumber}),
     onComment:state.overview.journeyCommentsEnabled?(student,cell)=>void openJourneyDetail({classId:state.overview.classId,
@@ -565,7 +586,7 @@ function mountCommentEditor(root,dialog,target,studentName,comment,focus=false,d
         ?state.dashboard.students.find(s=>s.studentRef===target.studentRef):null;
       if(person)person.sessionComment=note;
       const cell=String(state.overview?.classId)===String(target.classId)?state.overview.students.find(s=>s.studentRef===target.studentRef)?.cells.find(c=>c.sessionNumber===target.sessionNumber):null;
-      if(cell)cell.sessionComment=note;
+      if(cell){cell.sessionComment=note;if(note.visibility==='visible')delete cell.hasOwnDraft;}
       const coursePerson=state.thuyCourse?.sessions.find(s=>s.number===target.sessionNumber)?.students.find(s=>s.studentRef===target.studentRef);
       if(coursePerson){coursePerson.sessionComment=note;coursePerson.publishedFeedback=note.visibility==='visible'?note.noteText:'';}
       renderStudentList();paintCourseOverview();
@@ -601,7 +622,10 @@ async function loadCourseOverview({preserve=true}={}) {
   state.overviewController?.abort();
   const generation=++state.overviewGeneration;
   const keeping=preserve&&String(state.overview?.classId)===String(classId);
-  if(!keeping){if(THUY_UI&&elements.journeyDetailDialog.open)elements.journeyDetailDialog.close();state.overview=null;if(THUY_UI)state.thuyCourse=null;
+  if(!keeping){
+    if(state.overview){state.detailGeneration++;state.detailController?.abort();state.detailTarget=null;}
+    if(elements.journeyDetailDialog.open)elements.journeyDetailDialog.close();
+    state.overview=null;if(THUY_UI)state.thuyCourse=null;
     teacherCalendarWatcher.set(null,null);renderPortalCalendar(overviewCalendar,null);
     elements.courseOverview.replaceChildren();elements.courseAnalytics.replaceChildren();elements.courseAnalyticsStatus.textContent='';}
   if (!classId) { elements.overviewStatus.textContent='Chưa có lớp được cấp quyền.';return; }
@@ -624,7 +648,7 @@ async function loadCourseOverview({preserve=true}={}) {
     }
     const counts=state.overview.counts;
     elements.overviewStatus.textContent=state.overview.className+' · '+counts.currentStudents+' học viên hiện hành · '
-      +state.overview.totalSessions+' buổi · '+counts.complete+' phiếu nộp đủ'
+      +state.overview.totalSessions+' buổi theo kế hoạch · '+counts.complete+' phiếu nộp đủ'
       +(state.overview.testCoverage==='temporarily_unavailable'?' · Chưa đọc được nguồn Test.':'')
       +(state.overview.planOutdated?' · Kế hoạch cần giảng viên xác nhận lại.':'');
     if(state.overview.rosterCoverage==='mapping_unverified') elements.overviewStatus.textContent+=' · Danh sách chưa được đối chiếu snapshot ERP mới nhất.';
@@ -670,7 +694,7 @@ async function loadClassBasicAnalytics(classId,generation,signal,initialView) {
     if(data){
       if(String(data.classId)!==String(classId)||data.view!==view||!Array.isArray(data.forms))throw Error('Dữ liệu thống kê chưa khớp lớp.');
       for(const form of data.forms){
-        if(THUY_UI)forms.push({sessionNumber:form.sessionNumber,definition:form.definition,
+        if(THUY_UI)forms.push({sessionNumber:form.sessionNumber,assignmentId:form.assignmentId,definition:form.definition,
           dashboard:{students:form.students},live:{students:form.students}});
         else forms.push(form);
       }
@@ -682,7 +706,7 @@ async function loadClassBasicAnalytics(classId,generation,signal,initialView) {
           const {dashboard}=await apiRequest('/teacher/dashboard'+query,{trace,signal});
           const {live}=await apiRequest('/teacher/live-drafts'+query,{trace,signal});
           if(dashboard.assignmentId!==assignment.assignment_id||live.assignmentId!==assignment.assignment_id||String(dashboard.classId)!==String(classId))throw Error('Dữ liệu kỹ năng chưa khớp phiếu và lớp.');
-          return {sessionNumber:Number(assignment.session_number),definition:dashboard.definition,dashboard,live};
+          return {sessionNumber:Number(assignment.session_number),assignmentId:assignment.assignment_id,definition:dashboard.definition,dashboard,live};
         }));
         if(generation!==state.overviewGeneration||classId!==elements.overviewClassSelect.value)return;forms.push(...rows);
       }
@@ -745,7 +769,11 @@ async function openJourneyDetail(target) {
     if(String(detail.classId)!==String(target.classId)||detail.student.studentRef!==target.studentRef
       ||detail.sessionNumber!==target.sessionNumber) throw new Error('Dữ liệu buổi học không khớp học viên đã chọn.');
     renderSessionDetail(elements.journeyDetailContent,THUY_UI?legacyFeedbackForView(detail,{teacher:true}):detail,{session:state.overview?.sessions.find(s=>s.sessionNumber===target.sessionNumber)||{}});
-    if(state.overview?.journeyCommentsEnabled||state.dashboard?.journeyCommentsEnabled)mountCommentEditor(elements.journeyDetailContent,elements.journeyDetailDialog,
+    if(detail.commentTargetNeedsReview){
+      const warning=document.createElement('p');warning.className='notice';
+      warning.textContent='Lịch cũ và đích nhận xét chưa khớp. Hãy kiểm tra buổi trên Portal trước khi gửi.';
+      elements.journeyDetailContent.prepend(warning);
+    }else if(state.overview?.journeyCommentsEnabled||state.dashboard?.journeyCommentsEnabled)mountCommentEditor(elements.journeyDetailContent,elements.journeyDetailDialog,
       {classId:String(target.classId),studentRef:target.studentRef,sessionNumber:target.sessionNumber,
         ...(detail.portalSessionId&&detail.assignmentId?{assignmentId:detail.assignmentId}:{}),
         ...(detail.portalSessionId?{portalSessionId:detail.portalSessionId}:{})},

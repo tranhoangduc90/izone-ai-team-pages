@@ -31,7 +31,12 @@ export function paintJourneyComments(root,list,sessions,onOpen,{showLatest=true}
   if(!filter){const label=node('label','Hiển thị','journey-comment-filter');filter=node('select');filter.setAttribute('aria-label','Lọc buổi học theo nhận xét');
     for(const [value,text] of [['all','Tất cả buổi học'],['comments','Buổi có nhận xét']]){const option=node('option',text);option.value=value;filter.append(option);}label.append(filter);list.before(label);}
   const apply=()=>{const visible=new Set(sessions.filter(s=>s.sessionComment?.noteText&&s.sessionComment.visibility!=='hidden').map(s=>String(s.sessionNumber)));
-    for(const card of list.children)card.hidden=filter.value==='comments'&&!visible.has(card.dataset.sessionNumber);};
+    for(const card of list.children){
+      const nested=card.hasAttribute('data-history-group');
+      const rows=nested?[...card.children].filter(child=>child.dataset.sessionNumber):[card];
+      for(const row of rows)row.hidden=filter.value==='comments'&&!visible.has(row.dataset.sessionNumber);
+      if(nested)card.hidden=rows.every(row=>row.hidden);
+    }};
   filter.onchange=apply;apply();
 }
 export function bindDialogDismiss(dialog) {

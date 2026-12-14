@@ -81,7 +81,7 @@ test('T17 Phiếu đã giao bỏ nút giao ở cả hàng và chi tiết',{timeo
    return {entries:[]};
   }});
   window.library.setUsed([{assignment_id:'used-fixture',title:'Phiếu đã dùng mẫu',class_id:'a',class_name:'Lớp mẫu',session_number:7}]);
-  window.library.setDrafts([{id:'personal-fixture',revision:1,status:'draft',sessionNumber:7,definition:{title:'Nháp cá nhân mẫu',blocks:[]}}]);
+  await window.library.refresh();window.library.setDrafts([{id:'personal-fixture',revision:1,status:'draft',sessionNumber:7,definition:{title:'Nháp cá nhân mẫu',blocks:[]}}]);
  });
  await page.getByRole('tab',{name:/Kho cá nhân/}).click();
  assert.equal(await page.getByRole('button',{name:'Duyệt và quản lý kho',exact:true}).count(),0);
@@ -157,7 +157,7 @@ test('Kho cá nhân: chỉ giao sau khi xác nhận lớp và buổi, thử lạ
    if(path==='/teacher/form-publications')return {publications:[]};return {entries:[]};
   };
   const dialog=createAssignmentDialog({request,getClasses:()=>[{class_id:'a',class_name:'Lớp giả'}],getPreferredClass:()=> 'a'});
-  window.lib=createFormLibrary({host,request,onAssign:e=>dialog.open(e)});window.lib.setDrafts([window.d]);
+  window.lib=createFormLibrary({host,request,onAssign:e=>dialog.open(e)});await window.lib.refresh();window.lib.setDrafts([window.d]);
  });
  await page.getByRole('tab',{name:/Kho cá nhân/}).click();await page.getByRole('button',{name:'Giao bài',exact:true}).click();const dialog=page.locator('.thuy-assignment-dialog');await dialog.waitFor();
  assert.equal(await page.evaluate(()=>window.requests.some(r=>r.path.endsWith('/assign-to-classes'))),false);
@@ -177,7 +177,7 @@ test('Kho cá nhân: cảnh báo key chưa xử lý chỉ rõ câu; xác nhận 
   const {createFormLibrary}=await import('/progress-log/teacher-form-library.js'),{reviewContent}=await import('/progress-log/docs-import-review.js');const host=document.querySelector('#formDraftEditor');for(let p=host;p;p=p.parentElement)p.hidden=false;
   const item={itemVersionId:'q',prompt:'Câu thiếu key',graderType:'exact_option'};window.d={id:'private',revision:1,definition:{title:'Thiếu key',blocks:[{items:[item]}]},gradingKey:{items:{},importReviews:{q:{keyStatus:'missing'}}}};window.opened=0;
   window.resolveReview=()=>{window.d.gradingKey.importReviews.q.reviewedContent=reviewContent(item,window.d.gradingKey);};
-  const lib=createFormLibrary({host,request:async()=>({draft:structuredClone(window.d)}),onAssign:()=>window.opened++});lib.setDrafts([window.d]);
+  const lib=createFormLibrary({host,request:async()=>({draft:structuredClone(window.d)}),onAssign:()=>window.opened++});await lib.refresh();lib.setDrafts([window.d]);
  });await page.getByRole('tab',{name:/Kho cá nhân/}).click();await page.getByRole('button',{name:'Giao bài',exact:true}).click();await page.getByRole('status').filter({hasText:'Chưa giao vì còn 1 câu cần xác nhận đáp án'}).waitFor();assert.equal(await page.evaluate(()=>window.opened),0);await page.evaluate(()=>window.resolveReview());await page.getByRole('button',{name:'Giao bài',exact:true}).click();await page.waitForFunction(()=>window.opened===1);
 });
 
@@ -346,7 +346,7 @@ test('kết quả chưa phân mode từng câu bị chặn nguyên lô',{timeout
  const before=await page.evaluate(()=>window.editor.getPayload());
  await page.getByRole('button',{name:'Tạo bài tập bằng AI',exact:true}).click();const ai=page.locator('.thuy-editor-ai');
  await ai.getByLabel('Nội dung câu hỏi có sẵn').fill('Câu nguồn');await ai.getByRole('button',{name:'Tạo bài',exact:true}).click();
- await ai.getByRole('status').getByText(/AI chưa xác định/).waitFor();assert.deepEqual(await page.evaluate(()=>window.editor.getPayload()),before);
+ await ai.getByRole('status').getByText(/Chưa xác định được cách chấm của từng câu/).waitFor();assert.deepEqual(await page.evaluate(()=>window.editor.getPayload()),before);
 });
 
 test('xem trước cho phép ô đáp án trống, xuất bản vẫn yêu cầu xử lý',{timeout:45000},async t=>{

@@ -1,3 +1,4 @@
+import {historyCards,arrangeHistory,distinctWorksheets} from '../progress-log/session-history.js';
 import {readJourney} from '../progress-log/read-coordinator.js';
 import {contentTitle,skillsLabel,sessionHeading,sessionState} from '../progress-log/session-presentation.js';
 import {dashboardSessionState} from '../progress-log/student-session-dashboard.js';
@@ -37,7 +38,7 @@ function contextFor(journey) {
     journeyLoading: false
   };
   const calls = [];
-  const context = { THUY_UI:false,readJourney,beginScreen(){},
+  const context = { THUY_UI:false,historyCards,arrangeHistory,distinctWorksheets,readJourney,beginScreen(){},
     contentTitle,skillsLabel,sessionHeading,sessionState,dashboardSessionState,commentPanel:()=>null,paintJourneyComments:()=>{}, AbortController, setTimeout, clearTimeout,
     document: { createElement: () => new Node() }, elements, state,loadJourneyStyle:()=>{},
     apiRequest: async (path, options) => { calls.push({ path, options }); return { journey }; },

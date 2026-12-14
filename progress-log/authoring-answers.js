@@ -93,8 +93,15 @@ export function changeQuestionKind(item,key,kind,type){
   item.graderType='none';
   item.maxScore=0;
   delete key.items[id];
-  if(type==='multi')delete item.interactionConfig.maxSelections;
+  if(type==='multi'){
+   if(state.surveyLimit!==undefined)item.interactionConfig.maxSelections=state.surveyLimit;
+   else delete item.interactionConfig.maxSelections;
+  }
  }else{
+  if(type==='multi'){
+   if(item.interactionConfig.maxSelections===undefined)delete state.surveyLimit;
+   else state.surveyLimit=item.interactionConfig.maxSelections;
+  }
   item.graderType=['mcq','dropdown'].includes(type)?'exact_option':type==='multi'?'exact_option_set':type==='matching'?'exact_sequence':item.interactionConfig.responseCount?'accepted_text_sequence':'accepted_text';
   const saved=key.savedExerciseKeys?.[id];
   delete key.items[id];

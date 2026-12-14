@@ -1,3 +1,20 @@
+import {historyGroups,historyMembers,historyLabel,historyCellLabel} from './session-history.js';
+const painters=new WeakMap();
+function regroup(root,overview,options){
+  const scroll=root.querySelector('.overview-table-scroll');
+  const left=scroll?.scrollLeft,top=scroll?.scrollTop;
+  const open=new Set([...root.querySelectorAll('.overview-mobile-list details[open]')].map(row=>row.dataset.owner));
+  const focus=root.contains(document.activeElement)?document.activeElement:null;
+  const position=focus?.closest('[data-history-target]')?.dataset.historyTarget;
+  const index=position?[...focus.parentElement.querySelectorAll('button')].indexOf(focus):-1;
+  renderCourseOverview(root,overview,options);
+  const next=root.querySelector('.overview-table-scroll');
+  if(scroll&&next){next.scrollLeft=left;next.scrollTop=top;}
+  for(const row of root.querySelectorAll('.overview-mobile-list details'))row.open=open.has(row.dataset.owner);
+  if(position)for(const host of root.querySelectorAll('[data-history-target]'))if(host.dataset.historyTarget===position){
+    host.querySelectorAll('button')[index]?.focus({preventScroll:true});break;
+  }
+}
 import {contentTitle,sessionHeading} from './session-presentation.js';
 import {renderSessionReview} from './session-review.js?rev=20261030-the20-v2';
 import {commentPanel} from './session-comments.js?rev=20261007-comments';
@@ -19,18 +36,23 @@ function scheduleDateLabel(session) {
   return dateLabel(session.sessionDate)+(session.sessionStartTime?' · '+session.sessionStartTime.slice(0,5):'');
 }
 export function updateCourseOverviewSchedule(root,overview) {
+  const saved=painters.get(root);
+  if(saved&&saved.overview!==overview&&String(saved.overview.classId)===String(overview.classId)&&overview.portalSchedule){
+    regroup(root,overview,saved.options);return;
+  }
   const sessions=new Map(overview.sessions.map(session=>[String(session.sessionNumber),session]));
   for(const element of root.querySelectorAll('[data-schedule-key]')){
     const session=sessions.get(element.dataset.scheduleKey);
     if(!session)continue;
-    const heading=sessionHeading(session,session.assignments?.[0]);
+    const heading=element.dataset.historyHeading||sessionHeading(session,session.assignments?.[0]);
     const text=element.dataset.schedulePart==='time'?scheduleDateLabel(session):
       element.dataset.schedulePart==='combined'?heading+' · '+scheduleDateLabel(session):heading;
     if(element.textContent!==text)element.textContent=text;
   }
 }
-function scheduleLabel(tag,part,session) {
+function scheduleLabel(tag,part,session,heading) {
   const node=text(tag,'');
+  if(heading)node.dataset.historyHeading=heading;
   node.dataset.scheduleKey=String(session.sessionNumber);node.dataset.schedulePart=part;
   return node;
 }
@@ -43,17 +65,39 @@ function cellButton(student,cell,onOpen,session={sessionNumber:cell.sessionNumbe
 }
 export function renderCourseOverview(root,overview,{filter='',onOpen,onComment,onJourney}) {
   root.classList.add('referenceRegion');
+  painters.set(root,{overview,options:{filter,onOpen,onComment,onJourney}});
   const students=overview.students.filter(s=>!filter||s.cells.some(c=>c.status===filter));
-  const withNotes=overview.portalSchedule?new Set(students.flatMap(student=>student.cells.filter(cell=>cell.sessionComment).map(cell=>cell.sessionNumber))):null;
+  const withNotes=overview.portalSchedule?new Set(students.flatMap(student=>student.cells.filter(cell=>cell.sessionComment||cell.hasOwnDraft||cell.hasLocalDraft||cell.testResult||cell.submissionId).map(cell=>cell.sessionNumber))):null;
   const sessions=overview.portalSchedule?overview.sessions.filter(session=>session.erpSessionId||session.assignments?.length
     ||session.sessionKind==='test'||withNotes.has(session.sessionNumber)):overview.sessions;
-  const sessionByNumber=new Map(sessions.map(session=>[session.sessionNumber,session]));
+  const groups=historyGroups(overview,sessions);
+  const header=group=>group.slots.length>1||['review','stale'].includes(group.status)?historyLabel(group):'';
+  const cellsFor=student=>new Map(student.cells.map(cell=>[cell.sessionNumber,cell]));
+  function appendEntries(parent,group,student,cells,mobile){
+    const members=historyMembers(group,cells);
+    for(const entry of members){
+      const {row:session,cell}=entry;if(!cells.has(session.sessionNumber))continue;
+      const wrap=text('div','','history-entry');wrap.dataset.historyTarget=JSON.stringify([mobile,student.studentRef,session.sessionNumber]);
+      if(members.length>1)wrap.append(text('small',historyCellLabel(entry),'history-subject'));
+      const open=cellButton(student,cell,onOpen,session);
+      if(members.length>1)open.setAttribute('aria-label',open.getAttribute('aria-label')+' · '+historyCellLabel(entry));
+      wrap.append(open);
+      const preview=commentPanel(cell.sessionComment,{compact:true});if(preview)wrap.append(preview);
+      if(cell.hasOwnDraft||cell.hasLocalDraft)wrap.append(text('small','Nháp riêng','history-subject'));
+      if(onComment&&!['review','cancelled','stale'].includes(group.status)){
+        const button=text('button',preview?'Nhận xét':'Thêm nhận xét','mini-action');
+        button.type='button';button.addEventListener('click',()=>onComment(student,cell));wrap.append(button);
+      }
+      parent.append(wrap);
+    }
+  }
   const table=document.createElement('table');table.className='overview-table';
   const head=document.createElement('thead'),headRow=document.createElement('tr');
   headRow.append(text('th','Học viên'));
-  for (const session of sessions) {
+  for (const group of groups) {
+    const session=historyMembers(group)[0].row;
     const cell=text('th','');
-    cell.append(scheduleLabel('span','heading',session),scheduleLabel('small','time',session));headRow.append(cell);
+    cell.append(scheduleLabel('span','heading',session,header(group)),scheduleLabel('small','time',session));headRow.append(cell);
   }
   head.append(headRow);table.append(head);
   const body=document.createElement('tbody');
@@ -61,12 +105,9 @@ export function renderCourseOverview(root,overview,{filter='',onOpen,onComment,o
     const row=document.createElement('tr');
     const name=text('th',student.name+(student.discriminator?' · '+student.discriminator:'')+(student.current?'':' · roster lịch sử'));
     if(onJourney){const button=text('button','Hành trình riêng ↗','mini-action');button.type='button';button.addEventListener('click',()=>onJourney(student));name.append(button);}row.append(name);
-    for (const cell of student.cells) {
-      const session=sessionByNumber.get(cell.sessionNumber);
-      if(!session)continue;
-      const td=document.createElement('td');td.append(cellButton(student,cell,onOpen,session));
-      const preview=commentPanel(cell.sessionComment,{compact:true});if(preview)td.append(preview);
-      if(onComment){const button=text('button',preview?'Nhận xét':'Thêm nhận xét','mini-action');button.type='button';button.addEventListener('click',()=>onComment(student,cell));td.append(button);}row.append(td);
+    const cells=cellsFor(student);
+    for(const group of groups){
+      const td=document.createElement('td');appendEntries(td,group,student,cells,false);row.append(td);
     }
     body.append(row);
   }
@@ -76,14 +117,11 @@ export function renderCourseOverview(root,overview,{filter='',onOpen,onComment,o
   for (const student of students) {
     const card=document.createElement('details');card.append(text('summary',student.name+(student.discriminator?' · '+student.discriminator:'')+' · '+student.completeCount+' phiếu hoàn tất'));
     if(onJourney){const button=text('button','Hành trình riêng ↗','mini-action');button.type='button';button.addEventListener('click',()=>onJourney(student));card.append(button);}
-    for (const cell of student.cells) {
-      const session=sessionByNumber.get(cell.sessionNumber);
-      if(!session)continue;
+    const cells=cellsFor(student);card.dataset.owner=student.studentRef;
+    for(const group of groups){
       const row=document.createElement('div');row.className='overview-mobile-session';
-      row.append(scheduleLabel('b','combined',session),cellButton(student,cell,onOpen,session));
-      const preview=commentPanel(cell.sessionComment,{compact:true});if(preview)row.append(preview);
-      if(onComment){const button=text('button',preview?'Nhận xét':'Thêm nhận xét','mini-action');button.type='button';button.addEventListener('click',()=>onComment(student,cell));row.append(button);}
-      card.append(row);
+      row.append(scheduleLabel('b','combined',historyMembers(group,cells)[0].row,header(group)));
+      appendEntries(row,group,student,cells,true);card.append(row);
     }
     mobile.append(card);
   }

@@ -7,7 +7,9 @@ const {chromium}=createRequire(process.env.PLAYWRIGHT_PACKAGE||'C:/Users/ADMIN/.
 const fixture=await startThe20Server(),browser=await chromium.launch({channel:'chrome',headless:true}),out=process.env.THE20_EVIDENCE_DIR;
 if(out)await mkdir(out,{recursive:true});
 const contexts=[];
-test.after(async()=>{for(const context of contexts)await context.close();await browser.close();await fixture.close();});
+// Mỗi ca có thể mở nhiều thẻ. Đóng ngay sau ca để các nhịp tải nền không chạy lẫn với ca tiếp theo.
+test.afterEach(async()=>{for(const context of contexts.splice(0))await context.close();});
+test.after(async()=>{await browser.close();await fixture.close();});
 async function pageFor(path,{width=1440,blocked=false}={}){
  const context=await browser.newContext({viewport:{width,height:1000},serviceWorkers:'block'});contexts.push(context);
  if(blocked)await context.addInitScript(()=>{for(const field of ['localStorage','sessionStorage'])Object.defineProperty(window,field,{get(){throw new DOMException('Blocked','SecurityError');}});});
