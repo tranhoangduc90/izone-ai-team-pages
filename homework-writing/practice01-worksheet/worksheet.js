@@ -1,7 +1,9 @@
 'use strict';
 
-const promptText = 'Mathematical skills are more important than communication skills in everyday life. To what extent do you agree or disagree?';
-const practiceLink = 'https://chatgpt.com/share/6b167d60-5f90-83ec-a605-c072766db2e3';
+let living=false,shareEpoch=0;
+const livingTitle=n=>'Thân bài '+n+(living?(n===1?' · Nguyên nhân':' · Đánh giá'):'');
+let promptText = 'Mathematical skills are more important than communication skills in everyday life. To what extent do you agree or disagree?';
+let practiceLink = 'https://chatgpt.com/share/6b167d60-5f90-83ec-a605-c072766db2e3';
 let attempt, page, worksheet;
 const main = document.querySelector('#app');
 const status = document.querySelector('#status');
@@ -19,13 +21,13 @@ const field = (key, label, value, locked = false) =>
   '<div class="field"><label for="'+key+'">'+label+'</label><textarea id="'+key+'" data-q51="'+key+'" rows="2" maxlength="4000" '+(locked?'readonly':'')+'>'+escape(value)+'</textarea></div>';
 const action = (text, name, disabled = false, attrs = '') =>
   '<button class="btn primary" type="button" data-action="'+name+'" '+(disabled?'disabled ':'')+attrs+'>'+text+'</button>';
-const question = '<section class="card task-prompt"><h2>Đề bài</h2><p lang="en" class="gap-top">'+promptText+'</p></section>';
+let question = '<section class="card task-prompt"><h2>Đề bài</h2><p lang="en" class="gap-top">'+promptText+'</p></section>';
 const bodyPath = (body,key) => 'body'+body+'_'+key;
 
 let renderTarget=main;
 function shell(title, product, content) {
   renderTarget.innerHTML = '<header class="product-header"><div class="product-brand"><img src="./assets/izone.png" alt="IZONE"><strong class="brand-title">'+product+'</strong></div><span class="identity small" id="round-one-grade" role="status">'+escape(gradeLabel)+'</span></header>'
-    + '<div class="practice stack"><div class="guide-banner lesson-title"><div><div class="small muted">Writing thực chiến 01 · Lượt 2</div><h1>'+title+'</h1></div></div>'
+    + '<div class="practice stack"><div class="guide-banner lesson-title"><div><div class="small muted">Writing thực chiến '+(living?'02':'01')+' · Lượt 2</div><h1>'+title+'</h1></div></div>'
     + content+'</div>';
 }
 
@@ -81,6 +83,7 @@ function checkLabel(step,defaultLabel) {
   return legacyRevision(step)?'Kiểm lại theo hướng dẫn mới':defaultLabel;
 }
 function information(step) {
+  if (living && step?.status==='draft' && step.history?.length) return '<p class="notice">Dàn ý đã thay đổi. Em Check lại phần này nhé.</p>';
   if (!step || step.status === 'draft') return '<p class="muted">Kết quả kiểm sẽ hiện tại đây.</p>';
   const entry=latest(step);
   if(guided()&&step.status==='pending')return '<p class="notice" role="status">Đã nhận · Đang kiểm tra</p>';
@@ -103,7 +106,7 @@ function information(step) {
 }
 
 const sharePending = practice => ['queued','processing'].includes(practice?.status);
-const shareWaiting = 'Đã nhận link. AI đang kiểm tra hội thoại. Khi đạt, phần Chốt ý hai thân bài sẽ tự mở.';
+let shareWaiting = 'Đã nhận link. AI đang kiểm tra hội thoại. Khi đạt, phần Chốt ý hai thân bài sẽ tự mở.';
 const shareSlow = 'Đã nhận link. AI vẫn đang kiểm tra. Trang sẽ tự cập nhật khi có kết quả.';
 const shareOffline = 'Đã nhận link. Đang kết nối lại để đọc kết quả kiểm.';
 const shareText = practice => sharePending(practice) ? shareWaiting : practice.message;
@@ -114,6 +117,8 @@ function showShare(text, pending) {
   if (notice.textContent!==text) notice.textContent=text;
   document.querySelector('#share-link').readOnly=pending;
   main.querySelector('[data-action="check-share"]').disabled=pending;
+  const replace=main.querySelector('[data-action="replace-link"]');
+  if(replace)replace.hidden=!pending||text==='Đang gửi link…';
 }
 
 function ideasPage() {
@@ -124,17 +129,18 @@ function ideasPage() {
     + '<p><a class="btn" href="'+practiceLink+'" target="_blank" rel="noopener noreferrer">Mở đoạn chat luyện</a></p>'
     + '<label for="share-link">Link ChatGPT Share</label><div class="share-group"><input type="url" id="share-link" autocomplete="off" value="'+escape(practice.url)+'" placeholder="https://chatgpt.com/share/…" '+(sharePending(practice)?'readonly':'')+'>'
     + action('Kiểm tra link','check-share',sharePending(practice))+'</div>'
+    + (living?'<button type="button" class="btn" data-action="replace-link" '+(sharePending(practice)?'':'hidden')+'>Đổi link</button>':'')
     + '<p id="share-status" role="status" class="notice '+(accepted?'good':'')+'">'+escape(shareText(practice))+'</p>'
     + '</section>';
   if (!accepted) return shell('Chuẩn bị ý tưởng','Writing Homework',question+share);
-  const options = [['agree','Đồng ý'],['disagree','Không đồng ý'],['balanced','Đồng ý có điều kiện']]
+  const options = (living?[['positive','Nhìn chung tích cực'],['negative','Nhìn chung tiêu cực']]:[['agree','Đồng ý'],['disagree','Không đồng ý'],['balanced','Đồng ý có điều kiện']])
     .map(([key,label])=>'<option value="'+key+'" '+(key===session.responses.stance?'selected':'')+'>'+label+'</option>').join('');
-  const stance = '<section class="card"><h2>Quan điểm chung</h2><label for="stance">Mức độ đồng ý</label><select id="stance" data-q51="stance"><option value="">Chọn quan điểm</option>'+options+'</select></section>';
+  const stance = '<section class="card"><h2>Quan điểm chung</h2><label for="stance">'+(living?'Em đánh giá xu hướng này thế nào?':'Mức độ đồng ý')+'</label><select id="stance" data-q51="stance"><option value="">Chọn quan điểm</option>'+options+'</select></section>';
   const bodies = [1,2].map(body => {
     const r = session.responses;
     const section = bodyPath(body,'topic');
     const step = session.steps[section];
-    return '<section id="q51-body-'+body+'"><h2>Thân bài '+body+'</h2><div class="two idea-split"><article class="card"><h3>Chốt thông điệp và hai ý</h3>'
+    return '<section id="q51-body-'+body+'"><h2>'+livingTitle(body)+'</h2><div class="two idea-split"><article class="card"><h3>Chốt thông điệp và hai ý</h3>'
       + field(bodyPath(body,'topicSentence'),'Thông điệp chung',r[bodyPath(body,'topicSentence')])
       + '<div class="two">'+[1,2].map(idea=>field(bodyPath(body,'idea'+idea),'Ý '+idea,r[bodyPath(body,'idea'+idea)])).join('')+'</div>'
       + '<div class="actions">'+action(checkLabel(step,'Check thân bài '+body),'check',step?.status==='pending'||step?.status==='passed',
@@ -147,7 +153,7 @@ function ideasPage() {
     revision:pair?.history?.at(-1)?.feedback||'Em xem lại hai thân theo nhận xét đối chiếu.',
     technical_error:'Chưa đối chiếu được do lỗi kỹ thuật. Kết quả hai thân đã được giữ.',
   };
-  const comparisonText=session.relation==='stance'?'Hai thông điệp chưa cùng hỗ trợ lập trường đã chọn. Em xem lại lập trường hoặc thông điệp, rồi Check phần đã sửa.'
+  const comparisonText=session.relation==='stance'&&living?'Đánh giá chung chưa khớp hệ quả của thân 2. Em kiểm tra lại thân 2 hoặc đổi đánh giá.':session.relation==='stance'?'Hai thông điệp chưa cùng hỗ trợ lập trường đã chọn. Em xem lại lập trường hoặc thông điệp, rồi Check phần đã sửa.'
     :pairFeedback[pair?.status]||(session.completed?pairFeedback.passed:'Check cả hai thân bài để chuyển sang dàn ý.');
   const compareInfo=guided()&&latest(pair)?.promptVersion&&session.relation!=='stance'?information(pair):'<p class="gap-top" role="status">'+escape(comparisonText)+'</p>';
   const retryPair=guided()&&(pair?.status==='technical_error'||legacyRevision(pair))
@@ -155,7 +161,12 @@ function ideasPage() {
   const comparison = '<section class="card" id="q51-comparison"><h2>Đối chiếu hai thân bài</h2>'+compareInfo
     + '<div class="actions">'+retryPair+'<button class="btn" type="button" data-action="save">Lưu bản nháp</button>'
     + action('Sang chuẩn hóa dàn ý','outline',!session.completed)+'</div></section>';
-  shell('Chốt ý hai thân bài','Writing Homework',question+share+(guided()?noteOnLanguage:'')+stance+bodies+comparison);
+  const seed=living&&session.sheetPreview;
+  const preview=seed?'<section class="card"><details><summary><strong>Xem trước Phiếu ý tưởng mới</strong> · Bản em đang sửa vẫn được giữ</summary><p>'+
+    (seed.stance==='positive'?'Tích cực':'Tiêu cực')+'</p>'+[1,2].map(n=>'<h3>'+livingTitle(n)+'</h3><p>'+escape(seed[bodyPath(n,'topicSentence')])+
+    '</p><ol>'+[1,2].map(i=>'<li>'+escape(seed[bodyPath(n,'idea'+i)])+'</li>').join('')+'</ol>').join('')+
+    action('Dùng nội dung phiếu mới','apply-sheet')+'</details></section>':'';
+  shell('Chốt ý hai thân bài','Writing Homework',question+share+preview+(guided()?noteOnLanguage:'')+stance+bodies+comparison);
 }
 
 function vocabulary(body, session) {
@@ -191,7 +202,7 @@ function outlinePage() {
           : action(checkLabel(step,index===0?'Check Topic':'Check cả chuỗi'),'check',step.status==='pending','data-body="'+body+'" data-section="'+section+'"'))+'</div>')
         + '</details>';
     }).join('');
-    return '<section class="handout-body stack" id="q51-body-'+body+'"><h2>Thân bài '+body+'</h2><p>'+escape(session.practice01IdeaSource?.messages?.[body-1])+'</p>'+steps
+    return '<section class="handout-body stack" id="q51-body-'+body+'"><h2>'+livingTitle(body)+'</h2><p>'+escape(session.practice01IdeaSource?.messages?.[body-1])+'</p>'+steps
       + (requiredSteps.every(step=>session.steps[bodyPath(body,step)].status==='passed')?'<section class="card"><h3>Dàn ý và từ vựng</h3>'+vocabulary(body,session)+'</section>':'')+'</section>';
   }).join('');
   shell('Chuẩn hóa dàn ý','Handout Writing',question+(guided()?noteOnLanguage:'')+bodies+'<footer class="dock spread" id="q51-dock"><button class="btn" type="button" data-action="save">Lưu bản nháp</button>'
@@ -367,20 +378,26 @@ function sameShareLink(raw, saved) {
   try { return path(raw)===path(saved); } catch { return false; }
 }
 
-async function followShare(practice) {
+async function followShare(practice,epoch=shareEpoch) {
   const hadIdeas = Boolean(main.querySelector('#stance'));
   const slowAfter = performance.now()+60_000;
   let wait = 0;
   show('');
-  while (sharePending(practice)) {
+  while (epoch===shareEpoch&&sharePending(practice)) {
     showShare(performance.now()<slowAfter ? shareWaiting : shareSlow,true);
     try {
       if (wait) await new Promise(resolve=>setTimeout(resolve,wait));
+      if(epoch!==shareEpoch)return;
       const result = await api('ideas/read',requestState(),{signal:AbortSignal.timeout(12_000)});
+      if(epoch!==shareEpoch)return;
+      if(living&&practice.id&&result.session.practice?.id!==practice.id){
+        showShare('Link đã đổi ở tab khác. Em mở lại từ Docs để xem phiếu mới nhất.',false);return;
+      }
       setContext(result.session);
       practice = result.session.practice;
       wait = performance.now()<slowAfter ? 2500 : 10000;
     } catch (error) {
+      if(epoch!==shareEpoch)return;
       if (!transient(error)) {
         showShare(error.message,true);
         return;
@@ -390,6 +407,7 @@ async function followShare(practice) {
       wait=0;
     }
   }
+  if(epoch!==shareEpoch)return;
   if (hadIdeas || practice.status==='accepted') {
     render();
     if (practice.status==='accepted' && !hadIdeas) {
@@ -402,7 +420,7 @@ async function followShare(practice) {
   }
 }
 
-async function checkShare() {
+async function checkShare(epoch) {
   const input = document.querySelector('#share-link');
   const url = input.value;
   show('');
@@ -427,8 +445,10 @@ async function checkShare() {
       setContext(result.session);
       practice = result.session.practice;
     }
-    await followShare(practice);
+    if(epoch!==shareEpoch)return;
+    await followShare(practice,epoch);
   } catch (error) {
+    if(epoch!==shareEpoch)return;
     showShare(error.message,false);
   }
 }
@@ -452,10 +472,21 @@ main.addEventListener('click', async e => {
     }
     return;
   }
+  if(living&&name==='replace-link'){
+    shareEpoch++;busy=false;showShare('Dán đường dẫn Share mới rồi nhấn Kiểm tra link.',false);
+    document.getElementById('share-link').select();return;
+  }
   if(busy)return;
+  if(living&&name==='apply-sheet'&&ideas.session.sheetPreview){
+    for(const [key,value] of Object.entries(ideas.session.sheetPreview)){
+      const field=document.getElementById(key);if(field)field.value=value;
+    }
+    rememberDraft();show('Đã điền phiếu mới vào bản nháp. Em kiểm tra rồi lưu hoặc Check từng thân.');return;
+  }
   if (name==='check-share') {
     busy=true;
-    try { await checkShare(); } finally { busy=false; }
+    const epoch=++shareEpoch;
+    try { await checkShare(epoch); } finally { if(epoch===shareEpoch)busy=false; }
     return;
   }
   busy=true;
@@ -507,7 +538,7 @@ main.addEventListener('click', async e => {
       const apply=document.createElement('button');
       apply.className='btn primary';
       apply.type='button';
-      apply.textContent='L?u thay ??i';
+      apply.textContent='Lưu thay đổi';
       apply.onclick=async()=>{
         const current=context().session;
         let session=current;
@@ -521,7 +552,7 @@ main.addEventListener('click', async e => {
           }
           rememberDraft();
           render();
-          show('?? l?u. H?y Check l?i ph?n v?a ??i.');
+          show(living?'Đã lưu thay đổi. Em Check lại phần đã sửa rồi xác nhận dàn ý để cập nhật bài viết. Bản nháp vẫn được giữ.':'Đã lưu. Hãy Check lại phần vừa đổi.');
         } catch(error) { show(error.message,'bad'); }
       };
       control.replaceWith(apply);
@@ -560,13 +591,21 @@ async function load() {
   setInterval(refreshGradeBadge, 20000);
   if (page==='ideas' && sharePending(ideas.session.practice)) {
     busy=true;
-    try { await followShare(ideas.session.practice); } finally { busy=false; }
+    const epoch=++shareEpoch;
+    try { await followShare(ideas.session.practice,epoch); } finally { if(epoch===shareEpoch)busy=false; }
   } else {
     void resumePendingWork();
   }
 }
 window.mountQ51Worksheet = settings => {
   worksheet=settings;
+  living=settings.initial.session?.activity==='practice02-ideas';
+  if(living){
+    promptText="In some countries, an increasing number of young people are choosing to live alone rather than with their families. What are the reasons for this trend? Do you think this is a positive or negative development?";
+    practiceLink='https://chatgpt.com/share/6b1f5bbb-7274-83ec-8f38-c0e3c4d9e708';
+    question='<section class="card task-prompt"><h2>Đề bài</h2><p lang="en" class="gap-top">'+escape(promptText)+'</p></section>';
+    shareWaiting='Đã nhận link. Đang chờ AI kiểm tra phiếu. Khi đạt, phần Chốt ý hai thân bài sẽ tự mở.';
+  }
   page=settings.stage;
   attempt=settings.initial.roundOne?.attemptId;
   return load().catch(error=>shell('Chưa mở được bài luyện','Writing Homework','<p class="notice bad">'+escape(error.message)+'</p>'));

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="vi" data-lab-option="reading">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Writing thực chiến 02 · Lượt 1</title>
+    <link rel="stylesheet" href="../../term-tests/shared/writing-planning.css?rev=20260909-k67-update-v1">
+    <link rel="stylesheet" href="../../term-tests/shared/styles.css?rev=20261003-writing-save-cas-v1">
+    <link rel="stylesheet" href="../../term-tests/term-test-2-computer-based/styles.css?rev=20261015-owner-v1">
+    <link rel="stylesheet" href="../../term-tests/design-demo/skin.css?rev=production-reading-20261016">
+    <link rel="stylesheet" href="../../term-tests/design-demo/theme.css?rev=production-reading-20261016">
+    <link rel="stylesheet" href="../../term-tests/design-full/native.css?rev=production-reading-20261016">
+    <link rel="stylesheet" href="../../term-tests/k67-shared/answer-explanations.css?rev=20261026-term1-replay1">
+    <link rel="stylesheet" href="../../term-tests/k67-design/master170-font-colors.css?rev=20261023-v3">
+    <link rel="stylesheet" href="../../shared/master170/assessment-v1.1.css?v=20261029-approved-r3">
+    <link rel="stylesheet" href="../../term-tests/term-test-2-computer-based/journey-ui.css?v=20261108-v11">
+    <link rel="stylesheet" href="../../term-tests/k56-offline-shared/exam-departure-v1.css">
+  <link rel="stylesheet" href="./exam.css?v=20261214-1">
+  <script type="module" src="./exam.js?v=20261214-1"></script>
+</head>
+<body data-izone-design="master170@1.1" data-izone-ui-profile="exam-compact" data-izone-consumer="term-mini-k67" class="design67" data-k67-design="term-test-1" data-k67-paper="false">
+<div id="app">
+  <header class="topbar"><p class="eyebrow">IZONE · IELTS 6–7</p><h1>Writing thực chiến 02 · Lượt 1</h1><p id="student"></p></header>
+  <main class="page-shell">
+    <section class="panel transition-card writing-prep-card" id="prepare">
+      <p class="eyebrow">Academic Writing · Task 2</p><h2>Trước khi bắt đầu</h2>
+      <ul class="writing-prep-list">
+        <li>Em có 45 phút để tự viết một bài luận tiếng Anh tối thiểu 250 từ.</li>
+        <li>Em có thể ghi nháp ở ô Dàn ý. Chỉ nội dung ô Bài làm được chấm.</li>
+        <li>Đồng hồ bắt đầu khi em bấm “Bắt đầu Writing” và vẫn chạy khi em rời trang. Hết giờ hệ thống tự thu bản đã lưu.</li>
+        <li>Sau khi nộp, em còn lượt viết lại có hướng dẫn.</li>
+      </ul>
+      <button class="button button-primary" type="button" id="start" disabled>Bắt đầu Writing</button>
+      <p id="boot" role="status">Đang chuẩn bị…</p>
+    </section>
+    <form class="panel writing-exam-view" id="writingView" hidden>
+      <header class="writing-exam-header">
+        <div><p class="eyebrow">Lượt 1 · Academic Writing</p><h2>Task 2</h2></div>
+        <nav class="writing-task-tabs" id="writingTaskTabs" aria-label="Chọn Writing Task"><button type="button" class="writing-task-tab is-active" aria-current="true">Task 2</button></nav>
+        <output class="exam-clock" id="clock" role="timer" aria-label="Thời gian còn lại">45:00</output>
+        <button class="button button-primary writing-submit" id="submitWriting" type="submit">Nộp bài Writing</button>
+      </header>
+      <div class="writing-workspace" id="writingWorkspace">
+        <section class="writing-task-panel" data-writing-task-panel="task2">
+          <div class="writing-split" style="--writing-left:47%">
+            <article class="writing-prompt-pane">
+              <header class="writing-pane-header"><span>Task 2</span><strong>Đề bài</strong></header>
+              <div class="writing-prompt-body" lang="en">
+                <p class="writing-guidance">You should spend about 45 minutes on this task.</p>
+                <p class="writing-instruction" id="prompt"></p>
+                <p class="writing-follow-up" id="question"></p>
+                <p class="writing-minimum">Write at least 250 words.</p>
+                <section class="writing-outline-card" lang="vi">
+                  <header><strong>Dàn ý Task 2</strong><span class="cbt-writing-phase" id="planClock"></span></header>
+                  <textarea class="writing-outline-editor" aria-label="Dàn ý Writing Task 2" data-writing-outline="task2" id="w-outline" maxlength="12000" spellcheck="false"></textarea>
+                  <p class="writing-outline-status" role="status" id="outlineState"></p>
+                </section>
+              </div>
+            </article>
+            <button type="button" class="writing-separator" role="separator" aria-orientation="vertical" aria-label="Kéo để đổi độ rộng đề và bài làm Task 2" aria-valuemin="28" aria-valuemax="70" aria-valuenow="47"><span aria-hidden="true">⋮⋮</span></button>
+            <section class="writing-answer-pane">
+              <header class="writing-pane-header"><span>Task 2</span><strong>Bài làm của bạn</strong></header>
+              <textarea class="writing-editor" data-writing-task="task2" id="w-essay" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="Bài làm Task 2" maxlength="16000"></textarea>
+              <footer class="writing-editor-meta"><span id="save" role="status"></span><strong id="words">0 từ</strong></footer>
+            </section>
+          </div>
+        </section>
+      </div>
+      <footer class="writing-task-footer"><span id="notice" role="status"></span><span>Task 2</span><button type="button" id="retry" class="button button-secondary" hidden>Kiểm tra lại</button></footer>
+    </form>
+    <dialog id="confirm"><h2>Nộp bài Writing?</h2><p id="count"></p><p>Sau khi nộp, em không thể sửa bài lượt 1.</p><div class="form-actions"><button type="button" class="button button-secondary" id="cancel">Tiếp tục viết</button><button class="button button-primary" id="send">Xác nhận nộp</button></div></dialog>
+    <dialog id="conflict" class="writing-save-conflict"><h2>Có hai bản bài viết khác nhau</h2>
+      <p>Bản trên máy vẫn được giữ. Em xem cả hai bản trước khi chọn bản muốn dùng.</p>
+      <div id="compare"></div><div class="form-actions"><button type="button" class="button button-secondary" id="server">Dùng bản trên hệ thống</button><button type="button" class="button button-primary" id="local">Tiếp tục bản đang viết trên máy</button></div>
+    </dialog>
+  </main>
+</div>
+</body>
+</html>

@@ -17500,7 +17500,7 @@ function Iu({ markdown: e, anchors: t, anchorPrefix: n }) {
 	})] });
 }
 // view.tsx
-function Lu({ roundOne: e, prompt: t, learner: n, nextHref: r, switchAccount: i }) {
+function Lu({ roundOne: e, prompt: t, learner: n, nextHref: r, switchAccount: i, practiceLabel }) {
 	let [a, o] = (0, v.useState)(!0), [s, c] = (0, v.useState)(!1), l = e.score?.writingGrade, u = e.status === "too_short" ? "<2.5" : e.band === 0 ? "0" : e.band?.toFixed(1), d = { sectionParts: [{ questionGroups: [{
 		questionGroupId: "q51-prompt",
 		instructionText: t,
@@ -17568,7 +17568,7 @@ function Lu({ roundOne: e, prompt: t, learner: n, nextHref: r, switchAccount: i 
 								}),
 								/* @__PURE__ */ (0, E.jsx)("p", {
 									className: "text-sm text-muted-foreground",
-									children: "Writing thực chiến 01 · Lớp IC2304"
+									children: practiceLabel || "Writing thực chiến 01"
 								}),
 								/* @__PURE__ */ (0, E.jsxs)("p", {
 									className: "flex flex-wrap items-center gap-x-2 text-sm",

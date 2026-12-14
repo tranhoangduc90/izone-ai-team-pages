@@ -1,0 +1,31 @@
+[hidden]{display:none!important}
+#app #clock{font:700 1.25rem/1.4 'Source Sans 3',sans-serif;color:var(--cbt-navy,#19395f);font-variant-numeric:tabular-nums;text-align:center}
+#app #clock.late{color:#ad2831}
+#app .writing-exam-header{grid-template-columns:minmax(185px,1fr) auto minmax(80px,auto) auto}
+#app #question,#compare p{white-space:pre-line}
+#app .writing-task-footer #notice{white-space:normal;flex:1}
+#app .writing-task-footer{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+#app dialog{width:min(540px,92vw);margin:auto;padding:24px;border-radius:16px;border:1px solid #c9d6e8;color:#153758;background:#fff;max-height:90dvh;overflow:auto;box-shadow:0 12px 48px #0c27412b}
+#app dialog::backdrop{background:#0d254b88}
+#app dialog:not([open]){display:none}
+#app #compare{max-height:42vh;overflow:auto;overflow-wrap:anywhere}
+#app #compare p{background:#f3f6fc;padding:.8rem}
+#app .form-actions{display:flex;gap:10px;flex-wrap:wrap}
+#app .writing-separator{touch-action:none}
+#app #prepare{max-width:800px;margin:3vh auto}
+@media(max-width:820px){
+ #app .page-shell{width:100%;max-width:100%;padding:8px}
+ #app .writing-exam-header{grid-template-columns:1fr auto;gap:6px;position:sticky;top:0;background:#fff;z-index:4}
+ #app .writing-exam-header h2{font-size:18px}
+ #app .writing-exam-header .writing-task-tabs{display:none}
+ #app .writing-exam-header #submitWriting{grid-column:1/-1;width:100%;justify-content:center}
+ #app .writing-exam-view{min-height:auto;max-height:none;height:auto;overflow:visible;padding:8px;display:block}
+ #app .writing-split{display:flex;flex-direction:column;gap:12px;height:auto}
+ #app .writing-separator{display:none}
+ #app .writing-prompt-pane,#app .writing-answer-pane,#app .writing-workspace,#app .writing-task-panel{height:auto;max-height:none;min-width:0;overflow:visible}
+ #app .writing-prompt-body{overflow:visible}
+ #app .writing-answer-pane{min-height:430px;grid-template-rows:auto minmax(350px,1fr) auto}
+ #app .writing-editor,#app .writing-outline-editor{font-size:16px}
+ #app .writing-editor-meta{flex-wrap:wrap}
+ #app .writing-task-footer{flex-wrap:wrap}
+}

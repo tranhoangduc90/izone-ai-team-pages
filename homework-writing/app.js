@@ -1,5 +1,5 @@
-import runtime from './runtime-config.js?v=20261111-student-entry-r2&q51=1';
-import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?v=20261212-traffic-entry-title&q51=3&googlebudget=1&q51Results=1&q51Worksheet=20261210';
+import runtime from './runtime-config.js?living=20261214-1&v=20261111-student-entry-r2&q51=1';
+import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?living=20261214-1&v=20261212-traffic-entry-title&q51=3&googlebudget=1&q51Results=1&q51Worksheet=20261210';
 import {setupRichReview} from './rich-review.js';
 import {mountIntegratedReview,equalReview} from './integrated-review.js?v=20261211-q51-review-parity';
 import {basicSubmissionError} from './submission-check.js';
@@ -15,7 +15,7 @@ import { setupTeacherComments } from './teacher-comments.js';
 import { setupTeacherFilters } from './teacher-filters.js';
 import {lesson3Status} from './assignment-status.js';
 import { setupStudentFilters } from './student-filters.js';
-import { setupHandoutPreview } from './handout-preview.js?v=20261211-traffic-labels&prior=20261119-lesson5-full-outline';
+import { setupHandoutPreview } from './handout-preview.js?living=20261214-1&v=20261211-traffic-labels&prior=20261119-lesson5-full-outline';
 import {handoutReadOnlyHtml,setupReadOnlyHandout} from './handout-view.js';
 import {setupStudentAlignment,alignmentTeacherQueueHtml,alignmentTeacherViewHtml} from './handout-alignment.js';
 import {setWriting67Scope} from './master170-writing67.js';
@@ -30,15 +30,16 @@ const $ = selector => document.querySelector(selector);
 const personalAssignment=new URLSearchParams(location.search).get('assignment');
 const initialPageTitle = document.title;
 const trafficPageTitle = 'Giảm ùn tắc giao thông · Homework Writing Lesson 11 · IZONE';
-const q51AssignmentPattern=/^hw-classroom-writing-practice01-[0-9]+-[0-9]+$/;
+const q51AssignmentPattern=/^hw-classroom-writing-practice0[12]-[0-9]+-[0-9]+$/;
+const livingId=id=>/^hw-classroom-writing-practice02-[1-9][0-9]*-[1-9][0-9]*$/.test(id??'');
 if(runtime.q51TermOrigin&&q51AssignmentPattern.test(personalAssignment??''))
-  document.title='Writing thực chiến 01 · IZONE';
+  document.title=livingId(personalAssignment)?'Writing thực chiến 02 · Living Alone · IZONE':'Writing thực chiến 01 · IZONE';
 else if(/^hw-classroom-writing-lesson11-[0-9]+-[0-9]+$/.test(personalAssignment??''))
   document.title=trafficPageTitle;
 
 import {guidedWritingExperience,trafficExperience,splitWritingParts,splitFashionParts,splitTrafficParts,joinWritingParts,wordCount} from './guided-writing.js?v=20261211-traffic-labels';
 const lesson3Experience = assignment => assignment?.experience==='fast-food-introduction-v1'||guidedWritingExperience(assignment);
-const practice01Writing = assignment => assignment?.experience==='writing-practice-q51';
+const practice01Writing = assignment => ['writing-practice-q51','writing-practice-q25'].includes(assignment?.experience);
 const integratedTeacherExperience = assignment => lesson3Experience(assignment)||practice01Writing(assignment);
 const integratedPublishedFeedback = (assignment,role) =>
   lesson3Experience(assignment)||(role==='student'&&practice01Writing(assignment));
@@ -88,6 +89,10 @@ async function api(url, body, method = body === undefined ? 'GET' : 'POST') {
   const data = await r.json();
   if(actor!==me?.id||onlineAccess&&!onlineAccess.isCurrent(stamp))throw Object.assign(Error('Phiên đã đổi; chưa dùng phản hồi cũ.'),{stale:true,handled:true});
   if (!r.ok) {
+    // A teacher without permission for this submission cannot fix it by silently restoring the same session.
+    if(onlineAccess&&me?.role==='teacher'&&method==='GET'&&url.startsWith('/teacher/submissions/')&&
+        r.status===403&&data.code==='TEACHER_NOT_ASSIGNED')
+      throw Object.assign(Error(data.message||'Giảng viên chưa có quyền duyệt bài này.'),{status:r.status,...data});
     if(onlineAccess&&me&&(r.status===401||['STUDENT_ACCESS_DENIED','GOOGLE_OWNER_MISMATCH','HOMEWORK_ENTRY_NOT_FOUND','HOMEWORK_ENTRY_OWNER_MISMATCH','HOMEWORK_ENTRY_CHANGED','TEACHER_ACCESS_DENIED','HOMEWORK_ACCOUNT_NOT_BOUND','TEACHER_NOT_ASSIGNED'].includes(data.code))){void changeOnlineAccess().catch(showPageError);throw Object.assign(Error(data.message||'Quyền vào bài đã thay đổi.'),{status:r.status,...data,handled:true});}
     if (r.status === 401 && me) { await preserveLocalWork();clearTimeout(saveTimer); generation++; me = null; csrf = null; model = null; teacherView = null; loginView().catch(showPageError); }
     throw Object.assign(Error(data.message || 'Chưa xử lý được yêu cầu.'), { status: r.status, ...data });
@@ -157,6 +162,7 @@ async function showPractice01RoundOne(query) {
   const next=panel.querySelector('#q51-result-next');
   const active=()=>generation===gen&&panel.isConnected;
   let lastState,shownDetail=false;
+  const living=livingId(assignmentId),received=Date.now();
   let initial=true;
   async function render(){
     let value;
@@ -172,24 +178,34 @@ async function showPractice01RoundOne(query) {
     initial=false;
     const {roundOne,roundTwoSubmitted,prompt}=value;
     const status=roundOne?.status;
-    const state=JSON.stringify([status,roundOne?.band,roundOne?.receipt?.receiptId,roundTwoSubmitted]);
+    const late=living&&status==='submitted'&&Date.now()-(Date.parse(roundOne?.receipt?.receivedAt)||received)>=600000;
+    const state=JSON.stringify([status,roundOne?.band,roundOne?.receipt?.receiptId,roundTwoSubmitted,late]);
     if(state!==lastState){
       lastState=state;
       targetStatus.textContent=status==='scored'?'Task 2 · Band '+Number(roundOne.band).toFixed(1)
         :status==='too_short'?'Bài viết quá ngắn để chấm theo tiêu chí.'
         :status==='grading_failed'?'Đã nhận bài. Hiện chưa có điểm.'
+        :late?'Đã nhận bài lượt 1. Chấm lâu hơn dự kiến. Em không cần nộp lại. Em có thể làm lượt 2 và xem điểm từ Docs.'
+        :living&&roundOne?'Đã nhận bài lượt 1. AI đang chấm, thường mất 5–10 phút.'+(me.role==='student'&&!roundTwoSubmitted?' Em có thể bắt đầu lượt 2 ngay.':'')
         :roundOne?'Đã nhận bài. Kết quả thường có sau 5–10 phút. Em có thể mở lại từ Docs để xem.':'Chưa có biên nhận nộp lượt 1.';
       if(me.role==='student'&&roundOne&&!roundTwoSubmitted){
         if(!next.firstChild){
           next.innerHTML='<h2>Bài chưa hoàn thành · Còn lượt 2 bắt buộc</h2><a class="primary">Tiếp tục lượt 2</a>';
           next.querySelector('a').href=continueUrl.href;
+          if(living){
+            next.className='q51-intro-reminder';
+            next.querySelector('a').textContent=roundOne?.status==='submitted'?'Bắt đầu lượt 2':'Tiếp tục lượt 2';
+          }
         }
       }else if(next.firstChild)next.replaceChildren();
       if(!shownDetail&&(status==='scored'&&roundOne.score?.writingGrade||status==='too_short')){
-        const {mountK67WritingResult}=await import('./q51-result-31911a9/view.js?v=1');
+        const {mountK67WritingResult}=await import('./q51-result-31911a9/view.js?v=20261214-practice-label');
         if(!active())return;
         await mountK67WritingResult(panel,{
-          roundOne,prompt,learner:me.role==='student'?me.label:'',
+          roundOne,prompt,
+          practiceLabel:(living?'Writing thực chiến 02 · Living Alone':'Writing thực chiến 01')+
+            (/^IC[0-9]+$/.test(value.classCode??'')?' · Lớp '+value.classCode:''),
+          learner:me.role==='student'?me.label:'',
           nextHref:me.role==='student'&&!roundTwoSubmitted?continueUrl.href:undefined,
           switchAccount:()=>$('#logout')?.click(),
         });
@@ -294,27 +310,27 @@ function showPageError(e) {
   $('#app').innerHTML = `<section class="card"><h1>Chưa mở được bài</h1><p>${esc(e.message)}</p><button id="home">Về danh sách</button></section>`;
   if(!me){$('#home').textContent='Thử lại';$('#home').onclick=()=>start().catch(showPageError);}else $('#home').onclick = () => { setRoute({}); home(); };
 }
-function q51Introduction(){
+function q51Introduction(living=false){
   return `<section class="card q51-intro" aria-labelledby="q51-intro-title">
     <div class="page-heading">
       <div>
-        <h1 id="q51-intro-title">Writing thực chiến 01</h1>
+        <h1 id="q51-intro-title">${living?'Writing thực chiến 02 · Living Alone':'Writing thực chiến 01'}</h1>
         <p>IELTS Writing Task 2</p>
       </div>
     </div>
     <p class="q51-intro-lead">Em sẽ làm cùng một đề qua hai lượt.</p>
     <div class="q51-intro-rounds">
       <section aria-labelledby="q51-intro-round-one">
-        <h2 id="q51-intro-round-one">Lượt 1 · Tự viết như đi thi</h2>
+        <h2 id="q51-intro-round-one">Lượt 1 · Tự viết ${living?'trong 45 phút':'như đi thi'}</h2>
         <ul>
-          <li>Em tự viết bài trong 40 phút. Hết giờ, hệ thống tự nộp bài.</li>
-          <li>Bài được chấm theo 4 tiêu chí IELTS như Term Test. Em sẽ nhận band và nhận xét theo từng tiêu chí.</li>
+          <li>Em tự viết bài trong ${living?45:40} phút. Hết giờ, hệ thống tự nộp bài.</li>
+          <li>Bài được chấm theo 4 tiêu chí IELTS như Term Test. Em sẽ nhận band và nhận xét theo từng tiêu chí.${living?' Thời gian chấm thường là 5–10 phút.':''}</li>
         </ul>
       </section>
       <section aria-labelledby="q51-intro-round-two">
         <h2 id="q51-intro-round-two">Lượt 2 · Viết lại có hướng dẫn</h2>
         <ul>
-          <li>ChatGPT dẫn dắt em đọc đề, chọn lập trường và chốt ý cho hai đoạn thân bài.</li>
+          <li>ChatGPT dẫn dắt em đọc đề, ${living?'phân tích yêu cầu':'chọn lập trường'} và chốt ý cho hai đoạn thân bài.</li>
           <li>Webapp kiểm ý, giúp em hoàn thiện dàn ý A–X–B và gợi ý từ vựng theo dàn ý.</li>
           <li>Em viết lại cả bài theo thời gian của mình và nộp cho giảng viên.</li>
           <li>Giảng viên trả bài. Em đọc nhận xét, sửa bài rồi nộp bản sửa.</li>
@@ -330,8 +346,8 @@ function q51Introduction(){
   </section>`;
 }
 
-async function openPractice01Worksheet(id,documentId,gen){
-  const stage=new URLSearchParams(location.search).get('q51Stage')==='outline'?'outline':'ideas';
+async function openPractice01Worksheet(id,documentId,gen,{editing=false}={}){
+  let stage=new URLSearchParams(location.search).get('q51Stage')==='outline'?'outline':'ideas';
   const request=(route,body)=>{
     if(generation!==gen)throw Error('Bài đang mở đã đổi.');
     return api('/q51/worksheet/'+route,body);
@@ -343,14 +359,22 @@ async function openPractice01Worksheet(id,documentId,gen){
     if(destination.origin!==location.origin||destination.pathname!==new URL('./',location.href).pathname||
       destination.searchParams.get('assignment')!==id||destination.searchParams.get('documentId')!==documentId)
       throw Error('Chưa xác nhận được bài Homework đích.');
+    // Keep the verified Docs session only for the transition from worksheet to writing.
+    if(livingId(id)&&destination.searchParams.get('mode')==='student')
+      destination.searchParams.set('q51View','continue');
     location.assign(destination);
   };
   if(initial.href)return openHomework(initial.href);
+  if(livingId(id)){
+    if(initial.session?.activity!=='practice02-ideas')throw Error('Bài luyện đang mở chưa đúng đề. Em hãy vào lại từ Docs.');
+    if(initial.session.completed&&initial.session.outlineAvailable)stage='outline';
+    else if(!initial.session.completed)stage='ideas';
+  }
   const root=$('#app');
   const frame=document.createElement('iframe');
   frame.title=stage==='outline'?'Chuẩn hóa dàn ý':'Chốt ý hai thân bài';
   frame.className='q51-worksheet-frame';
-  frame.src=new URL('./practice01-worksheet/index.html?v=20261210-q51-reading-position',location.href);
+  frame.src=new URL('./practice01-worksheet/index.html?v=20261214-writing-living-alone-v1',location.href);
   frame.addEventListener('load',()=>{
     if(generation!==gen||!frame.isConnected)return;
     const target=frame.contentWindow;
@@ -393,6 +417,16 @@ async function openPractice01Worksheet(id,documentId,gen){
     });
   },{once:true});
   root.replaceChildren(frame);
+  if(editing){
+    const back=document.createElement('button');
+    back.type='button';back.id='living-keep-outline';back.textContent='← Về bài viết với dàn ý đã xác nhận';
+    back.onclick=async()=>{
+      if(generation!==gen)return;
+      back.disabled=true;
+      try{await openStudent(id);}catch(error){showPageError(error);}
+    };
+    root.prepend(back);
+  }
 }
 
 function openTrafficPreparation(id, documentId, gen) {
@@ -476,6 +510,8 @@ async function openStudent(id, { resultSubmissionId = null, fromDocs = false } =
   if(onlineAccess&&practice01Writing(state.assignment)&&!state.practice01Ready){
     model=null;
     const route=new URLSearchParams(location.search);
+    const living=livingId(id);
+    if(living!==(state.assignment.experience==='writing-practice-q25'))throw Error('Bài Writing chưa khớp link cá nhân.');
     const continueRoundTwo=route.get('q51View')==='continue';
     setRoute({assignment:id,...(continueRoundTwo&&route.get('q51Stage')==='outline'?{q51Stage:'outline'}:{})});
     if(continueRoundTwo&&documentId&&onlineAccess.practice01WorksheetAvailable())
@@ -494,8 +530,13 @@ async function openStudent(id, { resultSubmissionId = null, fromDocs = false } =
         return showPractice01RoundOne(new URLSearchParams(location.search));
       }
     }
-    $('#app').innerHTML=stage==='not_started'?q51Introduction():
-      `<section class="card"><h1>${esc(state.assignment.title)}</h1><p>${esc(me.label)} · Writing Task 2 · 40 phút</p><button type="button" id="q51-launch" class="primary">Vào bài Writing</button><p id="q51-launch-status" role="status"></p></section>`;
+    if(living&&!continueRoundTwo&&!['in_progress','not_started'].includes(stage)){
+      $('#app').innerHTML='<section class="card"><h1>Đang kiểm tra lượt làm bài</h1><p>Chưa đọc được trạng thái mới nhất. Em hãy thử lại để mở đúng bước đang làm.</p><button type="button" id="retry-stage" class="primary">Thử lại</button></section>';
+      $('#retry-stage').onclick=()=>location.reload();
+      return;
+    }
+    $('#app').innerHTML=stage==='not_started'?q51Introduction(living):
+      `<section class="card"><h1>${esc(state.assignment.title)}</h1><p>${esc(me.label)} · Writing Task 2 · ${living?45:40} phút</p><button type="button" id="q51-launch" class="primary">Vào bài Writing</button><p id="q51-launch-status" role="status"></p></section>`;
     const button=$('#q51-launch'),status=$('#q51-launch-status');
     if(continueRoundTwo)button.textContent='Tiếp tục lượt 2';
     if(stage==='in_progress')button.textContent='Tiếp tục lượt 1';
@@ -504,6 +545,22 @@ async function openStudent(id, { resultSubmissionId = null, fromDocs = false } =
       status.textContent='Đang mở bài Writing…';
       button.disabled=true;
       try {
+        if(living){
+          if(!documentId||!onlineAccess.practice01WorksheetAvailable())throw Error('Màn làm bài chưa sẵn sàng. Em hãy mở lại từ Docs.');
+          if(continueRoundTwo)return openPractice01Worksheet(id,documentId,gen);
+          const {openExam}=await import('./practice02-exam/open.js?v=20261214-1');
+          if(gen!==generation)return;
+          return await openExam({root:$('#app'),name:me.label,resume:stage==='in_progress',
+            active:()=>gen===generation,request:(action,payload={})=>{
+              if(gen!==generation)throw Error('Bài đang mở đã đổi.');
+              return api('/q51/worksheet/exam/'+action,{...payload,assignmentId:id,documentId});
+            },
+            finish:async()=>{
+              if(gen!==generation)return;
+              setRoute({assignment:id,q51View:'result'});
+              return showPractice01RoundOne(new URLSearchParams(location.search));
+            }});
+        }
         const {action,proof}=await onlineAccess.practice01Entry();
         if(gen!==generation)return;
         if(!runtime.q51TermOrigin||action!==runtime.q51TermOrigin+'/writing-practice/launch'||typeof proof!=='string')
@@ -589,7 +646,7 @@ function drawQ51RoundOneStatus(node,roundOne){
 
 async function refreshQ51RoundOneStatus(){
   const current=model,query=new URLSearchParams(location.search),documentId=query.get('documentId');
-  if(!current||me?.role!=='student'||current.state.assignment.experience!=='writing-practice-q51'||!documentId||
+  if(!current||me?.role!=='student'||!practice01Writing(current.state.assignment)||!documentId||
     document.hidden||current.q51RoundOnePending||Date.now()<(current.q51RoundOneNext||0))return;
   if(['scored','too_short'].includes(current.q51RoundOne?.status))return;
 
@@ -613,8 +670,19 @@ function renderStudent() {
   if(trafficExperience(a))document.title=trafficPageTitle;
   else if(document.title===trafficPageTitle)document.title=initialPageTitle;
   const practiceFeedback=practice01Writing(a)&&!!state.publication;
-  $('#app').innerHTML = studentViewHtml({ me, model, assignments, isLocked: locked(), feedback: state.publication ? resultHtml(state.publication.result, true, practiceFeedback) : '', compactStatus: lesson3Experience(a)||practiceFeedback, practiceFeedback, delivery: state.submission && !lesson3Experience(a) && !runtime.richReviewDemo ? deliveryHtml(state.deliveries) : '' });
-  if(a.experience==='writing-practice-q51'){
+  $('#app').innerHTML = studentViewHtml({ me, model, assignments, isLocked: locked(), feedback: state.publication ? resultHtml(state.publication.result, true, practiceFeedback) : '', compactStatus: lesson3Experience(a)||practiceFeedback, practiceFeedback, delivery: state.submission && !practice01Writing(a) && !lesson3Experience(a) && !runtime.richReviewDemo ? deliveryHtml(state.deliveries) : '' });
+  if(practice01Writing(a)){
+    if(livingId(model.id)){
+      $('#app .student-layout')?.classList.add('living-alone');
+      const receipt=$('#app .submission-confirmation strong');
+      if(receipt&&state.submission){
+        receipt.textContent=state.submission.status==='revision_received'
+          ?'✓ Đã nhận bản sửa lượt 2. Em đã hoàn thành bài.'
+          :state.submission.status==='grading_failed'?'Đã nhận bài lượt 2. Chưa chấm xong, em không cần nộp lại.'
+          :state.publication?'Giảng viên đã trả bài. Em xem nhận xét rồi nộp bản sửa.'
+          :'✓ Đã nhận bài lượt 2. Em chờ giảng viên trả bài rồi mở lại từ Docs để sửa.';
+      }
+    }
     const status=document.createElement('p');
     status.id='q51-round-one-status';
     status.setAttribute('role','status');
@@ -627,7 +695,9 @@ function renderStudent() {
       const hint=document.createElement('p');
       hint.id='q51-english-draft-hint';
       hint.className='muted';
-      hint.textContent='Dùng dàn ý để viết bài bằng tiếng Anh.';
+      hint.textContent=livingId(model.id)?(model.kind==='revision'
+        ?'Em đọc nhận xét, sửa bài bằng tiếng Anh rồi nộp bản sửa để hoàn thành.'
+        :'Lượt 2 · Em viết lại cả bài bằng tiếng Anh. Không giới hạn thời gian. Sau khi giảng viên trả bài, em sửa rồi nộp bản sửa.'):'Dùng dàn ý để viết bài bằng tiếng Anh.';
       essay.before(hint);
       const description=[essay.getAttribute('aria-describedby'),hint.id].filter(Boolean);
       essay.setAttribute('aria-describedby',description.join(' '));
@@ -647,7 +717,24 @@ function renderStudent() {
   if(state.assignment.handoutRequired&&!locked())studentAlignment.draw(model.kind==='revision'?state.revisionHandoutCheck:state.handoutCheck);
   const handoutModel=model, handoutPerson=me.id;
   handoutEditor=setupHandoutPreview($('#app'),{assignment:a,person:me,initialMode:handoutModel.handoutMode,
-    revisitOutline:onlineAccess&&guidedWritingExperience(a)&&!state.submission?async()=>{
+    revisitOutline:onlineAccess&&livingId(a.id)&&!state.submission?async()=>{
+      if(working||handoutModel.pendingSubmit)throw Error('Em chờ xác nhận thao tác nộp bài rồi kiểm tra lại nhé.');
+      const documentId=new URLSearchParams(location.search).get('documentId');
+      if(!documentId||!onlineAccess.practice01WorksheetAvailable())throw Error('Em mở lại bài từ Docs để sửa dàn ý nhé.');
+      working=true;
+      const editor=$('#essay'),wasReadOnly=editor?.readOnly;
+      if(editor)editor.readOnly=true;
+      try{
+        await persist();await saveDraft();await flushBackups();
+        if(model!==handoutModel||me?.id!==handoutPerson)return;
+        const gen=++generation;
+        clearTimeout(saveTimer);
+        setRoute({assignment:a.id,q51View:'continue',q51Stage:'outline'});
+        model=null;
+        try{await openPractice01Worksheet(a.id,documentId,gen,{editing:true});}
+        catch(error){if(gen===generation){await openStudent(a.id);notice(error.message);}}
+      }finally{working=false;if(editor?.isConnected)editor.readOnly=wasReadOnly;}
+    }:onlineAccess&&guidedWritingExperience(a)&&!state.submission?async()=>{
       await persist();
       await saveDraft();
       if(model!==handoutModel||me?.id!==handoutPerson)return;
@@ -663,6 +750,11 @@ function renderStudent() {
       const retryingSource=guidedWritingExperience(a)&&refresh;
       if(confirmed&&(!guidedWritingExperience(a)||confirmed.status==='ready'&&!retryingSource))return confirmed;
       const result=await api('/student/assignments/'+encodeURIComponent(a.id)+'/handout');
+      if(livingId(a.id)&&!handoutModel.state.submission&&result.status==='ready'){
+        const stamp=handoutModel.state.outlineConfirmation;
+        if(!stamp||result.sourceVersion!==stamp.version||result.sourceSessionRef!==stamp.sessionRef||!result.outlineApproved)
+          throw Error('Dàn ý vừa thay đổi. Em bấm Cập nhật trạng thái trước khi nộp nhé.');
+      }
       if(confirmed&&result.status==='ready'){
         if(result.assignmentId!==a.id||result.sourceVersion!==confirmed.sourceVersion||
           result.sourceSessionRef!==confirmed.sourceSessionRef||result.outlineApproved!==true){
@@ -830,6 +922,12 @@ async function submitDraft() {
     }
     if (!m.pendingSubmit || m.pendingSubmit.draftRevision !== m.baseRevision) m.pendingSubmit = { draftRevision: m.baseRevision,revisionRound:m.revisionRound, idempotencyKey: uid() };
     if(handoutCheckId)m.pendingSubmit.handoutCheckId=handoutCheckId;
+    if(m.kind==='original'&&livingId(m.id)){
+      const stamp=m.state.outlineConfirmation;
+      if(!stamp){m.pendingSubmit=null;throw Error('Em mở lại bài để xác nhận dàn ý trước khi nộp nhé.');}
+      m.pendingSubmit.outlineVersion=stamp.version;
+      m.pendingSubmit.outlineSessionRef=stamp.sessionRef;
+    }
     if(m.kind==='original'&&m.state.assignment.approvedOutlineRequired){
       m.pendingSubmit.outlineVersion=m.confirmedOutline?.sourceVersion;
       if(guidedWritingExperience(m.state.assignment))m.pendingSubmit.outlineSessionRef=m.confirmedOutline?.sourceSessionRef;
@@ -845,7 +943,7 @@ async function submitDraft() {
     if (!compact) notice(m.kind === 'revision' ? 'Đã nhận bản sửa của em.' : 'Đã nhận bài hợp lệ và xếp hàng chấm.');
     await openStudent(m.id);
   } catch (e) {
-    if(['SUBMISSION_INVALID','HANDOUT_CHECK_REQUIRED','HANDOUT_CHECK_STALE','LESSON3_OUTLINE_NOT_CONFIRMED','LESSON5_OUTLINE_NOT_CONFIRMED','LESSON7_OUTLINE_NOT_CONFIRMED','LESSON9_OUTLINE_NOT_CONFIRMED','LESSON11_OUTLINE_NOT_CONFIRMED'].includes(e.code)&&gen===generation&&model){model.pendingSubmit=null;await persist();}
+    if(['PRACTICE_OUTLINE_STALE','SUBMISSION_INVALID','HANDOUT_CHECK_REQUIRED','HANDOUT_CHECK_STALE','LESSON3_OUTLINE_NOT_CONFIRMED','LESSON5_OUTLINE_NOT_CONFIRMED','LESSON7_OUTLINE_NOT_CONFIRMED','LESSON9_OUTLINE_NOT_CONFIRMED','LESSON11_OUTLINE_NOT_CONFIRMED'].includes(e.code)&&gen===generation&&model){model.pendingSubmit=null;await persist();}
     if((e.code==='LESSON3_OUTLINE_NOT_CONFIRMED'&&onlineAccess?.personal||['LESSON7_OUTLINE_NOT_CONFIRMED','LESSON9_OUTLINE_NOT_CONFIRMED','LESSON11_OUTLINE_NOT_CONFIRMED'].includes(e.code)&&onlineAccess)&&gen===generation&&model){
       await persist();
       const documentId=new URLSearchParams(location.search).get('documentId');
