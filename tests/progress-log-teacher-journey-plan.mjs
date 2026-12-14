@@ -132,3 +132,79 @@ test('giảng viên xác nhận số buổi và Test của lớp qua dashboard',
   assert.equal(state.journeyPlan.revision, 1);
   assert.equal(elements.journeyPlanForm.hidden, false);
 });
+
+test('đổi lớp trong Hành trình nạp đúng kế hoạch, không để phản hồi trễ che nháp', async () => {
+  const startHandler = source.indexOf('onClass:classId=>{');
+  const endHandler = source.indexOf('}}):null;', startHandler);
+  assert.ok(startHandler > 0 && endHandler > startHandler);
+  const handler = source.slice(startHandler + 'onClass:'.length, endHandler + 1);
+  const elements = {
+    overviewPanel: { hidden: false }, overviewClassSelect: { value: 'a' },
+    journeyPlanForm: { hidden: false }, journeyPlanStatus: {}, journeyPlanConflict: { hidden: true },
+    journeyPlanDatesDetails: { open: false }, journeyPlanTotal: { value: '31' },
+    journeyPlanTests: { value: '5' }
+  };
+  const state = {
+    journeyPlan: { classId: 'a' }, journeyPlanAssignmentId: 'class:a', journeyPlanDirty: false,
+    journeyPlanDrafts: new Map(), journeyPlanGeneration: 0
+  };
+  const calls = [], requests = [];
+  const scope = {
+    state, elements, structuredClone,
+    canManageClass: id => id !== 'view',
+    selectThuyClass: id => { elements.overviewClassSelect.value = id; },
+    loadCourseOverview: () => calls.push('overview:' + elements.overviewClassSelect.value),
+    loadDashboard: () => calls.push('dashboard'),
+    apiRequest: path => new Promise(resolve => requests.push({path, resolve})),
+    cacheJourneyPlanDraft: () => state.journeyPlanDrafts.set(state.journeyPlan.classId, {
+      plan: state.journeyPlan, total: elements.journeyPlanTotal.value, tests: elements.journeyPlanTests.value,
+      dates: [], testSources: []
+    }),
+    renderJourneyPlan: plan => {
+      state.journeyPlan = plan;
+      state.journeyPlanAssignmentId = 'class:' + plan.classId;
+      state.journeyPlanDirty = false;
+      elements.journeyPlanForm.hidden = false;
+      elements.journeyPlanTotal.value = plan.totalSessions;
+      elements.journeyPlanTests.value = '';
+    },
+    renderJourneyPlanDateInputs() {}, renderJourneyTestSourceInputs() {}
+  };
+  const context = source.slice(source.indexOf('function currentJourneyContext('),
+    source.indexOf('async function loadJourneyErpSchedule('));
+  const load = source.slice(source.indexOf('async function loadJourneyPlan('),
+    source.indexOf('function cacheJourneyPlanDraft('));
+  const pick = vm.runInNewContext(context + load + '\n(' + handler + ')', scope);
+  const finish = async (n, classId, totalSessions) => {
+    requests[n].resolve({ plan: { classId, totalSessions } });
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  pick('b');
+  assert.equal(elements.journeyPlanForm.hidden, true);
+  assert.equal(requests[0].path, '/teacher/journey-plan?classId=b');
+  await finish(0, 'b', 11);
+  assert.equal(elements.journeyPlanTotal.value, 11);
+  elements.journeyPlanTests.value = '7';
+  state.journeyPlanDirty = true;
+  pick('a');
+  assert.equal(elements.journeyPlanForm.hidden, true);
+  pick('b');
+  await finish(1, 'a', 31);
+  assert.equal(elements.journeyPlanForm.hidden, false);
+  assert.equal(elements.journeyPlanTotal.value, 11);
+  assert.equal(elements.journeyPlanTests.value, '7');
+  assert.equal(state.journeyPlanDirty, true);
+  pick('view');
+  assert.equal(elements.journeyPlanForm.hidden, true);
+  assert.equal(requests.length, 2);
+  pick('a');
+  await finish(2, 'a', 31);
+  assert.equal(elements.journeyPlanTotal.value, 31);
+  assert.equal(elements.journeyPlanTests.value, '');
+  pick('b');
+  assert.equal(elements.journeyPlanTests.value, '7');
+  elements.overviewPanel.hidden = true;
+  pick('a');
+  assert.equal(requests.length, 3);
+  assert.deepEqual(calls, ['overview:b','overview:a','overview:b','overview:view','overview:a','overview:b','dashboard']);
+});
