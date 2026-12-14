@@ -13,7 +13,7 @@ const ref='11111111-1111-4111-8111-111111111111',token='aaaaaaaa-aaaa-4aaa-8aaa-
 async function run(action){
  const server=createServer(async(req,res)=>{try{let f=resolve(root,'.'+new URL(req.url,'http://localhost').pathname);if(!f.startsWith(resolve(root)+sep))throw Error('Denied');res.setHeader('content-type',({'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(f)]||'text/plain'));res.end(await readFile(f));}catch{res.writeHead(404).end();}});
  await new Promise(r=>server.listen(20000+Math.floor(Math.random()*30000),'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port,browser=await chromium.launch({channel:'chrome',headless:true});
- const page=await browser.newPage({viewport:{width:390,height:844},timezoneId:'America/New_York'}),writes=[],errors=[];page.setDefaultTimeout(5000);page.on('pageerror',e=>errors.push(e.message));
+ const page=await browser.newPage({viewport:{width:390,height:844},timezoneId:'America/New_York'}),writes=[],statusReads=[],errors=[];page.setDefaultTimeout(5000);page.on('pageerror',e=>errors.push(e.message));
  const sample=demoDetail(demoCourse.overview.students[0].studentRef,5);
  const detail={...sample,definition:{...sample.definition,title:'ENTRANCE TICKET • Reading 3 + Writing 1'},
   classId:'1294',student:{studentRef:ref,name:'Học viên giả'},sessionNumber:2,status:'complete'};
@@ -25,6 +25,10 @@ async function run(action){
  await page.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url()),json=value=>route.fulfill({contentType:'application/json',body:JSON.stringify(value)});
   if(url.pathname.endsWith('/progress-log/config.js'))return route.fulfill({contentType:'text/javascript',body:`window.PROGRESS_LOG_CONFIG={API_BASE_URL:'${origin}'};`});
+  if(url.origin===origin&&url.pathname==='/api/learning/assignments/status'&&req.method()==='POST'){
+   statusReads.push(req.postDataJSON());
+   return json({ok:true,assignment:{assignmentId:'assignment-2',sessionNumber:2,class:{id:'1294'},blockReleases:[]}});
+  }
   if(url.pathname.endsWith('/assignments/open'))return json({ok:true,assignment:{assignmentId:'assignment-2',sessionNumber:2,title:'ENTRANCE TICKET • Reading 3 + Writing 1',class:{id:'1294',name:'IC2305 · Lớp thử'},roster:[{studentRef:ref,name:'Học viên giả'}],definition:{blocks:[]}}});
   if(url.pathname.endsWith('/student/course-journey'))return json({ok:true,journey:{student:{studentRef:ref,name:'Học viên giả'},class:{classId:'1294',name:'IC2305 · Lớp thử'},summary:{totalSessions:4,attendedSessions:1,submittedComplete:1,availableReports:0},sessions,reports:[],coverage:{schedule:'teacher_confirmed',plannedSessions:4}}});
   if(url.pathname.endsWith('/student/session-comments'))return json({ok:true,classId:'1294',studentRef:ref,comments});
@@ -42,7 +46,8 @@ async function run(action){
   await page.clock.install({time:new Date('2026-10-03T11:24:58Z')});await page.clock.pauseAt(new Date('2026-10-03T11:24:59Z'));
   // Bộ này kiểm Journey/ngoại hình legacy; tránh chuyển sang Thủy giữa các bước của ca.
   await page.goto(origin+'/progress-log/index.html?presentation=legacy#assignment='+token);await page.locator('#studentSelect').selectOption(ref);await page.locator('#chooseStudentButton').click();await page.locator('#journeyButton').click();await page.locator('#journeyView').waitFor({state:'visible'});
-  await action({page,origin,sessions,detail,setComments:value=>comments=value,setMode:m=>detailMode=m,release:()=>release?.()});assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
+  await action({page,origin,sessions,detail,statusReads,setComments:value=>comments=value,setMode:m=>detailMode=m,release:()=>release?.()});assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
+  for(const read of statusReads)assert.deepEqual(read,{publicToken:token});
  } finally{release?.();await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));}
 }
 test('Production reference regression: session title and full submitted questions/answers',{timeout:60000},async()=>run(async({page,detail})=>{
@@ -75,7 +80,7 @@ test('Production history errors, wrong identity and late detail do not reopen hi
  setMode('fail');await page.locator('#journeyDetailRetryButton').click();await page.locator('#journeyDetailStatus').filter({hasText:'Nguồn tạm lỗi'}).waitFor();
  setMode('hold');await page.locator('#journeyDetailRetryButton').click();await page.locator('#journeyDetailBackButton').click();release();await page.waitForTimeout(100);assert.equal(await page.locator('#journeyView').isVisible(),true);assert.equal(await page.locator('[data-review-item]').count(),0);
 }));
-test('Nhận xét chung hiện trong Journey của phiếu, thẻ/chi tiết và biến mất sau khi ẩn',{timeout:60000},async()=>run(async({page,setComments})=>{
+test('Nhận xét chung hiện trong Journey của phiếu, thẻ/chi tiết và biến mất sau khi ẩn',{timeout:60000},async()=>run(async({page,setComments,statusReads})=>{
  const note={studentRef:ref,sessionNumber:2,noteText:'Em đọc tốt hơn.\nDòng thứ hai.',revision:1,visibility:'visible',authorDisplayName:'Cô thử nghiệm',updatedAt:'2026-10-03T11:24:00Z'};
  setComments([note]);await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
  await page.locator('.latest-session-comment').waitFor();
@@ -89,6 +94,7 @@ test('Nhận xét chung hiện trong Journey của phiếu, thẻ/chi tiết và
  const answers=await page.locator('[data-review-item]').count();assert.ok(answers>0);
  setComments([]);await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await page.locator('#journeyDetailContent .session-comment').waitFor({state:'hidden'});
  assert.equal(await page.locator('[data-review-item]').count(),answers);
+ assert.equal(statusReads.length,3,'Ba lần trở lại trang chỉ đọc trạng thái một lần mỗi lượt');
 }));
 
 test('Bài nộp còn câu trống: Journey trong phiếu và link riêng đều mở bài, không mời nộp lại',{timeout:60000},async()=>run(async({page,origin,sessions,detail})=>{
