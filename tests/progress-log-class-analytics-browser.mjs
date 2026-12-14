@@ -25,7 +25,7 @@ test('Whole-class basic analysis drills into exact student/session, keeps sparse
    if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':origin,'access-control-allow-credentials':'true'}});
    if(req.method()!=='GET'){writes.push(u.pathname);return route.abort();}
    if(u.pathname.endsWith('/api/auth/session'))return json({ok:true,reviewer:{email:'teacher@example.test'}});
-   if(u.pathname.endsWith('/teacher/options'))return json({ok:true,reviewer:{name:'Giảng viên giả'},classes:[{class_id:'1294',class_name:course.className},{class_id:'2139',class_name:'Lớp khác'}],assignments:course.assignments.map(f=>({assignment_id:f.id,class_id:'1294',class_name:course.className,session_number:f.sessionNumber,title:f.title,status:'published'}))});
+   if(u.pathname.endsWith('/teacher/options'))return json({ok:true,reviewer:{name:'Giảng viên giả',email:'teacher@example.test'},assignmentClassStatus:'ready',classes:[{class_id:'1294',class_name:course.className},{class_id:'2139',class_name:'Lớp khác'}],assignments:course.assignments.map(f=>({assignment_id:f.id,class_id:'1294',class_name:course.className,session_number:f.sessionNumber,title:f.title,status:'published'}))});
    if(u.pathname.endsWith('/question-library'))return json({ok:true,items:[]});
    if(u.pathname.includes('/form-drafts'))return json({ok:true,drafts:[]});
    if(u.pathname.endsWith('/journey-plan'))return json({ok:true,plan:{classId:'1294',totalSessions:31,highestKnownSession:5,revision:1,testSessionNumbers:[16,31],testSources:[],sessionDates:[]}});

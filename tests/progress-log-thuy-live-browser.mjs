@@ -23,7 +23,7 @@ test('Bản Thủy thật: gạch chân, bảng điền, nháp riêng, nộp đ�
  const server=createServer(async(req,res)=>{try{const u=new URL(req.url,'http://local');const file=resolve(root,'.'+u.pathname);if(!file.startsWith(resolve(root)+sep))throw Error('Denied');res.setHeader('content-type',{'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.woff2':'font/woff2'}[extname(file)]||'application/octet-stream');res.end(await readFile(file));}catch{res.writeHead(404);res.end();}});
  await new Promise(done=>server.listen(0,'127.0.0.1',done));const origin=`http://127.0.0.1:${server.address().port}`;
  const browser=await chromium.launch({channel:'chrome',headless:true});const ctx=await browser.newContext({serviceWorkers:'block',viewport:{width:1440,height:1000}});
- const states=new Map(),requests=[],errors=[],unexpected=[];let failSave=false,closed=false,journeyFailure=false;
+ const states=new Map(),started=new Set(),requests=[],errors=[],unexpected=[];let failSave=false,closed=false,journeyFailure=false;
  const person=ref=>({studentRef:ref,name:ref===A?'Học viên A':'Học viên B'});
  const state=ref=>{if(!states.has(ref))states.set(ref,{draft:{},rev:0,checkpoints:[],final:false,attemptToken:ref===A?uid(30):uid(31)});return states.get(ref);};
  const owner=token=>token===uid(30)?A:B;
@@ -58,8 +58,9 @@ test('Bản Thủy thật: gạch chân, bảng điền, nháp riêng, nộp đ�
    const s=state(body.studentRef);if(!s.final)return send({ok:false,error:'JOURNEY_SUBMISSION_NOT_READY',message:'Buổi này chưa có bài nộp cuối'},409);
    return send({ok:true,detail:{classId:'1294',sessionNumber:11,student:person(body.studentRef),submissionId:uid(40),definition,responses:s.draft,gradingItems:result(s).items.map(item=>item.itemVersionId===uid(90)?{...item,expectedAnswer:['Tham khảo sau khi mở lại','B',uid(99)]}:item),status:'incomplete'}});
   }
-  if(path==='/attempts/resume')return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({ok:false,error:'ATTEMPT_NOT_FOUND'})});
-  if(path==='/attempts/start'){
+  if(path==='/attempts/resume'&&!started.has(body.studentRef))return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({ok:false,error:'ATTEMPT_NOT_FOUND'})});
+  if(path==='/attempts/start'||path==='/attempts/resume'){
+   if(path==='/attempts/start')started.add(body.studentRef);
    const s=state(body.studentRef);return send({ok:true,attempt:{attemptToken:s.attemptToken,assignmentId,definitionHash:'a'.repeat(64),draft:s.draft,draftRevision:s.rev,checkpointSubmissions:s.checkpoints,
     identity:{studentRef:body.studentRef,studentName:person(body.studentRef).name,classId:'1294',className:'IC2305',sessionNumber:11}}});
   }
@@ -113,9 +114,18 @@ test('Bản Thủy thật: gạch chân, bảng điền, nháp riêng, nộp đ�
   }
   await speaking.locator('input[value=B]').check();assert.equal(await speaking.locator('input[value=B]').isChecked(),true);
   await page.setViewportSize({width:1440,height:1000});
+  const firstFailure=requests.length;
   failSave=true;await page.getByRole('button',{name:'Đăng xuất',exact:true}).click();await page.locator('#notice').filter({hasText:'Chưa lưu xong'}).waitFor();
   assert.match(await page.locator('#progressLogStudentName').innerText(),/Học viên A/);assert.equal(await page.locator('#thuyRetrySave').isVisible(),true);
+  const beforeRetry=requests.length;
+  const failed=requests.slice(firstFailure).find(r=>r.path==='/attempts/draft');
+  assert.ok(failed);
+  assert.ok(requests.slice(firstFailure).some(r=>r.path==='/attempts/resume'&&r.body.studentRef===A));
   failSave=false;await page.locator('#thuyRetrySave').click();await page.waitForFunction(()=>document.querySelector('#saveState')?.textContent==='Đã lưu');assert.equal(await page.locator('#thuyRetrySave').isVisible(),false);
+  const retry=requests.slice(beforeRetry).filter(r=>['/attempts/resume','/attempts/draft'].includes(r.path));
+  assert.deepEqual(retry.map(r=>r.path),['/attempts/resume','/attempts/draft']);
+  assert.equal(retry[0].body.studentRef,A);
+  assert.deepEqual(retry[1].body,failed.body);
   await changeLearner(B);
   await page.locator(`[data-part="${block2}"]`).getByRole('button',{name:'Bắt đầu làm',exact:true}).click();assert.equal(await page.locator('.thuy-comparison textarea').nth(0).inputValue(),'');
   await changeLearner(A);
