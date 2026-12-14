@@ -5,14 +5,20 @@ import {appendWritingFeedback as appendFeedback} from './feedback-renderer.js?re
 import {createProgressPanel} from './teacher-progress-panel.js?rev=20261019-v1&reading=20261103-t5r2';
 const API='https://ducizone.ddns.net/substitute-teacher-api';
 const TITLES={'substitute-test-1-k56':'Substitute Test 1 · Khóa 56','substitute-test-2-k56':'Substitute Test 2 · Khóa 56','substitute-test-1-k67':'Substitute Test 1 · Khóa 67','substitute-test-2-k67':'Substitute Test 2 · Khóa 67'};
+const SKILLS={listening:'Listening',reading:'Reading',writing:'Writing'};
+const FORMATS={full:'Toàn bài',...SKILLS};
+const skillSuffix=/-(listening|reading|writing)-makeup$/;
+const skillFor=slug=>skillSuffix.exec(slug??'')?.[1];
+const parentTestFor=slug=>slug.replace(skillSuffix,'');
+const resultTestFor=(test,format)=>format==='full'?test:test+'-'+format+'-makeup';
 const $=id=>document.getElementById(id);
 const state={token:null,generation:0,detailGeneration:0,controller:null,scopes:[],rows:[],offset:0,hasMore:false};
 const initial=new URLSearchParams(location.search);
 const pageTest=Object.keys(TITLES).find(slug=>location.pathname.includes(slug+'-results'));
 const authView=createTeacherAuthState({panel:$('google-signin'),notice:$('login-status'),retry:initialize});
-const selectedTest=()=>$('test-select').value;
-const statusText=value=>({queued:'Chờ chấm Writing',processing:'Đang chấm Writing',ready:'Đã chấm Writing',incomplete:'Thiếu bài Writing; chưa có điểm tổng',failed:'Cần kiểm tra bài chấm'}[value]||'Chưa xác nhận');
-const portalText=value=>({not_applicable:'DEMO · không gửi Portal',pending:'Chờ đồng bộ Portal',waiting_destination:'Chờ khởi tạo điểm trên Portal',blocked:'Đồng bộ cần xử lý · chưa xác nhận ghi Portal',unknown:'Cần đối soát Portal · chưa xác nhận',synced:'Đã xác nhận đồng bộ Portal',listening_replacement_required:'Cần thi thay thế Listening'}[value]||'Chưa xác nhận Portal');
+const selectedTest=()=>resultTestFor($('test-select').value,$('skill-select').value);
+const statusText=(value,skill)=>skill&&skill!=='writing'?({ready:'Đã chấm',failed:'Cần kiểm tra'}[value]||'Chờ chấm'):({queued:'Chờ chấm Writing',processing:'Đang chấm Writing',ready:'Đã chấm Writing',incomplete:'Thiếu bài Writing; chưa có điểm tổng',failed:'Cần kiểm tra bài chấm'}[value]||'Chưa xác nhận');
+const portalText=value=>({not_applicable:'DEMO · không gửi Portal',not_ready:'Chưa đến bước đồng bộ Portal',pending:'Chờ đồng bộ Portal',waiting_destination:'Chờ khởi tạo điểm trên Portal',blocked:'Đồng bộ cần xử lý · chưa xác nhận ghi Portal',unknown:'Cần đối soát Portal · chưa xác nhận',kept:'Giữ điểm hiện có trên Portal',synced:'Đã xác nhận đồng bộ Portal',listening_replacement_required:'Cần thi thay thế Listening'}[value]||'Chưa xác nhận Portal');
 const number=value=>typeof value==='number'&&Number.isFinite(value)?String(value):'—';
 const time=value=>value&&!Number.isNaN(Date.parse(value))?new Date(value).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'—';
 function node(tag,text,className){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(className)el.className=className;return el;}
@@ -38,7 +44,16 @@ async function request(route,params={},signal,authenticated=true){
  }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
 }
 function handleError(error,generation){if(generation!==state.generation)return;if(error.status===401)logout();else clearResults('Chưa tải được kết quả.');message(error.name==='AbortError'?'Kết nối bị gián đoạn hoặc quá thời gian chờ. Bạn có thể tải lại kết quả.':error.message,'error');}
-function classesForTest(){return state.scopes.filter(scope=>scope.testSlug===selectedTest()).map(scope=>scope.classCode);}
+function classesForTest(test=selectedTest()){
+ return [...new Set(state.scopes.filter(scope=>scope.testSlug===test).map(scope=>scope.classCode))];
+}
+function renderFormats(requested='full'){
+ const test=$('test-select').value;
+ const available=Object.entries(FORMATS).filter(([format])=>classesForTest(resultTestFor(test,format)).length);
+ const select=$('skill-select');
+ select.replaceChildren(...available.map(([format,label])=>new Option(label,format)));
+ select.value=available.some(([format])=>format===requested)?requested:available[0][0];
+}
 function renderClasses(requested='ALL'){
  const classes=classesForTest();$('class-filter').replaceChildren(new Option('Tất cả lớp được phép','ALL'),...classes.map(code=>new Option(code,code)));
  $('class-filter').value=classes.includes(requested)?requested:'ALL';
@@ -46,7 +61,7 @@ function renderClasses(requested='ALL'){
 function score(skill,row){
  if(skill==='listening'&&row.listeningStatus==='replacement_required')return 'Gián đoạn';
  const value=row.scores?.[skill];if(!value)return '—';
- return row.testSlug==='substitute-test-1-k56'?`${number(value.raw)}/${number(value.max)}`:`${number(value.band)}/9 (${number(value.raw)}/${number(value.max)} câu)`;
+ return row.testSlug==='substitute-test-1-k56'||(row.skill&&value.band==null)?`${number(value.raw)}/${number(value.max)}`:`${number(value.band)}/9 (${number(value.raw)}/${number(value.max)} câu)`;
 }
 function appendPortalProjection(content,data){
  const p=data.portalProjection;if(!p)return;
@@ -65,8 +80,10 @@ function renderRows(){
  $('student-rows').replaceChildren();
  for(const attempt of state.rows){
   const row=node('tr');row.dataset.attempt=attempt.attemptToken;
-  const who=node('td',undefined,'student-cell');who.append(node('strong',attempt.studentName),node('span',attempt.classCode+' · '+time(attempt.submittedAt)));
-  row.append(who,node('td',score('listening',attempt),'score-cell'),node('td',score('reading',attempt),'score-cell'),node('td',attempt.result?number(attempt.result.writingScore??attempt.result.taskScore)+'/9':'—','score-cell'),node('td',statusText(attempt.status)),node('td',portalText(attempt.portalStatus)));
+  const who=node('td',undefined,'student-cell');who.append(node('strong',attempt.studentName||'Mã học viên '+attempt.studentRef),node('span',attempt.classCode+' · '+time(attempt.submittedAt)));
+  const writing=attempt.skill?attempt.scores?.writing:attempt.result?.writingScore??attempt.result?.taskScore;
+  row.append(who,node('td',score('listening',attempt),'score-cell'),node('td',score('reading',attempt),'score-cell'),
+   node('td',writing==null?'—':number(writing)+'/9','score-cell'),node('td',statusText(attempt.status,attempt.skill)),node('td',portalText(attempt.portalStatus)));
   const actions=node('td'),button=node('button','Chi tiết','open-student');button.type='button';button.addEventListener('click',()=>openAttempt(attempt));actions.append(button);row.append(actions);$('student-rows').append(row);
  }
  if(!state.rows.length){const row=node('tr'),cell=node('td','Chưa có lượt nộp trong phạm vi này.','empty-cell');cell.colSpan=7;row.append(cell);$('student-rows').append(row);}
@@ -75,15 +92,20 @@ function renderRows(){
 }
 async function openAttempt(attempt){
  window.SUBSTITUTE_ANSWER_EXPLANATIONS?.reset();
- const generation=state.generation,detailGeneration=++state.detailGeneration;$('student-detail').hidden=false;$('student-name').textContent=attempt.studentName;
+ const generation=state.generation,detailGeneration=++state.detailGeneration;$('student-detail').hidden=false;$('student-name').textContent=attempt.studentName||'Mã học viên '+attempt.studentRef;
  $('student-status').textContent=attempt.classCode+' · Nộp lúc '+time(attempt.submittedAt);$('attempt-content').replaceChildren(node('p','Đang tải đúng lượt nộp…'));
  state.selectedAttempt=attempt.attemptToken;
  try{
   const data=await request('/teacher/result',{test:attempt.testSlug,class:attempt.classCode,student:attempt.studentRef,attempt:attempt.attemptToken},state.controller?.signal);
   if(generation!==state.generation||detailGeneration!==state.detailGeneration||state.selectedAttempt!==attempt.attemptToken)return;
   if(data.attemptToken!==attempt.attemptToken||data.testSlug!==attempt.testSlug||data.classCode!==attempt.classCode||data.studentRef!==attempt.studentRef)throw new Error('Kết quả trả về không khớp lượt đã chọn.');
-  $('student-name').textContent=data.studentName;
-  const content=$('attempt-content');content.replaceChildren(node('p',statusText(data.status)+' · '+portalText(data.portalStatus)));
+  $('student-name').textContent=data.studentName||'Mã học viên '+data.studentRef;
+  const content=$('attempt-content');content.replaceChildren(node('p',statusText(data.status,data.skill)+' · '+portalText(data.portalStatus)));
+  if(skillFor(attempt.testSlug)){
+   if(data.skill!==skillFor(attempt.testSlug))throw new Error('Kết quả trả về không khớp kỹ năng đã chọn.');
+   appendSkillReview(content,data);
+   return;
+  }
   appendPortalProjection(content,data);
   appendStudentSource(content,data.source,attempt.testSlug);
   window.SUBSTITUTE_ANSWER_EXPLANATIONS?.attachTeacher({container:content,identity:{testSlug:attempt.testSlug,classCode:attempt.classCode,studentRef:attempt.studentRef,attemptToken:attempt.attemptToken},source:data.source,title:TITLES[attempt.testSlug],
@@ -103,10 +125,37 @@ async function openAttempt(attempt){
   }
  }catch(error){if(detailGeneration===state.detailGeneration&&state.selectedAttempt===attempt.attemptToken)handleError(error,generation);}
 }
-function appendStudentSource(content,source,testSlug){
+function appendSkillReview(content,data){
+ const skill=data.skill;
+ const mark=skill==='writing'?(data.scores?.writing==null?'—':number(data.scores.writing)+'/9'):score(skill,data);
+ if(data.status!=='ready'){
+  content.append(node('p',data.status==='failed'?'Bài đã nộp và cần kiểm tra kết quả chấm.':'Bài đã nộp và đang chờ kết quả chấm.'));
+  return;
+ }
+ content.append(node('h3',SKILLS[skill]+' · '+mark));
+ if(skill!=='writing'){
+  const answers=data.review?.[skill];
+  appendStudentSource(content,{[skill]:{availability:answers?.availability,section:{details:answers?.questions}}},data.testSlug,[skill]);
+  return;
+ }
+ for(const task of data.review?.writing??[]){
+  content.append(node('h3','Writing Task '+task.taskNumber+' · '+number(task.score)+'/9'));
+  const review=node('section',undefined,'writing-review-grid');
+  const original=node('section',undefined,'student-source-writing'),feedback=node('section',undefined,'writing-review-feedback');
+  original.append(node('h4','Bài viết đã nộp'),node('div',task.essay||'Chưa có nguồn bài viết của lượt này.','student-essay'));
+  const criteria=node('div',undefined,'criterion-grid');
+  for(const item of task.criteria??[]){
+   const detail=node('details',undefined,'criterion-card');
+   detail.append(node('summary',item.key+' · '+number(item.score)+'/9'));appendFeedback(detail,item.feedback);criteria.append(detail);
+  }
+  feedback.append(criteria);appendFeedback(feedback,task.report);
+  review.append(original,feedback);content.append(review);
+ }
+}
+function appendStudentSource(content,source,testSlug,skills=['listening','reading']){
  const block=node('section',undefined,'student-source');block.append(node('h3','Bài làm gốc của học viên'));
- for(const [skill,title]of [['listening','Listening'],['reading','Reading']]){
-  const saved=source?.[skill];
+ for(const skill of skills){
+  const title=SKILLS[skill],saved=source?.[skill];
   const interrupted=saved?.availability==='interrupted';
   const explanations=testSlug==='substitute-test-1-k67'&&!interrupted;
   const part=node('details',undefined,'student-source-section'+(explanations?' detail-block':''));
@@ -127,13 +176,22 @@ function appendStudentSource(content,source,testSlug){
 }
 async function loadResults(){
  if(!state.token)return;cancel();state.controller=new AbortController();const generation=state.generation;
- const test=selectedTest(),classCode=$('class-filter').value;
+ const test=selectedTest(),classCode=$('class-filter').value,skill=skillFor(test);
+ const title='Kết quả '+TITLES[parentTestFor(test)];
+ document.title=title;
+ document.querySelector('.results-header h1').textContent=title;
+ progressButton.hidden=!!skill;
+ progressButton.disabled=!!skill;
+ $('writing-filter').closest('label').hidden=!!skill&&skill!=='writing';
+ document.querySelector('#roster-section thead th:nth-child(5)').textContent=skill?'Chấm bài':'Chấm Writing';
  clearResults('Đang tải kết quả…');message('');$('load-results').disabled=true;
  try{
   const data=await request('/teacher/results',{test,class:classCode,limit:50,offset:state.offset,...state.filters},state.controller.signal);
   if(generation!==state.generation)return;
   if(data.testSlug!==test||data.classCode!==classCode||!Array.isArray(data.results))throw new Error('Dữ liệu kết quả không đúng phạm vi đã chọn.');
-  state.rows=data.results;state.hasMore=data.hasMore===true;renderRows();$('updated-at').textContent='Cập nhật '+time(new Date().toISOString());
+  state.rows=data.results;state.hasMore=data.hasMore===true;renderRows();
+  if(data.namesIncomplete)message('Một số lượt thi cũ chưa đối chiếu được tên. Bảng hiển thị mã học viên của các lượt này.');
+  $('updated-at').textContent='Cập nhật '+time(new Date().toISOString());
   const url=new URL(location.href);url.searchParams.set('test',test);url.searchParams.set('class',classCode);try{history.replaceState(null,'',url);}catch{/* URL không được chặn xử lý bài hoặc màn đang xem. */}
  }catch(error){handleError(error,generation);}finally{if(generation===state.generation)$('load-results').disabled=false;}
 }
@@ -144,17 +202,21 @@ async function signIn(response){
  try{
   if(!response.restored){await window.IzoneTeacherSso.login('substitute',response.credential,true);if(generation!==state.generation)return;}
   const data=await request('/teacher/scopes');if(generation!==state.generation)return;
-  state.scopes=(data.scopes||[]).filter(scope=>TITLES[scope.testSlug]);if(!state.scopes.length)throw new Error('Tài khoản này chưa được cấp quyền xem Substitute.');
-  const tests=[...new Set(state.scopes.map(scope=>scope.testSlug))];$('test-select').replaceChildren(...tests.map(slug=>new Option(TITLES[slug],slug)));
+  state.scopes=(data.scopes||[]).filter(scope=>typeof scope.testSlug==='string'&&Object.hasOwn(TITLES,parentTestFor(scope.testSlug)));
+  if(!state.scopes.length)throw new Error('Tài khoản này chưa được cấp quyền xem Substitute.');
+  const tests=[...new Set(state.scopes.map(scope=>parentTestFor(scope.testSlug)))];
+  $('test-select').replaceChildren(...tests.map(slug=>new Option(TITLES[slug],slug)));
   const requestedTest=initial.get('test')||pageTest,requestedClass=(initial.get('class')||'ALL').toUpperCase();
-  if(requestedTest&&!tests.includes(requestedTest))throw new Error('Bạn chưa có quyền xem bài trong link này. Hãy mở lại từ bài được giao.');
-  $('test-select').value=requestedTest||tests[0];
+  if(requestedTest&&!classesForTest(requestedTest).length)throw new Error('Bạn chưa có quyền xem bài trong link này. Hãy mở lại từ bài được giao.');
+  $('test-select').value=requestedTest?parentTestFor(requestedTest):tests[0];
+  renderFormats(skillFor(requestedTest)||'full');
   if(requestedClass!=='ALL'&&!classesForTest().includes(requestedClass))throw new Error('Bạn chưa có quyền xem lớp trong link này. Hãy mở lại từ bài được giao.');
   renderClasses(requestedClass);
-  $('filter-section').hidden=false;$('roster-section').hidden=false;$('google-signin').hidden=true;$('login-status').textContent='Đã đăng nhập · chỉ hiển thị các bài/lớp được cấp quyền.';state.offset=0;await loadResults();
+  $('filter-section').hidden=false;$('roster-section').hidden=false;$('google-signin').hidden=true;$('login-status').textContent='Đã đăng nhập · chỉ hiển thị các bài/lớp được cấp quyền.';state.offset=0;
+  const loading=loadResults();generation=state.generation;await loading;
   // loadResults tạo generation mới. Deep link tiếp tục theo generation đó,
   // nhưng không được hiện lại báo cáo nếu đã logout hoặc đổi tài khoản.
-  if(!state.token)return;generation=state.generation;
+  if(!state.token||generation!==state.generation)return;
   if(initial.has('attempt')&&initial.has('student')&&classesForTest().includes(initial.get('class'))){
    const id={testSlug:selectedTest(),classCode:initial.get('class'),studentRef:initial.get('student'),attemptToken:initial.get('attempt')};
    if(initial.has('stage')){
@@ -197,7 +259,20 @@ async function initialize(){
  }catch(error){authView.failed(error);$('login-heading').textContent='Chưa mở được sản phẩm';message(error.message,'error');}
 }
 $('logout').addEventListener('click',async()=>{try{await window.IzoneTeacherSso.logout();await initialize();}catch(error){message(error.message,'error');}});$('load-results').addEventListener('click',()=>{state.offset=0;loadResults();});
-$('test-select').addEventListener('change',()=>{renderClasses();state.offset=0;loadResults();});$('class-filter').addEventListener('change',()=>{state.offset=0;loadResults();});
+function applyResultSelection(){
+ const skill=skillFor(selectedTest());
+ if(skill&&skill!=='writing'){
+  $('writing-filter').value='';
+  if(state.filters)delete state.filters.writing;
+ }
+ renderClasses($('class-filter').value);state.offset=0;loadResults();
+}
+$('test-select').addEventListener('change',()=>{
+ renderFormats($('skill-select').value);
+ applyResultSelection();
+});
+$('skill-select').addEventListener('change',applyResultSelection);
+$('class-filter').addEventListener('change',()=>{state.offset=0;loadResults();});
 $('previous-page').addEventListener('click',()=>{state.offset=Math.max(0,state.offset-50);loadResults();});$('next-page').addEventListener('click',()=>{state.offset+=50;loadResults();});
 $('toggle-filters').addEventListener('click',()=>{const panel=$('extra-filters');panel.hidden=!panel.hidden;$('toggle-filters').setAttribute('aria-expanded',String(!panel.hidden));});
 $('extra-filters').addEventListener('submit',event=>{event.preventDefault();const from=$('from-filter').value,to=$('to-filter').value;if(from&&to&&from>to){message('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.','error');return;}state.filters={name:$('name-filter').value.trim(),writing:$('writing-filter').value,portal:$('portal-filter').value,from,to};state.offset=0;loadResults();});
