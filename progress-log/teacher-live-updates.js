@@ -103,7 +103,10 @@ export function paintConnection(host,button,value) {
   if(!host||!button)return;
   const labels={idle:'Chọn lớp để theo dõi',updating:'Đang cập nhật',connected:'Đang kết nối',fallback:'Đang cập nhật · dự phòng',
     reconnecting:'Đang kết nối lại',offline:'Mất kết nối',partial:'Chưa cập nhật đủ'};
-  host.dataset.state=value.kind;host.textContent=labels[value.kind]||labels.idle;
+  const stale=['partial','offline','reconnecting'].includes(value.kind)&&value.lastRead
+    &&globalThis.PROGRESS_LOG_CONFIG?.PORTAL_READ_RECOVERY!==false;
+  const last=stale?' · Bản lúc '+new Date(value.lastRead).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'';
+  host.dataset.state=value.kind;host.textContent=(labels[value.kind]||labels.idle)+last;
   // Lưu mã chẩn đoán tối thiểu, không ghi nội dung bài/phiên; heartbeat không xóa nguyên nhân lỗi.
   if(value.code)host.dataset.errorCode=value.code;
   else if(!['partial','offline','reconnecting','updating'].includes(value.kind))delete host.dataset.errorCode;

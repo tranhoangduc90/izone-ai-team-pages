@@ -56,7 +56,7 @@ test('E01/E02/O01/O04: Hành trình lớp, lịch ERP và chi tiết trên 390/7
         'access-control-allow-credentials':'true','access-control-allow-headers':'x-izone-csrf,content-type','access-control-allow-methods':'GET,PUT,POST,DELETE'}});
       calls.push({path:url.pathname,method:req.method(),query:url.search});
       if(url.pathname.endsWith('/api/auth/session')) return json({ok:true,reviewer:{email:'teacher@example.test'}});
-      if(url.pathname.endsWith('/teacher/options')) return json({ok:true,reviewer:{name:'Giảng viên thử'},
+      if(url.pathname.endsWith('/teacher/options')) return json({ok:true,reviewer:{name:'Giảng viên thử',email:'teacher@example.test'},assignmentClassStatus:'ready',
         classes:[{class_id:'-8062028',class_name:'Lớp thử mã âm'},{class_id:'1294',class_name:'IC2305 · Lớp giả'},{class_id:'2139',class_name:'Lớp mới chưa có phiếu'}],assignments:[]});
       if(url.pathname.endsWith('/teacher/question-library')) return json({ok:true,items:[]});
       if(url.pathname.includes('/teacher/form-drafts'))return json({ok:true,drafts:[]});

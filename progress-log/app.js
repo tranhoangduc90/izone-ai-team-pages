@@ -1,7 +1,8 @@
 import {historyCards,arrangeHistory,distinctWorksheets} from './session-history.js';
 import {beginScreen,entrySource} from './screen-timings.js';
 import {contentTitle,skillsLabel,sessionHeading,sessionState} from './session-presentation.js';
-import {openDraftRecovery,changedDraftResponses,applyDraftResponses} from './draft-recovery.js';
+import {draftSnapshot,reconcileDraft,renderScoreInput,sameResponses,scoreText} from './score-draft.js';
+import {openDraftRecovery,draftMarker,changedDraftResponses,applyDraftResponses} from './draft-recovery.js';
 import {applyCalendarToJourney,renderPortalCalendar,watchPortalCalendar} from './portal-calendar.js';
 import {createReadCoordinator,visibleRefresh,assignmentStatus,unsupportedRead,readJourney} from './read-coordinator.js';
 import {pilotEntry} from './pilot-entry.js?rev=20261022-official-v2';
@@ -384,12 +385,18 @@ function updateSubmissionWindow(value) {
 function renderSubmissionWindow() {
   const now = performance.now();
   const host = document.getElementById('submissionWindowNotice');
+  const stale=state.statusStale&&state.statusReadAt&&!state.submissionPayload
+    ?'Chưa cập nhật được trạng thái phiếu. Bản lúc '+new Date(state.statusReadAt).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})+'. Máy chủ sẽ kiểm tra lại khi nộp.':'';
   if(THUY_UI){
-    if(host){host.textContent=submissionWindowMessage(observedWindow,now);host.hidden=!host.textContent||windowCanSubmit(observedWindow,now);}
     const open=windowCanSubmit(observedWindow,now);
+    if(host){
+      const message=[open?'':submissionWindowMessage(observedWindow,now),stale].filter(Boolean).join(' ');
+      if(host.textContent!==message)host.textContent=message;
+      host.hidden=!message;
+    }
     elements.confirmButton.hidden=false;
     elements.confirmButton.textContent=open&&!state.journeyOnly?'Đúng là em · làm phiếu':'Đúng là em · xem các buổi học';
-    for(const button of document.querySelectorAll('[data-thuy-submit]'))button.disabled=state.submitting||!open;
+    for(const button of document.querySelectorAll('[data-thuy-submit]'))button.disabled=state.submitting||state.statusDenied||state.dashboardDenied||!open;
     if(!open)for(const control of elements.questionList.querySelectorAll('input,textarea,select,button.keyword-word'))control.disabled=true;
     if(state.thuyWindowOpen!==undefined&&state.thuyWindowOpen!==open&&!elements.formView.hidden){state.thuyWindowOpen=open;renderCheckpoint();}
     else state.thuyWindowOpen=open;
@@ -402,7 +409,8 @@ function renderSubmissionWindow() {
     return;
   }
   if (host) {
-    host.textContent = submissionWindowMessage(observedWindow, now);
+    const message=[submissionWindowMessage(observedWindow,now),stale].filter(Boolean).join(' ');
+    if(host.textContent!==message)host.textContent=message;
     host.hidden = !host.textContent;
   }
   if (!windowCanSubmit(observedWindow, now)) {
@@ -419,10 +427,23 @@ visibleRefresh(30_000,source=>loadStudentDashboard({force:true,source}),{
   visible:()=>THUY_UI&&!state.journeyLoading&&(!elements.formView.hidden||!elements.journeyView.hidden)
 });
 visibleRefresh(15_000,async source=>{
-  if(!state.assignment?.definition||state.submitting||state.startingAttempt||state.journeyOnly&&!observedWindow?.portalSession)return;
+  if(!state.assignment?.definition||state.submitting||state.startingAttempt||state.statusDenied||state.journeyOnly&&!observedWindow?.portalSession)return;
   const trace=beginScreen('student','status',source);
+  const target=state.assignment,generation=statusGeneration+1;
   try{await refreshBlockReleases({background:true,source,trace});trace?.ready();}
-  catch(error){trace?.fail(error);/* Keep the draft and the last observed deadline. Submit checks the server again. */}
+  catch(error){
+    trace?.fail(error);
+    if(target!==state.assignment||generation!==statusGeneration)return;
+    if([401,403,404].includes(error.status)){
+      storeLocalDraft();clearSaveTimers();state.statusDenied=true;
+      state.journeyData=null;studentDashboard?.clear();elements.reflectionForm.hidden=true;
+      fail('Chưa thể tiếp tục phiếu','Quyền xem phiếu đã thay đổi. Hãy mở lại đúng đường dẫn của lớp.');
+      return;
+    }
+    if(config.PORTAL_READ_RECOVERY!==false&&state.statusReadAt&&!state.submissionPayload){
+      state.statusStale=true;renderSubmissionWindow();
+    }
+  }
 });
 
 function fail(title, message) {
@@ -464,6 +485,7 @@ async function performApiRequest(path, { method = 'POST', body, signal, trace } 
     const error = new Error(payload?.message || `Hệ thống trả về mã ${response.status}.`);
     error.code = payload?.error || 'REQUEST_FAILED';
     error.status = response.status;
+    error.itemVersionId = payload?.itemVersionId;
     throw error;
   }
   return payload;
@@ -497,7 +519,10 @@ async function currentServerDraft(attempt, assignment, student) {
   }});
   if (state.attempt !== attempt || state.assignment !== assignment || state.selectedStudent !== student ||
       latest.attemptToken !== attempt.attemptToken || latest.identity?.studentRef !== student.studentRef ||
-      latest.definitionHash !== assignment.definitionHash) {
+      latest.definitionHash !== assignment.definitionHash ||
+      (latest.assignmentId && latest.assignmentId !== assignment.assignmentId) ||
+      String(latest.identity.classId)!==String(attempt.identity.classId) ||
+      latest.identity.sessionNumber!==attempt.identity.sessionNumber) {
     throw new Error('Phiếu hoặc người học đã đổi. Hãy mở lại đúng phiếu.');
   }
   return latest;
@@ -540,7 +565,7 @@ async function showDraftRecovery() {
   const status = document.createElement('p');
   status.setAttribute('role','status');
   const questionNumbers = new Map(allItems().map((item,index) => [item.itemVersionId,index+1]));
-  const format = value => Array.isArray(value) ? value.map(item=>String(item ?? '')).join(' / ') :
+  const format = value => value?.draftInput !== undefined ? scoreText(value) : Array.isArray(value) ? value.map(item=>String(item ?? '')).join(' / ') :
     value && typeof value === 'object' ? JSON.stringify(value) : String(value ?? 'Trống');
   function paint() {
     if (!dialog.open || activeDraftRecovery() !== scope) return;
@@ -576,6 +601,8 @@ async function showDraftRecovery() {
       state.attempt.draftRevision = current.draftRevision;
       state.checkpointSubmissions = submitted;
       state.draftServerBase = current.draft || {};
+      state.baseRevision = current.draftRevision;
+      state.pendingDraft = null;
       state.responses = applyDraftResponses(state.draftServerBase,chosen,editable);
       state.draftConflict = false;
       state.appliedDraftRecoveryId = chosen.id;
@@ -611,6 +638,7 @@ function storeLocalDraft() {
   if (!key) return true;
   const payload = {
     definitionHash: state.assignment.definitionHash,
+    attemptMarker: state.attemptMarker,
     serverRevisionAtChange: state.attempt?.draftRevision || 0,
     responses: state.responses,
     expiresAt: Date.now() + (THUY_UI?30*24:12) * 60 * 60 * 1000
@@ -620,9 +648,19 @@ function storeLocalDraft() {
   try {
     if (recovery) {
       recovery.store({revision:payload.serverRevisionAtChange,base:state.draftServerBase || {},
-        responses:payload.responses,conflict:Boolean(state.draftConflict)});
+        responses:payload.responses,conflict:Boolean(state.draftConflict),pending:state.pendingDraft,verifyScore:state.verifyScore});
+      // Keep partial text only in the attempt-bound copy, out of the legacy snapshot.
+      payload.responses = draftView().wire;
       // Existing release can still read the most recent snapshot if Pages is rolled back.
       payload.recoveryVersion = 1;
+    } else if (state.attempt) {
+      const view=draftView();
+      if (view.invalid.length || state.pendingDraft || state.verifyScore) {
+        if (!state.attemptMarker) throw Error('Unavailable draft scope');
+        payload.privateDraft={base:state.draftServerBase,responses:payload.responses,
+          pending:state.pendingDraft,verifyScore:state.verifyScore,conflict:Boolean(state.draftConflict)};
+        payload.responses=view.wire;
+      }
     }
     learnerStorage().setItem(key,JSON.stringify(payload));
     return true;
@@ -633,9 +671,20 @@ function readLocalDraft(serverRevision) {
   const key = draftStorageKey();
   if (!key) return null;
   const previous = activeDraftRecovery()?.resume();
-  if (previous && !previous.conflict && previous.revision === serverRevision) {
-    state.appliedDraftRecoveryId = previous.id;
-    return previous.responses;
+  if (previous && !previous.conflict) {
+    const sameBase = previous.revision === serverRevision && sameResponses(previous.base,state.draftServerBase);
+    const confirmed = previous.pending?.revision === serverRevision
+      && sameResponses(previous.pending.responses,state.draftServerBase);
+    if (sameBase || confirmed) {
+      state.appliedDraftRecoveryId = previous.id;
+      state.verifyScore = Boolean(previous.verifyScore);
+      if (sameBase && previous.pending) state.pendingDraft = {...previous.pending,version:-1};
+      if (confirmed && sameResponses(previous.responses,state.draftServerBase)) {
+        activeDraftRecovery().remove(previous.id);
+        state.appliedDraftRecoveryId = null;
+      }
+      return previous.responses;
+    }
   }
   try {
     const value = JSON.parse(learnerStorage().getItem(key) || 'null');
@@ -643,8 +692,19 @@ function readLocalDraft(serverRevision) {
       learnerStorage().removeItem(key);
       return null;
     }
+    if (value.attemptMarker && value.attemptMarker!==state.attemptMarker) return null;
     if (activeDraftRecovery() && value.recoveryVersion === 1) return null;
-    if (!Number.isInteger(value.serverRevisionAtChange) || value.serverRevisionAtChange < serverRevision) return null;
+    if (value.privateDraft) {
+      const prior=value.privateDraft;
+      if (!value.attemptMarker || prior.conflict) return null;
+      const same=value.serverRevisionAtChange===serverRevision&&sameResponses(prior.base,state.draftServerBase);
+      const confirmed=prior.pending?.revision===serverRevision&&sameResponses(prior.pending.responses,state.draftServerBase);
+      if (!same&&!confirmed) return null;
+      if(same&&prior.pending)state.pendingDraft={...prior.pending,version:-1};
+      state.verifyScore=Boolean(prior.verifyScore);
+      return prior.responses;
+    }
+    if (value.serverRevisionAtChange !== serverRevision) return null;
     return value.responses && typeof value.responses === 'object' && !Array.isArray(value.responses)
       ? value.responses
       : null;
@@ -701,14 +761,37 @@ function randomDelay(minimum, maximum) {
   return minimum + Math.floor(Math.random() * (maximum - minimum + 1));
 }
 
+function draftView() {
+  return draftSnapshot(allItems(),state.responses,state.draftServerBase || {});
+}
+
+function showPendingScores(invalid) {
+  setSaveState('Chưa lưu '+invalid.length+' câu nhập số');
+  const retry = document.querySelector('#thuyRetrySave');
+  if (retry) retry.hidden = true;
+}
+
+function focusInvalidScore(block) {
+  const id = draftView().invalid.find(id=>!block || block.items.some(item=>item.itemVersionId===id));
+  if (!id) return false;
+  const field = [...elements.questionList.querySelectorAll('[data-score-item]')].find(input=>input.dataset.scoreItem===id);
+  field?.focus();
+  field?.scrollIntoView({block:'center'});
+  setNotice('Sửa số câu đúng ở ô được đánh dấu trước khi nộp.','error');
+  return true;
+}
+
 function scheduleSave() {
+  const {invalid} = draftView();
+  if (invalid.length) state.verifyScore = true;
   const stored = storeLocalDraft();
-  if (state.draftConflict && activeDraftRecovery()) {
+  if (state.draftConflict) {
     setSaveState(stored ? 'Chưa lưu — có hai bản nháp' : 'Chưa lưu — trình duyệt chưa giữ được nháp');
     refreshDraftRecovery();
     return;
   }
-  setSaveState('Đang ghi nhận…');
+  if (invalid.length && stored) showPendingScores(invalid);
+  else setSaveState('Đang ghi nhận…');
   window.clearTimeout(state.idleTimer);
   state.idleTimer = window.setTimeout(
     () => void flushDraft(),
@@ -729,40 +812,100 @@ function clearSaveTimers() {
   state.maxTimer = 0;
 }
 
+function draftConflict() {
+  return Object.assign(new Error('Một nơi khác vừa lưu nháp. Hãy đối chiếu hai bản trước khi lưu.'),{code:'STALE_DRAFT'});
+}
+
 function flushDraft() {
   clearSaveTimers();
-  if (state.submissionPayload || !state.attempt || state.savedVersion === state.changeVersion ||
-      (state.draftConflict && activeDraftRecovery())) return state.saveChain;
-  const attempt = state.attempt, assignment = state.assignment;
+  const {attempt,assignment,selectedStudent:student} = state;
   const recovery = activeDraftRecovery();
-  state.saveChain = state.saveChain.then(async () => {
-    if (state.attempt !== attempt || state.assignment !== assignment ||
-        state.savedVersion === state.changeVersion || (state.draftConflict && recovery)) return;
-    const requestedVersion = state.changeVersion;
-    const responses = structuredClone(state.responses);
-    const payload = await apiRequest('/attempts/draft', {
-      method: 'PATCH',
-      body: {
-        attemptToken: attempt.attemptToken, revision: attempt.draftRevision + 1,
-        definitionHash: assignment.definitionHash, responses
-      }
-    });
-    if (state.attempt !== attempt || state.assignment !== assignment) return;
-    attempt.draftRevision = Number(payload.draft.revision);
-    state.savedVersion = requestedVersion;
-    if (recovery) {
-      state.draftServerBase = responses;
-      recovery.remove(state.appliedDraftRecoveryId);
+  const current = () => state.attempt === attempt && state.assignment === assignment && state.selectedStudent === student;
+  const skip = () => !current() || !attempt || state.statusDenied || state.dashboardDenied || state.submissionPayload || state.draftConflict ||
+    state.rejectedVersion === state.changeVersion || state.savedVersion === state.changeVersion ||
+    (state.partialVersion === state.changeVersion && !state.pendingDraft);
+
+  function accept(pending) {
+    if (!current()) return;
+    attempt.draftRevision = pending.revision;
+    state.draftServerBase = pending.responses;
+    state.baseRevision = pending.revision;
+    state.pendingDraft = null;
+    const unchanged = state.changeVersion === pending.version;
+    const {invalid} = draftView();
+    if (unchanged && !invalid.length) {
+      state.savedVersion = pending.version;
+      state.verifyScore = false;
+      recovery?.remove(state.appliedDraftRecoveryId);
       state.appliedDraftRecoveryId = null;
-      if (state.savedVersion === state.changeVersion) recovery.remove(recovery.documentId);
-      refreshDraftRecovery();
+      recovery?.remove(recovery.documentId);
+      if(!recovery)clearLocalDraft();
+      setSaveState('Đã lưu','saved');
+      if (state.draftNotice && elements.notice.textContent === state.draftNotice) setNotice('');
+      state.draftNotice = '';
+    } else if (unchanged) {
+      state.partialVersion = pending.version;
+      if (storeLocalDraft()) showPendingScores(invalid);
+      else setSaveState('Chưa lưu — trình duyệt chưa giữ được nháp');
+    } else scheduleSave();
+    refreshDraftRecovery();
+  }
+
+  async function check(pending) {
+    const latest = await currentServerDraft(attempt,assignment,student);
+    const outcome = reconcileDraft(pending,latest,state.draftServerBase);
+    if (outcome === 'conflict') throw draftConflict();
+    if (outcome === 'accepted') accept(pending);
+    return outcome;
+  }
+
+  async function send(pending) {
+    state.pendingDraft = pending;
+    storeLocalDraft();
+    let payload;
+    try {
+      payload = await apiRequest('/attempts/draft',{method:'PATCH',signal:AbortSignal.timeout(15000),body:{
+        attemptToken:attempt.attemptToken,revision:pending.revision,
+        definitionHash:assignment.definitionHash,responses:pending.responses
+      }});
+    } catch(error) {
+      if (!current()) return;
+      if (error.status >= 400 && error.status < 500 && error.status !== 408) {
+        state.pendingDraft = null;
+        if (error.status === 400 || error.status === 422) state.rejectedVersion = pending.version;
+        throw error;
+      }
+      // A missing acknowledgement is not proof that the write failed.
+      if (await check(pending) !== 'accepted') throw error;
+      return;
     }
-    setSaveState(state.savedVersion === state.changeVersion ? 'Đã lưu' : 'Có thay đổi mới', 'saved');
-    if (state.savedVersion !== state.changeVersion) scheduleSave();
-  }).catch(error => {
-    if (state.attempt !== attempt || state.assignment !== assignment) return;
-    if (error.code === 'STALE_DRAFT' && recovery) {
+    if (!current()) return;
+    if (payload.draft?.revision !== pending.revision || pending.verify) {
+      if (await check(pending) !== 'accepted') throw new Error('Chưa đối chiếu được bản lưu. Hãy thử lưu lại.');
+    } else accept(pending);
+  }
+
+  if (skip()) return state.saveChain;
+  state.saveChain = state.saveChain.then(async()=>{
+    if (skip()) return;
+    const previous = state.pendingDraft;
+    if (previous && await check(previous) === 'unwritten') await send(previous);
+    if (skip() || state.pendingDraft) return;
+    const {wire,invalid} = draftView();
+    if (state.baseRevision !== attempt.draftRevision) throw draftConflict();
+    if (invalid.length && sameResponses(wire,state.draftServerBase)) {
+      state.partialVersion = state.changeVersion;
+      if (storeLocalDraft()) showPendingScores(invalid);
+      else setSaveState('Chưa lưu — trình duyệt chưa giữ được nháp');
+      return;
+    }
+    await send({revision:attempt.draftRevision+1,responses:structuredClone(wire),version:state.changeVersion,
+      verify:Boolean(state.verifyScore && !invalid.length)});
+  }).catch(error=>{
+    if (!current()) return;
+    if (error.code === 'STALE_DRAFT') {
       state.draftConflict = true;
+      state.pendingDraft = null;
       const stored = storeLocalDraft();
       setSaveState(stored ? 'Chưa lưu — có hai bản nháp' : 'Chưa lưu — trình duyệt chưa giữ được nháp');
       refreshDraftRecovery();
@@ -771,7 +914,14 @@ function flushDraft() {
     }
     const stored = storeLocalDraft();
     setSaveState(stored ? 'Chưa lưu — vẫn còn trên máy' : 'Chưa lưu — trình duyệt chưa giữ được nháp');
-    if (stored) setNotice(error.message, 'error');
+    if (error.itemVersionId) {
+      const number = allItems().findIndex(item=>item.itemVersionId===error.itemVersionId)+1;
+      if (number) error.message = 'Câu '+number+'. '+error.message;
+    }
+    if (stored) {
+      state.draftNotice = error.message;
+      setNotice(error.message,'error');
+    }
   });
   return state.saveChain;
 }
@@ -1226,26 +1376,8 @@ function buildQuestion(item) {
       row.append(text,select);group.append(row);
     });content.append(group);
   } else if (item.interactionType === 'number_score') {
-    const score = responseFor(item);
-    const config = item.interactionConfig || {};
-    const row = document.createElement('div');
-    row.className = 'number-score';
-    const input = document.createElement('input');
-    input.type = 'number';
-    input.min = String(config.min ?? 0);
-    input.max = String(config.max);
-    input.step = String(config.step ?? 1);
-    input.required = itemIsRequired(item);
-    input.value = score && typeof score === 'object' ? String(score.correct) : '';
-    input.setAttribute('aria-label', item.prompt);
-    input.addEventListener('input', () => {
-      if (input.value === '') recordResponse(item.itemVersionId, undefined);
-      else recordResponse(item.itemVersionId, { correct: Number(input.value), total: Number(config.max) });
-    });
-    const total = document.createElement('b');
-    total.textContent = `/ ${config.max} ${config.unit || ''}`.trim();
-    row.append(input, total);
-    content.append(row);
+    content.append(renderScoreInput(item,responseFor(item),itemIsRequired(item),
+      value=>recordResponse(item.itemVersionId,value)));
   } else if (item.layoutType === 'reasoning_chain_completion') {
     content.append(buildReasoningChain(item));
   } else if (item.layoutType === 'numbered_short_texts') {
@@ -1636,18 +1768,19 @@ async function refreshBlockReleases({background=false,source='navigation',trace}
   const changed=JSON.stringify(target.blockReleases)!==JSON.stringify(assignment.blockReleases);
   target.blockReleases=assignment.blockReleases||[];
   target.submissionWindow=assignment.submissionWindow;
+  state.statusReadAt=Date.now();state.statusStale=false;
   updateSubmissionWindow(assignment.submissionWindow);
   if(background&&changed&&THUY_UI&&!state.submitting&&!elements.formView.hidden)renderCheckpoint();
 }
 
 // Nộp từng phần độc lập; hoàn tất tự động chỉ sau khi máy chủ đã nhận mọi phần.
 async function submitThuyPart(index){
-  if(state.submitting||!state.attempt||state.submissionPayload)return;
+  if(state.submitting||state.statusDenied||state.dashboardDenied||!state.attempt||state.submissionPayload)return;
+  if (focusInvalidScore(allBlocks()[index])) return;
   state.checkpointIndex=index;state.submitting=true;renderCheckpoint();
   try{
     await refreshBlockReleases();
-    await flushDraft();
-    if(state.savedVersion!==state.changeVersion)throw Error('Chưa lưu xong nháp. Bấm Thử lưu lại rồi nộp phần.');
+    if(state.statusDenied||state.dashboardDenied)throw Error('Cần xác minh lại quyền xem phiếu.');
     await submitCurrentCheckpoint();
     setNotice(participationNotice());
     if(allBlocks().every(b=>state.checkpointSubmissions.has(b.blockId)))await completeThuyForm();
@@ -1658,6 +1791,7 @@ async function completeThuyForm(){
   if(state.submissionPayload||!allBlocks().every(b=>state.checkpointSubmissions.has(b.blockId)))return;
   state.submitting=true;state.thuyCompletionError='';
   try{
+    if (draftView().invalid.length || state.savedVersion !== state.changeVersion) throw Error('Hãy kiểm tra các câu chưa lưu.');
     state.thuyFinalId??=crypto.randomUUID();
     const payload=await apiRequest('/attempts/submit',{body:{attemptToken:state.attempt.attemptToken,
       submissionId:state.thuyFinalId,definitionHash:state.assignment.definitionHash,
@@ -1676,7 +1810,12 @@ async function submitCurrentCheckpoint() {
   }
   const block = currentBlock();
   if (!blockIsOpen(block)) throw new Error('Phần này chưa được giảng viên mở.');
+  if (focusInvalidScore(block)) throw Error('Kiểm tra số câu đúng trước khi nộp phần.');
   await flushDraft();
+  if (state.draftConflict || state.pendingDraft || (state.savedVersion !== state.changeVersion && state.partialVersion !== state.changeVersion)) {
+    throw Error('Chưa lưu xong nháp. Bấm Thử lưu lại rồi nộp phần.');
+  }
+  if (focusInvalidScore(block)) throw Error('Kiểm tra số câu đúng trước khi nộp phần.');
   const payload = await apiRequest('/attempts/checkpoints/submit', {
     body: {
       attemptToken: state.attempt.attemptToken,
@@ -1685,7 +1824,7 @@ async function submitCurrentCheckpoint() {
       checkpoint: block.checkpoint,
       draftRevision: state.attempt.draftRevision,
       definitionHash: state.assignment.definitionHash,
-      responses: state.responses,
+      responses: draftView().wire,
       idempotencyKey: `checkpoint:${state.attempt.attemptToken}:${block.blockId}:v1`
     }
   });
@@ -1743,6 +1882,7 @@ async function continueToNextCheckpoint() {
 }
 
 function validateCurrentBlock() {
+  if (focusInvalidScore(currentBlock())) return false;
   const invalidControl = elements.questionList.querySelector('textarea:invalid, input:invalid, select:invalid');
   if (!invalidControl) return true;
   setNotice('Có dữ liệu chưa đúng định dạng hoặc vượt giới hạn. Bạn có thể để trống câu chưa làm.', 'error');
@@ -2125,6 +2265,7 @@ async function openAssignment() {
       state.journeyOnly = true;
     }
     state.assignment = assignment;
+    state.statusReadAt=Date.now();state.statusStale=state.statusDenied=false;
     const nextEntry=!config.DEMO_MODE&&config.THUY_PILOT_CLASS_IDS?.includes(String(assignment.class.id))&&pilotEntry(location.href,assignment.class.id);
     if(nextEntry){trace?.cancel();location.replace(nextEntry);return;}
     updateSubmissionWindow(assignment.submissionWindow);
@@ -2139,7 +2280,7 @@ async function openAssignment() {
     installStudentMemory();
     if(config.DEMO_MODE&&config.DEMO_AUTO_STUDENT&&!state.journeyOnly&&assignment.roster.length){
       // Quyền giảng viên/run đã được boot kiểm; chỉ chọn người giả trong kho demo.
-      state.confirmedStudent=assignment.roster[0];elements.studentSelect.value=state.confirmedStudent.studentRef;
+      state.selectedStudent=state.confirmedStudent=assignment.roster[0];elements.studentSelect.value=state.confirmedStudent.studentRef;
       await startAttempt();return;
     }
     const legacyDemo = ['DEMO-56', 'DEMO-67'].includes(courseCode);
@@ -2258,14 +2399,22 @@ async function startAttempt({selection=null,pinned=false}={}) {
       (state.attempt.checkpointSubmissions || []).map(item => [item.blockId, item])
     );
     state.draftServerBase = opened.draft || {};
+    state.baseRevision = opened.draft || opened.draftRevision === 0 ? opened.draftRevision : null;
+    state.pendingDraft = null;
+    state.partialVersion = state.rejectedVersion = -1;
+    state.verifyScore = false;
+    state.draftNotice = '';
     state.draftConflict = false;
     state.appliedDraftRecoveryId = null;
     state.draftRecovery = THUY_UI && !remembered && draftStorageKey() && crypto.subtle
       ? await openDraftRecovery({key:draftStorageKey(),definitionHash:state.assignment.definitionHash,attemptToken:opened.attemptToken}).catch(()=>null)
       : null;
-    state.responses = readLocalDraft(state.attempt.draftRevision) || structuredClone(state.draftServerBase);
+    state.attemptMarker=state.draftRecovery?.marker||(!remembered&&crypto.subtle?
+      await draftMarker(opened.attemptToken).catch(()=>null):null);
+    if(state.attempt!==opened||state.confirmedStudent!==chosenStudent||state.selectedStudent?.studentRef!==chosenStudent.studentRef)throw Error('Phiếu đã đổi. Hãy mở lại đúng người.');
+    state.responses = !remembered && readLocalDraft(state.attempt.draftRevision) || structuredClone(state.draftServerBase);
     refreshDraftRecovery();
-    state.changeVersion = THUY_UI&&JSON.stringify(state.responses)!==JSON.stringify(state.attempt.draft||{})?1:0;
+    state.changeVersion = state.pendingDraft || !sameResponses(state.responses,state.draftServerBase) ? 1 : 0;
     state.savedVersion = 0;
     elements.studentNameLabel.textContent = state.attempt.identity.studentName;
     elements.formContextLabel.textContent = state.attempt.identity.className+' · '+sessionHeading({sessionNumber:state.attempt.identity.sessionNumber},state.assignment);
@@ -2280,7 +2429,7 @@ async function startAttempt({selection=null,pinned=false}={}) {
     state.confirmedStudent = null;
     renderCheckpoint();
     showView('formView');trace?.ready();
-    if(THUY_UI&&state.changeVersion)scheduleSave();
+    if(state.changeVersion)scheduleSave();
     // Khôi phục bài đã chốt bằng đường đọc; không gửi lại checkpoint hoặc điểm danh.
     if (savedOutcome) {
       showSubmittedOutcome(savedOutcome);
@@ -2377,6 +2526,7 @@ async function submitForm(event) {
       await submitCurrentCheckpoint();
     }
     await flushDraft();
+    if (focusInvalidScore() || state.savedVersion !== state.changeVersion) throw Error('Hãy kiểm tra các câu chưa lưu.');
     const payload = await apiRequest('/attempts/submit', {
       body: {
         attemptToken: state.attempt.attemptToken,
@@ -2462,7 +2612,11 @@ if (draftRecoveryButton) {
   draftRecoveryButton.hidden = true;
   retryDraftButton.after(draftRecoveryButton);
   draftRecoveryButton.addEventListener('click',()=>void showDraftRecovery());
-  retryDraftButton.addEventListener('click',()=>void (state.draftConflict ? showDraftRecovery() : flushDraft()));
+  retryDraftButton.addEventListener('click',()=>{
+    if (state.draftConflict) return void showDraftRecovery();
+    if (state.rejectedVersion === state.changeVersion) return setNotice(state.draftNotice || 'Hãy sửa câu chưa hợp lệ.','error');
+    void flushDraft();
+  });
 }
 document.querySelector('#thuyLessonNav')?.addEventListener('click',()=>{
   const destination=state.attempt||state.thuyReadOnly||state.dashboardKey&&state.confirmedStudent?'formView':state.confirmedStudent?'confirmView':'identityView';
