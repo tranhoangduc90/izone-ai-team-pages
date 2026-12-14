@@ -4,7 +4,7 @@
 .auth-panel h2{margin:0 0 6px;font-size:20px}.auth-panel p{margin:0;color:var(--muted)}
 .auth-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;min-height:44px}
 .results-table th,.results-table td{font-size:14px}.results-table th{text-transform:none;letter-spacing:normal}.student-cell strong{font-size:15px}.student-cell span{font-size:13px}
-.filter-bar{grid-template-columns:minmax(180px,1fr) minmax(220px,1fr) auto}.updated-at{grid-column:1/-1;font-size:13px}
+#filter-section{grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) minmax(0,.85fr) auto}.filter-bar label{min-width:0}.filter-bar select{width:100%;min-width:0}.updated-at{grid-column:1/-1;font-size:13px}
 .pagination{display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:16px;flex-wrap:wrap}
 #attempt-content{padding:20px}.criterion-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .criterion-card{border:1px solid var(--line);border-radius:8px;padding:16px}.criterion-card summary{font-weight:700;cursor:pointer}
@@ -17,4 +17,4 @@
 .writing-review-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:28px;margin:20px 0 36px;align-items:start}.writing-review-grid>section{min-width:0}.writing-review-grid .student-source-writing{margin-top:0;padding:20px;background:#f6f7fb;border:1px solid var(--line);border-radius:12px}.writing-review-grid h4{margin:0 0 16px}.writing-review-feedback>.criterion-grid{margin-top:0}
 @media(max-width:900px){.writing-review-grid{grid-template-columns:minmax(0,1fr);gap:20px}}
 .portal-projection .results-table{min-width:0;table-layout:fixed}.portal-projection .results-table th,.portal-projection .results-table td{padding:12px 8px;font-size:15px;overflow-wrap:anywhere}.portal-projection .results-table td{text-align:center}
-@media(max-width:700px){.filter-bar,.criterion-grid{grid-template-columns:1fr}.auth-actions{width:100%}.results-header{padding:24px 16px}.results-shell{width:calc(100% - 24px)}#attempt-content{padding:16px}.filter-bar .button{width:100%}}
+@media(max-width:760px){#filter-section{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}.filter-bar>label:first-child,.filter-bar>button{grid-column:1/-1}.criterion-grid{grid-template-columns:1fr}.auth-actions{width:100%}.results-header{padding:24px 16px}.results-shell{width:calc(100% - 24px)}#attempt-content{padding:16px}.filter-bar .button{width:100%}}
