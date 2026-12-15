@@ -189,3 +189,38 @@ test('Đo trước khi gửi, dùng lại mã thao tác, có thể truy lỗi kh
   assert.equal(legacy[0].screen,'classes');assert.equal(legacy[0].correlation,correlation);
   assert.ok(!('action' in legacy[0])&&!('paint' in legacy[0]));
 });
+
+test('Đọc Hành trình giữ nhịp từng phiên khi nhiều phản hồi cùng về, không chạy bù dồn',async()=>{
+  const src=await readFile(new URL('../progress-log/read-coordinator.js',import.meta.url),'utf8');
+  const clients=100,slots=Array.from({length:clients},(_,i)=>15000+i*100),pending=[],timers=[],stops=[];
+  let now=0;
+  for(let i=0;i<clients;i++){
+    const doc=new EventTarget(),win=new EventTarget();
+    const refresh=vm.runInNewContext(src.replaceAll('export ','')+'\nvisibleRefresh',{
+      document:doc,window:win,performance:{now:()=>now},
+      Math:Object.assign(Object.create(Math),{random:()=>i/150}),
+      setTimeout(fn,delay){timers[i]={fn,due:now+delay};return i+1;},
+      clearTimeout(id){if(id!=null)timers[id-1]=undefined;}
+    });
+    stops.push(refresh(30000,()=>new Promise(done=>pending.push(done))));
+  }
+  const once=async (round,release)=>{
+    for(let i=0;i<clients;i++){
+      const t=timers[i];
+      assert.ok(Math.abs(t.due-(slots[i]+round*30000))<=1);
+      now=t.due;t.fn();
+    }
+    assert.equal(pending.length,clients);
+    now=release;
+    for(const done of pending.splice(0))done(true);
+    await new Promise(done=>setImmediate(done));
+    assert.ok(timers.every(t=>t&&t.due-now>=15000));
+  };
+  for(let n=0;n<8;n++){
+    await once(n,25000+n*30000);
+    assert.ok(timers[99].due-timers[0].due>=9899,'các phiên bị dồn vào cùng một nhịp');
+  }
+  await once(8,300000);
+  for(const stop of stops)stop();
+  assert.ok(timers.every(t=>!t));
+});
