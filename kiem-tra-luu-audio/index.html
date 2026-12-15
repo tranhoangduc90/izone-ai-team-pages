@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src https://ducizone.ddns.net; base-uri 'none'; form-action 'none'">
+<title>Kiểm tra lưu audio · IZONE</title>
+<link rel="icon" href="../shared/izone-favicon.svg">
+<style>
+@font-face{font-family:Source;src:url('../term-tests/k56-design/assets/SourceSans3-Variable.woff2');font-display:swap}
+*{box-sizing:border-box}body{margin:auto;max-width:720px;padding:6vh 16px;background:#f5f6f8;color:#1f2937;font:18px/1.48 Source,system-ui,sans-serif}
+header{color:#174265;font-weight:700;letter-spacing:.1em;font-size:15px;margin-bottom:16px}
+header b{color:#be2337;border-right:1px solid #d0d6dd;padding-right:14px;margin-right:10px}
+main{border:1px solid #dce1e7;border-radius:16px;padding:clamp(18px,4vw,36px);background:white;box-shadow:0 8px 28px #152b4e07}
+h1{font-size:clamp(26px,5vw,34px);line-height:1.15;color:#174265;margin:0 0 12px}
+p{margin:12px 0}.tip{background:#eff5fa;padding:14px 16px;border-radius:10px;color:#174265}
+button{border:0;border-radius:10px;background:#152b4e;padding:14px;color:white;font:700 18px Source,system-ui;width:100%;cursor:pointer}
+button:disabled{opacity:.65}small,summary{color:#475569;font-size:16px}summary{cursor:pointer;margin-top:15px}
+progress{width:100%;accent-color:#176246}strong{color:#156046}.warn{color:#9a3914}
+li{padding:6px 0;border-bottom:1px solid #e4eaf0}ol{font-size:16px;padding-left:22px}
+code{display:block;letter-spacing:2px;color:#174265;font-size:24px;font-weight:700}
+</style>
+<header><b>IZONE</b> HỖ TRỢ LISTENING</header>
+<main>
+<h1>Kiểm tra lưu audio</h1>
+<p class="tip">Chỉ chạy sau khi đã nộp bài thi. Hãy mở bằng trình duyệt đã gặp lỗi và giữ trang này mở đến khi có kết quả.</p>
+<p>Trang dùng dữ liệu giả 28,2 MB để thử lưu và đọc lại giống bước chuẩn bị Listening, rồi dọn dữ liệu thử. Bạn không cần bật micro hay tải tệp lên.</p>
+<p><small>Khi bạn đồng ý, trang tự gửi cho bộ phận kỹ thuật IZONE tên và phiên bản chính của trình duyệt, có phải máy Mac hay không, mức dung lượng web còn lại theo nhóm, trạng thái, loại lỗi và thời gian từng bước. Báo cáo được giữ khoảng 7 ngày. Trang không đọc bài thi, tên học viên, tệp cá nhân hay lịch sử duyệt web.</small></p>
+<div role="status" aria-live="polite"><p id="msg"></p><code id="code"></code></div>
+<progress hidden max="15" value="0"></progress>
+<button id="start">Đồng ý kiểm tra và gửi báo cáo</button>
+<details hidden><summary>Xem kết quả từng bước</summary><ol></ol></details>
+<noscript>Bạn cần bật JavaScript để kiểm tra.</noscript>
+</main>
+<script>
+'use strict';
+const el=s=>document.querySelector(s),btn=el('#start'),msg=el('#msg'),bar=el('progress');
+const labels=['Dung lượng web ước tính','Lưu tùy chọn','Lưu trong tab','Mở kho IndexedDB','Ghi và đọc bản nhỏ','Sao chép khối audio','Ghi audio 28,2 MB','Đọc lại audio','Đối chiếu SHA-256','Đóng và mở lại kho','Kiểm tra sau khi mở lại','Ghi thử dạng bộ đệm','Bộ nhớ đệm ngoại tuyến','Ghi audio nhỏ 4 KB','Dọn dữ liệu thử'];
+const states=['Bỏ qua','Đạt','QuotaExceededError','SecurityError','InvalidStateError','UnknownError','AbortError','DataCloneError','NotAllowedError','TimeoutError','Blocked','Mismatch','NotSupportedError','TypeError','NotReadableError','VersionError','TransactionInactiveError','Lỗi khác','Dưới 30 MB','30–99 MB','100–499 MB','Từ 500 MB'];
+const fail=name=>{throw new DOMException(name,name)};
+function timeout(fn,ms=12000){
+ let t;return Promise.race([Promise.resolve().then(fn),new Promise((_,reject)=>{t=setTimeout(()=>reject(new DOMException('Timeout','TimeoutError')),ms)})]).finally(()=>clearTimeout(t))
+}
+let report;
+async function send(){
+ btn.disabled=true;msg.textContent='Đang gửi kết quả…';
+ const ac=new AbortController(),t=setTimeout(()=>ac.abort(),12000);
+ try{
+  const res=await fetch('https://ducizone.ddns.net/audio-check-v1',{method:'POST',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:ac.signal,body:JSON.stringify(report)});
+  const id=await res.text();
+  if(res.status!==201||!/^[0-9A-F]{10}$/.test(id))throw Error();
+  msg.textContent='IZONE đã nhận báo cáo. Hãy gửi mã dưới đây cho người hỗ trợ để đối chiếu.';
+  el('#code').textContent=id;btn.hidden=true;
+ }catch{
+  msg.textContent='Chưa có xác nhận từ IZONE. Giữ trang mở, kiểm tra mạng rồi gửi lại. Bạn cũng có thể chụp kết quả bên dưới.';
+  btn.disabled=false;btn.textContent='Gửi lại báo cáo';btn.onclick=send;
+ }finally{clearTimeout(t)}
+}
+async function run(){
+ btn.disabled=true;btn.textContent='Đang kiểm tra…';bar.hidden=false;el('details').hidden=false;
+ const ua=navigator.userAgent,match=ua.match(/(Edg|Firefox|Chrome|Version)\/(\d{1,3})/g)||[];
+ const agent=match.find(v=>v.startsWith('Edg/'))||match[0]||'Other';
+ report={browser:agent.replace('Version','Safari').replace('Edg/','Edge/').replace('/',' '),mac:/Macintosh/.test(ua)&&navigator.maxTouchPoints<2,consent:true,steps:[]};
+ const key='izone-audio-probe-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+ let db,blob,record,read,buffer,usedDB=false,usedCache=false;
+ async function step(fn){
+  const i=report.steps.length;msg.textContent=(i+1)+'/15 · '+labels[i];const t=performance.now();
+  let result=0;
+  try{if(fn)result=(await timeout(fn))||1}catch(e){result=states.indexOf(e.name);if(result<2)result=17}
+  report.steps.push([result,Math.min(60000,Math.round(performance.now()-t))]);
+  const li=document.createElement('li');li.textContent=labels[i]+' · '+states[result]+' · '+report.steps[i][1]+' ms';
+  if(result>1&&result<18)li.className='warn';el('ol').append(li);bar.value=i+1;return result===1;
+ }
+ function small(store){
+  try{store.setItem(key,'ok');if(store.getItem(key)!=='ok')fail('Mismatch')}finally{store.removeItem(key)}
+ }
+ function openDB(){
+  return new Promise((ok,no)=>{
+   usedDB=true;const r=indexedDB.open(key,1);
+   r.onupgradeneeded=()=>r.result.createObjectStore('records');
+   r.onerror=()=>no(r.error);r.onblocked=()=>no(new DOMException('Blocked','Blocked'));
+   r.onsuccess=()=>{db=r.result;db.onversionchange=()=>db.close();ok()}
+  })
+ }
+ function tx(id,data){
+  return new Promise((ok,no)=>{
+   let t;
+   try{t=db.transaction('records',data?'readwrite':'readonly',{durability:'strict'})}
+   catch{t=db.transaction('records',data?'readwrite':'readonly')}
+   const store=t.objectStore('records'),req=data?store.put(data,id):store.get(id);
+   let error;req.onerror=()=>{error=req.error};
+   t.onabort=()=>no(error||t.error||new DOMException('Abort','AbortError'));
+   t.oncomplete=()=>ok(req.result);
+  })
+ }
+ const digest=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b))).join('.');
+ await step(async()=>{if(!navigator.storage?.estimate)fail('NotSupportedError');const {quota,usage}=await navigator.storage.estimate();const left=(quota-usage)/1048576;if(!Number.isFinite(left))fail('NotSupportedError');return left<30?18:left<100?19:left<500?20:21});
+ await step(()=>small(localStorage));await step(()=>small(sessionStorage));
+ const opened=await step(openDB);
+ await step(opened&&async function(){await tx('probe',{value:1});if((await tx('probe'))?.value!==1)fail('Mismatch')});
+ const cloned=await step(async()=>{
+  buffer=new Uint8Array(29559371);for(let i=0;i<buffer.length;i++)buffer[i]=(i*17+(i>>>13))&255;
+  blob=new Blob([buffer],{type:'audio/mpeg'});
+  if(!globalThis.structuredClone)fail('NotSupportedError');
+  record=structuredClone({blob,hash:await digest(buffer),bytes:blob.size,_revision:1})
+ });
+ const wrote=await step(opened&&cloned&&async function(){await tx('run:audio',record)});
+ const loaded=await step(wrote&&async function(){read=await tx('run:audio');if(!(read?.blob instanceof Blob)||read.blob.size!==blob.size)fail('Mismatch')});
+ await step(loaded&&async function(){if(await digest(await read.blob.arrayBuffer())!==record.hash)fail('Mismatch')});
+ const reopened=await step(opened&&async function(){db.close();await openDB()});
+ await step(reopened&&wrote&&async function(){const x=await tx('run:audio');if(!x?.blob||await digest(await x.blob.arrayBuffer())!==record.hash)fail('Mismatch')});
+ await step(reopened&&buffer&&async function(){await tx('run:audio',{data:buffer.buffer});const x=await tx('run:audio');if(await digest(x.data)!==await digest(buffer))fail('Mismatch')});
+ await step(async()=>{if(!window.caches)fail('NotSupportedError');usedCache=true;const cache=await caches.open(key),url=new URL(key,location.href).href;await cache.put(url,new Response('ok'));if(await (await cache.match(url)).text()!=='ok')fail('Mismatch')});
+ await step(reopened&&blob&&async function(){
+  await tx('sample',{blob:blob.slice(0,4096,'audio/mpeg')});
+  const x=await tx('sample');if(x?.blob?.size!==4096)fail('Mismatch')
+ });
+ await step(async()=>{
+  db?.close();const tasks=[];
+  if(usedDB)tasks.push(new Promise((ok,no)=>{const r=indexedDB.deleteDatabase(key);r.onsuccess=()=>ok();r.onerror=()=>no(r.error);r.onblocked=()=>no(new DOMException('Blocked','Blocked'))}));
+  if(usedCache)tasks.push(caches.delete(key));await Promise.all(tasks)
+ });
+ await send()
+}
+btn.onclick=()=>run().catch(()=>{msg.textContent='Kiểm tra bị gián đoạn. Vui lòng chụp phần kết quả đã hiện.'});
+</script></html>
