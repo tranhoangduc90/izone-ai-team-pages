@@ -309,6 +309,7 @@ async function loadStudentDashboard({force=false,source='navigation'}={}){
       }
     }else renderDashboardViews();
     studentDashboard.error(controller.signal.aborted?'Quá thời gian chờ; hãy thử lại.':error.message);
+    return false;
   }}
   finally{trace?.cancel();clearTimeout(timer);if(current())state.dashboardLoading=false;}
 }
@@ -387,8 +388,14 @@ function renderSubmissionWindow() {
   const host = document.getElementById('submissionWindowNotice');
   const stale=state.statusStale&&state.statusReadAt&&!state.submissionPayload
     ?'Chưa cập nhật được trạng thái phiếu. Bản lúc '+new Date(state.statusReadAt).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})+'. Máy chủ sẽ kiểm tra lại khi nộp.':'';
+  const open=windowCanSubmit(observedWindow,now);
+  // A temporary read failure must not push a question down while the student types.
+  // Keep the live region and restore its original position for real deadline changes.
+  if(host&&elements.notice&&elements.formView&&(stale||host.previousElementSibling===elements.formView)){
+    const anchor=stale&&open&&!elements.formView.hidden?elements.formView:elements.notice;
+    if(host.previousElementSibling!==anchor&&anchor.parentElement===host.parentElement)anchor.after(host);
+  }
   if(THUY_UI){
-    const open=windowCanSubmit(observedWindow,now);
     if(host){
       const message=[open?'':submissionWindowMessage(observedWindow,now),stale].filter(Boolean).join(' ');
       if(host.textContent!==message)host.textContent=message;
@@ -443,6 +450,7 @@ visibleRefresh(15_000,async source=>{
     if(config.PORTAL_READ_RECOVERY!==false&&state.statusReadAt&&!state.submissionPayload){
       state.statusStale=true;renderSubmissionWindow();
     }
+    return false;
   }
 });
 
@@ -462,12 +470,18 @@ function readPublicToken() {
 const coordinatedRead=createReadCoordinator();
 function apiRequest(path,options={}){
   if(/^\/(?:student\/|assignments\/(?:open|status)|attempts\/(?:result|resume))/.test(path))return coordinatedRead(path+JSON.stringify(options.body||null),signal=>performApiRequest(path,{...options,signal}),{signal:options.signal});
-  return performApiRequest(path,options);
+  // These timings stop at the acknowledgement. Rendering and Portal confirmation are separate.
+  const screen=path==='/attempts/draft'?'save_ack':path==='/attempts/checkpoints/submit'?'part_ack':
+    path==='/attempts/submit'?'final_ack':null;
+  if(!screen||options.trace)return performApiRequest(path,options);
+  const trace=beginScreen('student',screen,screen==='save_ack'?'background':'navigation');
+  return performApiRequest(path,{...options,trace}).then(payload=>{trace?.ready();return payload;},
+    error=>{trace?.fail(error);throw error;});
 }
 async function performApiRequest(path, { method = 'POST', body, signal, trace } = {}) {
-  trace?.request();
+  const call=trace?.request(path);
   if (!config.API_BASE_URL) throw new Error('Trang chưa được cấu hình địa chỉ API.');
-  const response = await fetch(`${config.API_BASE_URL}/api/learning${path}`, {
+  const response = await (call?.send??fetch)(`${config.API_BASE_URL}/api/learning${path}`, {
     method,
     headers: {
       'Content-Type': 'application/json',
@@ -480,7 +494,10 @@ async function performApiRequest(path, { method = 'POST', body, signal, trace } 
     signal
   });
   trace?.response(response);
-  const payload = await response.json().catch(() => null);
+  const payload = await (call?call.json(response):response.json()).catch(error=>{
+    if(signal?.aborted)throw signal.reason||error;
+    return null;
+  });
   if (!response.ok || !payload?.ok) {
     const error = new Error(payload?.message || `Hệ thống trả về mã ${response.status}.`);
     error.code = payload?.error || 'REQUEST_FAILED';

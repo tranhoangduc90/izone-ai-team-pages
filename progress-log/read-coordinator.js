@@ -31,7 +31,7 @@ export async function assignmentStatus(request,{publicToken,studentRef,verifyPor
 
 // One active read per surface. A hidden tab never pauses a draft save.
 export function visibleRefresh(period,read,{visible=()=>true}={}){
-  let timer,running=false,again=false,stopped=false;
+  let timer,running=false,again=false,stopped=false,failures=0;
   function arm(delay){
     clearTimeout(timer);
     if(!stopped&&!document.hidden)timer=setTimeout(()=>void tick('background'),delay);
@@ -41,13 +41,19 @@ export function visibleRefresh(period,read,{visible=()=>true}={}){
     if(stopped||document.hidden)return;
     if(running){again=true;return;}
     running=true;
-    try{if(visible())await read(source);}
+    try{
+      if(visible())failures=await read(source)===false?Math.min(failures+1,3):0;
+    }catch{failures=Math.min(failures+1,3);}
     finally{
       running=false;
       const catchUp=again;
       again=false;
       if(catchUp&&!stopped&&!document.hidden)void tick('resume');
-      else arm(period);
+      else{
+        // Keep the first retry on its normal cadence. A visible/online event always bypasses this timer.
+        const delay=failures<2?period:Math.min(60000,Math.min(60000,period*2**(failures-1))*(.9+Math.random()*.2));
+        arm(Math.ceil(delay));
+      }
     }
   }
   const resume=()=>{if(document.hidden)clearTimeout(timer);else void tick('resume');};

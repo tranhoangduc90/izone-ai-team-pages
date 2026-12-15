@@ -1,5 +1,5 @@
 import {beginScreen} from './screen-timings.js';
-import {renderClassAnalytics,renderStudentClassSummary} from './class-analytics-view.js?rev=20261007-comments';
+const loadClassAnalyticsView=()=>import('./class-analytics-view.js?rev=20261007-comments');
 import {commentPanel,bindDialogDismiss} from './session-comments.js?rev=20261007-comments';
 import {hasLocalCommentDraft,commentEditor,journeyLinkManager,openStudentJourney,clearCommentDrafts} from './teacher-session-comments.js?rev=20261102-the24-v1';
 import {contentTitle,sessionHeading} from './session-presentation.js';
@@ -19,7 +19,11 @@ import {observeSubmissionWindow, submissionWindowMessage, windowCanSubmit} from 
 import { createTeacherLoginPreference } from '../shared/teacher-login-preference.js?rev=20260918-v1';
 import { createTeacherAuthState } from '../shared/teacher-auth-state.js?v=20261026-startup1';
 import { createTeacherSessionClient, teacherSessionRequestOptions } from '../shared/teacher-session-client.js?rev=20261026-startup1&startup=20261026-v2';
-import { renderCourseOverview, renderQuestionAnalytics, renderSessionDetail, updateCourseOverviewSchedule } from './teacher-course-overview.js?rev=20261030-the20-v2';
+// Keep the review and statistics graph off the initial list of classes.
+let overviewViews;
+async function loadOverviewViews(){
+  return overviewViews??=await import('./teacher-course-overview.js?rev=20261030-the20-v2');
+}
 // The form editor and its dependencies are loaded only when its panel is requested.
 import {resolveTeacherAssignment} from './teacher-entry-context.js?rev=20261019-v1';
 import {renderThuyRoster,showThuyDetail,mountThuyTeacherLayout} from './thuy-live/teacher-view.js?rev=20261104-the25-v1';
@@ -132,13 +136,19 @@ const liveTraces=new WeakMap();
 const liveUpdates=createTeacherLiveUpdates({
   read:async({assignmentId,after,force,signal,reason})=>{
     const path='/teacher/assignments/'+encodeURIComponent(assignmentId)+'/live-updates?after='+after+'&force='+(force?'1':'0')+(state.questionResponses?'&view='+thuyReadView():'')+(state.submittedPartAnalytics?'&submittedParts=1':'')+(state.draftAnalytics?'&draftAnalytics=1':'');
-    const trace=force||reason==='retry'?beginScreen('teacher','dashboard',reason):null;
+    const trace=beginScreen('teacher','dashboard',reason);
     if(reason==='retry')trace?.retry();
     try{
       const update=state.draftAnalytics?
         await draftDisplayTimings.read(()=>apiRequest(path,{signal,trace}),payload=>payload.update):
         (await apiRequest(path,{signal,trace})).update;
-      if(trace&&update)liveTraces.set(update,trace);
+      if(trace&&update){
+        trace.board?.('live',update.revision);
+        liveTraces.set(update,trace);
+        const cancel=()=>trace.cancel('class_change');
+        if(signal.aborted)cancel();
+        else signal.addEventListener('abort',cancel,{once:true});
+      }else trace?.cancel();
       return update;
     }catch(error){trace?.fail(error);throw error;}
   },
@@ -451,8 +461,8 @@ async function apiRequest(path, { method = 'GET', body, signal, trace, keepSessi
   if (!config.API_BASE_URL) throw new Error('Chưa cấu hình địa chỉ API.');
   if (!state.authenticated) throw new Error('Bạn chưa đăng nhập Google.');
   const generation = state.authGeneration;
-  trace?.request();
-  const response = await fetch(`${config.API_BASE_URL}/api/learning${path}`, teacherSessionRequestOptions({
+  const call=trace?.request(path);
+  const response = await (call?.send??fetch)(`${config.API_BASE_URL}/api/learning${path}`, teacherSessionRequestOptions({
     method,
     headers: {
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' })
@@ -462,7 +472,7 @@ async function apiRequest(path, { method = 'GET', body, signal, trace, keepSessi
   }));
   trace?.response(response);
   let payload;
-  try{payload=await readLearningResponse(response,{signal});}
+  try{payload=await readLearningResponse(response,{signal,call});}
   catch(error){
     if (generation !== state.authGeneration) throw new Error('Lượt đăng nhập đã thay đổi.');
     const deniedAssignmentClass=error.code==='CLASS_ACCESS_DENIED'&&(keepSessionOnClassDenied||path.startsWith('/teacher/assignment-sessions?'));
@@ -504,7 +514,7 @@ const teacherCalendarWatcher=watchPortalCalendar({
       if(THUY_UI&&state.thuyCourse&&String(state.thuyCourse.overview.classId)===owner.classId){
         state.thuyCourse={...state.thuyCourse,overview:refreshed,people:refreshed.students};
         paintCourseOverview();
-      }else updateCourseOverviewSchedule(elements.courseOverview,{...refreshed,students:refreshed.students.map(person=>personWithDrafts(person,refreshed))});
+      }else overviewViews.updateCourseOverviewSchedule(elements.courseOverview,{...refreshed,students:refreshed.students.map(person=>personWithDrafts(person,refreshed))});
     }
     renderPortalCalendar(overviewCalendar,refreshed.portalSchedule);
   },
@@ -594,7 +604,7 @@ function paintCourseOverview() {
     return;
   }
   const visibleOverview={...state.overview,students:state.overview.students.map(person=>personWithDrafts(person,state.overview))};
-  renderCourseOverview(elements.courseOverview,visibleOverview,{filter:elements.overviewFilter.value,
+  overviewViews.renderCourseOverview(elements.courseOverview,visibleOverview,{filter:elements.overviewFilter.value,
     onOpen:(student,cell)=>void openJourneyDetail({classId:state.overview.classId,
       studentRef:student.studentRef,sessionNumber:cell.sessionNumber}),
     onComment:state.overview.journeyCommentsEnabled?(student,cell)=>void openJourneyDetail({classId:state.overview.classId,
@@ -676,8 +686,11 @@ async function loadCourseOverview({preserve=true}={}) {
   if(!keeping)elements.overviewStatus.textContent='Đang tải hành trình lớp…';
   elements.courseOverview.setAttribute('aria-busy','true');
   try {
-    const payload=await apiRequest('/teacher/classes/'+encodeURIComponent(classId)+'/overview',{trace,signal:controller.signal});
-    if (generation!==state.overviewGeneration || classId!==elements.overviewClassSelect.value) return;
+    const [payload]=await Promise.all([
+      apiRequest('/teacher/classes/'+encodeURIComponent(classId)+'/overview',{trace,signal:controller.signal}),
+      loadOverviewViews()
+    ]);
+    if (generation!==state.overviewGeneration || classId!==elements.overviewClassSelect.value) {trace?.cancel('class_change');return;}
     if (String(payload.overview.classId)!==classId) throw new Error('Dữ liệu trả về không khớp lớp đã chọn.');
     state.overview=payload.overview;
     teacherCalendarWatcher.set({key:classId,classId},state.overview.portalSchedule);
@@ -706,11 +719,12 @@ async function loadCourseOverview({preserve=true}={}) {
     if(!THUY_UI)trace?.ready();
     await loadClassBasicAnalytics(classId,generation,controller.signal,THUY_UI?trace:null);
   } catch(error) {
-    trace?.fail(error,generation===state.overviewGeneration&&controller.signal.aborted);
+    if(generation!==state.overviewGeneration||classId!==elements.overviewClassSelect.value){trace?.cancel('class_change');return;}
+    trace?.fail(error,controller.signal.aborted);
     if (generation===state.overviewGeneration) elements.overviewStatus.textContent='Chưa tải được hành trình: '
       +(controller.signal.aborted?'Thời gian chờ đã hết. Hãy làm mới để thử lại.':error.message);
   } finally {
-    trace?.cancel();clearTimeout(timer);
+    trace?.cancel(generation===state.overviewGeneration?'superseded':'class_change');clearTimeout(timer);
     if(generation===state.overviewGeneration) elements.courseOverview.setAttribute('aria-busy','false');
   }
 }
@@ -729,7 +743,7 @@ async function loadClassBasicAnalytics(classId,generation,signal,initialView) {
         if(error.status===404&&['USE_FULL_READ','REQUEST_FAILED','NOT_FOUND',undefined].includes(error.code)){trace?.retry();return null;}
         throw error;
       }):null;
-    const [data,module]=await Promise.all([aggregate,THUY_UI?loadCourseSkills():null]);
+    const [data,module]=await Promise.all([aggregate,THUY_UI?loadCourseSkills():loadClassAnalyticsView()]);
     if(!current())return;
     if(THUY_UI)thuySkills=module;
     if(data){
@@ -765,10 +779,10 @@ async function loadClassBasicAnalytics(classId,generation,signal,initialView) {
     }
     const course={classId,className:state.overview.className,overview:state.overview,assignments:forms};
     const onOpen=(studentRef,sessionNumber)=>void openJourneyDetail({classId,studentRef,sessionNumber});
-    renderClassAnalytics(elements.courseAnalytics,course,{onOpen,onSummary:person=>{
+    module.renderClassAnalytics(elements.courseAnalytics,course,{onOpen,onSummary:person=>{
       state.detailController?.abort();state.detailGeneration++;state.detailTarget=null;
       elements.retryJourneyDetailButton.hidden=true;elements.journeyDetailStatus.textContent='Kết quả từ '+forms.length+' phiếu đã có · chỉ đọc.';
-      renderStudentClassSummary(elements.journeyDetailContent,course,person,{onOpen});
+      module.renderStudentClassSummary(elements.journeyDetailContent,course,person,{onOpen});
       if(!elements.journeyDetailDialog.open)elements.journeyDetailDialog.showModal();
     }});
     elements.courseAnalyticsStatus.textContent='Đã đọc '+forms.length+' Progress Log của '+course.className+'. Buổi chưa có phiếu là bình thường.';
@@ -782,7 +796,7 @@ async function loadClassBasicAnalytics(classId,generation,signal,initialView) {
       elements.courseOverview.textContent=state.overview.className+' · '+state.overview.counts.currentStudents+
         ' học viên · '+state.overview.counts.complete+' phiếu nộp đủ. '+message;
     }
-  } finally {trace?.cancel();}
+  } finally {trace?.cancel(generation===state.overviewGeneration?'superseded':'class_change');}
 }
 
 async function openJourneyDetail(target) {
@@ -804,12 +818,12 @@ async function openJourneyDetail(target) {
   try {
     const path='/teacher/classes/'+encodeURIComponent(target.classId)+'/sessions/'+target.sessionNumber
       +'/students/'+encodeURIComponent(target.studentRef);
-    const payload=await apiRequest(path,{signal:controller.signal});
+    const [payload,views]=await Promise.all([apiRequest(path,{signal:controller.signal}),loadOverviewViews()]);
     if(generation!==state.detailGeneration||!elements.journeyDetailDialog.open) return;
     const detail=payload.detail;
     if(String(detail.classId)!==String(target.classId)||detail.student.studentRef!==target.studentRef
       ||detail.sessionNumber!==target.sessionNumber) throw new Error('Dữ liệu buổi học không khớp học viên đã chọn.');
-    renderSessionDetail(elements.journeyDetailContent,THUY_UI?legacyFeedbackForView(detail,{teacher:true}):detail,{session:state.overview?.sessions.find(s=>s.sessionNumber===target.sessionNumber)||{}});
+    views.renderSessionDetail(elements.journeyDetailContent,THUY_UI?legacyFeedbackForView(detail,{teacher:true}):detail,{session:state.overview?.sessions.find(s=>s.sessionNumber===target.sessionNumber)||{}});
     if(detail.commentTargetNeedsReview){
       const warning=document.createElement('p');warning.className='notice';
       warning.textContent='Lịch cũ và đích nhận xét chưa khớp. Hãy kiểm tra buổi trên Portal trước khi gửi.';
@@ -857,7 +871,7 @@ function paintQuestionAnalytics(analytics,assignmentId){
 }
 function drawQuestionAnalytics(analytics,assignmentId){
   const assignment=state.assignments.find(item=>item.assignment_id===assignmentId);
-  const changed=(THUY_UI?renderThuyAnalytics:renderQuestionAnalytics)(elements.questionAnalytics,analytics,{definition:state.dashboard?.definition,
+  const changed=(THUY_UI?renderThuyAnalytics:overviewViews.renderQuestionAnalytics)(elements.questionAnalytics,analytics,{definition:state.dashboard?.definition,
     syncResponses:state.questionResponses?()=>{
       if(elements.assignmentSelect.value!==assignmentId||thuyReadView()!=='overview')return;
       return state.liveEnabled?liveUpdates.refresh({force:true}):loadQuestionAnalytics(assignmentId,{quiet:true});
@@ -1074,7 +1088,8 @@ async function loadWorkspace(trace=beginScreen('teacher','classes','navigation')
   const requestId=state.workspaceSequence=(state.workspaceSequence||0)+1;
   let options;
   try{
-    options=await apiRequest('/teacher/options?view=entry',{trace});
+    // The legacy board also uses the overview renderer for its initial question list.
+    [options]=await Promise.all([apiRequest('/teacher/options?view=entry',{trace}),THUY_UI?null:loadOverviewViews()]);
     if(!options.reviewer?.email||!Array.isArray(options.classes)||!Array.isArray(options.assignments))
       throw Error('Danh sách lớp chưa đầy đủ. Hãy thử lại.');
   }catch(error){
@@ -2205,7 +2220,7 @@ async function loadDashboard({ quiet = false } = {}) {
     }
     elements.dashboardTitle.textContent = THUY_UI?state.dashboard.title:state.dashboard.className+' · '+sessionHeading(state.dashboard,{title:state.dashboard.title||state.dashboard.definition?.title});
     paintDashboardSections();
-    renderStudentList();trace?.ready();
+    renderStudentList();trace?.board?.('poll',payload.boardRevision);trace?.ready();
     if (!quiet) setNotice(THUY_UI?'':`Đã cập nhật ${state.dashboard.students.length} học viên.`);
     if(state.liveAvailable&&selected?.live_updates_enabled===true&&!elements.dashboardPanel.hidden){
       state.liveEnabled=true;
@@ -2231,7 +2246,7 @@ async function loadDashboard({ quiet = false } = {}) {
     paintConnection(connectionHost,elements.refreshDashboardButton,{kind:'partial',lastRead});
     setNotice('Chưa cập nhật được tình hình lớp. Bấm Làm mới để thử lại.', 'error');
   } finally {
-    trace?.cancel();state.dashboardLoading -= 1;
+    trace?.cancel(generation===state.dashboardGeneration?'superseded':'class_change');state.dashboardLoading -= 1;
   }
 }
 
@@ -2587,13 +2602,15 @@ async function initializeAuthentication() {
   authView.checking();
   const trace=beginScreen('teacher','classes','restore',true);
   try {
-    const restored = await sessionClient.restore();
+    const checking=performance.now();
+    const restored = await sessionClient.restore().finally(()=>trace?.sessionWait?.(checking));
     if(generation!==state.authGeneration){trace?.cancel();return;}
     if (restored) {
       state.authenticated = true;
       await loadWorkspace(trace);
       if(generation===state.authGeneration)authView.ready();
     } else {
+      trace?.cancel('signed_out');
       authView.signedOut();
       setNotice('Đăng nhập Google để mở lớp của bạn.');
     }

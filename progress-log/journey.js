@@ -3,7 +3,7 @@ import {beginScreen,entrySource} from './screen-timings.js';
 import {assignmentStatus,visibleRefresh,readJourney} from './read-coordinator.js';
 import {contentTitle,sessionHeading,sessionState,skillsLabel} from './session-presentation.js';
 import {applyCalendarToJourney,renderPortalCalendar,watchPortalCalendar} from './portal-calendar.js';
-import {renderSessionReview} from './session-review.js?rev=20261104-the25-v1';
+const loadSessionReview=()=>import('./session-review.js?rev=20261104-the25-v1');
 import {commentPanel,paintJourneyComments,createCommentPoller,bindDialogDismiss} from './session-comments.js?rev=20261102-the24-v1';
 import {createCourseStudentIdentity,requestMappingStudentIdentity} from '../shared/course-student-identity.js?v=20261018-identity-v1';
 import {markProgressLogout,stampProgressStudent,progressPinWasLoggedOut} from './student-session-memory.js?rev=20261030-the20-v2';
@@ -63,12 +63,12 @@ async function apiRequest(token,previous,trace) {
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
   try {
   return await readJourney(async(path,{body,signal})=>{
-    trace?.request();
-    const response=await fetch(config.API_BASE_URL+'/api/learning'+path,{
+    const call=trace?.request(path);
+    const response=await (call?.send??fetch)(config.API_BASE_URL+'/api/learning'+path,{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
       cache:'default',referrerPolicy:'no-referrer',signal});
     trace?.response(response);
-    const payload=await response.json().catch(()=>null);
+    const payload=await (call?call.json(response):response.json()).catch(error=>{if(signal.aborted)throw signal.reason||error;return null;});
     if(!response.ok||!payload?.ok)throw Object.assign(new Error(payload?.message||'Link không còn sử dụng được.'),
       {status:response.status,code:payload?.error});
     return payload;
@@ -221,11 +221,11 @@ async function openLatest(session,state){
   const nextPage=prepareWorksheetPage();
   try{
     const payload=await assignmentStatus(async(path,{body,signal})=>{
-      trace?.request();
-      const response=await fetch(config.API_BASE_URL+'/api/learning'+path,{method:'POST',headers:{'content-type':'application/json'},
+      const call=trace?.request(path);
+      const response=await (call?.send??fetch)(config.API_BASE_URL+'/api/learning'+path,{method:'POST',headers:{'content-type':'application/json'},
         body:JSON.stringify(body),cache:'default',referrerPolicy:'no-referrer',signal});
       trace?.response(response);
-      const data=await response.json().catch(()=>null);
+      const data=await (call?call.json(response):response.json()).catch(error=>{if(signal.aborted)throw signal.reason||error;return null;});
       if(!response.ok||!data?.ok)throw Object.assign(Error(data?.message||'Không đọc được trạng thái phiếu.'),
         {status:response.status,code:data?.error});
       return data;
@@ -251,10 +251,13 @@ async function openHistory(session){
   if(!retry.hidden)trace?.retry();
   historyContent.replaceChildren();retry.hidden=true;historyStatus.textContent='Đang tải toàn bộ bài làm…';if(!historyDialog.open)historyDialog.showModal();
   try{
-    trace?.request();
-    const response=await fetch(config.API_BASE_URL+'/api/learning/student/course-session-detail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accessToken,sessionNumber:session.sessionNumber}),cache:'default',referrerPolicy:'no-referrer',signal:controller.signal});
+    const call=trace?.request('/student/course-session-detail');
+    const [response,{renderSessionReview}]=await Promise.all([
+      (call?.send??fetch)(config.API_BASE_URL+'/api/learning/student/course-session-detail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accessToken,sessionNumber:session.sessionNumber}),cache:'default',referrerPolicy:'no-referrer',signal:controller.signal}),
+      loadSessionReview()
+    ]);
     trace?.response(response);
-    const data=await response.json();if(generation!==historyGeneration||!historyDialog.open)return;
+    const data=await (call?call.json(response):response.json());if(generation!==historyGeneration||!historyDialog.open)return;
     if(!response.ok||!data.ok)throw Error(data.message||'Chưa đọc được bài làm.');const detail=data.detail;
     if(detail.student?.studentRef!==journeyData.student.studentRef||String(detail.classId)!==String(journeyData.class.classId)||detail.sessionNumber!==session.sessionNumber)throw Error('Dữ liệu không khớp học viên và buổi đã chọn.');
     renderSessionReview(historyContent,detail,{session,studentView:true});historyStatus.textContent='Bài đã nộp · chỉ để xem lại.';
@@ -454,6 +457,7 @@ async function refreshSessionAccess(source='resume'){
     accessStale=true;setNotice('Chưa cập nhật được quyền mở phiếu. Em có thể xem lại bài đã nộp.','error');
   }finally{trace?.cancel();refreshingAccess=false;}
   if(current())repaintSessionCards();
+  return !accessStale;
 }
 visibleRefresh(30_000,refreshSessionAccess);
 function refreshClock(){repaintSessionCards();setTimeout(refreshClock,60000-Date.now()%60000+20);}
