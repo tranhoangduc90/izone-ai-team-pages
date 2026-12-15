@@ -97,10 +97,10 @@ async function start() {
         document.getElementById('lesson-access-style')?.remove();
       },
     });
-    if(activity==='lesson4')await import('../shared/loader.mjs?v=20261205-classroom-ideas-cta');
-    else if(activity==='lesson8')await import('../shared/loader.mjs?v=20261205-classroom-ideas-cta');
-    else if(activity==='lesson9')await import('../shared/loader.mjs?v=20261206-verified-class-label');
-    else await import(activity==='lesson6'?'../shared/loader.mjs?v=20261205-classroom-ideas-cta':'../shared/loader.mjs?v=20261125-lesson7');
+    if(activity==='lesson4')await import('../shared/loader.mjs?v=20261205-classroom-ideas-cta&ideas=20261215-ideas');
+    else if(activity==='lesson8')await import('../shared/loader.mjs?v=20261205-classroom-ideas-cta&ideas=20261215-ideas');
+    else if(activity==='lesson9')await import('../shared/loader.mjs?v=20261206-verified-class-label&ideas=20261215-ideas');
+    else await import(activity==='lesson6'?'../shared/loader.mjs?v=20261205-classroom-ideas-cta&ideas=20261215-ideas':'../shared/loader.mjs?v=20261125-lesson7&ideas=20261215-ideas');
   }
   await enter(await access.open(root));
 }

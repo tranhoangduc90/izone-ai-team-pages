@@ -29,7 +29,8 @@ export const preparationContext=s=>isOpinion(s)||isDiscussion(s)?{preparationKin
 export const isOpinion=s=>isPrepared(s)&&preparationKindOf(s)===OPINION;
 export const isDiscussion=s=>isPrepared(s)&&preparationKindOf(s)===DISCUSSION;
 export function requiredFields(s,section){return workflowFor(s).fields[section].filter(k=>
- (k!=='positionLimit'||s.responses?.agreementLevel===AGREEMENT_LEVELS[2])&&(s.activity!=='lesson6'||!k.endsWith('_idea2')));}
+ (k!=='positionLimit'||s.responses?.agreementLevel===AGREEMENT_LEVELS[2])&&
+ (!/^body[12]_idea2$/.test(k)||(s.ideaPolicy?s.ideaPolicy.minimum[bodyIndexOf(k)-1]!==1:s.activity!=='lesson6')));}
 export function preparationError(s){
  if(!solutionsFor(s).includes(s.responses?.chosenSolution))return 'SOLUTION_INVALID';
  if(!isOpinion(s))return null;
@@ -65,7 +66,8 @@ export function bodyView(s,n){
  return {...s,handoutMode:undefined,preparationMode:undefined,bodies:undefined,body:n,bodyIndex:n,
  responses:Object.fromEntries(Object.values(whole.fields).flat().map(k=>[k,s.responses?.[prefix+k]||''])),
  steps:Object.fromEntries(whole.order.map(k=>[k,s.steps?.[prefix+k]||{status:'draft',history:[],error:null}])),
- idea2Open:!!s.bodyProgress?.[n]?.idea2Open,vocabulary:s.vocabulary?.['body'+n]?{0:s.vocabulary['body'+n]}:{},
+ depthStep:s.steps?.[prefix+'depth'],depthApproved:s.oneIdeaBodies?.includes(n)===true&&s.ideaPolicy?.depth?.includes(n)===true,
+ idea2Open:!!s.bodyProgress?.[n]?.idea2Open||!!s.ideaPolicy?.autoOpen&&s.steps?.[prefix+'si1']?.status==='passed',vocabulary:s.vocabulary?.['body'+n]?{0:s.vocabulary['body'+n]}:{},
  processing:Object.fromEntries(Object.entries(s.processing||{}).filter(([k])=>k.startsWith(prefix)).map(([k,v])=>[k.slice(prefix.length),v])),
  teacherComments:(s.teacherComments||[]).filter(c=>c.section?.startsWith(prefix)).map(c=>({...c,section:localKey(c.section)})),
  commentThreads:(s.commentThreads||[]).filter(c=>c.field?.startsWith(prefix)).map(c=>({...c,section:localKey(c.section),field:localKey(c.field)})),
@@ -88,5 +90,5 @@ export function bodyConfig(lesson,s,n){
  const options=solutionsFor(lesson),chosen=s.responses?.chosenSolution,valid=options.includes(chosen),other=options.find(x=>x!==chosen),solution=valid?(n===2?chosen:other):'';
  if(isDiscussion(lesson))return {...original,title:original.title+(solution?' · '+solution:'')};
  if(isOpinion(lesson))return {...original,title:(n===2?'Bảo vệ phương án ủng hộ':'Đánh giá phương án không ủng hộ')+(solution?' · '+solution:''),focus:original.focus+(s.responses?.agreementLevel?' Mức độ: '+s.responses.agreementLevel+'.':'')+(s.responses?.agreementLevel===AGREEMENT_LEVELS[2]?' Giữ điều kiện đã chốt: '+(s.responses.positionLimit||''):'')};
- return {...original,title:(n===2?'Bảo vệ phương án chọn':'Đánh giá phương án không chọn')+(solution?' · '+solution:''),focus:n===2?'Dùng hai idea đã chốt để làm rõ vì sao phương án bạn chọn tốt hơn.':'Dùng hai idea đã chốt để chỉ ra hạn chế của phương án không chọn; có thể khen mở đầu rồi chuyển sang hạn chế.'};
+ return {...original,title:(n===2?'Bảo vệ phương án chọn':'Đánh giá phương án không chọn')+(solution?' · '+solution:''),focus:n===1&&s.ideaPolicy?.depth?.includes(n)?'Em hãy đánh giá phương án còn lại. Nếu chọn một ý, em cần Check độ sâu của lập luận trước khi sang viết.':n===2?'Dùng hai idea đã chốt để làm rõ vì sao phương án bạn chọn tốt hơn.':'Dùng hai idea đã chốt để chỉ ra hạn chế của phương án không chọn; có thể khen mở đầu rồi chuyển sang hạn chế.'};
 }

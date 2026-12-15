@@ -24,10 +24,10 @@ function cellHtml(cell,point,lesson5,esc) {
 function fullTableHtml(table,index,lesson5,esc) {
   const title=table.title||`Bảng ${index+1}`;
   const rows=hasRows(table)?table.rows:[];
-  const rowId=row=>'handout-'+row.id;
+  const rowId=row=>'handout-'+(table.id==='body-1'&&table.depthApproved?table.id+'-':'')+row.id;
   const topic=table.topicSentence?`<div class="handout-entry"><h4>${lesson5?'Topic Sentence đã chốt':'Topic Sentence'}</h4><p class="handout-cell-content" lang="en">${esc(table.topicSentence)}</p></div>`:'';
   const nav=lesson5?`<nav class="handout-outline-nav" aria-label="Di chuyển trong dàn ý">${rows.map(row=>`<a href="#${esc(rowId(row))}">${esc(row.label)}</a>`).join('')}<a href="#essay" data-handout-go-to-essay>Đến ô viết ↓</a></nav>`:'';
-  const missing=lesson5&&rows.length<2?`<p class="handout-placeholder">Bản này chưa có đủ nội dung A, X, B đã lưu.</p>`:'';
+  const missing=table.depthApproved&&rows.length===1?'<p class="handout-table-hint">Ý 1 đã đạt Check độ sâu. Thân bài này đã hoàn thành với 1 ý.</p>':lesson5&&rows.length<2?`<p class="handout-placeholder">Bản này chưa có đủ nội dung A, X, B đã lưu.</p>`:'';
   const tableRows=rows.map(row=>{
     const number=/^idea-([12])$/.exec(row.id)?.[1];
     const idea=lesson5&&number?table.outlineIdeas?.[Number(number)-1]:'';

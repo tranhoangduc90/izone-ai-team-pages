@@ -1,16 +1,17 @@
 import {createCheckFeedback,missingCheckFields} from '../../shared/writing-check-feedback.mjs?v=20261101-v1';
-import {createState,canEdit,available,ideaPassed} from '../lesson5-demo/core.mjs?v=20261109-l3-v1';
-import {createClient} from './client.mjs?v=20261204-early-handout9';
+import {createState,canEdit,available,ideaPassed} from '../lesson5-demo/core.mjs?v=20261109-l3-v1&ideas=20261215-ideas';
+import {createClient} from './client.mjs?v=20261204-early-handout9&ideas=20261215-ideas';
 import {lesson6CompletionConfirmed,lesson7TransferEligible,mountLesson6Completion,mountLesson7Transfer,mountLesson9Transfer} from '../shared/lesson7-transfer-ui.mjs?v=20261204-early-handout9';
 import {mountFixedHandoff} from '../shared/fixed-handoff-ui.mjs?v=20261203-fixed-handoff-l6';
-import {renderJourney,renderProcessing,renderRecap} from './recovery-ui.mjs?v=20261109-l3-v1';
+import {renderJourney,renderProcessing,renderRecap} from './recovery-ui.mjs?v=20261109-l3-v1&ideas=20261215-ideas';
 import {savedContent,threadsView,approvalLabel,installStyles} from './features.mjs?v=20261007-1';
-import {workflowFor,isWhole,isMulti,isPrepared,isOpinion,isDiscussion,planFields,solutionsFor,AGREEMENT_LEVELS,requiredFields,preparationError,bodyView,bodyKey,bodyIndexOf,localKey} from '../shared/workflow.mjs?v=20261202-fashion';
-import {renderMultiBodies,multiJourney} from '../shared/multi-body-ui.mjs?v=20261109-l3-v1';
-import {outlineSections,outlineJourney} from '../shared/body-outline-ui.mjs?v=20261204-fashion-stance';
-import {mountLesson4Practice} from '../shared/lesson4-practice.mjs?v=20261202-fashion';
-import {isBodyOutline,outlineRelation,validOutlineStance} from '../shared/workflow.mjs?v=20261202-fashion';
-import {wholeSections} from '../shared/whole-chain-ui.mjs';
+import {workflowFor,isWhole,isMulti,isPrepared,isOpinion,isDiscussion,planFields,solutionsFor,AGREEMENT_LEVELS,requiredFields,preparationError,bodyView,bodyKey,bodyIndexOf,localKey} from '../shared/workflow.mjs?v=20261202-fashion&ideas=20261215-ideas';
+import {renderMultiBodies,multiJourney} from '../shared/multi-body-ui.mjs?v=20261109-l3-v1&ideas=20261215-ideas';
+import {outlineSections,outlineJourney} from '../shared/body-outline-ui.mjs?v=20261204-fashion-stance&ideas=20261215-ideas';
+import {mountLesson4Practice} from '../shared/lesson4-practice.mjs?v=20261202-fashion&ideas=20261215-ideas';
+import {isBodyOutline,outlineRelation,validOutlineStance} from '../shared/workflow.mjs?v=20261202-fashion&ideas=20261215-ideas';
+import {optional,progressSummary,supplementalField} from '../shared/idea-progress.mjs?v=20261215-ideas';
+import {wholeSections} from '../shared/whole-chain-ui.mjs?ideas=20261215-ideas';
 import {createCourseStudentIdentity,requestMappingStudentIdentity} from '../../shared/course-student-identity.js?v=20261018-identity-v1';
 import {patchReadingView} from '../../shared/reading-view.mjs?v=20261113-outline-save-v1';
 installStyles();
@@ -26,7 +27,7 @@ let lesson=globalThis.handout67Lesson||{activity:'lesson5'};
 const courseIdentity=createCourseStudentIdentity({product:'handout67',entry:lesson.activity,requestIdentity:requestMappingStudentIdentity});
 const {order:ORDER,fields:FIELDS}=workflowFor(lesson);
 const names={};let classes=[],state=createState(0,lesson),student='',generation=0,busy=false,saveInFlight=false,conflict=false,editingLocked=false;
-let mutationVersion=0;
+let mutationVersion=0,pendingJump=null;
 let pollEtag;
 let featureDialog=null;
 let dirty={},saveTimer,pollTimer,toastTimer,serial=Promise.resolve();
@@ -63,20 +64,26 @@ if(outline){
  for(const n of [1,2]){
   labels[bodyKey(n,'topicSentence')]='Thông điệp chung của các idea trong đoạn văn này là gì?';
   labels[bodyKey(n,'topic')]='Thân bài '+n;
-  for(const i of [1,2])labels[bodyKey(n,'idea'+i)]='Idea '+i+(lesson6&&i===2?' (không bắt buộc)':'');
+  for(const i of [1,2])labels[bodyKey(n,'idea'+i)]='Idea '+i;
  }
 }
-const canChangeField=field=>outline?(field==='stance'||ORDER.some(k=>FIELDS[k].includes(field))):canEdit(state,ORDER.find(k=>FIELDS[k].includes(field)));
+const canChangeField=field=>supplementalField(state,field)||canChangeStandardField(field);
+const canChangeStandardField=field=>outline?(field==='stance'||ORDER.some(k=>FIELDS[k].includes(field))):canEdit(state,ORDER.find(k=>FIELDS[k].includes(field)));
 const checkFeedback=createCheckFeedback({root:$('workspace'),serverField:key=>key,fieldLabel:key=>labels[key]||$('field-'+key)?.parentElement?.firstChild?.textContent.trim()||key});
 const statusLabels={draft:'Chưa check',revision:'Cần sửa',passed:'Đã đạt',pending:'Đang chấm…',technical_error:'Chưa chấm xong'};
 function field(name,disabled,readOnly=false){
+  const b=bodyIndexOf(name);
+  const label=outline&&localKey(name)==='idea2'?
+    'Idea 2'+((state.ideaPolicy?optional(state,b):lesson6)?' · Không bắt buộc':''):labels[name];
+  if(optional(state,b)&&localKey(name)==='idea2'&&(disabled||readOnly)&&(!state.responses[name]?.trim()||state.supplementalIdeas?.[b])&&isPrepared(lesson))
+    return readOnly?'':'<div class="student-field"><span>Idea 2 · Không bắt buộc</span></div>';
   if(readOnly)return `<div class="student-field"><span>${escape(labels[name])} · Đã chốt</span>${savedContent(state,name,{editable:false})}</div>`;
   if(name==='chosenSolution'||name==='agreementLevel'){const options=name==='agreementLevel'?AGREEMENT_LEVELS:solutionsFor(lesson);if(disabled&&state.responses[name])return `<div class="student-field"><span>${escape(labels[name])}</span>${savedContent(state,name,{editable:true})}</div>`;return `<label class="student-field">${escape(labels[name])}<select id="field-${name}" data-field="${name}" ${disabled?'disabled':''}><option value="">${name==='agreementLevel'?'Chọn mức độ đồng ý…':(isOpinion(lesson)||isDiscussion(lesson))?'Chọn phương án bạn ủng hộ…':'Chọn phương án bạn cho là tốt hơn…'}</option>${options.map(v=>`<option value="${escape(v)}" ${state.responses[name]===v?'selected':''}>${escape(v)}</option>`).join('')}</select></label>`;}
   const isTopic=localKey(name)==='topicSentence',idea=/^idea/.test(localKey(name));
-  const placeholder=outline&&isTopic?'Đoạn này muốn người đọc hiểu điều gì?':name==='positionLimit'?'Nêu khi nào hoặc trong hoàn cảnh nào bạn ưu tiên phương án đã chọn…':idea?'Ghi ngắn gọn ý bạn muốn triển khai…':isTopic?'Viết câu chủ đề bao quát cả hai idea…':'Bạn có thể ghi ý bằng tiếng Việt hoặc tiếng Anh…';
+  const placeholder=outline&&isTopic?'Đoạn này muốn người đọc hiểu điều gì?':name==='positionLimit'?'Nêu khi nào hoặc trong hoàn cảnh nào bạn ưu tiên phương án đã chọn…':idea?'Ghi ngắn gọn ý bạn muốn triển khai…':isTopic?(optional(state,b)?'Viết câu chủ đề bao quát ý em đã chốt…':'Viết câu chủ đề bao quát cả hai idea…'):'Bạn có thể ghi ý bằng tiếng Việt hoặc tiếng Anh…';
   const section=ORDER.find(k=>FIELDS[k].includes(name));
-  if(disabled&&state.responses[name]&&available(state,section))return `<div class="student-field"><span>${labels[name]}</span>${savedContent(state,name,{editable:true})}${idea?'<small>'+escape(lesson.ideaHint)+'</small>':''}</div>`;
-  return `<label class="student-field">${labels[name]}<textarea id="field-${name}" data-field="${name}" maxlength="4000" ${disabled?'disabled':''} placeholder="${placeholder}" ${isTopic&&!outline?'lang="en"':''}>${escape(state.responses[name])}</textarea>${idea?'<small>'+escape(lesson.ideaHint)+'</small>':''}</label>`;
+  if(disabled&&state.responses[name]&&available(state,section))return `<div class="student-field"><span>${label}</span>${savedContent(state,name,{editable:true})}${idea&&!(outline&&state.ideaPolicy)?'<small>'+escape(lesson.ideaHint)+'</small>':''}</div>`;
+  return `<label class="student-field">${label}<textarea id="field-${name}" data-field="${name}" ${name==='body2_idea2'&&lesson6&&state.ideaPolicy?'aria-describedby="lesson6-idea2-note"':''} maxlength="4000" ${disabled?'disabled':''} placeholder="${placeholder}" ${isTopic&&!outline?'lang="en"':''}>${escape(state.responses[name])}</textarea>${idea&&!(outline&&state.ideaPolicy)?'<small>'+escape(lesson.ideaHint)+'</small>':''}</label>`;
 }
 function snapshot(history,key){return FIELDS[key].map(f=>labels[f]+': '+history.snapshot[f]).join('\n\n');}
 function comments(key){
@@ -102,10 +109,13 @@ function chain(key){
 function stepCard(key){
   const local=localKey(key),b=bodyIndexOf(key),copy=lesson.bodies?.find(x=>x.body===b),prefix=f=>b?bodyKey(b,f):f;
   const step=state.steps[key],type=['topic','outline'].includes(local)?local:local[0],n=key.at(-1),def=copy&&type==='topic'?{...descriptions.topic,...(isPrepared(lesson)?{title:'Viết Topic sentence'}:{}),instruction:copy.topicInstruction}:descriptions[type];
+  if(local==='outline'&&state.ideaPolicy?.depth?.includes(1))
+    def.instruction='Chọn phương án em ủng hộ. Thân bài 1 đánh giá phương án còn lại với một hoặc hai ý. Thân bài 2 cần hai ý khác nhau để bảo vệ phương án em chọn. Chưa cần viết Topic sentence hoặc A → X → B.';
+  if(local==='topic'&&state.ideaPolicy?.depth?.includes(b))def.instruction='Viết câu chủ đề bao quát ý em đã chốt, phù hợp với vai trò của thân bài.';
   const title=def.title+(['topic','outline'].includes(local)?'':` · Ý ${n}`);
   if(!available(state,key))return `<div id="step-${key}" class="lock-note"><span aria-hidden="true">◌</span><span><strong>${title}</strong><br>Mở sau khi ${key==='b1'?'Topic sentence':key[0]==='a'?'điểm cuối B':'điểm đầu A'} đạt.</span></div>`;
   const disabled=!canEdit(state,key);
-  let form=local==='outline'?`${isOpinion(lesson)?field('agreementLevel',disabled):''}${field('chosenSolution',disabled)}${isOpinion(lesson)?field('positionLimit',disabled):''}${[1,2].map(n=>`<section class="preparation-body"><h3>Thân bài ${n} · ${n===1?'Đánh giá phương án không chọn':'Bảo vệ phương án chọn'}</h3><div class="field-grid">${[1,2].map(i=>field(bodyKey(n,'idea'+i),disabled)).join('')}</div></section>`).join('')}`:local==='topic'?`<h3>${isPrepared(lesson)?'Hai idea đã chốt của':'Chốt idea cho'} thân bài ${b||lesson.body||2}</h3><div class="field-grid">${field(prefix('idea1'),disabled,isPrepared(lesson))}${field(prefix('idea2'),disabled,isPrepared(lesson))}</div>${field(prefix('topicSentence'),disabled)}`:(type==='a'||type==='x'?'':field(key,disabled));
+  let form=local==='outline'?`${isOpinion(lesson)?field('agreementLevel',disabled):''}${field('chosenSolution',disabled)}${isOpinion(lesson)?field('positionLimit',disabled):''}${[1,2].map(n=>`<section class="preparation-body"><h3>Thân bài ${n} · ${n===1?'Đánh giá phương án không chọn':'Bảo vệ phương án chọn'}</h3>${state.ideaPolicy?'<p class="instruction">'+(optional(state,n)?'Ý 2 không bắt buộc. Nếu chọn một ý, em sẽ cần Check độ sâu của lập luận trước khi sang viết.':'Cần 2 ý khác nhau.')+'</p>':''}<div class="field-grid">${[1,2].map(i=>field(bodyKey(n,'idea'+i),disabled)).join('')}</div></section>`).join('')}`:local==='topic'?`<h3>${isPrepared(lesson)?optional(state,b)?'Ý đã chốt của':'Hai idea đã chốt của':'Chốt idea cho'} thân bài ${b||lesson.body||2}</h3><div class="field-grid">${field(prefix('idea1'),disabled,isPrepared(lesson))}${field(prefix('idea2'),disabled,isPrepared(lesson))}</div>${field(prefix('topicSentence'),disabled)}`:(type==='a'||type==='x'?'':field(key,disabled));
   const words=FIELDS[key].reduce((total,f)=>total+state.responses[f].trim().split(/\s+/).filter(Boolean).length,0);
   const submitted=(state.submittedSections||[]).includes(key)||step.history.length>0;
   const attestLabel=lesson5&&key==='topic'?'Giảng viên đã thông qua idea cho thân bài':'GV xác nhận có thể bỏ qua comment';
@@ -122,7 +132,7 @@ function vocabulary(n){
 }
 
 // Chỉ biến thể mới vá vùng thay đổi; giữ node đang đọc khi kết quả nền cập nhật.
-function renderRegion(id,html){const node=$(id);if(!outline&&!isOpinion(lesson)&&!isDiscussion(lesson)&&!lesson7&&!lesson9){node.innerHTML=html;return;}const template=document.createElement('template');template.innerHTML=html;patchReadingView(node,template.content);}
+function renderRegion(id,html){const node=$(id);if(!state.ideaPolicy&&!outline&&!isOpinion(lesson)&&!isDiscussion(lesson)&&!lesson7&&!lesson9){node.innerHTML=html;return;}const template=document.createElement('template');template.innerHTML=html;patchReadingView(node,template.content);}
 let docsProgress, docsRead, showLesson7Bridge, lesson4TransferBar;
 let fashionTargetReady=false,fashionTargetRead=null,fashionTransferRegion,fashionTargetCheckedAt=0,fashionChangedSourceRef;
 function render(){
@@ -136,7 +146,7 @@ function render(){
   }else if(isMulti(lesson)){
    renderRegion('sections',renderMultiBodies(state,lesson,{field,comments,stepCard}));
    renderRegion('journey-nav',multiJourney(state,lesson));
-   const done=[1,2].every(n=>ideaPassed(bodyView(state,n),2));
+   const done=state.ideaPolicy?state.completed===true:[1,2].every(n=>ideaPassed(bodyView(state,n),2));
    if(trafficHandoff){
      syncFixedWritingBar(done&&state.steps.outline?.status==='passed'&&!conflict&&!Object.keys(dirty).length&&!outlineWritingAccessLost);
      const button=$('lesson5-continue-writing');
@@ -144,12 +154,12 @@ function render(){
    }
    $('completion').hidden=!done;renderRegion('completion',done?'<section class="completed"><span class="badge passed">✓ Cả hai thân bài đã hoàn thiện</span><h2>Handout Lesson '+lesson.number+' đã hoàn tất</h2><p>Bạn có thể xem lại nội dung và từ vựng trong bảng cuối của từng thân bài.</p></section>':'');
   }else{
-  renderRegion('sections',isWhole(lesson)?wholeSections(state,{field,comments,stepCard}):`<section class="section-group" id="topic"><div class="group-header"><div><span class="group-number" aria-hidden="true">1</span><h2>Ý tưởng & Topic sentence</h2><p>Chốt cả hai idea trước khi phát triển từng ý.</p></div></div>${stepCard('topic')}</section><section class="section-group" id="idea1"><div class="group-header"><div><span class="group-number" aria-hidden="true">2</span><h2>Hoàn thiện ý 1</h2><p>Chốt B → kiểm A → xây X → mở từ vựng.</p></div><span class="badge ${ideaPassed(state,1)?'passed':''}">${ideaPassed(state,1)?'✓ Đã đạt':'Làm từng bước'}</span></div>${['b1','a1','x1'].map(stepCard).join('')}${vocabulary(1)}${ideaPassed(state,1)&&!state.idea2Open?'<div class="next-idea"><div><strong>Ý 1 đã hoàn thiện.</strong><p>Giữ nguyên ba điểm đã đạt và bắt đầu ý tiếp theo.</p></div><button class="primary" id="next-idea">Tiếp tục với ý 2 →</button></div>':''}</section>${state.idea2Open?`<section class="section-group" id="idea2"><div class="group-header"><div><span class="group-number" aria-hidden="true">3</span><h2>Hoàn thiện ý 2</h2><p>Tiếp tục quy trình B → A → X với idea thứ hai.</p></div></div>${['b2','a2','x2'].map(stepCard).join('')}${vocabulary(2)}</section>`:'<div id="idea2" class="lock-note">◌ &nbsp; Ý 2 sẽ mở sau khi bạn hoàn thiện ý 1 và nhấn tiếp tục.</div>'}`);
+  renderRegion('sections',isWhole(lesson)?wholeSections(state,{field,comments,stepCard}):`<section class="section-group" id="topic"><div class="group-header"><div><span class="group-number" aria-hidden="true">1</span><h2>Ý tưởng & Topic sentence</h2><p>Chốt cả hai idea trước khi phát triển từng ý.</p></div></div>${stepCard('topic')}</section><section class="section-group" id="idea1"><div class="group-header"><div><span class="group-number" aria-hidden="true">2</span><h2>Hoàn thiện ý 1</h2><p>Chốt B → kiểm A → xây X → mở từ vựng.</p></div><span class="badge ${ideaPassed(state,1)?'passed':''}">${ideaPassed(state,1)?'✓ Đã đạt':'Làm từng bước'}</span></div>${['b1','a1','x1'].map(stepCard).join('')}${vocabulary(1)}${ideaPassed(state,1)&&!state.idea2Open?'<div class="next-idea"><div><strong>Ý 1 đã hoàn thiện.</strong><p>Giữ nguyên ba điểm đã đạt và bắt đầu ý tiếp theo.</p></div><button class="primary" id="next-idea">Tiếp tục với ý 2 →</button></div>':''}</section>${state.idea2Open?`<section class="section-group" id="idea2"><div class="group-header"><div><span class="group-number" aria-hidden="true">3</span><h2>Hoàn thiện ý 2</h2><p>Tiếp tục quy trình B → A → X với idea thứ hai.</p></div></div>${['b2','a2','x2'].map(stepCard).join('')}${vocabulary(2)}</section>`:state.ideaPolicy?.autoOpen?'<div id="idea2" class="lock-note">◌ Ý 2 sẽ tự mở khi Ý 1 đạt.</div>':'<div id="idea2" class="lock-note">◌ &nbsp; Ý 2 sẽ mở sau khi bạn hoàn thiện ý 1 và nhấn tiếp tục.</div>'}`);
   const topicDone=state.steps.topic.status==='passed',oneDone=ideaPassed(state,1),twoDone=ideaPassed(state,2);
   $('journey-nav').innerHTML=[['prompt','Đề bài','Đọc đề','?',false,true],['topic','Ý tưởng & Topic','Chốt cả hai idea','1',topicDone,true],['idea1','Lập luận ý 1',isWhole(lesson)?'Check cả chuỗi':'B → A → X','2',oneDone,topicDone],['idea2','Lập luận ý 2',isWhole(lesson)?'Check cả chuỗi':'B → A → X','3',twoDone,state.idea2Open]].map(([id,title,sub,num,done,enabled])=>`<button class="nav-item ${done?'done':''} ${id==='topic'&&!topicDone||id==='idea1'&&topicDone&&!oneDone||id==='idea2'&&state.idea2Open?'active':''}" data-target="${id}" ${enabled?'':'disabled'}><span>${done?'✓':num}</span><span>${title}<small>${sub}</small></span></button>`).join('');
   $('completion').hidden=!twoDone;
   if(twoDone)$('completion').innerHTML=renderRecap({...state,body:lesson.body||2});
-  if(fixedWritingBar)syncFixedWritingBar(twoDone&&!!writingHandoff?.writingUrl&&(!lesson9||!outlineWritingAccessLost&&!conflict&&!Object.keys(dirty).length));
+  if(fixedWritingBar)syncFixedWritingBar(twoDone&&!!writingHandoff?.writingUrl&&((!lesson9&&!state.ideaPolicy)||!outlineWritingAccessLost&&!conflict&&!Object.keys(dirty).length));
   if(!fixedWritingBar&&twoDone&&(lesson5||lesson7)&&writingHandoff?.writingUrl)$('completion').insertAdjacentHTML('afterbegin',lesson7?
    '<section class="next-idea"><div><strong>Dàn ý Thân bài 2 đã đạt.</strong><p>Dùng các ý đã chốt để viết Mở bài và Thân bài 2.</p><p id="lesson5-writing-error" role="status"></p></div><button type="button" id="lesson5-continue-writing" class="primary">Xác nhận dàn ý và sang viết →</button></section>':
    '<section class="next-idea"><div><strong>Dàn ý Thân bài 2 đã đạt.</strong><p>Em hãy viết đoạn văn dựa trên các ý đã chốt.</p><p id="lesson5-writing-error" role="status"></p></div><button type="button" id="lesson5-continue-writing" class="primary">Tiếp tục viết Thân bài 2 →</button></section>');
@@ -169,6 +179,78 @@ function render(){
   renderLesson7Transfer();
   if(lesson.activity==='lesson8')renderFashionTransfer();
   if(lesson.activity==='lesson9')renderFashionContext();
+  updateProgress();
+}
+function updateProgress(){
+ if(!state.ideaPolicy){$('writing-progress')?.remove?.();return;}
+ const host=$('sections');
+ if(!host)return;
+ let box=$('writing-progress');
+ const html=progressSummary(state,{conflict,dirty:!!Object.keys(dirty).length,accessLost:outlineWritingAccessLost});
+ if(!html){box?.remove();return;}
+ if(!box){box=document.createElement('div');box.id='writing-progress';host.after(box);}
+ renderRegion(box.id,html);
+}
+function jumpTo(id){
+ const section=$(id);
+ if(!section)return;
+ const details=section.closest('details');
+ if(details)details.open=true;
+ const control=section.matches('button,select,textarea,[tabindex]')?section:section.querySelector('textarea:not(:disabled),select:not(:disabled),button:not(:disabled)');
+ (control||section).focus?.({preventScroll:true});
+ section.scrollIntoView({behavior:'auto',block:section.matches('textarea,select')?'center':'start'});
+}
+async function chooseDepth(button){
+ const b=Number(button.dataset.depth||button.dataset.two);
+ if(!state.ideaPolicy?.depth?.includes(b)||busy&&!saveInFlight||conflict||editingLocked||button.disabled)return;
+ const epoch=generation,ref=state.ref,two=!!button.dataset.two;
+ editingLocked=true;button.disabled=true;
+ fieldControls().forEach(el=>el.disabled=true);
+ try{
+   if(!await flush()||epoch!==generation||ref!==state.ref)return;
+   busy=true;mutationVersion++;
+   const request={bodyIndex:b,baseVersion:state.version,requestId:crypto.randomUUID()};
+   const response=two?await api.edit(ref,{...request,action:'useTwo'}):await api.check(ref,{...request,section:bodyKey(b,'depth')});
+   if(epoch!==generation||ref!==state.ref)return;
+   apply(response.session);note('');
+   if(two)jumpTo('step-'+bodyKey(b,'si2'));
+ }catch(error){
+   if(epoch!==generation||ref!==state.ref)return;
+   if([401,403,409].includes(error.status)){failure(error);return;}
+   // A lost response may already have queued the Check. Read before offering a retry.
+   try{
+     const current=await api.read(ref);
+     if(epoch!==generation||ref!==state.ref)return;
+     if(current.session.version!==state.version){failure({status:409});return;}
+     apply(current.session);
+     if(!state.depthPaused&&!['pending','passed'].includes(state.steps[bodyKey(b,'depth')]?.status))
+       note('Chưa nhận được kết quả. Nội dung đã lưu. Em có thể Check lại.');
+   }catch(err){if(epoch===generation&&ref===state.ref)failure(err);}
+ }finally{
+   if(epoch===generation&&ref===state.ref){
+     busy=false;editingLocked=false;button.disabled=false;
+     fieldControls().forEach(el=>{el.disabled=conflict||!canChangeField(el.dataset.field);});
+     schedulePoll();
+   }
+ }
+}
+function watchFirst(key){
+ if(!state.ideaPolicy?.autoOpen||!['si1','x1'].includes(localKey(key)))return;
+ const viewport=trafficHandoff&&window.frameElement?window.parent:window;
+ pendingJump={ref:state.ref,key,scroll:viewport.scrollY};
+}
+function finishJump(s){
+ const request=pendingJump;
+ if(!request||s.steps[request.key]?.status==='pending')return;
+ pendingJump=null;
+ if(request.ref!==s.ref||s.steps[request.key]?.status!=='passed'||state.steps[request.key]?.status==='passed')return;
+ const before=$('step-'+request.key),r=before?.getBoundingClientRect();
+ const frame=trafficHandoff&&window.frameElement,viewport=frame?window.parent:window;
+ const offset=frame?frame.getBoundingClientRect().top:0;
+ if(!r||r.bottom+offset<0||r.top+offset>viewport.innerHeight||Math.abs(viewport.scrollY-request.scroll)>120||
+    document.hidden||document.activeElement!==document.body&&!before.contains(document.activeElement))return;
+ const b=bodyIndexOf(request.key);
+ return b?s.ideaPolicy?.depth?.includes(b)?'choice-body'+b:'step-body'+b+'_si2':isWhole(lesson)?'step-si2':'step-b2';
 }
 function renderFashionTransfer(){
  const complete=lesson6CompletionConfirmed(state,conflict||Object.keys(dirty).length>0);
@@ -254,7 +336,7 @@ function renderLesson7Ideas(){
  if(!region){region=document.createElement('p');region.id='lesson7-ideas-source';region.className='fine-print';$('prompt').after(region);}
  const source=state.lesson7IdeaSource;
  const stance={agree:'Đồng ý',disagree:'Không đồng ý',partly_agree:'Đồng ý một phần'}[source?.stance];
- const text=source?`Đã điền ${source.fields.map(key=>labels[key]).join(' và ')} từ Thân bài 2 của Homework Lesson 6.${stance?' Lập trường ở Homework · '+stance+'.':''}${state.responses.idea2?'':' Bạn có thể bổ sung Idea 2 ở dưới.'}`:
+ const text=source?`Đã điền ${source.fields.map(key=>labels[key]).join(' và ')} từ Thân bài 2 của Homework Lesson 6.${stance?' Lập trường ở Homework · '+stance+'.':''}${state.responses.idea2?'':state.ideaPolicy?' Bài 6 đã hoàn thành. Em bổ sung Ý 2 ngay ở Bài 7 để luyện viết Thân bài 2.':' Bạn có thể bổ sung Idea 2 ở dưới.'}`:
   'Bạn có thể nhập ý trực tiếp. Để lấy ý đã chốt, hãy mở Homework Lesson 6 từ Docs cá nhân.';
  if(region.textContent!==text)region.textContent=text;
 }
@@ -403,7 +485,7 @@ function syncLesson5Writing(){
  queueMicrotask(()=>void continueLesson5Writing());
 }
 const writingOutlineReady=()=>trafficHandoff?
-  state.steps.outline?.status==='passed'&&[1,2].every(body=>ideaPassed(bodyView(state,body),2)):
+  state.steps.outline?.status==='passed'&&(state.ideaPolicy?state.completed===true:[1,2].every(body=>ideaPassed(bodyView(state,body),2))):
   ideaPassed(state,2);
 async function continueLesson5Writing(){
  if(writingHandoffInFlight||!writingOutlineReady())return;
@@ -413,11 +495,11 @@ async function continueLesson5Writing(){
   if(!await flush()||epoch!==generation||ref!==state.ref||!writingOutlineReady())return;
   const baseVersion=state.version,mutation=mutationVersion;
   const result=await api.handoff(ref,{baseVersion});
-  if(epoch!==generation||ref!==state.ref||(lesson9||trafficHandoff)&&(state.version!==baseVersion||mutationVersion!==mutation||Object.keys(dirty).length||conflict||outlineWritingAccessLost||!writingHandoff.isCurrent()))return;
+  if(epoch!==generation||ref!==state.ref||(lesson9||trafficHandoff||state.ideaPolicy)&&(state.version!==baseVersion||mutationVersion!==mutation||Object.keys(dirty).length||conflict||outlineWritingAccessLost||writingHandoff.isCurrent?.()===false))return;
   if(result.url!==writingHandoff.writingUrl)throw Error('HANDOFF_TARGET_CHANGED');
   if(trafficHandoff)writingHandoff.openWriting(result.url);else location.assign(result.url);
  }catch(failure){
-  if((lesson9||trafficHandoff)&&[401,403].includes(failure.status)){outlineWritingAccessLost=true;syncFixedWritingBar(false);return;}
+  if((lesson9||trafficHandoff||state.ideaPolicy)&&[401,403].includes(failure.status)){outlineWritingAccessLost=true;syncFixedWritingBar(false);updateProgress();return;}
   const error=$('lesson5-writing-error');
   if(epoch===generation&&error)error.textContent=fixedWritingBar
    ? 'Chưa mở được màn viết. Hãy bấm lại để thử.'
@@ -513,6 +595,7 @@ function openFeature(button){
   fieldControls().forEach(el=>el.disabled=true);
   if(!requestBody||(field&&requestBody.value!==value))requestBody={requestId:crypto.randomUUID(),baseVersion:state.version,...(field?{field,value}:{section,teacherPermission:true})};
   try{
+   if(section)watchFirst(section);
    const result=field?await api.edit(ref,requestBody):await api.attest(ref,requestBody);
    if(epoch!==generation||ref!==state.ref)return;
    apply({...result.session,responses:{...result.session.responses,...dirty}});note('');inFlight=false;dialog.close();message(field?'Đã lưu thay đổi. Nội dung đã đồng bộ; trạng thái thông qua được giữ.':'Đã ghi xác nhận và mở phần tiếp theo.');
@@ -551,15 +634,25 @@ function draftStorage(){return state.lesson5IdeaSource?sessionStorage:localStora
 function readDraft(){return draftStorage().getItem(draftKey())||(state.lesson5IdeaSource?localStorage.getItem(draftKey()):null);}
 function keepDraft(){try{draftStorage().setItem(draftKey(),JSON.stringify({ref:state.ref,changes:{...dirty},responses:{...state.responses},savedAt:Date.now()}));return true;}catch{message('Thiết bị chưa giữ được nháp. Hãy sao chép nội dung trước khi đóng trang.');return false;}}
 function enqueue(action){const result=serial.then(action);serial=result.catch(()=>{});return result;}
-function apply(value){state=value;render();}
+function apply(value){
+ const target=finishJump(value);
+ state=value;
+ render();
+ if(target)jumpTo(target);
+}
 function failure(error){
 
+ if(error.message==='IDEAS_REPEATED'||error.message==='EMPTY_RESPONSE'){
+   note(error.message==='IDEAS_REPEATED'?'Em cần hai ý khác nhau. Hãy xem lại Ý 2.':'Em hãy điền đủ các ô bắt buộc trước khi Check.');
+   return;
+ }
  if(error.status===409){conflict=true;fieldControls().forEach(el=>el.disabled=true);note('Bài đã thay đổi ở tab khác. Nháp của bạn được giữ trên thiết bị. Đọc bản đã lưu trước khi tiếp tục.');$('read-latest').hidden=false;}
  else if(verifiedOpening&&[401,403].includes(error.status))handoutAccessLost();
  else if(error.status===401){note('Phiên đã hết hạn. Hãy chọn lại tên để mở bài đã lưu.');message('Bài đã lưu trên máy chủ vẫn được giữ.');}
  else {note('Chưa kết nối được máy chủ. Nháp vẫn được giữ trên thiết bị; bạn có thể thử lại.');}
  $('save-state').textContent='Có nháp chưa lưu';
  if(fixedOutlineWritingBar)syncWritingPrompt();
+ if(state.ideaPolicy){syncFixedWritingBar(false);updateProgress();}
 }
 async function flush(){
  clearTimeout(saveTimer);
@@ -576,6 +669,7 @@ async function flush(){
    for(const [key,value] of Object.entries(changes))if(dirty[key]===value)delete dirty[key];
    // Không render khi nhập để giữ con trỏ; đọc lại trạng thái nghiệp vụ khi không còn nháp.
    $('save-state').textContent=Object.keys(dirty).length?'Đang lưu…':'Đã lưu trên máy chủ';
+   if(state.ideaPolicy&&!outline&&!Object.keys(dirty).length){state={...result.session};updateProgress();}
    if(outline){
     state={...result.session,responses:{...result.session.responses,...dirty}};
     if(!editingLocked&&!Object.keys(dirty).length){
@@ -636,6 +730,7 @@ async function startLesson5Verified(classRef,studentRef,isCurrent){
 function displayHandout(result){
  outlineWritingAccessLost=false;
  if(lesson8){fashionTargetCheckedAt=0;fashionTargetReady=false;fashionTargetRead=null;fashionTransferRegion?.(null,false);}
+ pendingJump=null;
  api.setToken(result.token);pollEtag=undefined;docsProgress=null;docsRead=null;dirty={};conflict=false;busy=false;saveInFlight=false;editingLocked=false;serial=Promise.resolve();state=result.session;
  $('learner-label').textContent=names[student];show('workspace');render();note('');$('read-latest').hidden=true;
  if(sharePractice){
@@ -796,7 +891,11 @@ $('read-latest').addEventListener('click',async()=>{
 $('restore-draft').addEventListener('click',()=>{if(busy||editingLocked)return;try{const saved=JSON.parse(readDraft());for(const [field,value] of Object.entries(saved.changes||saved.responses)){const key=ORDER.find(k=>FIELDS[k].includes(field));if(typeof value==='string'&&canChangeField(field)&&state.responses[field]!==value){state.responses[field]=value;dirty[field]=value;}}render();$('restore-draft').hidden=true;if(Object.keys(dirty).length){keepDraft();void flush();}}catch{message('Chưa đọc được nháp trên thiết bị.');}});
 $('workspace').addEventListener('input',event=>{
  const field=event.target.dataset.field,key=ORDER.find(k=>FIELDS[k].includes(field));if(!field||editingLocked||conflict||!canChangeField(field))return;
+ if(supplementalField(state,field)){
+   state.supplementalIdeas??={};state.supplementalIdeas[bodyIndexOf(field)]=true;
+ }
  state.responses[field]=event.target.value;dirty[field]=event.target.value;keepDraft();checkFeedback.sync(state.responses,state.ref);$('save-state').textContent='Đang lưu…';clearTimeout(saveTimer);saveTimer=setTimeout(()=>void flush(),600);
+ if(state.ideaPolicy)updateProgress();
  if(lesson6)renderLesson7Transfer();
   if(lesson8)renderFashionTransfer();
   if(lesson9&&outlineWritingAccessLost)syncFixedWritingBar(false);
@@ -807,6 +906,8 @@ $('workspace').addEventListener('click',async event=>{
  const marked=event.target.closest('[data-threads]');if(marked){revealThreads(marked.dataset.threads);return;}
  const button=event.target.closest('button');if(!button)return;
  if(document.querySelector('.inline-edit-box')&&!button.closest('.inline-edit-box')&&!button.dataset.target){message('Hãy lưu hoặc hủy nội dung đang chỉnh trước khi tiếp tục.');return;}
+ if(button.dataset.jump){jumpTo(button.dataset.jump);return;}
+ if(button.dataset.depth||button.dataset.two){await chooseDepth(button);return;}
  if(button.dataset.edit||button.dataset.attest){openFeature(button);return;}
  if(button.dataset.target){$(button.dataset.target)?.scrollIntoView({behavior:'auto'});return;}
  if(outline&&button.dataset.outlineFocus){
@@ -826,6 +927,9 @@ $('workspace').addEventListener('click',async event=>{
  if(key&&outline&&(!sharePractice||lesson6)&&!validOutlineStance(state,state.responses.stance)){
   checkFeedback.missing(['stance'],state.responses,state.ref);return;
  }
+ if(key&&localKey(key)==='si2'&&state.ideaPolicy?.depth?.includes(bodyIndex)&&!state.responses[bodyKey(bodyIndex,'idea2')]?.trim()){
+   checkFeedback.missing([bodyKey(bodyIndex,'idea2')],state.responses,state.ref);return;
+ }
  if(key){const missing=missingCheckFields([{section:key,requiredFields:requiredFields(state,key)}],key,state.responses);if(missing.length){checkFeedback.missing(missing,state.responses,state.ref);return;}}
  if(key==='outline'&&isOpinion(lesson)){const code=preparationError(state);if(code){checkFeedback.error({message:code==='AGREEMENT_SOLUTION_MISMATCH'?'Mức độ đồng ý và phương án ủng hộ chưa khớp. Đồng ý hoàn toàn tương ứng với '+solutionsFor(lesson)[0]+'; phản đối hoàn toàn tương ứng với '+solutionsFor(lesson)[1]+'. Đồng ý một phần được nghiêng về một trong hai phía.':'Hãy chọn mức độ đồng ý và phương án bạn ủng hộ trong danh sách.'},button);return;}}
  button.disabled=true;editingLocked=true;const epoch=generation;
@@ -833,9 +937,10 @@ $('workspace').addEventListener('click',async event=>{
  if(!await flush()||epoch!==generation){if(epoch===generation){editingLocked=false;button.disabled=false;fieldControls().forEach(el=>{el.disabled=conflict||!canChangeField(el.dataset.field);});}return;}
  busy=true;mutationVersion++;
  try {
+  if(key)watchFirst(key);
   const result=swap?await api.edit(state.ref,{action:'swapBodies',baseVersion:state.version,requestId:crypto.randomUUID()}):key?await api.check(state.ref,{section:key,bodyIndex,baseVersion:state.version,requestId:crypto.randomUUID()}):next?await api.idea2(state.ref,bodyIndex):await api.vocabulary(state.ref,button.dataset.vocabRetry==='all'?'all':Number(button.dataset.vocabRetry),bodyIndex);
   if(epoch!==generation)return;busy=false;apply(result.session);note('');if(swap)$('relation-title')?.focus({preventScroll:true});if(next)focusSection(bodyIndex?bodyKey(bodyIndex,'si2'):isWhole(lesson)?'si2':'b2');
- }catch(error){if(epoch===generation){failure(error);button.disabled=false;if(key)checkFeedback.error({message:'Chưa gửi được yêu cầu Check. Nội dung được giữ nguyên; hãy thử lại sau khi kết nối ổn định.'},button);}}
+ }catch(error){if(epoch===generation){failure(error);button.disabled=false;if(key)checkFeedback.error({message:error.message==='IDEAS_REPEATED'?'Ý 2 cần khác Ý 1. Em hãy nêu một đóng góp khác.':error.message==='EMPTY_RESPONSE'?'Em cần bổ sung nội dung còn thiếu.':'Chưa gửi được yêu cầu Check. Em hãy kiểm tra trạng thái đã lưu trước khi thử lại.'},button);}}
  finally{if(epoch===generation){busy=false;editingLocked=false;fieldControls().forEach(el=>{el.disabled=conflict||!canChangeField(el.dataset.field);});schedulePoll();}}
 });
 $('workspace').addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)&&event.target.dataset.threads){event.preventDefault();revealThreads(event.target.dataset.threads);}});
@@ -870,7 +975,7 @@ function openInline(button){
  if(busy||conflict||editingLocked||button.disabled||document.querySelector('.inline-edit-box'))return;
  const field=button.dataset.edit,root=button.closest('.saved-field'),text=root.querySelector('.saved-text'),before=state.responses[field],key=ORDER.find(k=>FIELDS[k].includes(field)),epoch=generation,ref=state.ref;
  const box=document.createElement('form');box.className='inline-edit-box';box.dataset.inlineField=field;
- box.innerHTML=`<label>${escape(labels[field])}${editControl(field,before)}</label><footer><button type="submit" class="primary">Lưu thay đổi</button><button type="button" class="secondary" data-cancel-inline>Hủy</button></footer><p role="status">${isPrepared(lesson)&&planFields(lesson).includes(field)?'Đổi kế hoạch cần chốt idea và kiểm lại các phần phụ thuộc. Nội dung và lịch sử cũ vẫn được giữ.':'Chỉnh tại ô đang xem. Trạng thái thông qua và bản đã gửi chấm vẫn được giữ.'}</p>`;
+ box.innerHTML=`<label>${escape(labels[field])}${editControl(field,before)}</label><footer><button type="submit" class="primary">Lưu thay đổi</button><button type="button" class="secondary" data-cancel-inline>Hủy</button></footer><p role="status">${isPrepared(lesson)&&planFields(lesson).includes(field)?'Đổi kế hoạch cần chốt idea và kiểm lại các phần phụ thuộc. Nội dung và lịch sử cũ vẫn được giữ.':state.ideaPolicy?.depth?.length?'Sau khi lưu, em cần Check lại phần vừa sửa và các bước phụ thuộc. Phần còn lại vẫn được giữ.':'Chỉnh tại ô đang xem. Trạng thái thông qua và bản đã gửi chấm vẫn được giữ.'}</p>`;
  text.hidden=true;button.hidden=true;root.append(box);(box.querySelector('textarea')||box.querySelector('select')).focus();
  let inFlight=false,requestBody=null;
  box.querySelector('[data-cancel-inline]').addEventListener('click',()=>{if(inFlight)return;box.remove();text.hidden=false;button.hidden=false;button.focus();});
@@ -885,7 +990,7 @@ function openInline(button){
    busy=true;mutationVersion++;
    if(!requestBody||requestBody.value!==value)requestBody={field,value,baseVersion:state.version,requestId:crypto.randomUUID()};
    const result=await api.edit(ref,requestBody);
-   if(epoch===generation&&ref===state.ref){apply({...result.session,responses:{...result.session.responses,...dirty}});note('');message(isPrepared(lesson)&&planFields(lesson).includes(field)?'Đã đổi kế hoạch. Hãy chốt lại idea; bài và lịch sử cũ vẫn được giữ.':'Đã lưu thay đổi. Nội dung đã đồng bộ; trạng thái thông qua được giữ.');}
+   if(epoch===generation&&ref===state.ref){apply({...result.session,responses:{...result.session.responses,...dirty}});note('');message(isPrepared(lesson)&&planFields(lesson).includes(field)?'Đã đổi kế hoạch. Hãy chốt lại idea; bài và lịch sử cũ vẫn được giữ.':state.ideaPolicy?.depth?.length?'Đã lưu. Em hãy Check lại phần vừa sửa và các bước phụ thuộc.':'Đã lưu thay đổi. Nội dung đã đồng bộ; trạng thái thông qua được giữ.');}
   }catch(error){
    if(epoch===generation&&ref===state.ref)status.textContent=error.status===409?'Bài đã thay đổi. Nội dung chỉnh vẫn ở đây; hãy sao chép rồi hủy để đọc bản mới.':error.status===401?'Phiên đã hết hạn. Giữ nội dung chỉnh và đăng nhập lại.':'Chưa xác nhận được kết quả lưu. Bạn có thể thử lại; nội dung nhập được giữ.';
   }finally{

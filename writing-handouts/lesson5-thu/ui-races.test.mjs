@@ -1,6 +1,7 @@
 import {missingCheckFields} from '../../shared/writing-check-feedback.mjs';
 // Các ca VM giữ DOM tối thiểu; popup/viền/focus được kiểm bằng trình duyệt thật ở handout67-check-feedback-browser.mjs.
 const createCheckFeedback=()=>({sync(){},missing(){},error(){}});
+import {optional,progressSummary,supplementalField} from '../shared/idea-progress.mjs';
 import {wholeSections} from '../shared/whole-chain-ui.mjs';
 import {workflowFor,isWhole,isMulti,isPrepared,isOpinion,isDiscussion,isBodyOutline,validOutlineDirection,planFields,solutionsFor,AGREEMENT_LEVELS,requiredFields,preparationError,PLAN_FIELDS,SOLUTIONS,bodyView,bodyKey,bodyIndexOf,localKey} from '../shared/workflow.mjs';
 import {validOutlineStance} from '../shared/workflow.mjs';
@@ -19,7 +20,7 @@ function deferred(){let resolve;const promise=new Promise(r=>resolve=r);return {
 function fixture(api={},lesson,handoff){
  const elements=new Map(),storage=new Map(),textarea={dataset:{field:'idea1'},value:'',disabled:false};
  const el=id=>{if(!elements.has(id))elements.set(id,{hidden:false,disabled:false,dataset:{},textContent:'',innerHTML:'',value:'',handlers:{},addEventListener(k,f){this.handlers[k]=f;},append(){},querySelector(){return null;},scrollIntoView(){},focus(){}});return elements.get(id);};
- const context=vm.createContext({createCheckFeedback,missingCheckFields,workflowFor,isWhole,isMulti,isPrepared,isOpinion,isDiscussion,isBodyOutline,validOutlineDirection,planFields,solutionsFor,AGREEMENT_LEVELS,requiredFields,preparationError,PLAN_FIELDS,SOLUTIONS,bodyView,bodyKey,bodyIndexOf,localKey,wholeSections,createCourseStudentIdentity,requestMappingStudentIdentity:async()=>{throw new Error('Bộ thử phản hồi muộn không được gọi mạng');},...core,installStyles(){},createClient:()=>({setToken(){},...api}),document:{createElement:()=>({addEventListener(){}}),getElementById:el,querySelector:()=>null,querySelectorAll:s=>s==='textarea[data-field]'?[textarea]:[]},window:{addEventListener(){},scrollTo(){}},localStorage:{setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k),getItem:k=>storage.get(k)||null},crypto:{randomUUID:()=> 'fixture-request'},setTimeout:()=>0,clearTimeout(){},Promise,JSON,Date,Number,String,Object,structuredClone});
+ const context=vm.createContext({optional,progressSummary,supplementalField,createCheckFeedback,missingCheckFields,workflowFor,isWhole,isMulti,isPrepared,isOpinion,isDiscussion,isBodyOutline,validOutlineDirection,planFields,solutionsFor,AGREEMENT_LEVELS,requiredFields,preparationError,PLAN_FIELDS,SOLUTIONS,bodyView,bodyKey,bodyIndexOf,localKey,wholeSections,createCourseStudentIdentity,requestMappingStudentIdentity:async()=>{throw new Error('Bộ thử phản hồi muộn không được gọi mạng');},...core,installStyles(){},createClient:()=>({setToken(){},...api}),document:{createElement:()=>({addEventListener(){}}),getElementById:el,querySelector:()=>null,querySelectorAll:s=>s==='textarea[data-field]'?[textarea]:[]},window:{addEventListener(){},scrollTo(){}},localStorage:{setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k),getItem:k=>storage.get(k)||null},crypto:{randomUUID:()=> 'fixture-request'},setTimeout:()=>0,clearTimeout(){},Promise,JSON,Date,Number,String,Object,structuredClone});
  context.handout67Lesson=lesson;
  context.handout67WritingHandoff=handoff;
  context.validOutlineStance=validOutlineStance;

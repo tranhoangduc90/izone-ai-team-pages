@@ -1,6 +1,16 @@
+function ideaGuide(number){
+  if(number===4)return '<p>Mỗi thân bài cần 2 ý khác nhau. Chốt hai nguyên nhân và hai ý đánh giá.</p>';
+  const guide=number===6
+    ?'Thân bài 1 cần một hoặc hai ý. Thân bài 2 cần hai ý khác nhau để em luyện viết ở Bài 7.'
+    :'Thân bài 1 cần hai nguyên nhân khác nhau. Thân bài 2 cần một hoặc hai ý đánh giá theo hướng tích cực hoặc tiêu cực em đã chọn.';
+  return '<p>'+guide+'</p><details><summary>Nếu chatbot yêu cầu thêm Ý 2 ở thân không bắt buộc</summary>'+
+    '<p>Em có thể gửi lời nhắn sau trong cuộc trò chuyện đang làm.</p>'+
+    '<p class="instruction">Hãy giúp tôi chốt ý theo yêu cầu này. '+guide+
+    ' Hãy để tôi tự chọn ý, hỏi nếu chưa rõ và tổng kết đúng những ý tôi đã chốt cùng quan điểm của tôi.</p></details>';
+}
 const card = (number,starter) => `<section class="share-practice" aria-labelledby="practice-title">
   <div><p class="headings-kicker">TRƯỚC KHI VIẾT</p><h2 id="practice-title">Thực hiện đoạn chat “Writing Lesson ${number}”</h2>
-    <p>Luyện đến khi chatbot kết thúc bài, rồi gửi link chia sẻ cả hội thoại.</p></div>
+    <p>Luyện đến khi chatbot kết thúc bài, rồi gửi link chia sẻ cả hội thoại.</p>${ideaGuide(number)}</div>
   <a class="primary practice-open" href="${starter}" target="_blank" rel="noopener">Mở bài luyện ↗</a>
   <details><summary>Cách lấy link chia sẻ</summary><ol>
     <li>Mở bài luyện, nhấn tiếp tục hội thoại và trả lời câu hỏi đầu tiên.</li>

@@ -34,7 +34,7 @@ async function boot(){
       fixedWritingBar:true,
       rememberVersion:version=>rememberApprovedOutline(documentId,version)
     });
-    await import('../shared/loader.mjs?v=20261202-lesson3-fixed-cta');
+    await import('../shared/loader.mjs?v=20261202-lesson3-fixed-cta&ideas=20261215-ideas');
   }
   await enter(await access.open(root));
 }

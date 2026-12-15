@@ -1,4 +1,4 @@
-import {LESSON6_STANCES,OUTLINE_DIRECTIONS,bodyKey,outlineRelation} from './workflow.mjs?v=20261202-fashion';
+import {LESSON6_STANCES,OUTLINE_DIRECTIONS,bodyKey,outlineRelation} from './workflow.mjs?v=20261202-fashion&ideas=20261215-ideas';
 
 const lesson6CoverageGuidance={
  access:['Truy cập thông tin','Làm rõ ý về việc tiếp cận thông tin và tác động của nó.'],
@@ -47,13 +47,20 @@ export function outlineSections(state,{field,comments,statusLabels,canContinueWr
  <p class="instruction">Nếu hai thân bài trái hướng, hãy để hướng bạn ủng hộ hơn ở Thân bài 2.</p></div></section>`;
  const bodies=[1,2].map(n=>{
   const key=bodyKey(n,'topic'),step=state.steps[key],locked=['passed','pending'].includes(step.status);
+  const legacy=lesson6&&n===2&&state.legacyLesson6;
+  const flexible=state.ideaPolicy?.minimum?.[n-1]===1;
+  const why=lesson6&&n===2&&state.ideaPolicy
+   ?legacy?'Bài 6 đã hoàn thành. Em bổ sung Ý 2 khi sang Bài 7, không cần làm lại Bài 6.':
+   'Em cần hai ý khác nhau vì Bài 7 sẽ dùng cả hai để luyện viết Thân bài 2. Mỗi ý sẽ được phát triển thành một chuỗi A → X → B. Chốt đủ ở đây giúp em sang Bài 7 mà không phải quay lại bổ sung.':'';
+  const guide=legacy?'Kết quả đã đạt được giữ nguyên.':flexible?'Ý 2 không bắt buộc.':'Cần 2 ý khác nhau.';
   return `<section class="section-group step" id="body${n}" data-status="${step.status}" data-body-index="${n}">
-   ${heading('Thân bài '+n,twoQuestions?n:n+1,twoQuestions?(fashion?(n===1?'Giải thích vì sao người ta chạy theo mốt.':'Đánh giá xu hướng chạy theo mốt là tích cực hay tiêu cực.'):(n===1?'Giải thích vì sao người ta mua đồ họ không cần.':'Nêu việc mua đồ không cần thiết là tốt hay xấu.')):lesson6?'Chốt thông điệp của đoạn và 1–2 idea bạn sẽ dùng.':'Chốt thông điệp của đoạn và hai idea bạn sẽ dùng.')}
-   <div class="step-grid"><article class="answer-card"><div class="step-heading"><div><p class="kicker">Chuẩn bị nội dung</p><h3>${lesson6?'Chốt thông điệp và idea':'Chốt thông điệp và hai idea'}</h3></div><span class="badge ${step.status}">${statusLabels[step.status]}</span></div>
-   <p class="instruction">${lesson6?'Viết một câu thông điệp hoàn chỉnh. Chọn 1–2 idea làm rõ tác động của việc tiếp cận hoặc trao đổi thông tin.':twoQuestions?'Viết một câu thông điệp hoàn chỉnh. Hai idea cần cùng làm rõ thông điệp của đoạn.':'Hai idea có thể cùng chiều hoặc trái chiều. Hãy cho thấy chúng cùng làm rõ một thông điệp.'}</p>
+   ${heading('Thân bài '+n,twoQuestions?n:n+1,twoQuestions?(fashion?(n===1?'Giải thích vì sao người ta chạy theo mốt.':'Đánh giá xu hướng chạy theo mốt là tích cực hay tiêu cực.'):(n===1?'Giải thích vì sao người ta mua đồ họ không cần.':'Nêu việc mua đồ không cần thiết là tốt hay xấu.')):lesson6?state.ideaPolicy?'Chốt thông điệp của đoạn và các ý em sẽ dùng.':'Chốt thông điệp của đoạn và 1–2 idea bạn sẽ dùng.':'Chốt thông điệp của đoạn và hai idea bạn sẽ dùng.')}
+   <div class="step-grid"><article class="answer-card"><div class="step-heading"><div><p class="kicker">Chuẩn bị nội dung</p><h3>${lesson6||flexible?'Chốt thông điệp và idea':'Chốt thông điệp và hai idea'}</h3></div><span class="badge ${step.status}">${statusLabels[step.status]}</span></div>
+   <p class="instruction">${state.ideaPolicy?guide+' Viết một câu thông điệp hoàn chỉnh.'+(lesson6?' Nêu tác động của việc tiếp cận hoặc trao đổi thông tin.':fashion&&n===2?' Nêu rõ xu hướng tích cực hay tiêu cực, khớp với lựa chọn trong phần luyện.':' Các ý cần cùng làm rõ thông điệp của đoạn.'):lesson6?'Viết một câu thông điệp hoàn chỉnh. Chọn 1–2 idea làm rõ tác động của việc tiếp cận hoặc trao đổi thông tin.':twoQuestions?'Viết một câu thông điệp hoàn chỉnh. Hai idea cần cùng làm rõ thông điệp của đoạn.':'Hai idea có thể cùng chiều hoặc trái chiều. Hãy cho thấy chúng cùng làm rõ một thông điệp.'}</p>
    ${field(bodyKey(n,'topicSentence'),false)}<div class="field-grid">${field(bodyKey(n,'idea1'),false)}${field(bodyKey(n,'idea2'),false)}</div>
+   ${why?'<p class="instruction" id="lesson6-idea2-note">'+why+'</p>':''}
    <p class="error" id="error-${key}" role="alert" hidden></p>
-   <div class="section-actions"><span class="word-count">${lesson6?'Check thông điệp và các idea của thân bài này':'Check cả ba ô của thân bài này'}</span><button class="primary" data-check="${key}" ${locked?'disabled':''}>${locked?statusLabels[step.status]:'Check'}</button></div></article>${comments(key)}</div></section>`;
+   <div class="section-actions"><span class="word-count">${lesson6||flexible?'Check thông điệp và các idea của thân bài này':'Check cả ba ô của thân bài này'}</span><button class="primary" data-check="${key}" ${locked?'disabled':''}>${locked?statusLabels[step.status]:'Check'}</button></div></article>${comments(key)}</div></section>`;
  }).join('');
  const relation=outlineRelation(state);
  if(fashion){
@@ -65,7 +72,7 @@ export function outlineSections(state,{field,comments,statusLabels,canContinueWr
   const count=[1,2].filter(n=>state.steps[bodyKey(n,'topic')]?.status==='passed').length;
   return bodies+`<section class="answer-card" id="relation"><h2>${count===2?'Bạn đã hoàn thành Writing Lesson 4':'Kết quả dàn ý'}</h2><p>${count}/2 thân bài đạt.</p></section>`;
  }
- const actions=relation==='order'?'<div class="section-actions"><button class="primary" data-outline-swap>Đổi chỗ hai thân bài</button><span>Chuyển cả thông điệp, hai idea và kết quả Check của mỗi đoạn.</span></div>'
+ const actions=relation==='order'?'<div class="section-actions"><button class="primary" data-outline-swap>Đổi chỗ hai thân bài</button><span>Chuyển cả thông điệp, các idea và kết quả Check của mỗi đoạn.</span></div>'
   :relation==='stance'?'<div class="field-grid section-actions"><div><button class="secondary" data-outline-focus="stance">Đổi quan điểm của cả bài</button><p class="instruction">Nếu hai thân bài đã nói đúng điều bạn muốn nói.</p></div><div><button class="secondary" data-outline-focus="body2_topicSentence">Giữ quan điểm, sửa Thân bài 2</button><p class="instruction">Nếu bạn vẫn muốn giữ lựa chọn ở đầu bài. Sửa đoạn rồi Check lại.</p></div></div>'
   :canContinueWriting&&relation==='passed'?'<div class="section-actions"><button type="button" class="primary" data-continue-writing>Viết mở bài →</button></div>':'';
  const needsCoverage=lesson6&&relation==='coverage';

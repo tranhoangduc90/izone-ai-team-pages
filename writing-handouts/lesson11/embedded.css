@@ -21,3 +21,12 @@
   align-items: center;
   gap: 10px;
 }
+
+[data-traffic-embedded] dialog[open] {
+  position: fixed;
+  top: var(--traffic-inset-top, 0px);
+  bottom: var(--traffic-inset-bottom, 0px);
+  margin-block: auto;
+  max-height: max(112px, calc(var(--traffic-visible-height, 100vh) - 32px));
+  overflow: auto;
+}
