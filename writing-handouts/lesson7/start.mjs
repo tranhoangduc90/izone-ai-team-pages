@@ -8,7 +8,7 @@ const query=new URLSearchParams(location.search);
 const transferred=query.get('from')==='lesson6';
 const assignment=query.get('assignment'),documentId=query.get('documentId');
 const writing=query.get('mode')==='student'&&query.get('workspace')==='k67'&&(/^hw-k67-writing-lesson7-[1-9]\d{0,17}$/.test(assignment||'')||classroomGuidedLesson(assignment,documentId)==='lesson7');
-const loadEditor=()=>import('../shared/loader.mjs?v=20261202-lesson7-fixed-cta&startup=20261026-v2');
+const loadEditor=()=>import('../shared/loader.mjs?v=20261202-lesson7-fixed-cta&startup=20261026-v2&ideas=20261215-ideas');
 if(writing&&!transferred){
   const card=document.getElementById('lesson-access');
   const accessStyle=document.createElement('link');
@@ -68,7 +68,7 @@ if(writing&&!transferred){
   accessStyle.rel = 'stylesheet';
   accessStyle.href = new URL('../../homework-writing/workspace.css', import.meta.url).href;
   document.head.append(accessStyle);
-  void import('../lesson4/start.mjs?v=20261125-lesson7');
+  void import('../lesson4/start.mjs?v=20261125-lesson7&ideas=20261215-ideas');
 } else {
   const message = document.createElement('p');
   message.setAttribute('role', 'alert');

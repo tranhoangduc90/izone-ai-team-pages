@@ -15,8 +15,8 @@ import { setupTeacherComments } from './teacher-comments.js';
 import { setupTeacherFilters } from './teacher-filters.js';
 import {lesson3Status} from './assignment-status.js';
 import { setupStudentFilters } from './student-filters.js';
-import { setupHandoutPreview } from './handout-preview.js?living=20261214-1&v=20261211-traffic-labels&prior=20261119-lesson5-full-outline';
-import {handoutReadOnlyHtml,setupReadOnlyHandout} from './handout-view.js';
+import { setupHandoutPreview } from './handout-preview.js?living=20261214-1&v=20261211-traffic-labels&prior=20261119-lesson5-full-outline&ideas=20261215-ideas';
+import {handoutReadOnlyHtml,setupReadOnlyHandout} from './handout-view.js?ideas=20261215-ideas';
 import {setupStudentAlignment,alignmentTeacherQueueHtml,alignmentTeacherViewHtml} from './handout-alignment.js';
 import {setWriting67Scope} from './master170-writing67.js';
 import {setupSplitPanes} from './split-panes.js';
@@ -374,7 +374,7 @@ async function openPractice01Worksheet(id,documentId,gen,{editing=false}={}){
   const frame=document.createElement('iframe');
   frame.title=stage==='outline'?'Chuẩn hóa dàn ý':'Chốt ý hai thân bài';
   frame.className='q51-worksheet-frame';
-  frame.src=new URL('./practice01-worksheet/index.html?v=20261214-writing-living-alone-v1',location.href);
+  frame.src=new URL('./practice01-worksheet/index.html?v=20261214-writing-living-alone-v1&ideas=20261215-ideas',location.href);
   frame.addEventListener('load',()=>{
     if(generation!==gen||!frame.isConnected)return;
     const target=frame.contentWindow;

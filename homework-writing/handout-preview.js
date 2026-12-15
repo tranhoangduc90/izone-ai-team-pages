@@ -1,6 +1,6 @@
 import {guidedWritingExperience,guidedWritingLessonNumber} from './guided-writing.js?v=20261211-traffic-labels';
 import {setupHandoutEditor} from './handout-editor.js?v=20261128-lesson7&prior=20261119-lesson5-full-outline';
-import { handoutTablesHtml } from './handout-tables.js?v=20261119-lesson5-full-outline';
+import { handoutTablesHtml } from './handout-tables.js?v=20261119-lesson5-full-outline&ideas=20261215-ideas';
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function handoutPreviewHtml(assignment, person, result = {tables:[]}) {
   const lesson5=guidedWritingExperience(assignment);

@@ -17,6 +17,25 @@ async function boot(){
   const value=await response.json();
   if(!response.ok||!value.ok||value.lesson?.activity!==activity||!template.ok)throw Object.assign(Error('LESSON_UNAVAILABLE'),{status:response.status});
   const lesson=value.lesson;
+  if(activity==='lesson11'&&fromVerifiedDocs){
+   lesson.ideaHint='Nêu ngắn gọn ý em muốn triển khai cho phương án này.';
+   lesson.description='Thân bài 1 đánh giá phương án không chọn. Thân bài 2 bảo vệ phương án em chọn bằng hai ý khác nhau.';
+   lesson.helpItems=[
+    'Thân bài 1 đánh giá phương án không chọn, có thể nhượng bộ. Ý 2 không bắt buộc. Thân bài 2 cần 2 ý khác nhau để bảo vệ phương án em chọn.',
+    'Em có thể so sánh hai phương án trên cùng một khía cạnh để liên kết hai đoạn.',
+    'Viết Topic sentence, sau đó phát triển từng ý theo A → X → B. Nếu chọn một ý, em sẽ cần Check độ sâu của lập luận trước khi sang viết.'
+   ];
+   lesson.bodies=lesson.bodies.map(body=>body.body===1?{...body,ideaHint:'Dùng ý đã chốt ở Thân bài 1.',
+     topicInstruction:'Viết Topic sentence bao quát ý em đã chốt và đúng hướng đánh giá.'}:body);
+  }
+  if(activity==='lesson6'&&shareHomework){
+   lesson.ideaHint='Nêu ngắn gọn ý em chọn từ phần luyện.';
+   lesson.description='Thân bài 1 cần một hoặc hai ý. Thân bài 2 cần hai ý khác nhau để luyện viết ở Bài 7.';
+  }
+  if(activity==='lesson8'&&shareHomework){
+   lesson.ideaHint='Chọn hai nguyên nhân khác nhau và ít nhất một ý đánh giá, rồi viết thông điệp của từng thân bài.';
+   lesson.description='Thân bài 1 cần hai nguyên nhân. Thân bài 2 cần một hoặc hai ý đánh giá.';
+  }
   globalThis.handout67Lesson=Object.freeze(lesson);
   const verifiedLesson9=activity==='lesson9'&&fromVerifiedDocs;
   const entryClass=verifiedLesson9?'':lessonEntryClass(lesson,location.search);
@@ -88,10 +107,15 @@ async function boot(){
   for(const el of document.querySelectorAll('[data-lesson-text]'))el.textContent=texts[el.dataset.lessonText];
   document.querySelector('[data-lesson-brand]')?.setAttribute('aria-label','IZONE Writing Lesson '+lesson.number);
   document.title=view==='teacher'?'Theo dõi Lesson '+lesson.number+' · IZONE Writing':shareHomework?lesson.title:'Lesson '+lesson.number+' · Writing · IZONE';
+  if(view==='student'&&(handoff||shareHomework)&&['lesson3','lesson4','lesson5','lesson6','lesson7','lesson8','lesson9','lesson11'].includes(activity)){
+    const style=document.createElement('link');
+    style.rel='stylesheet';style.href=new URL('./idea-progress.css?v=20261215-ideas',import.meta.url).href;
+    document.head.append(style);
+  }
   const editorVersion=activity==='lesson11'&&handoff?'20261211-traffic':activity==='lesson9'&&handoff?'20261206-verified-class-label':activity==='lesson8'?'20261204-early-handout9':activity==='lesson3'&&handoff?.fixedWritingBar?'20261202-lesson3-fixed-cta':activity==='lesson6'?'20261203-fixed-handoff-l6':activity==='lesson7'?'20261202-lesson7-fixed-cta':shareHomework||activity==='lesson5'?'20261203-fixed-handoff-l4':lesson.outlineOnly||['opinion-v1','discussion-v1'].includes(lesson.preparationKind)
    ?'20261113-save-log-v1':'20261109-l3-v1&check=20261101-v1&poll=20261104-v1';
   const teacherVersion=activity==='lesson9'?'20261204-fashion-preparation':activity==='lesson7'?'20261125-lesson7':activity==='lesson5'?'20261118-lesson5-writing':activity==='lesson4'?'20261117-teacher-library67':'20261109-l3-v1';
-  await import(view==='teacher'?'../lesson5/teacher.js?v='+teacherVersion+'&startup=20261026-v2':'../lesson5-thu/app.js?v='+editorVersion);
+  await import(view==='teacher'?'../lesson5/teacher.js?v='+teacherVersion+'&startup=20261026-v2'+(activity==='lesson11'?'&ideas=20261215-ideas':''):'../lesson5-thu/app.js?v='+editorVersion+(handoff||shareHomework?'&ideas=20261215-1':''));
  }catch(error){
   if(fromVerifiedDocs){
    const host=handoff.openingHost||document.getElementById('lesson-access')||document.getElementById('verified-handout-opening')||document.body;

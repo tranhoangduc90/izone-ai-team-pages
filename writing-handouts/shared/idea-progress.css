@@ -1,0 +1,16 @@
+.idea-progress,.idea-choice{scroll-margin-block:96px 32px;overflow-wrap:anywhere;min-width:0}
+.idea-progress{margin:24px 0}
+.idea-progress h3{margin:4px 0 12px}
+.idea-progress-row,.idea-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.idea-progress-row{padding:14px 0;border-top:1px solid var(--line)}
+.idea-progress-row p{flex:1 1 225px;margin:0;line-height:1.6}
+.idea-choice{align-items:flex-start;flex-wrap:wrap;gap:14px}
+.idea-choice>div:first-child{flex:1 1 250px}
+.idea-choice .idea-actions{flex:0 1 auto;align-self:center;min-width:0}
+.idea-actions button,.idea-progress-row button{min-height:44px;white-space:normal;max-width:100%;line-height:1.4}
+.idea-choice:focus-visible,.idea-progress-row button:focus-visible{outline:3px solid currentColor;outline-offset:4px}
+@media(max-width:640px){
+ .idea-progress-row,.idea-actions{align-items:stretch;flex-direction:column}
+ .idea-progress-row p,.idea-choice>div:first-child{flex:auto}
+ .idea-choice .idea-actions,.idea-actions button,.idea-progress-row button{width:100%}
+}

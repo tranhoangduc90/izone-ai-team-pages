@@ -5,7 +5,7 @@ import {classroomGuidedLesson} from '../../homework-writing/fast-food-dev-entry.
 const query=new URLSearchParams(location.search);
 const assignment=query.get('assignment');
 const documentId=query.get('documentId');
-const loadEditor=()=>import('../shared/loader.mjs?v=20261203-fixed-handoff-l4&startup=20261026-v2');
+const loadEditor=()=>import('../shared/loader.mjs?v=20261203-fixed-handoff-l4&startup=20261026-v2&ideas=20261215-ideas');
 
 if(query.get('workspace')==='k67'&&query.get('mode')==='student'&&(/^hw-k67-writing-lesson5-[1-9]\d{0,17}$/.test(assignment||'')||classroomGuidedLesson(assignment,documentId)==='lesson5')){
   const opening=document.querySelector('#lesson-loading');

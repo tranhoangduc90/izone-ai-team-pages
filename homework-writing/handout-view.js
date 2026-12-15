@@ -1,4 +1,4 @@
-import {handoutTablesHtml} from './handout-tables.js';
+import {handoutTablesHtml} from './handout-tables.js?ideas=20261215-ideas';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 

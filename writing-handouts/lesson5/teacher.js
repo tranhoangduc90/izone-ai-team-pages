@@ -3,10 +3,10 @@ import {createTeacherAuthState} from '../../shared/teacher-auth-state.js?v=20261
 import {card,ordered,rowState,states,patchHTML,patchThreads,names,approval,stepLabel,jobText,stamp,writingProgressLabel} from './teacher-dashboard.mjs?v=20261204-fashion-preparation';
 import {createFashionPreparation} from './teacher-fashion-preparation.mjs?v=20261204-fashion-preparation';
 import {keepReadingPosition} from './teacher-reading-position.mjs?v=20261117';
-import {workflowFor,isWhole,isMulti,isPrepared,isOpinion,bodyKey,bodyIndexOf} from '../shared/workflow.mjs?v=20261109-l3-v1';
-import {teacherBodies} from '../shared/multi-body-teacher.mjs?v=20261109-l3-v1';
-import {OUTLINE_DIRECTIONS,isBodyOutline} from '../shared/workflow.mjs?v=20261109-l3-v1';
-import {relationMessages} from '../shared/body-outline-ui.mjs?v=20261109-l3-v1';
+import {workflowFor,isWhole,isMulti,isPrepared,isOpinion,bodyKey,bodyIndexOf} from '../shared/workflow.mjs?v=20261109-l3-v1&ideas=20261215-ideas';
+import {teacherBodies,syncTeacherIdeas} from '../shared/multi-body-teacher.mjs?v=20261109-l3-v1&ideas=20261215-ideas';
+import {OUTLINE_DIRECTIONS,isBodyOutline} from '../shared/workflow.mjs?v=20261109-l3-v1&ideas=20261215-ideas';
+import {relationMessages} from '../shared/body-outline-ui.mjs?v=20261109-l3-v1&ideas=20261215-ideas';
 const outline=isBodyOutline(globalThis.handout67Lesson||{});
 const multi=isMulti(globalThis.handout67Lesson||{});
 import {classQuery,resolveClassRef} from '../js/class-selection.js';
@@ -192,6 +192,7 @@ function renderDetail(session){
   if(outline)content.querySelector('.recap').outerHTML=`<section class="recap"><h3>Quan điểm và hai thân bài</h3><p id="outline-teacher-stance"></p>${[1,2].map(n=>`<section class="handout-body"><h4>Thân bài ${n}</h4>${['topicSentence','idea1','idea2'].map(k=>field(bodyKey(n,k))).join('')}</section>`).join('')}<div id="recap-status"></div></section>`;
   else if(multi)content.querySelector('.recap').outerHTML=teacherBodies(globalThis.handout67Lesson,field,session);
  }
+ if(multi&&session.ideaPolicy)syncTeacherIdeas(content,session);
  const d=session.dashboard;
  $('detail-meta').textContent=d?`${d.filled}/${d.totalFields||Object.keys(session.responses).length} ô · ${d.passed}/${ORDER.length} phần thông qua · ${d.checks} Check · ${d.openThreads} trao đổi mở`:'';
  if(lessonActivity==='lesson5'){
@@ -225,14 +226,16 @@ function renderDetail(session){
  }
  patchHTML($('recap-status'),outline?`<p class="fine-print">${relationMessages[session.relation]||relationMessages.waiting}</p>`:`<p class="fine-print">${d?.passed===ORDER.length?ORDER.length+'/'+ORDER.length+' phần đã thông qua.':'Tiến độ theo các phần Check.'} ${d?.attested?d.attested+' phần do HV xác nhận được GV đồng ý.':''}</p>`);
  for(const key of ORDER){
-  const step=session.steps[key],job=session.processing?.[key];
-  const pill=content.querySelector(`[data-section-status="${key}"]`);pill.className='step-status '+step.status;pill.textContent=stepLabel(d?.stepStates[key]||step);
-  patchHTML(content.querySelector(`[data-step-read="${key}"]`),`<span class="step-status ${step.status}">${stepLabel(d?.stepStates[key]||step)}</span>${approval(step)?`<p class="approval-note">${escape(approval(step))}${step.approval?.at?" · "+stamp(step.approval.at):""}</p>`:''}${step.editedAfterApproval?`<p class="attention-line">Đã sửa sau khi thông qua · ${stamp(step.editedAt)}. Tiến độ giữ nguyên; nhận xét cũ chưa đánh giá nội dung mới.</p>`:''}${job?`<p class="job-line">${escape(jobText(key,job))}</p>`:''}`);
-  patchHTML(content.querySelector(`[data-history-read="${key}"]`),[...step.history].reverse().map(h=>`<details class="detail-comments expandable" data-history="${escape(h.jobRef||h.number)}"><summary><span class="section-title">Lần ${h.number} · ${statuses[h.status]}${FIELDS[key].some(f=>(h.snapshot?.[f]||'')!==(session.responses[f]||''))?' · Nhận xét bản trước':''}</span><span class="expand-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14"/><path class="vertical" d="M12 5v14"/></svg></span></summary><div class="attempt-content"><h5>Nội dung đã gửi</h5><pre>${escape(snapshot(h))}</pre><h5>Nhận xét AI</h5><p>${escape(h.feedback)}</p></div></details>`).join('')||'<p class="fine-print">Chưa có nhận xét AI.</p>');
+  const depth=key.endsWith('_si2')&&session.oneIdeaBodies?.includes(bodyIndexOf(key));
+  const actual=depth?key.replace('_si2','_depth'):key;
+  const step=session.steps[actual],job=session.processing?.[actual];
+  const pill=content.querySelector(`[data-section-status="${key}"]`);pill.className='step-status '+step.status;pill.textContent=stepLabel(!depth&&d?.stepStates[key]||step);
+  patchHTML(content.querySelector(`[data-step-read="${key}"]`),`<span class="step-status ${step.status}">${stepLabel(!depth&&d?.stepStates[key]||step)}</span>${approval(step)?`<p class="approval-note">${escape(approval(step))}${step.approval?.at?" · "+stamp(step.approval.at):""}</p>`:''}${step.editedAfterApproval?`<p class="attention-line">Đã sửa sau khi thông qua · ${stamp(step.editedAt)}. Tiến độ giữ nguyên; nhận xét cũ chưa đánh giá nội dung mới.</p>`:''}${job?`<p class="job-line">${escape(jobText(key,job))}</p>`:''}`);
+  patchHTML(content.querySelector(`[data-history-read="${key}"]`),[...step.history].reverse().map(h=>`<details class="detail-comments expandable" data-history="${escape(h.jobRef||h.number)}"><summary><span class="section-title">Lần ${h.number} · ${statuses[h.status]}${(depth?Object.keys(h.snapshot||{}):FIELDS[key]).some(f=>(h.snapshot?.[f]||'')!==(session.responses[f]||''))?' · Nhận xét bản trước':''}</span><span class="expand-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14"/><path class="vertical" d="M12 5v14"/></svg></span></summary><div class="attempt-content"><h5>Nội dung đã gửi</h5><pre>${escape(snapshot(h))}</pre><h5>Nhận xét AI</h5><p>${escape(h.feedback)}</p></div></details>`).join('')||'<p class="fine-print">Chưa có nhận xét AI.</p>');
   patchHTML(content.querySelector(`[data-legacy-read="${key}"]`),(session.teacherComments||[]).filter(c=>c.section===key).reverse().map(c=>`<details class="detail-comments expandable"><summary><span class="section-title">Giảng viên · ${escape(c.authorName)}</span><span class="expand-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14"/><path class="vertical" d="M12 5v14"/></svg></span></summary><div class="attempt-content"><h5>Nội dung lúc góp ý</h5><pre>${escape(snapshot(c))}</pre><h5>Nhận xét</h5><p>${escape(c.feedback)}</p></div></details>`).join(''));
  }
  patchThreads($('threads-read'),(session.commentThreads||[]).map(t=>threadsView([t],{teacher:true}).replace('Trao đổi với giảng viên','Trao đổi · '+escape(names[t.field]||t.field))).join('')||'<p class="empty">Chưa có trao đổi.</p>');
- patchHTML($('vocabulary-read'),(multi?['body1','body2']:whole?[0]:[1,2]).map(n=>{const v=session.vocabulary[multi?n:whole?0:n],status=v?.status==='ready'?'Đã có, khớp bản hiện tại':v?.status==='failed'?'Gặp lỗi; tiến độ vẫn giữ':v?'Đang tạo lại gợi ý':whole?'Chưa mở — chờ cả hai ý thông qua':'Chưa mở — chờ B/A/X thông qua';return `<p><strong>${multi?'Thân bài '+n.at(-1)+' · Hai ý':n===0?'Chung cho hai ý':'Ý '+n}:</strong> ${status}${session.processing?.['vocab'+n]?'<br>'+escape(jobText('vocab'+n,session.processing['vocab'+n])):''}</p>`;}).join(''));
+ patchHTML($('vocabulary-read'),(multi?['body1','body2']:whole?[0]:[1,2]).map(n=>{const v=session.vocabulary[multi?n:whole?0:n],status=v?.status==='ready'?'Đã có, khớp bản hiện tại':v?.status==='failed'?'Gặp lỗi; tiến độ vẫn giữ':v?'Đang tạo lại gợi ý':session.ideaPolicy?.depth?.includes(Number(String(n).at(-1)))?'Chưa mở — chờ hoàn thiện lập luận':whole?'Chưa mở — chờ cả hai ý thông qua':'Chưa mở — chờ B/A/X thông qua';return `<p><strong>${multi?'Thân bài '+n.at(-1)+' · Hai ý':n===0?'Chung cho hai ý':'Ý '+n}:</strong> ${status}${session.processing?.['vocab'+n]?'<br>'+escape(jobText('vocab'+n,session.processing['vocab'+n])):''}</p>`;}).join(''));
  if(multi)for(const b of [1,2])for(const n of [1,2])for(const k of ['a','x','b']){const v=session.vocabulary['body'+b];patchHTML(content.querySelector(`[data-keywords="${bodyKey(b,k+n)}"]`),v?.status==='ready'?`<div class="vocab">${(v.groups?.[k.toUpperCase()+n]||[]).map(w=>`<span>${escape(w.phrase)} · ${escape(w.meaningVi)}</span>`).join('')}</div>`:'');}
  else for(const n of [1,2])for(const k of ['a','x','b']){const v=session.vocabulary[whole?0:n];patchHTML(content.querySelector(`[data-keywords="${k+n}"]`),v?.status==='ready'?`<div class="vocab">${(v.groups?.[whole?k.toUpperCase()+n:k.toUpperCase()]||[]).map(w=>`<span>${escape(w.phrase)} · ${escape(w.meaningVi)}</span>`).join('')}</div>`:'');}
 }

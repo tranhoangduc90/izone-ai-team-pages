@@ -37,7 +37,22 @@ async function api(path,data = {},options) {
 async function sendWithReceipt(path,payload) {
   try { return await api(path,payload); }
   catch(error){
-    if(!guided()||!transient(error))throw error;
+    if(!transient(error))throw error;
+    if(context().session.ideaPolicy&&(payload.section?.endsWith('_depth')||payload.action==='useTwo')){
+      const before=context().session;
+      const read=await api(page+'/read',requestState(),{signal:AbortSignal.timeout(12000)});
+      const current=read.session;
+      if(!current||current.ref!==before.ref||current.version!==payload.baseVersion){
+        // Reuse the receipt for a completed edit. A concurrent edit must not be overwritten.
+        if(current?.ref===before.ref&&payload.action==='useTwo'&&current.version===payload.baseVersion+1)
+          return api(path,payload);
+        throw Object.assign(new Error('Bài đã thay đổi ở nơi khác.'),{status:409,code:'VERSION_CONFLICT'});
+      }
+      if(payload.section&&JSON.stringify(current.steps[payload.section])!==JSON.stringify(before.steps[payload.section]))
+        return read;
+      return api(path,payload);
+    }
+    if(!guided())throw error;
     return api(path,payload);
   }
 }
@@ -121,11 +136,126 @@ function showShare(text, pending) {
   if(replace)replace.hidden=!pending||text==='Đang gửi link…';
 }
 
+const committed=(s,b)=>s.oneIdeaBodies?.includes(b)===true&&s.steps[bodyPath(b,'depth')]?.status==='passed';
+const allowsOne=(s,b)=>s.ideaPolicy?.minimum?.[b-1]===1;
+const approved=(s,b)=>['topic','si1',committed(s,b)?'depth':'si2'].every(key=>s.steps[bodyPath(b,key)]?.status==='passed');
+const withVocab=(s,b)=>approved(s,b)&&s.vocabulary['body'+b]?.status==='ready';
+const jumpButton=(text,id)=>'<button type="button" class="btn" data-action="focus-field" data-field="'+escape(id)+'">'+escape(text)+'</button>';
+function focusTarget(id){
+  const target=document.getElementById(id);
+  if(!target)return;
+  const detail=target.closest('details');
+  if(detail)detail.open=true;
+  const control=target.matches('textarea,select,button')?target:target.querySelector('textarea:not([readonly]),button:not([disabled])')||target;
+  if(!control.hasAttribute('tabindex')&&!control.matches('textarea,select,button'))control.tabIndex=-1;
+  control.focus({preventScroll:true});
+  control.scrollIntoView({behavior:'instant',block:'center'});
+}
+function choice(s,b){
+  const step=s.steps[bodyPath(b,'depth')],second=s.steps[bodyPath(b,'si2')];
+  if(!s.ideaPolicy?.depth?.includes(b)||s.steps[bodyPath(b,'si1')].status!=='passed'||['pending','passed'].includes(second.status))return '';
+  const ready=committed(s,b),pending=step?.status==='pending',needs=step?.status==='revision';
+  const hasDraft=['idea','a','x','b'].some(k=>s.responses[bodyPath(b,k+'2')]?.trim());
+  const paused=s.depthPaused&&!ready&&!pending;
+  const note=paused?'Tạm dừng Check độ sâu. Em có thể tiếp tục làm Ý 2. Các phần đã đạt vẫn được giữ.':ready||needs?escape(latest(step)?.feedback):
+    pending?'Đang kiểm tra độ sâu của Ý 1…':step?.status==='technical_error'?'Chưa nhận được kết quả. Em có thể Check lại hoặc làm Ý 2.':
+    'Em có thể phát triển thêm ý 2 hoặc hoàn thành thân bài với một ý nếu lập luận đã đủ sâu.';
+  const attr='data-body="'+b+'" data-section="'+bodyPath(b,'depth')+'"';
+  return '<section class="card" id="q51-choice-'+b+'"><h3>'+(ready?'Thân bài '+b+' đã đạt với 1 ý':'✓ Ý 1 đã đạt')+
+    '</h3><p class="notice" role="status">'+note+'</p>'+
+    (needs?'<p>Em có thể chỉnh Ý 1 hoặc làm tiếp Ý 2.</p>':'')+
+    (ready||paused?'':'<p class="muted" id="q51-draft-'+b+'" '+(hasDraft?'':'hidden')+'>Ý 2 vẫn được giữ trong nháp. Nếu em chọn một ý, Ý 2 sẽ không có trong bản xác nhận.</p>')+
+    '<div class="actions">'+(ready?action('Quay lại làm Ý 2','use-two',false,attr):pending?'':
+      action('Tiếp tục làm ý 2','focus-field',false,'data-field="q51-step-'+b+'-si2"')+
+      (paused?'':'<button type="button" class="btn" data-action="check" '+attr+'>Check xem 1 ý đã đủ chưa</button>')+
+      (needs?jumpButton('Sửa Ý 1','q51-step-'+b+'-si1'):''))+'</div></section>';
+}
+function remaining(s,unsaved={}){
+  if(!s.ideaPolicy)return '';
+  const rows=[],r={...s.responses,...unsaved};
+  const row=(text,target,label)=>rows.push('<div class="actions"><p>'+escape(text)+'</p>'+jumpButton(label,target)+'</div>');
+  if(page==='ideas'&&!r.stance)row('Em cần chọn quan điểm chung.','stance','Chọn quan điểm');
+  for(const b of [1,2]){
+    const p='body'+b+'_',title='Thân bài '+b;
+    const add=(message,key)=>row(title+' · '+message,key,'Đến '+title);
+    if(page==='ideas'){
+      const step=s.steps[p+'topic'];
+      if(step.status==='passed'&&!Object.keys(unsaved).some(k=>k.startsWith(p)||k==='stance'&&(!living||b===2)))continue;
+      const keys=['topicSentence','idea1',...(allowsOne(s,b)?[]:['idea2'])];
+      const k=keys.find(key=>!r[p+key]?.trim());
+      if(k==='idea2')row(title+' còn thiếu Ý 2.',p+k,'Đến Ý 2 của '+title);
+      else if(k)add(k==='idea1'?'Còn thiếu Ý 1.':'Còn thiếu thông điệp chung.',p+k);
+      else add(step.status==='pending'?'Đang Check…':'Em cần Check thông điệp và các ý.','q51-body-'+b);
+      continue;
+    }
+    if(withVocab(s,b))continue;
+    if(approved(s,b)){
+      add(s.vocabulary['body'+b]?.status==='failed'?'Em hãy thử lại phần từ vựng.':'Đang chuẩn bị từ vựng.','q51-vocab-'+b);
+      continue;
+    }
+    const key=['topic','si1','si2'].find(k=>s.steps[p+k].status!=='passed');
+    const pending=s.steps[p+key]?.status==='pending';
+    if(key==='si2'&&!pending&&allowsOne(s,b)){
+      const step=s.steps[p+'depth'];
+      add(step?.status==='pending'?'Đang kiểm tra độ sâu của Ý 1…':s.depthPaused?'Em cần hoàn thiện Ý 2. Check độ sâu đang tạm dừng.':step?.status==='revision'?'Em cần bổ sung lập luận cho Ý 1 hoặc làm Ý 2.':
+        'Ý 1 đã đạt. Em cần hoàn thiện Ý 2 hoặc Check xem một ý đã đủ sâu chưa.','q51-choice-'+b);
+    }else{
+      const name=key==='topic'?'Topic sentence':'Ý '+key.at(-1);
+      const keys=key==='topic'?['topicSentence']:['a','x','b'].map(k=>k+key.at(-1));
+      const field=keys.find(k=>!r[p+k]?.trim());
+      add(pending?'Đang Check '+name+'…':'Em cần hoàn thiện '+name+'.',field?p+field:'q51-step-'+b+'-'+key);
+    }
+  }
+  if(!rows.length&&page==='ideas'&&!s.completed)row('Em cần xem kết quả đối chiếu hai thân bài.','q51-comparison','Đến phần đối chiếu');
+  if(!rows.length&&Object.keys(unsaved).length)row('Em cần lưu thay đổi trước khi tiếp tục.','q51-dock','Đến phần lưu');
+  return rows.length?'<section class="card"><h2>Em còn cần làm gì?</h2>'+rows.join('')+'</section>':'';
+}
+function syncDraftProgress(){
+  const s=context().session;
+  if(!s.ideaPolicy)return;
+  const fields=changedFields();
+  const panel=document.getElementById('q51-progress');
+  if(panel)panel.innerHTML=remaining(s,fields);
+  if(page==='outline'){
+    for(const n of [1,2]){
+      const hint=document.getElementById('q51-draft-'+n);
+      if(hint)hint.hidden=!['idea','a','x','b'].some(k=>(fields[bodyPath(n,k+'2')]??s.responses[bodyPath(n,k+'2')])?.trim());
+    }
+  }
+  const next=main.querySelector('[data-action="'+(page==='ideas'?'outline':'homework')+'"]');
+  if(next)next.disabled=!!Object.keys(fields).length||conflicted||
+    !(page==='ideas'?s.completed:[1,2].every(n=>withVocab(s,n)));
+}
+let pendingJump=null,conflicted=false;
+function rememberFirst(s,b){
+  const viewport=window.frameElement?window.parent:window;
+  pendingJump={b,ref:s.ref,y:viewport.scrollY};
+}
+function nextTarget(s){
+  if(!pendingJump)return;
+  const {b,ref,y}=pendingJump;
+  const step=s.steps[bodyPath(b,'si1')];
+  if(step?.status==='pending')return;
+  pendingJump=null;
+  if(step?.status!=='passed'||s.ref!==ref||document.hidden)return;
+  const first=document.getElementById('q51-step-'+b+'-si1');
+  const frame=window.frameElement,viewport=frame?window.parent:window;
+  const offset=frame?.getBoundingClientRect().top??0,r=first?.getBoundingClientRect();
+  if(!r||offset+r.bottom<0||offset+r.top>viewport.innerHeight||Math.abs(viewport.scrollY-y)>120||
+    document.activeElement!==document.body&&!first.contains(document.activeElement))return;
+  return allowsOne(s,b)?'q51-choice-'+b:'q51-step-'+b+'-si2';
+}
+
 function ideasPage() {
   const session = ideas.session;
   const practice = session.practice;
   const accepted = practice.status === 'accepted';
+  const guidance=living?'Thân bài 1 cần hai nguyên nhân khác nhau. Thân bài 2 cần một hoặc hai ý đánh giá.':
+    'Mỗi thân bài có thể có một hoặc hai ý. Hai thân cần đóng góp khác nhau và cùng làm rõ quan điểm của em.';
   const share = '<section class="card stage-note"><h2>Luyện với ChatGPT</h2><p>Phân tích đề và giữ phần Phiếu ý tưởng ở cuối cuộc chat của bạn.</p>'
+    + (session.ideaPolicy?'<p>'+guidance+' Nếu chọn một ý, em sẽ cần Check độ sâu của lập luận trước khi sang viết.</p>'+
+      '<details><summary>Nếu chatbot yêu cầu thêm ý ở thân không bắt buộc</summary><p>Em có thể gửi lời nhắn này trong cuộc trò chuyện đang làm.</p><p>Hãy để tôi tự chốt ý và chỉ tổng kết các ý tôi chọn. '+guidance+
+      ' Khi tôi chọn một ý, hãy bỏ dòng Ý 2 của thân đó trong Phiếu ý tưởng. Chưa cần triển khai A → X → B.</p></details>':'')
     + '<p><a class="btn" href="'+practiceLink+'" target="_blank" rel="noopener noreferrer">Mở đoạn chat luyện</a></p>'
     + '<label for="share-link">Link ChatGPT Share</label><div class="share-group"><input type="url" id="share-link" autocomplete="off" value="'+escape(practice.url)+'" placeholder="https://chatgpt.com/share/…" '+(sharePending(practice)?'readonly':'')+'>'
     + action('Kiểm tra link','check-share',sharePending(practice))+'</div>'
@@ -140,9 +270,10 @@ function ideasPage() {
     const r = session.responses;
     const section = bodyPath(body,'topic');
     const step = session.steps[section];
-    return '<section id="q51-body-'+body+'"><h2>'+livingTitle(body)+'</h2><div class="two idea-split"><article class="card"><h3>Chốt thông điệp và hai ý</h3>'
+    return '<section id="q51-body-'+body+'"><h2>'+livingTitle(body)+'</h2><div class="two idea-split"><article class="card"><h3>Chốt thông điệp và '+(allowsOne(session,body)?'ý':'hai ý')+'</h3>'+
+      (session.ideaPolicy?'<p>'+(allowsOne(session,body)?'Ý 2 không bắt buộc. Nếu chọn một ý, em sẽ cần Check độ sâu của lập luận trước khi sang viết.':'Cần 2 ý khác nhau.')+'</p>':'')
       + field(bodyPath(body,'topicSentence'),'Thông điệp chung',r[bodyPath(body,'topicSentence')])
-      + '<div class="two">'+[1,2].map(idea=>field(bodyPath(body,'idea'+idea),'Ý '+idea,r[bodyPath(body,'idea'+idea)])).join('')+'</div>'
+      + '<div class="two">'+[1,2].map(idea=>field(bodyPath(body,'idea'+idea),'Ý '+idea+(idea===2&&allowsOne(session,body)?' · Không bắt buộc':''),r[bodyPath(body,'idea'+idea)])).join('')+'</div>'
       + '<div class="actions">'+action(checkLabel(step,'Check thân bài '+body),'check',step?.status==='pending'||step?.status==='passed',
         'data-body="'+body+'" data-section="'+section+'"')+'</div></article><aside class="card check-panel"><h3>Nhận xét</h3>'+information(step)+'</aside></div></section>';
   }).join('');
@@ -164,19 +295,19 @@ function ideasPage() {
   const seed=living&&session.sheetPreview;
   const preview=seed?'<section class="card"><details><summary><strong>Xem trước Phiếu ý tưởng mới</strong> · Bản em đang sửa vẫn được giữ</summary><p>'+
     (seed.stance==='positive'?'Tích cực':'Tiêu cực')+'</p>'+[1,2].map(n=>'<h3>'+livingTitle(n)+'</h3><p>'+escape(seed[bodyPath(n,'topicSentence')])+
-    '</p><ol>'+[1,2].map(i=>'<li>'+escape(seed[bodyPath(n,'idea'+i)])+'</li>').join('')+'</ol>').join('')+
+    '</p><ol>'+[1,2].filter(i=>seed[bodyPath(n,'idea'+i)]?.trim()).map(i=>'<li>'+escape(seed[bodyPath(n,'idea'+i)])+'</li>').join('')+'</ol>').join('')+
     action('Dùng nội dung phiếu mới','apply-sheet')+'</details></section>':'';
-  shell('Chốt ý hai thân bài','Writing Homework',question+share+preview+(guided()?noteOnLanguage:'')+stance+bodies+comparison);
+  shell('Chốt ý hai thân bài','Writing Homework',question+share+preview+(guided()?noteOnLanguage:'')+stance+bodies+'<div id="q51-progress">'+remaining(session)+'</div>'+comparison);
 }
 
 function vocabulary(body, session) {
   const table = session.vocabulary['body'+body];
-  if (guided()&&table?.status==='failed')return '<p class="notice">Chưa chuẩn bị được từ vựng. Kết quả hai chuỗi đã được giữ.</p>'+
+  if (guided()&&table?.status==='failed')return '<p class="notice">Chưa chuẩn bị được từ vựng. Kết quả đã đạt được giữ nguyên.</p>'+
     action('Thử lại từ vựng','check',false,'data-body="'+body+'" data-section="vocabulary"');
   if (!table || table.status !== 'ready') return '<p class="notice">Đang chuẩn bị từ vựng theo các chuỗi đã duyệt.</p>';
   const columns = ['A','X','B'];
   return '<div class="vocab-wrap"><table class="vocab"><thead><tr><th scope="col">Ý</th>'+columns.map(column=>'<th scope="col">'+column+'</th>').join('')+'</tr></thead><tbody>'
-    + [1,2].map(idea=>'<tr><th scope="row">Ý '+idea+'</th>'+columns.map(column => '<td>'+escape(session.responses[bodyPath(body,column.toLowerCase()+idea)])
+    + (committed(session,body)?[1]:[1,2]).map(idea=>'<tr><th scope="row">Ý '+idea+'</th>'+columns.map(column => '<td>'+escape(session.responses[bodyPath(body,column.toLowerCase()+idea)])
     + '<div class="terms">'+(table.groups[column+idea]||[]).map(item=>'<strong lang="en">'+escape(item.phrase)+'</strong> · '+escape(item.meaningVi)).join('<br>')+'</div></td>').join('')+'</tr>').join('')
     + '</tbody></table></div>';
 }
@@ -184,33 +315,47 @@ function vocabulary(body, session) {
 function outlinePage() {
   const session = outline.session;
   const requiredSteps = ['topic','si1','si2'];
-  const complete = [1,2].every(body=>requiredSteps.every(step=>session.steps[bodyPath(body,step)].status==='passed') && session.vocabulary['body'+body]?.status==='ready');
+  const complete = [1,2].every(body=>withVocab(session,body));
   const bodies = [1,2].map(body=>{
     const steps = requiredSteps.map((key,index)=>{
       const section = bodyPath(body,key);
       const step = session.steps[section];
+      const depth=session.steps[bodyPath(body,'depth')];
+      const options=index===2?choice(session,body):'';
+      if(index===2&&(committed(session,body)||depth?.status==='pending'))return options;
       const locked = index>0 && session.steps[bodyPath(body,requiredSteps[index-1])].status!=='passed';
       const done = step.status === 'passed';
       const readOnly = done || guided()&&step.status==='pending';
       const fields = index===0 ? field(bodyPath(body,'topicSentence'),guided()?'Câu chủ đề (Topic Sentence)':'Topic Sentence',session.responses[bodyPath(body,'topicSentence')],readOnly)
-        : '<p class="notice">'+escape(session.responses[bodyPath(body,'idea'+index)])+'</p><div class="two chain">'
+        : (index===2&&!done&&allowsOne(session,body)&&(!session.responses[bodyPath(body,'idea2')]?.trim()||session.supplementalIdeas?.[body])
+          ?field(bodyPath(body,'idea2'),'Ý 2',session.responses[bodyPath(body,'idea2')],readOnly)
+          :'<p class="notice">'+escape(session.responses[bodyPath(body,'idea'+index)])+'</p>')+'<div class="two chain">'
           + [['a','A · Tình huống / điểm đầu'],['x','X · Cầu nối'],['b','B · Kết quả']].map(([code,label])=>field(bodyPath(body,code+index),label,session.responses[bodyPath(body,code+index)],readOnly)).join('')+'</div>';
       const label = index===0?'Topic Sentence':'Lập luận ý '+index+' · A → X → B';
-      return '<details data-q51-step="'+section+'" class="step '+(done?'done':'')+'" '+(!done&&!locked?'open':'')+'><summary><strong>'+label+'</strong></summary>'
+      return options+'<details id="q51-step-'+body+'-'+key+'" data-q51-step="'+section+'" class="step '+(done?'done':'')+'" '+(!done&&!locked?'open':'')+'><summary><strong>'+label+'</strong></summary>'
         + (locked?'<p class="muted">Hoàn thành bước trước để mở phần này.</p>':fields+information(step)
           + '<div class="actions">'+(done?action('Chỉnh sửa','edit',false,'data-body="'+body+'" data-section="'+section+'"')
           : action(checkLabel(step,index===0?'Check Topic':'Check cả chuỗi'),'check',step.status==='pending','data-body="'+body+'" data-section="'+section+'"'))+'</div>')
         + '</details>';
     }).join('');
     return '<section class="handout-body stack" id="q51-body-'+body+'"><h2>'+livingTitle(body)+'</h2><p>'+escape(session.practice01IdeaSource?.messages?.[body-1])+'</p>'+steps
-      + (requiredSteps.every(step=>session.steps[bodyPath(body,step)].status==='passed')?'<section class="card"><h3>Dàn ý và từ vựng</h3>'+vocabulary(body,session)+'</section>':'')+'</section>';
+      + (approved(session,body)?'<section class="card" id="q51-vocab-'+body+'"><h3>Dàn ý và từ vựng</h3>'+vocabulary(body,session)+'</section>':'')+'</section>';
   }).join('');
-  shell('Chuẩn hóa dàn ý','Handout Writing',question+(guided()?noteOnLanguage:'')+bodies+'<footer class="dock spread" id="q51-dock"><button class="btn" type="button" data-action="save">Lưu bản nháp</button>'
+  shell('Chuẩn hóa dàn ý','Handout Writing',question+(guided()?noteOnLanguage:'')+bodies+'<div id="q51-progress">'+remaining(session)+'</div><footer class="dock spread" id="q51-dock"><button class="btn" type="button" data-action="save">Lưu bản nháp</button>'
     +action('Xác nhận dàn ý và sang viết','homework',!complete)+'</footer>');
 }
 
 function context() {
   return page === 'outline' ? outline : ideas;
+}
+function showOutdated(){
+  conflicted=true;
+  pendingJump=null;
+  rememberDraft();
+  syncDraftProgress();
+  show('Bài đã thay đổi ở nơi khác. Nháp trên thiết bị vẫn được giữ. Em đọc bản mới trước khi tiếp tục.','bad');
+  status.insertAdjacentHTML('beforeend',' '+action('Đọc bản mới','refresh-state'));
+  status.querySelector('button').onclick=()=>window.parent.location.reload();
 }
 function requestState() {
   return {ref:context().session.ref,token:context().token};
@@ -226,12 +371,19 @@ function render() {
   else ideasPage();
   try {
     const stored = JSON.parse(sessionStorage.getItem(draftStorageKey()) || 'null');
+    if(stored&&stored.version!==context().session.version&&Object.keys(stored.fields??{}).length){
+      const detail=document.createElement('details');detail.className='card';
+      detail.innerHTML='<summary>Nháp trên thiết bị khác bản đã lưu · Xem lại</summary>'+
+        Object.entries(stored.fields).map(([key,value])=>'<p><strong>'+escape(document.querySelector('label[for="'+CSS.escape(key)+'"]')?.textContent||'Ghi chú')+'</strong></p><p>'+escape(value)+'</p>').join('');
+      main.append(detail);
+    }
     if (stored?.version === context().session.version) {
       for (const input of main.querySelectorAll('[data-q51]')) {
         if (!input.readOnly && Object.hasOwn(stored.fields,input.dataset.q51)) input.value=stored.fields[input.dataset.q51];
       }
     }
   } catch {}
+  syncDraftProgress();
 }
 function changedFields() {
   const previous = context().session.responses;
@@ -280,6 +432,7 @@ function rememberAndRender() {
 
 function updateCheckedRegions(previous,draft) {
   const next=context().session;
+  const target=page==='outline'&&next.ideaPolicy?.autoOpen?nextTarget(next):null;
   // Render into an inert container so unchanged body cards retain focus and selection.
   const temporary=document.createElement('div');
   renderTarget=temporary;
@@ -289,7 +442,7 @@ function updateCheckedRegions(previous,draft) {
     const prefix='body'+body+'_';
     const projection=session=>[
       Object.entries(session.steps).filter(([key])=>key.startsWith(prefix)),
-      session.vocabulary['body'+body],
+      session.vocabulary['body'+body],session.oneIdeaBodies?.includes(body),session.depthPaused,
     ];
     return JSON.stringify(projection(previous))!==JSON.stringify(projection(next));
   });
@@ -335,11 +488,13 @@ function updateCheckedRegions(previous,draft) {
   if(worksheet.preserveReadingPosition)worksheet.preserveReadingPosition(stableSections,update);
   else update();
   rememberDraft();
+  syncDraftProgress();
+  if(target)requestAnimationFrame(()=>focusTarget(target));
 }
 
 async function resumePendingWork() {
   if (busy || polling || !hasPendingWork(context().session)) return;
-  if(guided()) {
+  if(guided()||context().session.ideaPolicy) {
     polling=true;
     try {
       const end=performance.now()+120000;
@@ -349,6 +504,7 @@ async function resumePendingWork() {
         const current=context().session;
         const updated=(await api(page+'/read',requestState())).session;
         if(busy||current!==context().session||updated.ref!==current.ref||updated.version<current.version)continue;
+        if(updated.version>current.version&&current.ideaPolicy){showOutdated();return;}
         if(JSON.stringify(updated)!==JSON.stringify(current)){
           const draft=changedFields();
           setContext(updated);
@@ -457,31 +613,28 @@ function sourceForOutline() {
   return { ideasRef:ideas.session.ref,ideasVersion:ideas.session.version };
 }
 main.addEventListener('input', e => {
-  if (e.target.matches('[data-q51]')) rememberDraft();
+  if (e.target.matches('[data-q51]')){rememberDraft();syncDraftProgress();}
 });
 main.addEventListener('click', async e => {
   const control=e.target.closest('[data-action]');
   if (!control) return;
   const name=control.dataset.action;
   if(name==='focus-field'){
-    const target=document.getElementById(control.dataset.field);
-    if(target){
-      const details=target.closest('details');
-      if(details)details.open=true;
-      target.focus();
-    }
+    focusTarget(control.dataset.field);
     return;
   }
   if(living&&name==='replace-link'){
     shareEpoch++;busy=false;showShare('Dán đường dẫn Share mới rồi nhấn Kiểm tra link.',false);
     document.getElementById('share-link').select();return;
   }
-  if(busy)return;
+  if(busy||control.disabled)return;
+  if(conflicted){showOutdated();return;}
+  if(main.querySelector('[data-active-edit]')){show('Em lưu hoặc hủy phần đang chỉnh trước khi tiếp tục.','bad');return;}
   if(living&&name==='apply-sheet'&&ideas.session.sheetPreview){
     for(const [key,value] of Object.entries(ideas.session.sheetPreview)){
       const field=document.getElementById(key);if(field)field.value=value;
     }
-    rememberDraft();show('Đã điền phiếu mới vào bản nháp. Em kiểm tra rồi lưu hoặc Check từng thân.');return;
+    rememberDraft();syncDraftProgress();show('Đã điền phiếu mới vào bản nháp. Em kiểm tra rồi lưu hoặc Check từng thân.');return;
   }
   if (name==='check-share') {
     busy=true;
@@ -496,16 +649,30 @@ main.addEventListener('click', async e => {
     let done=true;
     if (name === 'save') {
       await save();
+    } else if (name === 'use-two'){
+      const previous=context().session,bodyIndex=Number(control.dataset.body);
+      if(page!=='outline'||!committed(previous,bodyIndex))return;
+      const result=await sendWithReceipt('outline/edit',{...requestState(),action:'useTwo',
+        bodyIndex,baseVersion:previous.version,requestId:crypto.randomUUID()});
+      const draft=changedFields();
+      setContext(result.session);
+      updateCheckedRegions(previous,draft);
+      focusTarget('q51-step-'+bodyIndex+'-si2');
+      show('Đã mở lại Ý 2. Em tiếp tục từ bản nháp.');
+      return;
     } else if (name === 'check') {
       const bodyIndex=Number(control.dataset.body);
       const {section}=control.dataset;
-      if (page === 'outline' && section.endsWith('_si2')) {
+      const policy=context().session.ideaPolicy,depth=section.endsWith('_depth');
+      if(depth&&(!policy?.depth?.includes(bodyIndex)||context().session.steps[section]?.status==='pending'))return;
+      if (page === 'outline' && section.endsWith('_si2')&&!policy?.autoOpen) {
         const opened=await api('outline/second-idea',{...requestState(),bodyIndex});
         setContext(opened.session);
       }
-      if(guided()&&bodyIndex&&section!=='vocabulary'){
-        const fields=page==='ideas'?['topicSentence','idea1','idea2']:section.endsWith('_topic')?['topicSentence']:
-          ['a','x','b'].map(key=>key+section.at(-1));
+      if((guided()||policy)&&bodyIndex&&section!=='vocabulary'&&!depth){
+        const fields=page==='ideas'?['topicSentence','idea1',...(allowsOne(context().session,bodyIndex)?[]:['idea2'])]:
+          section.endsWith('_topic')?['topicSentence']:
+          [...(section.endsWith('_si2')?['idea2']:[]),...['a','x','b'].map(key=>key+section.at(-1))];
         const empty=fields.map(key=>document.getElementById(bodyPath(bodyIndex,key))).find(input=>input&&
           /^(?:[ .…_–—-]*|để sau)$/i.test(input.value.trim()));
         if(empty){
@@ -515,11 +682,14 @@ main.addEventListener('click', async e => {
         }
       }
       if(bodyIndex&&section!=='vocabulary')await save(bodyIndex);
+      const previous=context().session;
+      if(policy?.autoOpen&&section.endsWith('_si1'))rememberFirst(previous,bodyIndex);
       const request=await sendWithReceipt(page+'/check',{...requestState(),section,bodyIndex,requestId:crypto.randomUUID(),baseVersion:context().session.version});
+      const draft=changedFields();
       setContext(request.session);
-      if(guided()){
-        rememberAndRender();
-        show('Đã nhận · AI đang kiểm tra.');
+      if(guided()||policy){
+        updateCheckedRegions(previous,draft);
+        show(depth?(request.session.steps[section]?.status==='pending'?'Đang kiểm tra độ sâu của Ý 1…':'Đã cập nhật.'):'Đã nhận · AI đang kiểm tra.');
         setTimeout(()=>void resumePendingWork(),0);
         return;
       }
@@ -538,14 +708,24 @@ main.addEventListener('click', async e => {
       const apply=document.createElement('button');
       apply.className='btn primary';
       apply.type='button';
+      apply.dataset.activeEdit='true';
       apply.textContent='Lưu thay đổi';
+      const cancel=document.createElement('button');
+      cancel.type='button';cancel.className='btn';cancel.textContent='Hủy';
+      cancel.onclick=()=>{
+        if(busy)return;
+        for(const el of block.querySelectorAll('textarea'))el.value=context().session.responses[el.dataset.q51];
+        rememberAndRender();show('');
+      };
       apply.onclick=async()=>{
+        if(busy||conflicted)return;
+        busy=true;apply.disabled=true;
         const current=context().session;
         let session=current;
         try {
           for (const input of block.querySelectorAll('textarea')) {
             if (input.value===session.responses[input.dataset.q51]) continue;
-            const saved=await api('outline/edit',{...requestState(),field:input.dataset.q51,value:input.value,
+            const saved=await sendWithReceipt('outline/edit',{...requestState(),field:input.dataset.q51,value:input.value,
               bodyIndex:Number(control.dataset.body),requestId:crypto.randomUUID(),baseVersion:session.version});
             session=saved.session;
             setContext(session);
@@ -553,9 +733,10 @@ main.addEventListener('click', async e => {
           rememberDraft();
           render();
           show(living?'Đã lưu thay đổi. Em Check lại phần đã sửa rồi xác nhận dàn ý để cập nhật bài viết. Bản nháp vẫn được giữ.':'Đã lưu. Hãy Check lại phần vừa đổi.');
-        } catch(error) { show(error.message,'bad'); }
+        } catch(error) { if(error.status===409)showOutdated();else show(error.message,'bad'); }
+        finally{busy=false;apply.disabled=false;}
       };
-      control.replaceWith(apply);
+      control.replaceWith(apply,cancel);
       first.focus();
       show('');
       return;
@@ -566,6 +747,9 @@ main.addEventListener('click', async e => {
       worksheet.navigate('outline');
       return;
     } else if (name === 'homework') {
+      if(conflicted||Object.keys(changedFields()).length||![1,2].every(n=>withVocab(context().session,n))){
+        show('Em lưu thay đổi và hoàn thiện dàn ý trước khi sang viết.','bad');return;
+      }
       const value=await api('homework/open',{...sourceForOutline(),outlineRef:outline.session.ref,outlineVersion:outline.session.version});
       worksheet.openHomework(value.href);
       return;
@@ -574,9 +758,14 @@ main.addEventListener('click', async e => {
     else render();
     show(done?'Đã cập nhật.':stillChecking);
   } catch (error) {
-    show(error.message,'bad');
+    pendingJump=null;
+    if(error.status===409&&context().session.ideaPolicy&&['VERSION_CONFLICT','PRACTICE01_IDEAS_CHANGED','PRACTICE01_OUTLINE_CHANGED','PRACTICE_OUTLINE_STALE'].includes(error.code))showOutdated();
+    else if(error.code==='DEPTH_PAUSED')show('Tạm dừng Check độ sâu. Em có thể tiếp tục làm Ý 2.','bad');
+    else if(error.code==='IDEAS_REPEATED')show('Ý 2 cần có đóng góp khác Ý 1. Em hãy kiểm tra lại.','bad');
+    else show(error.message,'bad');
   } finally {
     control.disabled=false;
+    syncDraftProgress();
     busy=false;
   }
 });

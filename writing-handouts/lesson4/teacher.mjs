@@ -61,6 +61,8 @@ function render(outline){
     const panel=element('section','');panel.className='panel';
     const fields=element('dl','');
     for(const [key,label] of Object.entries(labels)){
+      if(key==='idea2'&&!body.fields[key]?.trim()&&
+         (lesson6&&(body.body===1||outline.completed)||fashion&&body.body===2))continue;
       fields.append(element('dt',label),element('dd',body.fields[key]||'Chưa có nội dung.'));
     }
     panel.append(element('h3','Thân bài '+body.body),

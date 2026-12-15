@@ -15,7 +15,10 @@ export function createClient(base,fetcher=fetch){
     if(response.status===304)return {notModified:true};
     value=await response.json();break;
    }
-   catch(error){if(attempt===1)throw error;}
+   catch(error){
+    // The depth chooser reads the saved state before offering a retry.
+    if(attempt===1||/^body[12]_depth$/.test(body?.section)||body?.action==='useTwo')throw error;
+   }
   }
   if(!response.ok||value.ok!==true)throw Object.assign(new Error(value.error||'TECHNICAL_FAILURE'),{status:response.status});
   const responseTag=response.headers?.get('ETag');
