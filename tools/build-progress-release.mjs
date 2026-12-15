@@ -76,6 +76,60 @@ if(!requiredRuntime.every(file=>included.has(file)))throw Error('Missing release
 const version=hash(Buffer.concat([Buffer.from((await readFile(fileURLToPath(import.meta.url),'utf8')).replaceAll('\r\n','\n')),...files.flatMap(f=>[Buffer.from(f+'\0'),source.get(f)])])).slice(0,16);
 const base='/izone-ai-team-pages/progress-log/releases/'+version+'/';
 const output=path.join(repo,'progress-log/releases',version),assets=[];
+// Only package the ordered local styles already declared by each immutable entry.
+// Leave the shared sources, preview and shell redirect unchanged. Fail closed for
+// unknown imports so a build never silently drops a stylesheet or font.
+function entryStyles(file,ancestors=[]){
+ if(ancestors.includes(file)||!included.has(file)||!file.endsWith('.css'))throw Error('Invalid style dependency '+file);
+ const local=spec=>path.posix.normalize(path.posix.join(path.posix.dirname(file),spec));
+ const css=source.get(file).toString().replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gu,(value,quote,spec)=>{
+  if(/^(?:data:|#|https?:|\/)/u.test(spec)||spec.endsWith('.css'))return value;
+  const asset=local(spec);
+  if(!included.has(asset))throw Error('Missing style asset '+asset);
+  return 'url("'+base+asset+'")';
+ }).replace(/@import\s+url\(['"]([^'"]+\.css)['"]\)\s*;/gu,(_,spec)=>entryStyles(local(spec),[...ancestors,file]));
+ if(/@(?:import|charset|namespace)\b/iu.test(css))throw Error('Unsupported style rule in '+file);
+ return css+'\n';
+}
+const compiledStyles=new Set();
+function combineEntryStyles(file){
+ const sheet=/<link rel="stylesheet" href="([^"]+)">/gu;
+ const html=source.get(file).toString();
+ if(/<style[\s>]/iu.test(html))throw Error('Inline style order needs review '+file);
+ const links=[...html.matchAll(sheet)];
+ const tags=links.map(row=>row[0]);
+ for(let start=0;start<links.length;){
+  // The worksheet also attaches these links at runtime to preserve presentation order.
+  // Keep both URLs so a second attachment can reuse the browser cache.
+  // The journey and both worksheet entries share the same base and reference styles.
+  // Keep their URLs reusable across navigation even though journey.css sits between them.
+  const classroom=/^progress-log\/(?:journey|index|thuy)\.html$/u.test(file);
+  const pathAt=i=>links[i][1].split('?')[0];
+  const single=i=>classroom&&pathAt(i)==='styles.css';
+  const retained=i=>(classroom&&/^(?:\.\.\/shared\/teacher-entry|reference-components)\.css$/u.test(pathAt(i)))||
+    (file==='progress-log/thuy.html'&&/^(?:thuy-live\/styles|student-session-dashboard)\.css$/u.test(pathAt(i)));
+  if(retained(start)){start++;continue;}
+  let end=start+1;
+  if(!single(start))while(end<links.length&&!retained(end)&&!single(end))end++;
+  if(single(start)||end-start>1){
+   const sources=links.slice(start,end).map(([,spec])=>path.posix.normalize(path.posix.join(path.posix.dirname(file),spec.split('?')[0])));
+   const bytes=Buffer.from(sources.map(item=>entryStyles(item)).join('\n').trimEnd()+'\n');
+   const target='progress-log/entry-'+hash(bytes).slice(0,16)+'.css';
+   if(!compiledStyles.has(target)){
+    if(source.has(target))throw Error('Unexpected generated style '+target);
+    compiledStyles.add(target);
+    source.set(target,bytes);
+    files.push(target);
+   }
+   tags[start]='<link rel="stylesheet" href="'+path.posix.basename(target)+'">';
+   tags.fill('',start+1,end);
+  }
+  start=end;
+ }
+ let index=0;
+ source.set(file,Buffer.from(html.replace(sheet,()=>tags[index++]).replace(/^[ \t]+$/gm,'')));
+}
+for(const entry of worksheetEntries)combineEntryStyles('progress-log/'+entry);
 function modulePreloads(entry){
  const appModules=new Set();
  function collectAppImports(file){
@@ -121,18 +175,20 @@ for(const file of files){
   });
   if(entries.some(entry=>file==='progress-log/'+entry)){
    const runtime=`<script src="${base}progress-log/release-runtime.js"></script>`;
-   if(/progress-log\/(?:index|thuy|journey)\.html$/.test(file)){
-    if(!html.includes("script-src 'self';"))throw Error('Worksheet CSP is missing its script policy');
-    html=html.replace(/^[ \t]*<script\s+src="[^"]+\/progress-log\/config\.js"><\/script>\r?\n/m,'')
-      .replace("script-src 'self';",`script-src 'self' 'sha256-${openingHash}';`)
-      .replace('</title>',`</title><script data-release-source="${base}progress-log/release-runtime.js">${openingScript}</script>`);
+   if(worksheetEntries.has(path.posix.basename(file))){
+    const teacher=/teacher(?:-thuy)?\.html$/u.test(file);
+    const policy=teacher?"script-src 'self' https://accounts.google.com;":"script-src 'self';";
+    const external=/^[ \t]*<script\s+src="[^"]+\/progress-log\/config\.js"><\/script>\r?\n/m;
+    if(!html.includes(policy)||!external.test(html))throw Error('Missing entry configuration or CSP '+file);
+    // Bind the exact config and runtime as a single hashed block before loading any view modules.
+    // Keep the independent shared sign-in script and its existing Google policy unchanged.
+    html=html.replace(external,'')
+      .replace(policy,policy.replace("'self'","'self' 'sha256-"+openingHash+"'"))
+      .replace('</title>',()=>'</title><script data-release-source="'+base+'progress-log/release-runtime.js">'+openingScript+'</script>');
     const journey=file.endsWith('/journey.html');
-    html=html.replace('</head>',(journey?journeyPreloads:preloads)+'</head>');
+    html=html.replace('</head>',(teacher?teacherPreloads:journey?journeyPreloads:preloads)+'</head>');
     if(journey)html=html.replace('</body>',nextWorksheet+'</body>');
-   }else{
-     const modules=/teacher(?:-thuy)?\.html$/u.test(file)?teacherPreloads:'';
-     html=html.replace('</head>',modules+runtime+'</head>');
-   }
+   }else html=html.replace('</head>',runtime+'</head>');
    html=html.replace('</head>',`<script type="module" src="${base}progress-log/release-updater.js"></script></head>`);
   }
   bytes=Buffer.from(html);

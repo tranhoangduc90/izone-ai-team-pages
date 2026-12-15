@@ -3,9 +3,9 @@ function responseError(message,{code,status,httpStatus,retryable=false,cause,iss
   return Object.assign(new Error(message,{cause}),{code,status,httpStatus,retryable,issues});
 }
 
-export async function readLearningResponse(response,{signal}={}){
+export async function readLearningResponse(response,{signal,call}={}){
   let payload;
-  try{payload=await response.json();}
+  try{payload=await (call?call.json(response):response.json());}
   catch(cause){
     if(signal?.aborted){
       const timedOut=signal.reason?.name==='TimeoutError';

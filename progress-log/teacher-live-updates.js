@@ -50,7 +50,7 @@ export function createTeacherLiveUpdates({read,apply,url,onState=()=>{},onAccess
       }
     }
   }
-  function schedule(force=false){forceQueued||=force;if(debounce||stopped||failures&&Date.now()<retryAt&&!forceQueued)return;debounce=setTimeout(()=>{debounce=null;const forced=forceQueued;forceQueued=false;void refresh({force:forced});},250);}
+  function schedule(force=false){forceQueued||=force;if(debounce||stopped||failures&&Date.now()<retryAt&&!forceQueued)return;debounce=setTimeout(()=>{debounce=null;const forced=forceQueued;forceQueued=false;void refresh({force:forced,reason:'background'});},250);}
   function connect(){
     if(stopped||!active()||!EventSourceClass||source)return;
     const version=epoch,id=context,stream=new EventSourceClass(url(id),{withCredentials:true});source=stream;
@@ -90,7 +90,7 @@ export function createTeacherLiveUpdates({read,apply,url,onState=()=>{},onAccess
       if(!source&&!reconnect)connect();
       if(failures){if(now>=retryAt&&!running)void refresh({force:needsFull});return;}
       const period=fallbackMs*Math.min(8,2**failures);
-      if(!streamOpen&&now-lastRead>=period&&now-lastRepair>=period){lastRepair=now;void refresh();}
+      if(!streamOpen&&now-lastRead>=period&&now-lastRepair>=period){lastRepair=now;void refresh({reason:'background'});}
       else if(streamOpen&&now-lastRepair>=repairMs){lastRepair=now;void refresh({force:true,reason:'background'});}
     },1000+Math.random()*250);
     return initial;

@@ -11,7 +11,6 @@ const app = read('progress-log/app.js');
 const styles = read('progress-log/styles.css');
 const teacher = read('progress-log/teacher.js');
 const studentHtml = read('progress-log/index.html');
-const teacherHtml = read('progress-log/teacher.html');
 
 test('renderer có chuỗi lập luận với ô điền nằm giữa hai mắt xích', () => {
   assert.match(app, /reasoning_chain_completion/);
@@ -46,18 +45,37 @@ test('giao diện mới có responsive mobile và không thêm khối Việc ti�
 test('mỗi cửa vào dùng JavaScript và CSS cùng gói bất biến với manifest', () => {
   const {version,assets}=JSON.parse(read('progress-log/release.json'));
   assert.match(version,/^[a-f0-9]{16}$/);
-  const release=`progress-log/releases/${version}/progress-log`;
-  const prefix=`/izone-ai-team-pages/${release}`;
-  for(const [entry,html,script] of [['index.html',studentHtml,'app.js'],['teacher.html',teacherHtml,'teacher.js']]){
-    assert.ok(html.includes(`data-fallback="${version}"`));
-    const immutable=read(`${release}/${entry}`);
-    for(const asset of [script,'styles.css']){
-      assert.ok(immutable.includes(`${prefix}/${asset}`));
-      const listed=assets.find(row=>row.path===`${prefix}/${asset}`);
-      assert.ok(listed,`${entry} phải dùng asset đã đăng ký`);
-      const bytes=fs.readFileSync(path.join(root,release,asset));
-      assert.equal(bytes.length,listed.bytes);
-      assert.equal(createHash('sha256').update(bytes).digest('hex'),listed.sha256);
-    }
+  const prefix='/izone-ai-team-pages/progress-log/releases/'+version+'/';
+  function checked(url){
+    assert.ok(url.startsWith(prefix), url);
+    const file=url.slice(prefix.length);
+    assert.match(file,/^(?:[\w-]+\/)+[\w.-]+\.(?:html|js|css)$/u);
+    const rows=assets.filter(row=>row.path===url);
+    assert.equal(rows.length,1,url);
+    const bytes=fs.readFileSync(path.join(root,'progress-log/releases',version,file));
+    assert.equal(bytes.length,rows[0].bytes,url);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),rows[0].sha256,url);
+    const bundle=file.match(/^progress-log\/entry-([a-f0-9]{16})\.css$/u);
+    if(bundle)assert.equal(bundle[1],rows[0].sha256.slice(0,16),url);
+    return bytes.toString();
+  }
+  const core=checked(prefix+'progress-log/styles.css');
+  assert.equal(core,styles);
+  const keywords=checked(prefix+'progress-log/thuy-live/keyword-selection.css');
+  const combined=core.replace("@import url('./thuy-live/keyword-selection.css');",keywords+'\n').trimEnd();
+  assert.ok(combined.includes(keywords.trimEnd()));
+  for(const [entry,script] of [
+    ['index','app'],['thuy','app'],['teacher','teacher'],['teacher-thuy','teacher'],
+    ['journey','journey'],['student','student-portal']
+  ]){
+    const file='progress-log/'+entry+'.html';
+    assert.ok(read(file).includes('data-fallback="'+version+'"'),file);
+    const html=checked(prefix+file);
+    const scripts=[...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/giu)].map(m=>m[1]);
+    assert.ok(scripts.includes(prefix+'progress-log/'+script+'.js'),entry);
+    scripts.forEach(checked);
+    const sheets=[...html.matchAll(/<link\b(?=[^>]*\brel=["']stylesheet["'])[^>]*\bhref=["']([^"']+)["']/giu)].map(m=>m[1]);
+    const css=sheets.map(checked);
+    assert.ok(css.some(text=>text===core||text.includes(combined)),entry+' thiếu CSS dùng chung');
   }
 });
