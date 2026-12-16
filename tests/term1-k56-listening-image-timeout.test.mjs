@@ -110,19 +110,20 @@ for (const [name, route] of routes) {
   test(name + ' caches the released verifier and its matching entry', async () => {
     const { index, bootstrap, source, modulePath } = await loadEntry(route);
     const workerName = name === 'CBT demo'
-      ? 'offline-worker-listening-images-v2.js'
+      ? 'offline-worker-preview-recovery-v1.js'
       : source.match(/['"]\.\/(offline-worker-[^'"]+\.js)['"]/)[1];
     const worker = await readFile(new URL(workerName, route), 'utf8');
     const manifestName = worker.match(/['"]\.\/(offline-assets-[^'"]+\.mjs)['"]/)[1];
     const { ASSETS, ASSET_HASHES, ASSET_BUILD_ID } = await import(new URL(manifestName, route));
     const base = name === 'CBT demo' ? cbt : route;
     const verifier = new URL(modulePath, bootstrap).href;
-    assert.equal(await readFile(new URL('index-listening-images-v2.html', route), 'utf8'), index);
+    const pinned = name === 'Listening fallback' ? 'index-listening-images-v2.html' : 'index-preview-recovery-v1.html';
+    assert.equal(await readFile(new URL(pinned, route), 'utf8'), index);
     assert.ok(ASSETS.some(file => new URL(file, base).href === verifier));
     assert.deepEqual(ASSETS, Object.keys(ASSET_HASHES));
     const sha256 = value => createHash('sha256').update(value).digest('hex');
     for (const asset of ASSETS) {
-      if (name === 'Listening fallback' || /listening-images-v2|listening-preparation-v2/.test(asset)) {
+      if (name === 'Listening fallback' || /listening-images-v2|listening-preparation-v2|preview-recovery-v1/.test(asset)) {
         assert.equal(sha256(await readFile(new URL(asset, base))), ASSET_HASHES[asset], asset);
       }
     }
