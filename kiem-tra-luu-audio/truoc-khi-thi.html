@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src blob:; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Kiểm tra trước khi thi · IZONE</title>
+<link rel="icon" type="image/svg+xml" href="../shared/izone-favicon.svg">
+<style>
+@font-face{font-family:Source;src:url('../term-tests/k56-design/assets/SourceSans3-Variable.woff2');font-display:swap}
+*{box-sizing:border-box}body{margin:auto;max-width:720px;padding:6vh 16px;background:#f5f6f8;color:#1f2937;font:18px/1.48 Source,system-ui,sans-serif}
+header{color:#174265;font-weight:700;letter-spacing:.1em;font-size:15px;margin-bottom:16px}
+header b{color:#be2337;border-right:1px solid #d0d6dd;padding-right:14px;margin-right:10px}
+main{border:1px solid #dce1e7;border-radius:16px;padding:clamp(18px,4vw,36px);background:white;box-shadow:0 8px 28px #152b4e07}
+h1{font-size:clamp(26px,5vw,34px);line-height:1.15;color:#174265;margin:0 0 12px}
+p{margin:12px 0}.tip{background:#eff5fa;padding:14px 16px;border-radius:10px;color:#174265}
+button{border:0;border-radius:10px;background:#152b4e;padding:14px;color:white;font:700 18px Source,system-ui;width:100%;cursor:pointer}
+button:disabled{opacity:.65}small,summary{color:#475569;font-size:16px}summary{cursor:pointer;margin-top:15px}
+progress{width:100%;accent-color:#176246}strong{color:#156046}.warn{color:#9a3914}
+li{padding:6px 0;border-bottom:1px solid #e4eaf0}ol{font-size:16px;padding-left:22px}
+code{display:block;letter-spacing:2px;color:#174265;font-size:24px;font-weight:700}
+</style>
+<header><b>IZONE</b> HỖ TRỢ LISTENING</header>
+<main>
+<h1>Kiểm tra trước khi thi Listening</h1>
+<p class="tip">Chỉ kiểm khi chưa bắt đầu thi hoặc đã nộp xong. Nếu đang làm bài, giữ nguyên tab thi và báo giám thị.</p>
+<p>Trang tạo MP3 im lặng 28,2 MB, lưu rồi mở lại như Term Test 1 khóa 56. Bạn sẽ không nghe thấy tiếng. Bài kiểm tra này chỉ đo khả năng lưu và phát, không kiểm tra loa.</p>
+<p><small>Không mở lượt thi, không đọc bài làm. Kết quả chỉ hiện trên máy này. Bạn có thể chụp màn hình gửi người hỗ trợ.</small></p>
+<button id="check">Kiểm tra lưu và mở lại</button>
+<ol id="steps"></ol>
+<button hidden id="play">Kiểm tra phát MP3 im lặng</button>
+<p id="result" role="status"></p>
+<a href="./">Kiểm tra dung lượng và gửi báo cáo lưu trữ riêng</a>
+</main>
+<script>
+'use strict';
+const check=document.querySelector('#check'), play=document.querySelector('#play');
+const steps=document.querySelector('#steps'), result=document.querySelector('#result');
+const info=text=>{const row=document.createElement('li');row.textContent=text;steps.append(row)};
+let url, player, deadline;
+function release(){
+ clearTimeout(deadline);
+ if(player){player.pause();player.removeAttribute('src');player.load();player.remove();player=null}
+ if(url){URL.revokeObjectURL(url);url=null}
+}
+addEventListener('pagehide',release);
+addEventListener('pageshow',e=>{if(e.persisted){play.hidden=true;check.disabled=false;result.textContent='Hãy kiểm tra lại.'}});
+function bounded(p){
+ let timer;
+ return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new DOMException('Timeout','TimeoutError')),15000)})]).finally(()=>clearTimeout(timer))
+}
+function open(key){
+ return new Promise((resolve,reject)=>{
+  const r=indexedDB.open(key,1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('records');
+  r.onerror=()=>reject(r.error);
+  r.onsuccess=()=>{r.result.onversionchange=()=>r.result.close();resolve(r.result)};
+ })
+}
+check.onclick=async()=>{
+ release();check.disabled=true;play.hidden=true;steps.replaceChildren();
+ let db,key,phase='Mở công cụ';
+ result.textContent='Đang kiểm tra…';
+ try{
+  const [{ExamStore},{protectAudioStore}]=await bounded(Promise.all([
+   import('../term-tests/term-test-1-k56-computer-based/runtime-preview-recovery-v3.mjs'),
+   import('../term-tests/shared/preview-recovery-v3.mjs')
+  ]));
+  key='izone-listening-probe-'+crypto.randomUUID();
+  phase='Mở kho thử';db=await bounded(open(key));
+  const store=protectAudioStore(new ExamStore({local:null,idb:null}));
+  store.db=db;
+  // MPEG-1 Layer III, 128 kbit/s at 48 kHz. Zero side information gives silence.
+  const data=new Uint8Array(384*76978);
+  for(let i=0;i<data.length;i+=384)data.set([255,251,148,0],i);
+  const blob=new Blob([data],{type:'audio/mpeg'});
+  phase='Ghi MP3';await bounded(store.put('probe:audio',{blob}));
+  info('Đã lưu 28,2 MB'+(store.previewStorageReason?' qua bộ đệm nhị phân':''));
+  phase='Mở lại kho';db.close();db=await bounded(open(key));store.db=db;
+  phase='Đọc và đối chiếu';const saved=await bounded(store.get('probe:audio'));
+  const hash=async b=>new Uint8Array(await crypto.subtle.digest('SHA-256',b)).join(',');
+  if(!saved?.blob||saved.blob.size!==blob.size||await hash(await saved.blob.arrayBuffer())!==await hash(data))throw new DOMException('Mismatch','DataError');
+  info('Đọc lại đúng toàn bộ dữ liệu');
+  // Keep a copy in memory before removing the temporary database.
+  url=URL.createObjectURL(new Blob([await saved.blob.arrayBuffer()],{type:'audio/mpeg'}));
+  play.hidden=false;result.textContent='Bấm kiểm tra phát để thử trình phát trên máy này.';
+ }catch(e){
+  info(phase+' · '+e.name);result.textContent='Chưa kiểm tra được. Báo giám thị trước khi vào thi. Không xóa dữ liệu trình duyệt.';check.disabled=false;
+ }finally{
+  db?.close();
+  if(key)try{indexedDB.deleteDatabase(key)}catch{info('Không dọn được kho thử')}
+ }
+};
+play.onclick=()=>{
+ play.hidden=true;
+ const a=player=document.createElement('audio');a.muted=true;a.hidden=true;
+ document.body.append(a);result.textContent='Đang thử phát…';
+ function finish(ok,detail){
+  if(player!==a)return;
+  info(detail);release();check.disabled=false;
+  result.textContent=ok?'Đạt kiểm tra lưu, mở lại và phát MP3 im lặng. Hãy kiểm tra thêm loa ở bước nghe thử của bài thi.':'Máy đọc đúng tệp nhưng chưa phát được. Báo giám thị trước khi bắt đầu thi. Hãy thử lại trên trình duyệt hoặc máy khác khi chưa vào thi.';
+ }
+ a.onerror=()=>finish(false,'Lỗi phát MP3 · '+(a.error?.code||'MediaError'));
+ a.ontimeupdate=()=>{if(a.currentTime>=0.25)finish(true,'Vị trí phát đã tiến trên 0,25 giây')};
+ deadline=setTimeout(()=>finish(false,'Không thấy vị trí phát tiến trong 10 giây'),10000);
+ a.src=url+'#t=0,30';a.play().catch(e=>finish(false,'Lệnh phát · '+e.name));
+};
+</script></html>
