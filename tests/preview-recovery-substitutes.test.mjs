@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {playSample,cancelSample,retrySample,requestShellActivation} from '../term-tests/shared/sample-play-preview-recovery-v1.mjs';
-import {startOfficialAudio} from '../term-tests/shared/preview-recovery-v1.mjs';
+import {playSample,cancelSample,retrySample,requestShellActivation} from '../term-tests/shared/sample-play-preview-recovery-v3.mjs';
+import {startOfficialAudio} from '../term-tests/shared/preview-recovery-v3.mjs';
 
 const root=new URL('../term-tests/',import.meta.url);
 const slugs=["substitute-test-1-k56-computer-based","substitute-test-2-k56-computer-based","substitute-test-1-k67-computer-based","substitute-test-2-k67-computer-based","ic2311-listening-retake-substitute1-k56","k67-term1-listening-makeup-substitute1","substitute-test-2-k56-listening-makeup","substitute-test-2-k67-listening-makeup","term-test-1-k56-listening-fallback","mock-test-k56"];
@@ -87,13 +87,13 @@ test('cancelled registrations never activate the previous controller',()=>{
 });
 for(const [i,slug] of slugs.entries())test('pinned sample and unchanged access scope for '+slug,async()=>{
  const d=slug+'/', index=await source(d+'index.html');
- assert.match(index,/preview-recovery-v1/);
- const guard='../shared/sample-play-preview-recovery-v1.mjs';
+ assert.match(index,/preview-recovery-v3/);
+ const guard='../shared/sample-play-preview-recovery-v3.mjs';
  if(i<4){
-   const sw=await source(d+'offline-sw-preview-recovery-v1.js');
+   const sw=await source(d+'offline-sw-preview-recovery-v3.js');
    const hashes=JSON.parse(sw.match(/const PINNED_ASSETS=(.*?);\n/)[1]);
    for(const [path,expected] of Object.entries(hashes)){
-     const file=path==='./'?'index-preview-recovery-v1.html':path;
+     const file=path==='./'?'index-preview-recovery-v3.html':path;
      assert.equal(sha(await bytes(d+file)),expected,path);
    }
    assert.ok(hashes[guard]);assert.equal(sha(index),hashes['./']);
@@ -111,7 +111,7 @@ for(const [i,slug] of slugs.entries())test('pinned sample and unchanged access s
    assert.match(sw,/client\.id!==event\.source\.id/);
  }else if(i<8){
    const demo=i<6;
-   const data=JSON.parse(await source(d+(demo?'demo-':'')+'asset-manifest-preview-recovery-v1.json'));
+   const data=JSON.parse(await source(d+(demo?'demo-':'')+'asset-manifest-preview-recovery-v3.json'));
    assert.notEqual(data.build,data.previousBuild);
    assert.ok(data.assets.some(x=>x.path===guard));
    for(const item of data.assets){
@@ -119,19 +119,31 @@ for(const [i,slug] of slugs.entries())test('pinned sample and unchanged access s
      assert.equal(sha(await bytes(d+file)),item.sha256,item.path);
    }
    if(demo){
-     const code=await source(d+'app-journey-preview-recovery-v1.mjs');
+     const code=await source(d+'app-journey-preview-recovery-v3.mjs');
      assert.match(code,/await confirmAssignmentStart\(\)/);
      assert.match(code,/if\(busy\|\|!prepared\|\|!trialPassed\)return/);
    }else{
-     const code=await source('substitute-skill-shared/listening-controller-preview-recovery-v1.mjs');
+     const code=await source('substitute-skill-shared/listening-controller-preview-recovery-v3.mjs');
      assert.match(code,/!ownerHeld/);assert.match(code,/await api\('start'/);
    }
  }else if(i===8){
-   const code=await source('term-test-1-k56-reading-fallback/bootstrap-listening-skill-preview-recovery-v1.mjs');
+   const code=await source('term-test-1-k56-reading-fallback/bootstrap-listening-skill-preview-recovery-v3.mjs');
    assert.match(code,/response\.grantId !== runtime\.grantId/);assert.match(code,/await playSample\(preview/);
  }else{
-   const code=await source(d+'app-preview-recovery-v1.mjs');
+   const code=await source(d+'app-preview-recovery-v3.mjs');
    assert.match(code,/requireMovement:true/);assert.match(code,/if\(!current\(\)\|\|audio\.paused\|\|audio\.currentTime<=0\)return false/);
    assert.ok(code.indexOf('await startOfficialAudio(')<code.indexOf('await beginListeningClock()'));
  }
+});
+
+for(const at of [5,9]) test('make-up sample gives one retry five seconds after last progress at '+at+'s',async t=>{
+ const {a,opts,advance,errors}=fixture(t);
+ assert.equal(await playSample(a,opts),true);
+ for(let n=1;n<=at;n++){
+  advance(975); a.currentTime=n; a.dispatchEvent(new Event('timeupdate'));
+ }
+ advance(4999); a.dispatchEvent(new Event('timeupdate'));
+ assert.deepEqual(errors,[]);
+ advance(1); assert.deepEqual(errors,['play_stalled']);
+ advance(5000); assert.deepEqual(errors,['play_stalled']);
 });

@@ -130,30 +130,32 @@ test('shows the remaining prerequisite when playback is confirmed before exam pr
   assert.equal(f.seconds(), undefined);
 });
 
+// Keep the historical suite names for comparison. The live worker and shell
+// are release-specific and retain the earlier dependency graph.
+const release = 'preview-recovery-v3';
 const targets = [
-  ['term-test-1-k56-computer-based', 'student-cache-v1', 'verified', '-confirmed-departure-v1'],
-  ['term-test-2-k56-computer-based', 'student-cache-v2', 'verified', '-confirmed-departure-v2'],
-  ['term-test-1-computer-based', 'student-cache-v2', 'verified', '-confirmed-departure-v1'],
-  ['term-test-2-computer-based', 'student-cache-v2', 'verified', '-confirmed-departure-v1'],
-  ['term-test-1-k56-computer-based', 'demo-journal-v1', 'verified', '-confirmed-departure-v1'],
-  ['term-test-2-k56-computer-based', 'demo-journal-v1', 'verified', '-confirmed-departure-v2'],
-  ['mini-test-k56-computer-based', 'mini-student-cache-v2', 'verified', '-confirmed-departure-v1'],
-  ['mini-test-lesson-5-computer-based', 'mini-student-cache-v3', 'verified', '-confirmed-departure-v1']
+  ['term-test-1-k56-computer-based', 'student-cache-v1'],
+  ['term-test-2-k56-computer-based', 'student-cache-v2'],
+  ['term-test-1-computer-based', 'student-cache-v2'],
+  ['term-test-2-computer-based', 'student-cache-v2'],
+  ['term-test-1-k56-computer-based', 'demo-journal-v1'],
+  ['term-test-2-k56-computer-based', 'demo-journal-v1'],
+  ['mini-test-k56-computer-based', 'mini-student-cache-v2'],
+  ['mini-test-lesson-5-computer-based', 'mini-student-cache-v3']
 ];
-for (const [route, kind, pinnedRelease, variant = ''] of targets) {
-  const release = pinnedRelease || (kind === 'demo-journal-v1' ? 'ready' : 'verified');
+for (const [route, kind] of targets) {
   test(route + ' / ' + kind + ' loads the same build online and offline', async () => {
     const base = new URL(route + '/', root);
     const demo = kind === 'demo-journal-v1';
-    const entry = demo ? kind + '/index' : 'index-' + kind;
-    const manifest = demo ? kind + '/offline-assets' : 'offline-assets-' + kind;
+    const entry = demo ? kind + '/index' : 'index';
+    const manifest = demo ? kind + '/offline-assets' : 'offline-assets';
     const published = new URL(demo ? kind + '/index.html' : 'index.html', base);
-    const pinned = entry + '-preview-' + release + '-v1' + variant + '.html';
+    const pinned = entry + '-' + release + '.html';
     const html = await text(published);
     assert.equal(html, await text(new URL(pinned, base)));
-    const previewHelper = release === 'verified' ? 'shared/cbt-audio-preview-fast-pilot-v1.js' : helper;
+    const previewHelper = 'shared/cbt-audio-preview-fast-pilot-v1.js';
     assert.ok(html.includes('src="../' + previewHelper + '"'));
-    const { ASSETS, ASSET_HASHES, ASSET_BUILD_ID } = await import(new URL(manifest + '-preview-' + release + '-v1' + variant + '.mjs', base));
+    const { ASSETS, ASSET_HASHES, ASSET_BUILD_ID } = await import(new URL(manifest + '-' + release + '.mjs', base));
     assert.deepEqual(new Set(ASSETS), new Set(Object.keys(ASSET_HASHES)));
     assert.equal(ASSET_BUILD_ID, sha(JSON.stringify(ASSET_HASHES)));
     for (const name of ASSETS) {
@@ -162,25 +164,31 @@ for (const [route, kind, pinnedRelease, variant = ''] of targets) {
       assert.equal(sha(bytes), ASSET_HASHES[name], name);
     }
     assert.ok(ASSETS.includes('../' + previewHelper));
-    if (release === 'verified' && demo) assert.ok(ASSETS.includes(kind + '/offline-worker-preview-verified-v1' + variant + '.js'));
+    const prefix = demo ? kind + '/' : '';
+    assert.ok(ASSETS.includes(prefix + 'offline-worker-' + release + '.js'));
     assert.ok(ASSETS.includes(pinned));
-    if (route === 'term-test-1-computer-based' || route === 'term-test-2-computer-based') {
-      const app = ASSETS.find(asset => asset.startsWith('../shared/app-term') && asset.endsWith('-preview-' + release + '-v1' + variant + '.js'));
-      assert.ok(app, 'Include the app used after Reading');
+    assert.ok(ASSETS.includes('../shared/' + release + '.mjs'));
+    if (!route.includes('-k56-')) {
+      const skill = route.startsWith('mini') ? 'mini' : route.startsWith('term-test-1-') ? 'term1' : 'term2';
+      const app = '../shared/app-' + skill + '-k67-' + release + '.js';
+      assert.ok(ASSETS.includes(app), 'Include the app used after Reading');
       const appScript = await text(new URL(app, base));
-      assert.ok(appScript.includes("{mountContinuityStart}=await import('../k67-shared/offline-journey-ui-term2-audio-v2-preview-" + release + "-v1.mjs"));
+      const transition = '../k67-shared/transition-' + release + '.mjs';
+      assert.ok(ASSETS.includes(transition));
+      assert.ok(appScript.includes("{mountContinuityStart}=await import('" + transition + "')"));
     }
   });
 }
 
-for (const [route, kind, pinnedRelease] of targets) {
-  const release = pinnedRelease || (kind === 'demo-journal-v1' ? 'ready' : 'verified');
+for (const [route, kind] of targets) {
   test(route + ' / ' + kind + ' enforces preview and exam readiness', async () => {
     const base = new URL(route + '/', root);
     const html = await text(new URL(kind === 'demo-journal-v1' ? kind + '/index.html' : 'index.html', base));
-    const boot = html.match(/(?:src|data-bootstrap)="([^"?]*bootstrap-[^"?]*-preview-(?:ready|verified)-v1(?:-protected-listening-v[12]|-confirmed-departure-v[12])?\.js)\?/)[1];
+    const boot = html.match(/(?:src|data-bootstrap)="([^"?]*bootstrap-[^"?]*preview-recovery-v\d+\.js)(?:\?|")/)[1];
+    assert.ok(boot.endsWith(release + '.js'));
     const script = await text(new URL(boot, base));
-    const availability = script.match(/  function setStartAvailability\(\) \{[\s\S]*?\n  \}/)[0];
+    const availability = script.match(/  function (?:set|update)StartAvailability\(\) \{[\s\S]*?\n  \}/g).join('\n');
+    const gates = [];
     const offline = { record: { prepared: { offline: true } }, active: false };
     const isK56 = route.includes('-k56-');
     const player = { ready: false, canPlay: false };
@@ -190,6 +198,7 @@ for (const [route, kind, pinnedRelease] of targets) {
       bootstrapStartStatus: {}, bootstrapRetry: {hidden: true}
     };
     const scope = {
+      pendingAudioSave: null, previewRecovery: {gate(...states) { gates.push(states); }},
       elements, preparing: true, previewObjectUrl: 'blob:preview', previewHeard: false,
       sampleReady: false, sampleFailed: false, previewAudio: {paused: true, readyState: 0}, pendingListeningPreview: false,
       state: {}, timerOnly: false, legacyListeningResume: false, encryptedAudio: {}, preparedPlayer: player,
@@ -203,28 +212,29 @@ for (const [route, kind, pinnedRelease] of targets) {
     update();
     assert.deepEqual(buttons(), [true, true]);
 
-    const previewNeedsExam = release === 'ready';
+    assert.equal(gates.at(-1)[0], 'preview_required');
     scope.sampleReady = true;
     scope.previewAudio.readyState = 3;
-    if (release === 'verified' && isK56) {
+    if (isK56) {
       scope.encryptedAudio = null;
       update();
       assert.deepEqual(buttons(), [true, true], 'Preview requires the full verified audio');
       scope.encryptedAudio = {};
     }
     update();
-    assert.deepEqual(buttons(), [previewNeedsExam, true]);
+    assert.deepEqual(buttons(), [false, true]);
 
     scope.preparing = false;
     update();
-    assert.deepEqual(buttons(), [previewNeedsExam, true]);
+    assert.deepEqual(buttons(), [false, true]);
 
     player.ready = player.canPlay = true;
     if (isK56) {
-      if (!previewNeedsExam) scope.previewHeard = true;
+      scope.previewHeard = true;
       update();
-      assert.deepEqual(buttons(), [previewNeedsExam, true], 'The offline package is still being prepared');
-      if (release === 'verified') assert.match(elements.bootstrapStartStatus.textContent, /Đã nghe đủ 10 giây/);
+      assert.deepEqual(buttons(), [false, true], 'The offline package is still being prepared');
+      assert.equal(gates.at(-1)[0], 'offline_not_ready');
+      assert.match(elements.bootstrapStartStatus.textContent, /Đã nghe đủ 10 giây/);
       scope.previewHeard = false;
       offline.active = true;
     }
@@ -233,6 +243,18 @@ for (const [route, kind, pinnedRelease] of targets) {
     scope.previewHeard = true;
     update();
     assert.deepEqual(buttons(), [false, false]);
+    if (isK56) {
+      scope.pendingAudioSave = {};
+      update();
+      assert.equal(elements.bootstrapStart.disabled, true);
+      assert.equal(gates.at(-1)[0], 'storage_failed');
+    } else {
+      scope.miniJourney.view = () => ({nextSection: 'reading', examMode: 'read_first'});
+      scope.previewHeard = false;
+      scope.previewAudio.readyState = 0;
+      update();
+      assert.deepEqual(buttons(), [true, false], 'Reading remains available while the sample is not ready');
+    }
   });
 }
 
@@ -285,7 +307,7 @@ test('K67 Reading-first inline preview waits for its player and can retry prepar
 test('Pretest K67 keeps the departure build and older pinned CBT shell available', async () => {
   const base = new URL('pretest-lesson-16-computer-based/', root);
   const previous = 'pretest-student-cache-v2';
-  const current = previous + '-confirmed-departure-v1';
+  const current = release;
   const {ASSETS: oldAssets} = await import(new URL('offline-assets-' + previous + '.mjs', base));
   const {ASSETS, ASSET_HASHES, ASSET_BUILD_ID} = await import(new URL('offline-assets-' + current + '.mjs', base));
   assert.equal(await text(new URL('index.html', base)), await text(new URL('index-' + current + '.html', base)));

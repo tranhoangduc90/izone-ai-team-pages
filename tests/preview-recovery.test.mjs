@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createPreviewRecovery, protectAudioStore, startOfficialAudio} from '../term-tests/shared/preview-recovery-v1.mjs';
+import {createPreviewRecovery, protectAudioStore, startOfficialAudio} from '../term-tests/shared/preview-recovery-v3.mjs';
 
 class Element extends EventTarget {
   hidden=false;
@@ -113,3 +113,18 @@ for (const name of ['UnknownError','QuotaExceededError','SecurityError']) {
     saved.audioBuffer=new ArrayBuffer(0);await assert.rejects(store.get('run:id:audio'));
   });
 }
+
+for (const at of [5,9]) test('sample stall is measured from the last advance at '+at+'s, even with repeated timeupdates',async t=>{
+  const f=setup(t); f.ready(); await f.controls.monitor('first');
+  const old=f.audio;
+  f.button.fire('click'); await Promise.resolve();
+  for(let n=1; n<=at; n++) {
+    f.advance(975); old.currentTime=n; old.fire('timeupdate');
+  }
+  f.advance(4999); old.fire('timeupdate');
+  assert.equal(f.audio,old); assert.equal(f.start.disabled,true);
+  f.advance(1); assert.notEqual(f.audio,old);
+  assert.equal(f.events.at(-1).reason,'play_stalled');
+  assert.equal(f.events.filter(e=>e.event==='preview_recovery').length,1);
+  assert.equal(f.start.disabled,true);
+});
