@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {bindListeningRecovery} from '../term-tests/shared/first-frame-preview-recovery-v1.mjs';
-import {mountContinuityStart} from '../term-tests/k67-shared/transition-preview-recovery-v1.mjs';
-import {demoJournalPage} from '../term-tests/demo/journal-entry-v6.mjs';
+import {mountContinuityStart} from '../term-tests/k67-shared/transition-preview-recovery-v3.mjs';
+import {demoJournalPage} from '../term-tests/demo/journal-entry-v7.mjs';
 
 class NodeFixture extends EventTarget {
   currentTime=0;
@@ -103,16 +103,16 @@ for(const protectedMode of [true,false])test('after Reading, a failed main playe
 const slugs=['term-test-1-k56','term-test-2-k56','mini-test-k56','term-test-1','term-test-2','mini-test-lesson-5','pretest-lesson-16'];
 for(const slug of slugs)test(slug+' pinned shell has all recovery code and retains prior offline assets',async()=>{
   const d=new URL('../term-tests/'+slug+'-computer-based/',import.meta.url);
-  const tag=slug==='term-test-1-k56'?'preview-recovery-v2':'preview-recovery-v1';
+  const tag='preview-recovery-v3';
   const {ASSETS,ASSET_HASHES}=await import(new URL('offline-assets-'+tag+'.mjs',d));
-  const previous=slug==='term-test-1-k56'?'preview-recovery-v1':slug==='mini-test-k56'?'mini-cbt-listening-recovery-v2-verified-exit-v1-online-media-v1':'listening-images-v2';
+  const previous=slug==='term-test-1-k56'?'preview-recovery-v2':'preview-recovery-v1';
   const old=await import(new URL('offline-assets-'+previous+'.mjs',d));
   for(const [key,hash] of Object.entries(old.ASSET_HASHES))assert.equal(ASSET_HASHES[key],hash,key);
   const index=await readFile(new URL('index.html',d),'utf8');
   assert.equal(index,await readFile(new URL('index-'+tag+'.html',d),'utf8'));
   assert.ok(index.includes(tag+'.js'));
-  for(const key of ['../shared/preview-recovery-v1.mjs','../shared/first-frame-preview-recovery-v1.mjs',
-    slug.includes('k56')?'../k56-offline-shared/first-frame-preview-recovery-v1.mjs':'../k67-shared/transition-preview-recovery-v1.mjs']){
+  for(const key of ['../shared/preview-recovery-v3.mjs','../shared/first-frame-preview-recovery-v1.mjs',
+    slug.includes('k56')?'../k56-offline-shared/first-frame-preview-recovery-v3.mjs':'../k67-shared/transition-preview-recovery-v3.mjs']){
     assert.ok(ASSETS.includes(key),key);
   }
   if(!slug.startsWith('pretest')){
