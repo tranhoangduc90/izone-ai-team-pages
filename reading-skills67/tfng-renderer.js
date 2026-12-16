@@ -38,7 +38,7 @@
  }
  function highlighted(text,chunks){
   const ranges=[];
-  chunks.forEach((c,i)=>{const quote=c.expectedEvidence.replace(/\.{3}|…/g,'').trim();if(!quote||quote.includes('[BỐC HƠI]'))return;const start=text.indexOf(quote);if(start>=0&&!ranges.some(r=>start<r.end&&start+quote.length>r.start))ranges.push({start,end:start+quote.length,index:i});});
+  chunks.forEach((c,i)=>{const quote=(c.sourceQuote||c.expectedEvidence).replace(/\.{3}|…/g,'').trim();if(!quote||quote.includes('[BỐC HƠI]'))return;const start=text.indexOf(quote);if(start>=0&&!ranges.some(r=>start<r.end&&start+quote.length>r.start))ranges.push({start,end:start+quote.length,index:i});});
   ranges.sort((a,b)=>a.start-b.start);let cursor=0,html='';for(const r of ranges){html+=e(text.slice(cursor,r.start))+`<mark class="tfng-color-${r.index}">${e(text.slice(r.start,r.end))}</mark>`;cursor=r.end;}return html+e(text.slice(cursor));
  }
  function explanation(content,{target,state,attempt,index,statusNames}){

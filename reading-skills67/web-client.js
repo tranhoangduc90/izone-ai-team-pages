@@ -183,6 +183,12 @@
     if(access?.teacher){const w=access.work;identity=w.identity;cacheContents(w);content=w.content;revision=w.draft.revision;runNo=w.draft.runNo||1;state.savedAt=w.draft.savedAt;state.status='saved';initialHistory=w;refreshHomework();return {content,identity,draft:w.draft,history:w.attempts,teacher:true,config:access.config};}
     let lesson;
     try{lesson=await request(prefix+'/lesson',{},false);}catch(error){if(error.status!==401||!access?.legacy)throw error;await request('/_preview/session',json('POST',{person:'A'}));lesson=await request(prefix+'/lesson');}
+    if(lesson.butterflies){
+      if(!window.ButterfliesUI)throw Error('Trang đã có bản mới. Hãy tải lại để tiếp tục bài Butterflies.');
+      lesson=await window.ButterfliesUI.load(lesson,
+        input=>request(prefix+'/butterflies/progress',json('POST',input)),
+        ()=>request(prefix+'/lesson'));
+    }
     identity=lesson.identity;cacheContents(lesson);content=lesson.content;
     backupKey='reading67-web-backup:'+identity.ownerId+':'+(['tfng','green-roofs','matching_people','sentence_completion'].includes(content.type)?identity.courseId+':':'')+content.code+':'+(lesson.storageVersion||content.version);
     submitKey=backupKey+':submit';
@@ -200,7 +206,7 @@
         state.error='Có bản chưa lưu trên thiết bị cần đối chiếu.';
       }
     }catch{}
-    emit();refreshHomework();return {content,identity,draft,history:history.attempts,restored,config:access?.config,learningSupport:lesson.learningSupport};
+    emit();refreshHomework();return {content,identity,draft,history:history.attempts,restored,config:access?.config,learningSupport:lesson.learningSupport,butterflies:lesson.butterflies};
   }
   async function submit(){
     await flush();let remembered;
