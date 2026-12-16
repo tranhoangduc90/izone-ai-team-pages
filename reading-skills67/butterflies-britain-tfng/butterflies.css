@@ -141,3 +141,22 @@
 }
 @media(max-width:360px){#app #pages button{padding:6px 7px}#app #pages span{font-size:13px}}
 @media(prefers-reduced-motion:reduce){#pop *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media(max-height:480px){
+ #pop:has(.map) .box>header,#pop .box .routeBtns{padding:4px 0}
+ #pop:has(.map) .box>header{margin-bottom:8px}
+ #pop:has(.map) .box>header h2{font-size:18px}
+ #pop .box>header button,#pop .box .routeBtns button{min-height:36px;padding:5px 10px;font-size:14px}
+ #pop .map{--forkH:50px;padding-bottom:12px}
+ #pop .map .node{font-size:15px;line-height:1.35;padding:8px 10px}
+ #pop .map .node aside{font-size:14px;line-height:1.35;margin-top:6px;padding:5px 8px}
+ #pop .map .waitingChoice .leaf{font-size:15px;min-height:46px;padding:7px 9px}
+ #pop .map .decision{font-size:14px;padding:3px 12px}
+}
+@media(max-width:650px){
+ #pop:has(.map) .box{padding-inline:10px}
+}
+@media(max-width:360px) and (max-height:720px){
+ #pop .map .trail{padding:7px 10px;gap:4px}
+ #pop .map .node aside{line-height:1.4;padding:6px 7px}
+ #pop .map .node,#pop .map .origin{padding:10px 8px}
+}

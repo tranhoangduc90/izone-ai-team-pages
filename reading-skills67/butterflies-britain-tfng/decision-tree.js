@@ -79,6 +79,21 @@ function paint(){
  pop.scrollTop=pop.scrollHeight
 }
 
+ // Reflow the visible branch after rotating a phone or resizing a small window.
+ let frame=0;
+ function onTreeResize(){
+   if(!pop.open)return;
+   cancelAnimationFrame(frame);
+   frame=requestAnimationFrame(()=>{
+     if(!pop.open||!route)return;
+     const focus=pop.contains(document.activeElement)?document.activeElement.dataset.step:null;
+     const expanded=$('.trail[aria-expanded="true"]');
+     paint();
+     if(expanded)$('.trail[aria-expanded="false"]')?.click();
+     if(focus!=null)all('[data-step]').find(b=>b.dataset.step===focus&&b.offsetHeight)?.focus({preventScroll:true});
+   });
+ }
+ window.addEventListener('resize',onTreeResize);
  window.ButterfliesTree={
    prompts,
    show(args){
