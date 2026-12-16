@@ -117,7 +117,7 @@ for (const [name, route] of routes) {
     const { ASSETS, ASSET_HASHES, ASSET_BUILD_ID } = await import(new URL(manifestName, route));
     const base = name === 'CBT demo' ? cbt : route;
     const verifier = new URL(modulePath, bootstrap).href;
-    const pinned = name === 'Listening fallback' ? 'index-listening-images-v2.html' : 'index-preview-recovery-v2.html';
+    const pinned = name === 'Listening fallback' ? 'index-preview-recovery-v1.html' : 'index-preview-recovery-v2.html';
     assert.equal(await readFile(new URL(pinned, route), 'utf8'), index);
     assert.ok(ASSETS.some(file => new URL(file, base).href === verifier));
     assert.deepEqual(ASSETS, Object.keys(ASSET_HASHES));
