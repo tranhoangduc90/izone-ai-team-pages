@@ -1,4 +1,4 @@
-import {paint,signature,timeline,preservePages,checkAI} from './writing-flow-health.js?v=20261217-5';
+import {paint,signature,timeline,preservePages,checkAI} from './writing-flow-health.js?v=20261217-6';
 import {createTeacherAuthState} from "../../shared/teacher-auth-state.js?v=20261026-startup1";
 import { createTeacherApi } from './api.js?rev=20260922-table-polish-v1&startup=20261026-v2';
 import { createRequestId } from './core.js';

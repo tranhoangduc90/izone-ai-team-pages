@@ -4,7 +4,27 @@ const labels={registration:'Cần đối chiếu đăng ký nguồn',class_hold:
 const steps={intake:'Tiếp nhận',classroom:'Quét lớp',precheck:'Kiểm tra đầu vào',main:'Chấm chính',critic:'Phản biện',arbiter:'Phân xử',render:'Dựng kết quả',deliver:'Trả bài'};
 const decisions={retry_scheduled:'Đã hẹn lại',review:'Cần kiểm tra',needs_review:'Cần kiểm tra',verify:'Cần xác minh',quota:'Đợi hạn mức',wait:'Đang chờ',retry:'Sẽ thử lại',sent:'Đã gửi',unknown:'Chưa xác nhận',expired:'Hết hạn xử lý',succeeded:'Đã lưu kết quả',committed:'Đã tiếp nhận',acknowledged:'Đã xác nhận',skipped:'Đã bỏ qua',receipt:'Có biên nhận ghi',failed:'Chưa thành công',excluded:'Ngoài phạm vi',pending:'Chờ xử lý'};
 export const checkAI='Chưa xác nhận kết quả AI. Không gọi lại AI cho đến khi đã đối chiếu lượt gửi trước.';
+const worksheetSteps={
+ 'worksheet-content':'Chấm nội dung','worksheet-content-critic':'Phản biện nội dung',
+ 'worksheet-language':'Chấm ngôn ngữ','worksheet-language-critic':'Phản biện ngôn ngữ',
+ 'worksheet-language-repair':'Kiểm lại ngôn ngữ','worksheet-render':'Dựng trang kết quả',
+ 'worksheet-delivery':'Trả phiếu','worksheet-check':'Kiểm tra phiếu'
+};
+function worksheetText(w){
+ if(!w||typeof w!=='object'||!Object.hasOwn(worksheetSteps,w.step))return '';
+ return ['Phiếu bài tập',w.class_code,worksheetSteps[w.step],
+   Number.isSafeInteger(w.saved)&&w.saved>0?w.saved+' bước AI đã lưu':''].filter(Boolean).join(' · ');
+}
+function worksheetReason(code){
+ if(/^WRITING1_(UNSUPPORTED_PRAISE_OR_RUBRIC|UNSUPPORTED_ASSESSMENT)$/.test(code))return 'Nhận xét chưa phù hợp với yêu cầu của phiếu. Kiểm tra phản hồi AI đã lưu trước khi xử lý tiếp';
+ if(/^WRITING1_/.test(code))return 'Cần đối chiếu nội dung phiếu và nhận xét đã lưu';
+ if(/^LANGUAGE_/.test(code))return 'Cần đối chiếu nhận xét ngôn ngữ với từng ô của phiếu';
+ return '';
+}
 const reasons={
+ DOC_LOCK_CAPACITY:'Chưa có kết nối để khóa tài liệu. Chưa ghi nhận xét trong lần này',
+ NATIVE_WORKSHEET_AI_UNRESOLVED:'Phiếu có một lần gọi AI chưa rõ kết quả. Đối soát trước khi thử lại',
+ WORKER_SOURCE_EXECUTION_FAILED:'Xử lý tài liệu bị gián đoạn. Kiểm tra bước đã lưu và lịch đối soát',
  NATIVE_SOURCE_RECEIPT_INVALID:'Không đọc được biên nhận đã lưu. Cần đối chiếu trước khi nhận lại bài',
  NATIVE_SOURCE_OPERATION_CONFLICT:'Có nhiều thao tác đang giữ cùng tài liệu. Kiểm tra biên nhận trước khi ghi',
  NATIVE_GOOGLE_HTTP_409:'Cần kiểm tra phiên bản tài liệu trước khi thử lại',
@@ -16,7 +36,7 @@ const reasons={
  ATOMIC_WRONG_ITEM:'Cần đối chiếu vị trí lỗi trong câu',
  AI_STAGE_FAILED:'Bước chấm AI chưa hoàn thành',NATIVE_GOOGLE_HTTP_429:'Google giới hạn lượt gọi',NATIVE_GOOGLE_COOLDOWN:'Chờ hạn mức Google',NATIVE_GOOGLE_HTTP_403:'Cần xác minh quyền truy cập',NATIVE_GOOGLE_HTTP_404:'Chưa tìm thấy tài liệu',AI_UNCONFIRMED:'Chưa xác định kết quả AI',NATIVE_WORKSHEET_AI_UNRESOLVED:'Chưa xác nhận kết quả chấm phiếu',STAGE_TIMEOUT:'Quá thời gian xử lý',NATIVE_SOURCE_RECONCILIATION_READY:'Đã đối soát nguồn',NATIVE_SOURCE_INTERRUPTED:'Tiếp nhận bị gián đoạn',DOC_SOURCE_CHANGED:'Nội dung đã thay đổi'};
 const help={class_hold:'Mở chi tiết để xem từng lớp và nguyên nhân.',stalled:'Kiểm tra lượt nhận bài và kết nối với máy chủ.',expired:'Đối soát quyền xử lý trước khi chạy lại.',offline:'Kiểm tra tiến trình chấm và kết nối.',paused:'Đối chiếu lệnh tạm dừng của người vận hành.',quota:'Hệ thống sẽ thử lại theo hạn mức. Không cần gửi lại bài.',review:'Xem hồ sơ cần kiểm tra trước khi thử lại.',scanner:'Đối chiếu lần quét Classroom gần nhất.',growth:'So sánh tốc độ nhận và trả bài.',write:'Kiểm tra biên nhận và tài liệu trước khi ghi lại.'};
-const describeReason=code=>reasons[code]||(/^NATIVE_GOOGLE_HTTP_5/.test(code)?'Google tạm thời không phản hồi':/PERMISSION|FORBIDDEN/.test(code)?'Cần kiểm tra quyền truy cập':/CHANGED|MISMATCH/.test(code)?'Dữ liệu cần được đối chiếu':/TIMEOUT|TRANSPORT/.test(code)?'Kết nối bị gián đoạn':/rateLimit|quotaExceeded|RESOURCE_EXHAUSTED/i.test(code)?'Đã chạm hạn mức Google':'Xem chi tiết trong nhật ký');
+const describeReason=code=>reasons[code]||worksheetReason(code)||(/^NATIVE_GOOGLE_HTTP_5/.test(code)?'Google tạm thời không phản hồi':/PERMISSION|FORBIDDEN/.test(code)?'Cần kiểm tra quyền truy cập':/CHANGED|MISMATCH/.test(code)?'Dữ liệu cần được đối chiếu':/TIMEOUT|TRANSPORT/.test(code)?'Kết nối bị gián đoạn':/rateLimit|quotaExceeded|RESOURCE_EXHAUSTED/i.test(code)?'Đã chạm hạn mức Google':'Xem chi tiết trong nhật ký');
 function registrationText(row){
  const missing=row.total-row.alternate;
  return [row.class_code,
@@ -37,7 +57,9 @@ function classStatus(row,now){
 }
 export const formatTime=value=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Chưa ghi nhận';
 export function eventText(e){
- const step=steps[e.stage]||(/sources/.test(e.stage)?'Đọc nguồn':'Xử lý');
+ const checked=e.operation==='worksheet-content-validation'?'Kiểm tra nhận xét nội dung':
+  e.operation==='worksheet-language-validation'?'Kiểm tra nhận xét ngôn ngữ':'';
+ const step=checked||steps[e.stage]||(/sources/.test(e.stage)?'Đọc nguồn':'Xử lý');
  return [formatTime(e.at),step,e.service,decisions[e.decision]||'Đang kiểm tra',e.attempt?'Lượt '+e.attempt:'',e.reason?describeReason(e.reason):'',e.due_at?'Hẹn '+formatTime(e.due_at):''].filter(Boolean).join(' · ');
 }
 export function model(health,now=Date.now()){
@@ -68,7 +90,7 @@ export function model(health,now=Date.now()){
    data.lastFailure?.service?'Lỗi gần nhất tại '+data.lastFailure.service:'',
    help[signals.includes('write')?'write':signals[0]]].filter(Boolean).join(' · '):'',
   registrationRows:(data.registrations||[]).map(registrationText),
-  classRows:classRows.map(item=>classStatus(item,now)),scanning:data.scanActive,records:[
+  classRows:classRows.map(item=>classStatus(item,now)),scanning:data.scanActive,worksheet:worksheetText(data.worksheet),records:[
    ...(data.attention||[]).map(item=>({...item,source_id:'pair-'+item.pair_id,
     display_name:'Đoạn '+item.essay_slot+' · '+(steps[item.stage]||'Xử lý')+' · '+formatTime(item.observed_at),
     dispatch_status:'needs_review'})),...(health.records||[])],incidents:(health.incidents||[]).map(i=>
@@ -132,7 +154,7 @@ export function paint(root,health,isTest,onDetail){
  if(m.stale){text(alert,'Chưa thể xác nhận tình trạng hiện tại. Kiểm tra lại kết nối và bộ giám sát.');alert.hidden=false;return}
  alert.hidden=!m.signals.length;text(alert,[...m.signals,m.guidance].filter(Boolean).join(' · '));
  [...stats.children].forEach((box,i)=>text(box.lastElementChild,m.counts[i]??'—'));
- text(times,(m.scanning?'Đang quét Classroom  ·  ':'')+'Tiếp nhận gần nhất '+m.read+'  ·  Trả bài gần nhất '+m.delivered+'  ·  Hàng chấm tự động, tất cả lớp, giờ Việt Nam');
+ text(times,(m.worksheet?m.worksheet+'  ·  ':'')+(m.scanning?'Đang quét Classroom  ·  ':'')+'Tiếp nhận gần nhất '+m.read+'  ·  Trả bài gần nhất '+m.delivered+'  ·  Hàng chấm tự động, tất cả lớp, giờ Việt Nam');
  const services=details.children[1];
  m.services.forEach((s,i)=>{
    const line=services.children[i]||el('div');
