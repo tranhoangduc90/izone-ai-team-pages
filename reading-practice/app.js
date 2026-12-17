@@ -16,6 +16,7 @@ const classroomRoute=/(?:^|[?&])classroom=/.test(location.hash.slice(1));
 const ClassroomUI=classroomRoute?await import('../shared/classroom-practice-entry.mjs?v=20261205-practice2&picker=20261217'):null;
 const classroomBinding=ClassroomUI?.classroomBindingFromHash(location.hash);
 let classroomPreparation,stopClassroomRefresh;
+const FROZEN_FOOD_CODE='67-practice-reading_c20_t3_p1_frozen_food';
 const entryQuery=new URLSearchParams(location.search),requestedLesson=entryQuery.get('lesson')||'9';
 const docId=classroomBinding?'classroom:'+classroomBinding:entryQuery.get('documentId')||`lesson:${requestedLesson}`;
 const personalEntry=entryQuery.has('documentId');
@@ -46,7 +47,11 @@ function setLesson(lesson){
  document.title=`Reading thực chiến · Buổi ${LESSON.lesson} · ${LESSON.title}`;
  document.querySelectorAll('[data-lesson-title]').forEach(el=>el.textContent=`Reading thực chiến · Buổi ${LESSON.lesson}`);
 }
-setLesson();
+// A slow link must not show the fallback lesson while its owner is being verified.
+if((entryQuery.get('assignmentCode')||requestedLesson)===FROZEN_FOOD_CODE){
+ document.title='Reading thực chiến · Buổi 13 · Frozen Food';
+ document.querySelectorAll('[data-lesson-title]').forEach(el=>el.textContent='Reading thực chiến · Buổi 13');
+}else setLesson();
 let PASSAGE={},HEADINGS=[],MCQ=[],SUMMARY=[],NAMES=[],ENDINGS=[],EXPERTS=[],ENDING_OPTIONS=[],STUDENTS=[],identity,entryInfo,entryToken='',sessionToken='';
 let db={students:{}},studentId='',route='',routeParams=new URLSearchParams(),lastTick=0,lastSave=0;
 let saveError=false,simulatedOffline=false,toastTimeout,modalAction=null,fontSize=17,lease=null,queue=Promise.resolve(),debounce,networkFailed=false,busy=false,ready=false;
@@ -308,9 +313,12 @@ async function perform(action,payload){
   }else{lastTick=0;current().status='paused';lease=null;navigate('resume');}
  });}catch(e){
   if(['ANNOTATION_LIMIT','DRAFT_TOO_LARGE','INVALID_DRAFT'].includes(e.code))clearPendingOperation();
-  if(e.code==='PRE_HOMEWORK_REQUIRED'){
+  if(['PRE_HOMEWORK_REQUIRED','FROZEN_PRE_HOMEWORK_REQUIRED','PRE_HOMEWORK_STATUS_UNAVAILABLE'].includes(e.code)&&['begin','reset'].includes(action)){
    clearPendingOperation();
    if(action==='reset'&&current()?.status==='running')pause('manual',false);
+   if(saveError)return;
+   stopClassroomRefresh?.();resultView.close();closeExplanation();
+   document.body.classList.remove('reading','cbt-mode');
    supportPreparation(true,()=>navigate(current()?.status==='submitted'?'prep':current()?'resume':'prep'));
   }else{stopLocal(e.code);notify(e.message);}
  }finally{clearActivity?.();busy=false;}
@@ -330,6 +338,11 @@ async function retryPendingOperation(operation){
    if(latest.status==='submitted')await loadResult(latest.no);
    else navigate('resume');
    return;
+  }
+  // A previous tab may have stored a rejected reset before this UI understood the lesson.
+  // The same live attempt is still current. Continuing it must never confirm a reset.
+  if(LESSON.code===FROZEN_FOOD_CODE&&operation.action==='reset'&&latest?.id===operation.payload.attemptId){
+   clearPendingOperation();resume();return;
   }
   await perform(operation.action,operation.payload);
  }catch(error){notify(error.message);}
@@ -429,7 +442,7 @@ function login(){
  const memory=personalEntry?{studentId:entryInfo.selectedStudentRef,classCode:entryInfo.classCode}:{}; // Chỉ chọn chủ đã được máy chủ đối chiếu.
  const selected=STUDENTS.some(s=>s.id===memory.studentId)&&(!sharedEntry||CLASSES.find(c=>c.id===selectedClassId)?.classCode===memory.classCode)?memory.studentId:'';
  const classOptions=sharedEntry?CLASSES.map(c=>`<option value="${escape(c.id)}" ${c.id===selectedClassId?'selected':''}>${escape(c.classCode)}</option>`).join(''):`<option value="${escape(entryInfo?.classCode)}" ${selected?'selected':''}>${escape(entryInfo?.classCode)}</option>`;
- app.innerHTML=`<div class="login-layout"><section><span class="kicker">BUỔI ${LESSON.lesson} · READING THỰC CHIẾN</span><h1>${escape(LESSON.title)}</h1><p class="login-copy">${LESSON.passages?'Luyện trọn 3 passage, 40 câu':'Luyện trọn một passage'} trong ${FULL_TIME/60000} phút.<br>Đọc kỹ, chốt ý và chọn đáp án.</p><ul class="login-tasks"><li><span>01</span><div><strong>Chuẩn bị</strong><p>${LESSON.authored?escape(LESSON.groups.map(AuthoredUI.groupDisplayLabel).join(' · ')):isRobots()?'Nhắc nhanh cách ghép tên, ghép vế câu và MCQ.':'Nhắc nhanh cách làm Headings và MCQ.'}</p></div></li><li><span>02</span><div><strong>Làm bài</strong><p>${total()} câu · Tự lưu · Có thể tiếp tục lần đang làm.</p></div></li><li><span>03</span><div><strong>Xem kết quả</strong><p>Điểm, đáp án và số lần làm bài.</p></div></li></ul></section><section class="card login-card"><h2>${personalEntry?'Xác nhận người học':'Bạn học lớp nào?'}</h2><p class="muted">${personalEntry?`Bài của ${escape(STUDENTS[0]?.name)} · ${escape(entryInfo.classCode)}. Nếu không phải bạn, hãy mở link Homework của mình.`:'Chọn đúng lớp và tên trước khi bắt đầu.'}</p><form id="login-form"><label for="class-select">Lớp</label><select id="class-select" required ${personalEntry?'disabled':''}><option value="">Chọn lớp của bạn</option>${classOptions}</select><label for="student-select">Học viên</label><select id="student-select" required ${(sharedEntry?selectedClassId:selected)?'':'disabled'}><option value="">Chọn tên của bạn</option>${STUDENTS.map(s=>`<option value="${escape(s.id)}" ${s.id===selected?'selected':''}>${escape(s.name)}</option>`).join('')}</select><p class="memory-help">Trình duyệt sẽ nhớ người học sau khi mở bài. Dùng Đổi người học khi dùng chung thiết bị.</p><button class="button full" id="login-submit" ${selected?'':'disabled'}><span>Mở bài Reading</span><span>→</span></button><p class="form-error" role="status" id="login-error"></p></form></section></div>`;
+ app.innerHTML=`<div class="login-layout"><section><span class="kicker">BUỔI ${LESSON.lesson} · READING THỰC CHIẾN</span><h1>${escape(LESSON.title)}</h1><p class="login-copy">${LESSON.passages?'Luyện trọn 3 passage, 40 câu':'Luyện trọn một passage'} trong ${FULL_TIME/60000} phút.<br>Đọc kỹ, chốt ý và chọn đáp án.</p><ul class="login-tasks"><li><span>01</span><div><strong>Chuẩn bị</strong><p>${LESSON.authored?escape(LESSON.groups.map(AuthoredUI.groupDisplayLabel).join(' · ')):isRobots()?'Nhắc nhanh cách ghép tên, ghép vế câu và MCQ.':'Nhắc nhanh cách làm Headings và MCQ.'}</p></div></li><li><span>02</span><div><strong>Làm bài</strong><p>${total()} câu · Tự lưu · Có thể tiếp tục lần đang làm.</p></div></li><li><span>03</span><div><strong>Xem kết quả</strong><p>Điểm, đáp án và số lần làm bài.</p></div></li></ul></section><section class="card login-card"><h2>${personalEntry?'Xác nhận người học':'Bạn học lớp nào?'}</h2><p class="muted">${personalEntry?`Bài của ${escape(STUDENTS[0]?.name)} · ${escape(entryInfo.classCode)}. Nếu không phải bạn, hãy mở link Homework của mình.`:'Chọn đúng lớp và tên trước khi bắt đầu.'}</p><form id="login-form"><label for="class-select">Lớp</label><select id="class-select" required ${personalEntry?'disabled':''}><option value="">Chọn lớp của bạn</option>${classOptions}</select><label for="student-select">Học viên</label><select id="student-select" required ${(sharedEntry?selectedClassId:personalEntry||selected)?'':'disabled'}><option value="">Chọn tên của bạn</option>${STUDENTS.map(s=>`<option value="${escape(s.id)}" ${s.id===selected?'selected':''}>${escape(s.name)}</option>`).join('')}</select><p class="memory-help">Trình duyệt sẽ nhớ người học sau khi mở bài. Dùng Đổi người học khi dùng chung thiết bị.</p><button class="button full" id="login-submit" ${selected?'':'disabled'}><span>Mở bài Reading</span><span>→</span></button><p class="form-error" role="status" id="login-error"></p></form></section></div>`;
 }
 // Đổi lớp chỉ cập nhật danh sách tương ứng; bỏ phản hồi cũ nếu học viên đã chọn lớp khác.
 async function selectSharedClass(classId){
@@ -459,6 +472,7 @@ function render(){
  if(route==='prep'&&['running','paused'].includes(current()?.status))return navigate('resume');
  if(route==='exercise'&&!Object.keys(PASSAGE).length)return navigate('resume');
  if(route==='result'){const a=record()?.attempts.find(x=>x.no===+(routeParams.get('attempt')||current()?.no));if(a?.status==='submitted'&&(a.detailsLoaded===false||!resultCache.has(a.id))){loadResult(a.no);return;}}
+ if(route==='login'||!identity)preparationUi?.clear();
  if(route==='login'&&classroomBinding)return classroomLoginScreen();
  ({docs,login,prep,resume:resumeScreen,exercise,result:resultScreen,teacher:teacherScreen}[route]||login)();if(route!=='exercise')window.scrollTo(0,0);
  if(route==='prep'&&classroomBinding)refreshClassroomStart();
@@ -512,12 +526,13 @@ function rememberScroll() {
     const a=current(); if(!a || route!=='exercise' || a.owner!==TAB)return;
     a.scroll ||= {passage:0,questions:{}};
     const passage=document.querySelector('#passage-scroll'),questions=document.querySelector('#question-scroll');
-    if(passage)a.scroll.passage=passage.scrollTop;
-    if(questions)a.scroll.questions.all=questions.scrollTop;
+    // Mobile hides one pane. Its reported zero must not overwrite the saved position.
+    if(passage?.clientHeight)a.scroll.passage=passage.scrollTop;
+    if(questions?.clientHeight)a.scroll.questions.all=questions.scrollTop;
     const id=document.querySelector('.cbt-reading-section')?.dataset.sectionIndex;
     if(LESSON.passages&&id){
-      if(passage)a.scroll.questions['passage:'+id]=passage.scrollTop;
-      if(questions)a.scroll.questions['questions:'+id]=questions.scrollTop;
+      if(passage?.clientHeight)a.scroll.questions['passage:'+id]=passage.scrollTop;
+      if(questions?.clientHeight)a.scroll.questions['questions:'+id]=questions.scrollTop;
       if(AuthoredUI.passageFor(LESSON,a.activeQuestion)?.id===id)a.scroll.questions['active:'+id]=a.activeQuestion;
     }
   }
@@ -544,21 +559,37 @@ function robotsPrep() {
  app.innerHTML=hero('BUỔI 9 · CHUẨN BỊ LÀM BÀI','Robots and us','Dành 20 phút tập trung cho một passage. Nhớ lại cách làm trước khi bắt đầu.')+identityBar()+`<div class="meta-row section"><span><strong>Cam 20 · Test 3 · Passage 3</strong></span><span>14 câu · 27–40</span><span>20 phút</span></div><section class="card"><div class="section-heading"><h2><span class="step-number">01</span>Nhắc nhanh phương pháp</h2><span class="pill">Đọc trong 30 giây</span></div><div class="method-grid lesson9-methods"><section><h3>Matching Names</h3><ul><li>Nén phát biểu, giữ chi tiết phân biệt để dựng <strong>radar</strong>.</li><li>Định vị tên, rồi đọc ý quanh tên; tránh nhầm người nói.</li><li>Đối chiếu ý, không chỉ ghép từ giống nhau. Một tên có thể dùng nhiều lần.</li></ul></section><section><h3>Matching Sentence Endings</h3><ul><li>Đọc đầu câu và xác định <strong>quan hệ giữa hai người</strong>.</li><li>Tìm đủ quan điểm của cả hai, rồi chọn vế khớp nghĩa.</li><li>Đọc lại cả câu hoàn chỉnh để kiểm logic.</li></ul></section><section><h3>Multiple Choice</h3><ul><li>Đọc câu hỏi, định vị; chưa nhìn A–D.</li><li>Tự nén ý cần tìm rồi mới đối chiếu lựa chọn.</li><li>Loại ý sai đối tượng, sai quan hệ hoặc thiếu căn cứ.</li></ul></section></div></section><div class="prep-bottom"><section><h3>Trước khi bắt đầu</h3><p class="muted">Nếu đóng bài, chuyển tab hoặc mất mạng, đồng hồ dừng. Khi quay lại, bạn dùng tiếp thời gian còn lại.</p><p class="small muted">Reset tạo lượt mới; lịch sử và kết quả lượt cũ vẫn được giữ.</p></section><section>${a?.status==='submitted'?btn('Xem kết quả lần '+a.no,'show-result')+textBtn('Reset và làm lại từ đầu','request-reset'):btn('Bắt đầu làm bài →','begin')}</section></div>`+footer();
 }
 
-const DEEP_SEA_SUPPORT_CODE='67-practice-reading_c19_t4_p2_deep_sea_mining';
-let deepSeaPreparation,deepSeaLoading;
+const preparationLessons=new Set(['67-practice-reading_c19_t4_p2_deep_sea_mining',FROZEN_FOOD_CODE]);
+let preparationUi,preparationLoading;
 function practiceSupport() {
- if(LESSON.code!==DEEP_SEA_SUPPORT_CODE||!identity)return Promise.resolve(null);
- if(deepSeaPreparation)return Promise.resolve(deepSeaPreparation);
- if(!deepSeaLoading){
-  deepSeaLoading=import('./reading-pre-homework.js?v=20261212-1')
-   .then(mod=>deepSeaPreparation=mod.createPreHomeworkUi({request,app,identity:()=>identity}))
-   .finally(()=>deepSeaLoading=null);
+ if(!preparationLessons.has(LESSON.code)||!identity)return Promise.resolve(null);
+ if(preparationUi)return Promise.resolve(preparationUi);
+ if(!preparationLoading){
+  preparationLoading=import('./reading-pre-homework.js?v=20261217-frozen1')
+   .then(mod=>preparationUi=mod.createPreHomeworkUi({request,app,
+    identity:()=>identity&&({...identity,attemptId:current()?.id,code:LESSON.code}),
+    frozen:()=>LESSON.code===FROZEN_FOOD_CODE}))
+   .finally(()=>preparationLoading=null);
  }
- return deepSeaLoading;
+ return preparationLoading;
 }
-function supportPreparation(force=false,go=prep) {
- if(LESSON.code!==DEEP_SEA_SUPPORT_CODE||!identity)return false;
- if(deepSeaPreparation)return deepSeaPreparation.mounted(go,{force});
+function afterPreparation(){
+ prep();
+ if(!classroomBinding||route!=='prep')return;
+ refreshClassroomStart();
+ const panel=app.querySelector('.start-panel'),token=sessionToken;
+ if(!panel||classroomPreparation?.canBegin)return;
+ // The release may have passed while the student was studying. Keep buttons locked
+ // until the server confirms, leaving the normal scheduled refresh in place on error.
+ request('/state').then(value=>{
+  if(!panel.isConnected||route!=='prep'||sessionToken!==token||classroomPreparation?.canBegin)return;
+  classroomPreparation=ClassroomUI.verifiedPracticeSession({...value,token},classroomBinding,requestedLesson).preparation;
+  refreshClassroomStart();
+ }).catch(()=>{});
+}
+function supportPreparation(force=false,go=afterPreparation) {
+ if(!preparationLessons.has(LESSON.code)||!identity)return false;
+ if(preparationUi)return preparationUi.mounted(go,{force});
  const bindingId=identity.bindingId;
  const loading=document.createElement('p');
  loading.className='card card-pad';
@@ -568,7 +599,12 @@ function supportPreparation(force=false,go=prep) {
   if(!loading.isConnected||bindingId!==identity?.bindingId)return;
   if(!ui?.mounted(go,{force}))go();
  }).catch(e=>{
-  if(loading.isConnected)loading.textContent=e.message;
+  if(loading.isConnected){
+   loading.textContent='Chưa nạp được phần chuẩn bị. ';
+   const retry=document.createElement('button');
+   retry.type='button';retry.className='button';retry.textContent='Tải lại trang';
+   retry.onclick=()=>location.reload();loading.append(retry);
+  }
  });
  return true;
 }
@@ -645,9 +681,11 @@ function authoredQuestions(){
   a.scroll.passage=a.scroll.questions['passage:'+selected.id]||0;
   document.querySelector('#passage-scroll').scrollTop=a.scroll.passage;
   document.querySelector('#question-scroll').scrollTop=a.scroll.questions['questions:'+selected.id]||0;
+ }else{
+  document.querySelector('#question-scroll').scrollTop=a.scroll?.questions?.all||0;
  }
  AuthoredUI.bindMultiple(document.querySelector('#readingView'),write);window.ReadingAnnotations?.install();
- if(LESSON.code===DEEP_SEA_SUPPORT_CODE)practiceSupport().then(ui=>ui?.decorate()).catch(()=>{});
+ if(preparationLessons.has(LESSON.code))practiceSupport().then(ui=>ui?.decorate()).catch(()=>{});
 }
 
 // Giữ cùng lượt/đồng hồ, chỉ thay hai vùng nội dung theo passage đã chọn.
@@ -703,12 +741,30 @@ function spotParagraph(letter) {
     if(p && scroll) scroll.scrollTo({top:p.getBoundingClientRect().top-scroll.getBoundingClientRect().top+scroll.scrollTop-16,behavior:'auto'});
   }
 
+function restorePane(pane) {
+    const a=current(),section=document.querySelector('.cbt-reading-section');
+    if(!a || route!=='exercise' || a.owner!==TAB || !section)return;
+    const node=document.querySelector(pane==='passage'?'#passage-scroll':'#question-scroll');
+    if(!node?.clientHeight)return;
+    const id=LESSON.passages&&section.dataset.sectionIndex;
+    const top=id?a.scroll?.questions?.[pane+':'+id]:pane==='passage'?a.scroll?.passage:a.scroll?.questions?.all;
+    node.scrollTop=top||0;
+  }
+
 function setMobilePane(pane) {
+    const previous=current().mobilePane||'passage';
+    rememberScroll();
     current().mobilePane=pane;
     document.querySelector('#readingView').dataset.designPane=pane;
+    if(pane!==previous)restorePane(pane);
     document.querySelectorAll('.reading-view-switch button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.pane===pane)));
     persist();
   }
+
+window.matchMedia?.('(max-width:980px)')?.addEventListener?.('change',event=>{
+    // Leaving the mobile layout also makes the formerly hidden pane visible.
+    if(!event.matches)restorePane(current()?.mobilePane==='questions'?'passage':'questions');
+  });
 
 function changeFont(delta) {
     const percent=Math.min(120,Math.max(90,Math.round(fontSize/17*100)+delta));fontSize=17*percent/100;
