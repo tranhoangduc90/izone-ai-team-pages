@@ -108,8 +108,8 @@
    const remembered=await course.resolve({classCode:choice.classCode,expectedRef:choice.studentRef,
     allowedClassCodes:[choice.classCode]}).catch(()=>null);
    if(remembered?.status==='unique'){
-    await confirm(choice.classId,choice.studentRef,remembered);
-    return {config};
+        try{await confirm(choice.classId,choice.studentRef,remembered);return {config};}
+        catch(error){if(person)throw error;token='';}
    }
   }
   await choose([{id:choice.classId,classCode:choice.classCode}],{profile:choice,confirm});
@@ -192,7 +192,7 @@
   }
   const classes=(await request('/classes')).classes;
   if(config.demo&&params.get('demoReview')==='1'){await login(config.demoStudent.classId,config.demoStudent.studentRef,null,classes);return {config};}
-  if(!config.demo&&!params.has('fresh')){const selection=await course.resolve({...(entryContext?{classCode:entryContext.classCode}:{}),allowedClassCodes:classes.map(c=>c.classCode)}).catch(()=>({status:'unavailable'}));if(selection.status==='unique'&&sameEntry(selection.alias.classId,selection.alias.studentRef)){await login(selection.alias.classId,selection.alias.studentRef,selection,classes);return {config};}}
+  if(!config.demo&&!params.has('fresh')){const selection=await course.resolve({...(entryContext?{classCode:entryContext.classCode}:{}),allowedClassCodes:classes.map(c=>c.classCode)}).catch(()=>({status:'unavailable'}));if(selection.status==='unique'&&sameEntry(selection.alias.classId,selection.alias.studentRef)){try{await login(selection.alias.classId,selection.alias.studentRef,selection,classes);return {config};}catch(error){if(person)throw error;token='';}}}
   await choose(classes);return {config};
  }
  function teacherEntryUrl(){

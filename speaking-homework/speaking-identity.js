@@ -81,7 +81,7 @@ export function createSpeakingIdentity({ apiBase, identityBase, assignmentCode, 
   } catch { /* Không có history thì đường chọn người hiện hành vẫn dùng được. */ }
   // Link Docs luôn giữ chủ đã được máy chủ xác minh, kể cả history của bản cũ.
   if (tabBinding && !tabBinding.cleared && !originalDocumentId) documentDropped = tabBinding.documentDropped === true;
-  let requireManualSelection = tabBinding?.cleared === true;
+  let requireManualSelection = tabBinding?.cleared === true || (!tabBinding && query.get('fresh')==='1');
   function bindTab(studentRef, classCode) {
     if (!sharedIdentityEnabled) return true;
     tabBinding = { assignmentCode, entry, ...(studentRef ? { studentRef, classCode, documentDropped } : { cleared: true }) };
@@ -361,6 +361,7 @@ export function createSpeakingIdentity({ apiBase, identityBase, assignmentCode, 
             assignmentCode,classCode:originalClass,documentId:originalDocumentId,
             studentRef:refOf(profile),identityConfirmed:true
           },controller.signal);
+          if(!resolutionIsCurrent(sharedResolution))throw new Error('Người học vừa đổi. Hãy chọn lại tên để tiếp tục.');
           if(current!==revision||active)return;
           const session=opened.session;
           if(!session?.accessToken || session.studentRef!==refOf(profile) || session.documentId!==originalDocumentId || !session.workUnitId)
@@ -509,6 +510,7 @@ export function createSpeakingIdentity({ apiBase, identityBase, assignmentCode, 
         body.selfMatchStudentRefs = confirmedMatch.studentRefs;
       }
       const data = await requestJson(apiBase, '/session/start-selected', body);
+      if(automatic&&!resolutionIsCurrent(resolution))throw new Error('Người học vừa đổi. Hãy chọn lại tên để tiếp tục.');
       const session = data.session;
       if (!session?.accessToken || session.studentRef !== studentRef || session.classCode !== code || (!session.documentId && !(allowWebReceipt && session.workUnitId))
         || (body.documentId && session.documentId !== body.documentId)

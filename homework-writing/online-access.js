@@ -101,7 +101,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
     if(!/^[\w-]{43}$/.test(session.token||'')||session.person?.role!=='student'||session.person.id!==previous.person.id||session.person.classId!==previous.person.classId||['ownerId','courseId','erpId'].some(k=>session.identity?.[k]!==previous.identity?.[k]))throw Error('Phiên danh sách chưa khớp người đang dùng tab. Bản nháp vẫn được giữ.');
     context=null;entry=null;epoch++;course.invalidate();token=session.token;course.pin(session.identity.ownerId,{classRef:session.identity.courseId});return rememberSession(session,session.identity);
   }
-  async function completeStudent(value,stamp,{remember=false}={}){
+  async function completeStudent(value,stamp,{remember=false,automatic=null,snapshot=memory.read()}={}){
     if(stamp!==epoch)throw changed();
     if(!/^[\w-]{43}$/.test(value.token||'')||value.person?.role!=='student'||!value.identity?.ownerId||!value.identity?.courseId)throw Error('Phiên Homework chưa đúng người đã xác minh.');
     token=value.token;
@@ -109,9 +109,59 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
       entry=(await raw('/access/entry?'+new URLSearchParams(context))).entry;if(stamp!==epoch)throw changed();
       if(entry.documentId!==context.documentId||entry.assignmentId!==context.assignmentId||entry.studentRef!==value.identity.ownerId||entry.classId!==value.identity.courseId)throw Error('Google chưa khớp chủ link Docs.');
     }
+    if(automatic&&(!memory.isCurrent(automatic)||value.identity.erpId!==automatic.identity.id))
+      throw Error('Người học đã thay đổi. Hãy chọn lại tên.');
     if(remember&&scopedIdentity(value.identity))rememberScoped(value.identity);
-    else if(remember){const prepared=course.prepare(value.identity.ownerId,value.identity.className);const result=await course.commit(prepared);if(stamp!==epoch)throw changed();if(!['ok','empty'].includes(result.status))onWarning('Đã vào đúng bài; chưa cập nhật được mã ghi nhớ trên trình duyệt.');}
+    else if(remember&&value.identity.erpId){
+      // The server has matched this contact to this session and, for private links, to the current Docs owner.
+      const result=await memory.rememberAtomic({authority:'erp-contact',id:value.identity.erpId},snapshot.revision);
+      if(stamp!==epoch)throw changed();
+      if(result.status!=='ok')onWarning('Đã mở bài. Trình duyệt chưa ghi nhớ được người học cho lần sau.');
+    }
     course.pin(value.identity.ownerId,{classRef:value.identity.courseId});const u=new URL(location.href);if(u.searchParams.has('fresh')){u.searchParams.delete('fresh');try{history.replaceState(history.state,'',u);}catch{}}return rememberSession(value,value.identity);
+  }
+  // A profile returned for a private link can identify the owner, never grant a session.
+  // The Writing API still rechecks the issued link, owner and assignment before access.
+  async function openPrivateStudent(root,stamp,fresh){
+    const value=await raw('/access/student/link',{});
+    if(stamp!==epoch)throw changed();
+    const manual=()=>{
+      if(stamp!==epoch)throw changed();
+      return chooseStudent(root,stamp,value);
+    };
+    if(fresh||value.selfMatch)return manual();
+    const snapshot=memory.read();
+    if(!value.choiceRequired){
+      if(!matchesRemembered(value.identity))return manual();
+      try{return await completeStudent(value,stamp,{automatic:scopedIdentity(value.identity)?null:snapshot});}
+      catch(error){if(stamp!==epoch||error.stale)throw changed();token='';entry=null;return manual();}
+    }
+    const row=value.choices?.length===1?value.choices[0]:null;
+    if(!row?.studentRef||!row.classId||snapshot.status!=='ok'||scopedIdentity(row))return manual();
+    try{
+      if(row.erpId){
+        if(row.erpId!==snapshot.identity.id)return manual();
+      }else{
+        // Practice links return a UUID, not a contact id. Resolve only the exact class and student.
+        const {requestMappingStudentIdentity}=await import('../shared/course-student-identity.js?v=20261018-identity-v1');
+        const mapping=createCourseStudentIdentity({product:'homework-writing',entry:context.assignmentId,
+          memory,requestIdentity:requestMappingStudentIdentity});
+        const resolved=await mapping.resolveAliases();
+        const aliases=resolved.status==='unique'?resolved.aliases.filter(a=>a.classId===row.classId):[];
+        if(aliases?.length!==1||aliases[0].studentRef!==row.studentRef)return manual();
+      }
+      if(stamp!==epoch)throw changed();
+      if(!memory.isCurrent(snapshot))return manual();
+      const entered=await raw('/access/student/link',{classId:row.classId,studentRef:row.studentRef});
+      if(stamp!==epoch)throw changed();
+      if(entered.identity?.ownerId!==row.studentRef||entered.identity.courseId!==row.classId||
+        entered.identity.erpId!==snapshot.identity.id||!memory.isCurrent(snapshot))return manual();
+      return await completeStudent(entered,stamp,{automatic:snapshot});
+    }catch(error){
+      if(stamp!==epoch||error.stale)throw changed();
+      token='';entry=null;
+      return manual();
+    }
   }
   async function open(root,{forceChoose=false}={}){
     invalidate();const stamp=epoch;
@@ -125,32 +175,16 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
       return studentGoogle(root,stamp);
     const fresh=forceChoose||new URLSearchParams(location.search).has('fresh'),saved=cached();
     const sameDocument=(!saved?.entry&&!context)||context&&saved?.entry?.documentId===context.documentId&&saved?.entry?.assignmentId===context.assignmentId;let rejected=false;
-    if(!fresh&&sameDocument&&(!q51||q51View)&&/^[\w-]{43}$/.test(saved?.token||'')){
+    if(!fresh&&sameDocument&&(course.canRestoreSession()||matchesRemembered(saved?.identity))&&(!q51||q51View)&&/^[\w-]{43}$/.test(saved?.token||'')){
       token=saved.token;try{const session=await raw('/session');if(stamp!==epoch)throw changed();if(session.person?.role!=='student'||session.person.id!==saved.person?.id)throw Object.assign(Error('Phiên chưa đúng người đã ghim.'),{status:401});return completeStudent({...session,token,identity:saved.identity},stamp);}catch(e){token='';if(![401,403].includes(e.status))throw e;rejected=true;}
     }
-    if(q51){
-      const selection=await raw('/access/student/link',{});
-      if(stamp!==epoch)throw changed();
-      return chooseStudent(root,stamp,selection);
-    }
-    if(context&&publicConfig.privateDocsEntry){
-      const value=await raw('/access/student/link',{});
-      if(stamp!==epoch)throw changed();
-      const remembered=value.choiceRequired&&value.choices?.length===1?value.choices[0]:null;
-      if(publicConfig.classroomIdeasNamePicker===true&&!fresh&&remembered&&matchesRemembered(remembered)){
-        const entered=await raw('/access/student/link',{classId:remembered.classId,studentRef:remembered.studentRef});
-        if(stamp!==epoch)throw changed();
-        if(entered.identity?.ownerId!==remembered.studentRef||entered.identity.courseId!==remembered.classId)
-          throw Error('Phiên Homework chưa khớp người học đã nhớ.');
-        return completeStudent(entered,stamp);
-      }
-      if(value.choiceRequired||fresh||!matchesRemembered(value.identity))return chooseStudent(root,stamp,value);
-      return completeStudent(value,stamp);
-    }
+    if(context&&publicConfig.privateDocsEntry)return openPrivateStudent(root,stamp,fresh);
     if(!fresh&&!rejected){
       try{
         const value=await raw('/access/student/restore',lesson5Selection?{lesson5Selection}:{});
         if(stamp!==epoch)throw changed();
+        if(value.identity?.erpId&&memory.read().status==='ok'&&!matchesRemembered(value.identity))
+          return entryPicker()?chooseStudent(root,stamp,value):studentGoogle(root,stamp);
         if(entryPicker()){
           if(value.choiceRequired||!matchesRemembered(value.identity))
             return chooseStudent(root,stamp,value);
@@ -226,6 +260,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
         onTeacher:()=>location.assign(teacherUrl()),
         onChange:()=>{void open(root,{forceChoose:true}).then(session=>onReady(session,epoch)).catch(e=>showError(root,e));},
         onChoose:row=>run(async()=>{
+          const snapshot=memory.read();
           const selection={classId:row.classId,studentRef:row.studentRef,
             ...(ready?.selfMatch?{selfMatchToken:ready.selfMatch.token}:{})};
           const value=ready?.choiceRequired
@@ -234,7 +269,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
             : ready;
           if(value?.identity?.ownerId!==row.studentRef||value.identity.courseId!==row.classId)
             throw Error('Phiên Homework chưa khớp tên đã chọn. Hãy mở lại từ Docs của bạn.');
-          const session=await completeStudent(value,stamp,{remember:true});
+          const session=await completeStudent(value,stamp,{remember:true,snapshot});
           credential='';pendingReject=null;resolve(session);
         })
       });
