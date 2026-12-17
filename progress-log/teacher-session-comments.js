@@ -1,3 +1,4 @@
+import {speakingForm} from './teacher-speaking.js';
 import {node,commentPanel,bindDialogDismiss} from './session-comments.js';
 const prefix='progress-log-comment-draft-v1:';
 const draftStorage=()=>globalThis.location?.pathname?.endsWith('/teacher-thuy.html')?localStorage:sessionStorage;
@@ -24,7 +25,7 @@ export function hasLocalCommentDraft(target,reviewerKey){
   return Boolean(stored(key)||stored(oldKey)||previous&&stored(previous));
 }
 // Nháp máy chủ theo tài khoản/lớp/người/buổi; bộ đệm trình duyệt giữ chữ khi lỗi mạng.
-export function commentEditor({target,studentName,comment,displaySessionNumber=target.sessionNumber,reviewerKey,request,historyRequest=request,current,onSaved,compact=false,host,className}) {
+export function commentEditor({target,studentName,comment,displaySessionNumber=target.sessionNumber,reviewerKey,request,historyRequest=request,current,onSaved,compact=false,host,className,allowSpeaking=true}) {
   const {key,oldKey,previous}=scopedDraftKeys(target,reviewerKey);
   const currentDraft=stored(key),prior=previous?stored(previous):null;
   const unbound=prior&&!prior.pending?.body;
@@ -33,6 +34,7 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
   const candidate=currentDraft||legacyDraft;
   const local=matchesPending(candidate,target)?candidate:null;
 
+  let form;
   let saved=comment,revision=Number(comment?.revision||0),draftRevision=0,ready=false,busy=false;
   let pending=local?.pending||null,editing=Boolean(local),focusWhenReady=false;
   const section=node('section','','session-comment-editor');
@@ -55,27 +57,35 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
   for(const button of [save,send,more,edit,remove,history])button.type='button';
   const visible=()=>saved?.visibility==='visible';
   const active=()=>current()&&section.isConnected;
-  const persist=()=>{const ok=store(key,{noteText:input.value,expectedRevision:revision,expectedDraftRevision:draftRevision,pending});if(!ok)status.textContent='Chưa giữ được bộ đệm trên trình duyệt. Giữ trang đang mở hoặc sao chép nội dung trước khi chuyển người.';return ok;};
+  const persist=()=>{const ok=store(key,{noteText:input.value,...(form?{speaking:form.payload(false),unclassified:form.unclassified()}:{}),expectedRevision:revision,expectedDraftRevision:draftRevision,pending});if(!ok)status.textContent='Chưa giữ được bộ đệm trên trình duyệt. Giữ trang đang mở hoặc sao chép nội dung trước khi chuyển người.';return ok;};
   const recount=()=>{count.textContent=[...input.value.trim()].length+' / 1.000 ký tự';};recount();
+  const focusInput=()=>form?form.focus():input.focus();
   function buttons(){
     save.disabled=send.disabled=!ready||busy||!editing||comparison;resolve.disabled=busy;more.disabled=!compact&&(!ready||busy);more.hidden=!compact&&!visible();
     if(compact)edit.hidden=remove.hidden=!visible();
     edit.disabled=remove.disabled=!ready||busy||comparison;input.readOnly=!editing;
     hint.textContent=visible()?(editing?'Học viên vẫn đang thấy nhận xét đã gửi trước đó cho đến khi bạn gửi lại.':compact?'Nhận xét này đã gửi cho học viên. Chọn Chỉnh sửa trong menu ⋮ để sửa.':'Nhận xét này đã gửi cho học viên. Chọn Chỉnh sửa trong Lựa chọn khác để sửa.'):'Nháp chỉ có giảng viên đang soạn đọc được.';
+    if(form){
+      remove.textContent='Ẩn nhận xét';
+      if(visible()&&editing)hint.textContent='Học viên vẫn thấy bản cũ đến khi bạn lưu nhận xét mới.';
+      recount();form.controlsState(ready,busy,editing,comparison);
+      if(verifyOperations&&pending&&!pending.notRecorded)save.disabled=send.disabled=true;
+    }
   }
   const closeMenu=()=>{menu.hidden=true;more.setAttribute('aria-expanded','false');};
   more.addEventListener('click',()=>{menu.hidden=!menu.hidden;more.setAttribute('aria-expanded',String(!menu.hidden));if(!menu.hidden)(compact?history:edit).focus({preventScroll:compact});});
   section.addEventListener('keydown',event=>{if(event.key==='Escape'&&!menu.hidden){event.stopPropagation();closeMenu();more.focus();}});
   section.addEventListener('focusout',event=>{if(!section.contains(event.relatedTarget))closeMenu();});
-  const outside=event=>{if(!section.isConnected){document.removeEventListener('pointerdown',outside);return;}if(!actions.contains(event.target))closeMenu();};
+  const outside=event=>{if(!section.isConnected){document.removeEventListener('pointerdown',outside);return;}if(!actions.contains(event.target)&&!menu.contains(event.target)&&!more.contains(event.target))closeMenu();};
   document.addEventListener('pointerdown',outside);
-  edit.addEventListener('click',()=>{closeMenu();editing=true;buttons();input.focus();});
+  edit.addEventListener('click',()=>{closeMenu();editing=true;buttons();focusInput();});
   let verifyOperations=false,checking=false,comparison=false;
   const review=node('div','','comment-comparison');
   review.hidden=true;
   const resolve=node('button','Kiểm tra lần trước','mini-action');
   resolve.type='button';resolve.hidden=true;
-  const changedSince=operation=>operation.action!=='delete' && input.value.trim()!==operation.body.noteText;
+  const changedSince=operation=>operation.action!=='delete'&&(input.value.trim()!==operation.body.noteText||
+    (!!form&&JSON.stringify(form.payload())!==JSON.stringify(operation.body.speaking)));
   const sameNote=note=>!note || (note.studentRef===target.studentRef && note.sessionNumber===target.sessionNumber
     && Number.isSafeInteger(note.revision) && note.revision>0);
   function showComparison(data) {
@@ -90,13 +100,14 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
       draftRevision=Number(data.draft?.revision||0);
       if(takeLatest){
         input.value=data.draft?.noteText ?? (visible()?saved.noteText:'');
+        if(form)form.restore(lastEditor,data.draft?.noteText!=null?data.draft:visible()?saved:null);
         if(data.draft?.noteText!=null) revision=Number(data.draft.baseCommentRevision);
         recount();
       }
       pending=null;comparison=false;editing=true;review.hidden=true;review.replaceChildren();
       resolve.hidden=true;
       if(persist())status.textContent='Đã chọn bản để tiếp tục soạn. Chưa gửi thay đổi cho học viên.';
-      buttons();input.focus();
+      buttons();focusInput();
     };
     mine.addEventListener('click',()=>choose(false));
     latest.addEventListener('click',()=>choose(true));
@@ -151,7 +162,7 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
       pending=null;
       editing=isDraft || isDelete || changed;
       if(changed || isDelete)persist();else store(key,null);
-      if(saved)onSaved(saved);
+      if(saved&&!isDraft)onSaved(saved);
       status.textContent=(isDraft?'Đã xác nhận nháp trong tài khoản.':isDelete?'Đã xác nhận xóa nhận xét.':'Đã xác nhận gửi cho học viên.')
         +(changed?' Phần vừa sửa vẫn trong ô soạn, chưa gửi.':'');
     }catch(error){
@@ -172,10 +183,11 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
   input.addEventListener('input',()=>{
     editing=true;
     if(!persist())return;
-    recount();
+    recount();buttons();
     if(pending && !pending.notRecorded && verifyOperations)needCheck();
     else status.textContent='Chưa lưu thay đổi này vào tài khoản.';
   });
+  let lastEditor;
   async function load({preserve=false}={}){
     if(busy||!current())return;busy=true;buttons();status.textContent='Đang đọc nhận xét và nháp riêng…';
     const before=input.value,controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),25000);
@@ -191,18 +203,28 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
       if(!preserve&&local){
         revision=Number(local.expectedRevision??data.draft?.baseCommentRevision??revision);
         draftRevision=Number(local.expectedDraftRevision??draftRevision);editing=true;
-        status.textContent='Đã khôi phục nội dung trên thiết bị này. Bấm Lưu nháp để lưu vào tài khoản hoặc Gửi cho học viên.';
+        status.textContent='Đã khôi phục nội dung trên thiết bị này. Chọn Lưu nháp để giữ riêng trong tài khoản.';
       }else if(preserve){input.value=before;pending=null;editing=true;persist();status.textContent='Đã đọc bản hiện hành, giữ nội dung đang gõ. Kiểm tra trước khi lưu hoặc gửi.';}
       else{
         const hasDraft=data.draft?.noteText!=null;input.value=hasDraft?data.draft.noteText:visible()?saved.noteText:'';editing=hasDraft||!visible();
         if(hasDraft)revision=Number(data.draft.baseCommentRevision);
         status.textContent=hasDraft?'Đã mở nháp riêng trong tài khoản. Học viên chưa thấy bản này.':visible()?'Đã đọc nhận xét đã gửi.':'Chưa có nhận xét.';
       }
+      lastEditor=data;
+      if(allowSpeaking&&data.speakingEnabled){
+        form??=speakingForm({section,input,studentName,displaySessionNumber,target,request,active,
+          actions,save,send,more,menu,count,hint,status,resolve,comparison:review,historyBox});
+        if(!preserve)form.restore(data,local||(data.draft?.noteText!=null?data.draft:visible()?saved:null));
+        if(!local&&!data.draft?.noteText&&!visible())status.textContent='';
+      }else if((local?.speaking||data.draft?.speaking||saved?.speaking)&&!pending){
+        status.textContent='Nhận xét này có hai phần. Bạn vẫn có thể đọc, hãy mở giao diện mới để sửa.';
+        ready=false;return;
+      }
       ready=true;input.disabled=false;recount();
       if(verifyOperations && pending)await checkPending(pending,controller.signal);
       else if(verifyOperations && local && !preserve && (Number(data.comment?.revision||0)!==revision
         ||Number(data.draft?.revision||0)!==draftRevision))showComparison(data);
-      if(focusWhenReady&&editing)input.focus();
+      if(focusWhenReady&&editing)focusInput();
     }catch(error){if(active()){
       ready=false;status.textContent=controller.signal.aborted?'Chưa đọc được nháp trong thời gian chờ. Nội dung trên thiết bị vẫn được giữ.':error.message;
       const retry=node('button','Thử đọc lại nháp','mini-action');retry.type='button';retry.addEventListener('click',()=>void load({preserve}));status.append(' ',retry);
@@ -212,14 +234,18 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
     if(busy||!ready||!active()||comparison)return;
     if(verifyOperations && pending && !pending.notRecorded){await resolvePending();return;}
     const text=input.value.trim();
+    if(form&&action!=='delete'&&send.disabled)return;
     if(action!=='delete'&&(!text||[...text].length>1000)){status.textContent='Nhận xét cần từ 1 đến 1.000 ký tự. Để trống không xóa nhận xét đã gửi.';return;}
-    if(action==='delete'&&!window.confirm(`Xóa nhận xét đã gửi cho ${studentName} · Buổi ${displaySessionNumber}? Học viên sẽ không còn thấy bản này; lịch sử vẫn được giữ.`))return;
+    if(action==='delete'&&!window.confirm(form?
+      `Ẩn nhận xét của ${studentName} · Buổi ${displaySessionNumber}? Học viên sẽ không còn thấy bản này. Lịch sử vẫn được giữ.`:
+      `Xóa nhận xét đã gửi cho ${studentName} · Buổi ${displaySessionNumber}? Học viên sẽ không còn thấy bản này; lịch sử vẫn được giữ.`))return;
     closeMenu();
     // Xóa bản đã gửi đang đọc; revision của nháp có thể vẫn dựa trên một bản gửi cũ.
     const expectedRevision=action==='delete'?Number(saved?.revision||0):revision;
-    const fingerprint=JSON.stringify([action,text,expectedRevision,draftRevision]);
+    const speaking=action!=='delete'&&form?form.payload():null;
+    const fingerprint=JSON.stringify([action,text,expectedRevision,draftRevision,...(speaking?[speaking]:[])]);
     if(pending?.fingerprint!==fingerprint)pending={fingerprint,action,body:{...target,expectedRevision,operationId:crypto.randomUUID(),
-      ...(action!=='delete'?{noteText:text,expectedDraftRevision:draftRevision}:{})}};
+      ...(action!=='delete'?{noteText:text,expectedDraftRevision:draftRevision,...(speaking?{speaking}:{})}:{})}};
     const operation=pending;
     delete operation.notRecorded;
     resolve.hidden=true;
@@ -250,16 +276,21 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
       }
       if(action==='draft')draftRevision=note.revision;
       else{saved=note;revision=note.revision;if(action==='send')draftRevision=note.draftRevision;onSaved(note);}
-      const unchanged=input.value.trim()===text;
+      const unchanged=action==='delete'?input.value.trim()===text:!changedSince(operation);
       pending=null;
       resolve.hidden=true;
       if(unchanged){store(key,null);if(action==='send')editing=false;}
       else{editing=true;persist();}
       status.textContent=action==='draft'?'Đã lưu nháp vào tài khoản. Có thể mở trên thiết bị khác; học viên chưa thấy bản này.':
         action==='send'?'Đã gửi. Học viên đọc được khi mở hoặc làm mới Progress log.':'Đã xóa nhận xét đã gửi. Lịch sử và các bản nháp riêng được giữ.';
+      if(form&&action!=='draft')status.textContent=action==='send'?
+        'Đã lưu. Học viên có thể xem nhận xét trên Hành trình.':'Đã ẩn nhận xét trên Hành trình. Lịch sử và nháp riêng vẫn được giữ.';
       if(!unchanged)status.textContent+=' Phần vừa gõ thêm chưa được lưu.';
       if(action==='delete'&&unchanged){editing=true;persist();}
     }catch(error){if(active()){
+      if(form&&error.code==='COMMENT_REVIEW_STALE'){
+        pending=null;resolve.hidden=true;persist();form.requireReview();status.textContent=error.message;return;
+      }
       if(verifyOperations && pending===operation && (!error.status || error.status>=500 || [408,409,429].includes(error.status))){
         const read=new AbortController(),timer=setTimeout(()=>read.abort(),12000);
         try{await checkPending(operation,read.signal);}finally{clearTimeout(timer);}
@@ -272,7 +303,7 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
       if(error.status===409){const reload=node('button','Tải bản hiện hành, giữ nội dung đang gõ','mini-action');reload.type='button';reload.addEventListener('click',()=>void load({preserve:true}));status.append(' ',reload);}
     }}finally{clearTimeout(timeout);busy=false;buttons();}
   }
-  save.addEventListener('click',()=>void mutate('draft'));send.addEventListener('click',()=>void mutate('send'));remove.addEventListener('click',()=>void mutate('delete'));
+  save.addEventListener('click',()=>{closeMenu();void mutate('draft');});send.addEventListener('click',()=>void mutate('send'));remove.addEventListener('click',()=>void mutate('delete'));
   if(compact){
     menu.prepend(history);
     history.addEventListener('click',()=>{
@@ -289,12 +320,13 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
   }
   actions.prepend(save,send,more,menu);section.append(hint,input,count,actions,status,resolve,review,historyBox);buttons();
   queueMicrotask(()=>void load());
-  return {element:section,focus(){focusWhenReady=true;if(ready&&editing)input.focus();input.scrollIntoView({block:'center',behavior:'smooth'});}};
+  return {element:section,focus(){focusWhenReady=true;if(ready&&editing)focusInput();(form?section:input).scrollIntoView({block:'nearest',behavior:'smooth'});}};
 }
 function historyEntries(notes,compact=false) {
   const labels=compact?{publish:'Đã gửi',edit:'Đã sửa',hide:'Đã ẩn'}:{hide:'Đã ẩn'};
   return notes.map(note=>{
     const box=commentPanel({...note,visibility:'visible'});
+    if(box&&note.review?.fixed)box.append(node('small','Đã khắc phục góp ý buổi '+String(note.review.displaySessionNumber).padStart(2,'0')+' · '+note.review.quote));
     if(box)box.prepend(node('small',`Bản ${note.revision} · ${labels[note.action]||'Đã lưu'}`));
     return box;
   }).filter(Boolean);

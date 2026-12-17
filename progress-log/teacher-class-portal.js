@@ -11,6 +11,7 @@ export function renderTeacherClassPortal(root,{classes,assignments,onOpen,pendin
   const ongoing=classes.filter(c=>c.class_status==='on_going'),completed=classes.filter(c=>c.class_status==='completed');
   let group=ongoing.length?'on_going':'all';
   let touched=false;
+  const cardsByClass=new Map();
   const refresh=()=>{
     pending=false;
     for(const button of filters.children){
@@ -20,27 +21,36 @@ export function renderTeacherClassPortal(root,{classes,assignments,onOpen,pendin
       button.textContent=(kind==='on_going'?'Đang học':'Lịch sử')+' ('+count+')';
       if(kind==='on_going'&&!touched&&!root.contains(document.activeElement)&&!input.value)group=count?'on_going':'all';
     }
-    if(!touched&&!root.contains(document.activeElement)&&!input.value)paint();
-    else for(const card of list.children)card.updateLabel();
+    // Late status data can bring classes into the current filter, including a typed search.
+    paint();
   };
   const groups=[['on_going','Đang học',ongoing.length],['completed','Lịch sử',completed.length],['all','Tất cả',classes.length]];
   function paint(){
     for(const button of filters.children)button.setAttribute('aria-pressed',String(button.dataset.group===group));
     const visible=classes.filter(c=>(group==='all'||c.class_status===group)&&normalize(c.class_name).includes(normalize(input.value)));
     const cards=visible.map(c=>{
+      const found=cardsByClass.get(c.class_id);
+      if(found){found.updateLabel();return found;}
       const card=node('button','','thuy-class-card');card.type='button';
       const label=node('span','','muted');
       card.updateLabel=()=>{
         const status={on_going:'Đang học',completed:'Đã kết thúc',pending:'Chưa bắt đầu',cancelled:'Đã hủy'}[c.class_status]||'Chưa có trạng thái lớp';
-        label.textContent=status+(pending?' · Chưa xác minh lại':'')+(c.can_manage===false?' · Chỉ đọc':'');
+        const text=status+(pending?' · Chưa xác minh lại':'')+(c.can_manage===false?' · Chỉ đọc':'');
+        if(label.textContent!==text)label.textContent=text;
       };
       card.updateLabel();
       card.append(node('b',c.class_name),label);
       const forms=assignments.filter(a=>String(a.class_id)===String(c.class_id));
       card.append(node('small',forms.length?forms.length+' phiếu · Mở lớp →':'Chưa giao bài · Mở lớp →'));
+      cardsByClass.set(c.class_id,card);
       card.addEventListener('click',()=>onOpen(String(c.class_id)));return card;
     });
-    list.replaceChildren(...cards);status.textContent=visible.length?`Đang hiển thị ${visible.length}/${classes.length} lớp được cấp quyền.`:
+    const next=new Set(cards);
+    for(const card of Array.from(list.children))if(!next.has(card))card.remove();
+    for(const [index,card] of cards.entries()){
+      if(list.children[index]!==card)list.insertBefore(card,list.children[index]||null);
+    }
+    status.textContent=visible.length?`Đang hiển thị ${visible.length}/${classes.length} lớp được cấp quyền.`:
       classes.length?'Không có lớp phù hợp bộ lọc.':'Tài khoản chưa được cấp lớp nào.';
   }
   for(const [value,label,count]of groups){const button=node('button',`${label} (${count})`,'button');button.type='button';button.dataset.group=value;button.addEventListener('click',()=>{touched=true;group=value;paint();});filters.append(button);}

@@ -26,6 +26,7 @@ async function loadOverviewViews(){
 }
 // The form editor and its dependencies are loaded only when its panel is requested.
 import {resolveTeacherAssignment} from './teacher-entry-context.js?rev=20261019-v1';
+import {renderSpeakingRoster} from './thuy-live/speaking-results.js';
 import {renderThuyRoster,showThuyDetail,mountThuyTeacherLayout} from './thuy-live/teacher-view.js?rev=20261104-the25-v1';
 import {keywordSelection} from './thuy-live/keyword-selection.js';
 import {clearThuyAnalytics,refreshThuyResponses,renderThuyAnalytics} from './thuy-live/question-analytics.js?rev=20261128-live-drafts';
@@ -267,6 +268,7 @@ function thuyReadView(){
 }
 
 function refreshThuyResults(){
+  renderStudentList();
   if(!state.questionResponses||elements.dashboardPanel.hidden)return;
   liveUpdates.stop();
   if(thuyReadView()!=='overview')clearThuyAnalytics(elements.questionAnalytics);
@@ -619,7 +621,7 @@ function manageJourney(target,studentName) {
 function closeThuyCommentDialogs(host=document) {
   for(const dialog of host.querySelectorAll('.thuy-comment-action-dialog[open]'))dialog.close();
 }
-function mountCommentEditor(root,dialog,target,studentName,comment,focus=false,displaySessionNumber) {
+function mountCommentEditor(root,dialog,target,studentName,comment,focus=false,displaySessionNumber,inline=false) {
   const classOption=state.classes.find(row=>String(row.class_id)===String(target.classId));
   dialog.querySelector('.thuy-person-link')?.remove();
   if(!canManageClass(target.classId)||(THUY_UI&&!classOption)){
@@ -627,20 +629,26 @@ function mountCommentEditor(root,dialog,target,studentName,comment,focus=false,d
     return;
   }
   const generation=state.authGeneration,detailGeneration=dialog.dataset.thuyGeneration;
-  const current=()=>dialog.open&&state.authenticated&&generation===state.authGeneration&&
+  const current=()=>state.authenticated&&generation===state.authGeneration&&
+    (inline?root.isConnected&&state.dashboard?.assignmentId===dialog.dataset.assignment&&canManageClass(target.classId):dialog.open)&&
     (!THUY_UI||(dialog.dataset.thuyGeneration===detailGeneration&&root.contains(editor.element)));
   const actionRequest=(path,options)=>apiRequest(path,{...options,keepSessionOnClassDenied:true});
   const editor=commentEditor({target,studentName,comment,displaySessionNumber,reviewerKey:state.reviewer.email,
-    request:apiRequest,historyRequest:actionRequest,compact:THUY_UI,host:dialog,className:classOption?.class_name,current,
+    request:apiRequest,historyRequest:actionRequest,compact:THUY_UI,allowSpeaking:THUY_UI,host:dialog,className:classOption?.class_name,current,
     onSaved:note=>{
       const person=state.dashboard?.classId===target.classId&&state.dashboard?.sessionNumber===target.sessionNumber
         ?state.dashboard.students.find(s=>s.studentRef===target.studentRef):null;
-      if(person)person.sessionComment=note;
+      const {review:privateReview,...publicNote}=note;
+      if(person)person.sessionComment=publicNote;
       const cell=String(state.overview?.classId)===String(target.classId)?state.overview.students.find(s=>s.studentRef===target.studentRef)?.cells.find(c=>c.sessionNumber===target.sessionNumber):null;
-      if(cell){cell.sessionComment=note;if(note.visibility==='visible')delete cell.hasOwnDraft;}
+      if(cell){cell.sessionComment=publicNote;if(note.visibility==='visible')delete cell.hasOwnDraft;}
       const coursePerson=state.thuyCourse?.sessions.find(s=>s.number===target.sessionNumber)?.students.find(s=>s.studentRef===target.studentRef);
-      if(coursePerson){coursePerson.sessionComment=note;coursePerson.publishedFeedback=note.visibility==='visible'?note.noteText:'';}
+      if(coursePerson){coursePerson.sessionComment=publicNote;coursePerson.publishedFeedback=note.visibility==='visible'?note.noteText:'';}
       renderStudentList();paintCourseOverview();
+      if(state.dashboard?.results?.speaking&&String(state.dashboard.classId)===String(target.classId)&&!elements.dashboardPanel.hidden){
+        if(state.liveEnabled)void liveUpdates.refresh({force:true});
+        else void loadDashboard({quiet:true});
+      }
     }});
   const links=document.createElement('button');links.type='button';links.className='mini-action';
   const linkTarget={classId:target.classId,studentRef:target.studentRef};
@@ -653,7 +661,10 @@ function mountCommentEditor(root,dialog,target,studentName,comment,focus=false,d
     });
     root.prepend(editor.element);
     editor.element.querySelector('h3').textContent='Nhận xét Speaking';
-    if(dialog===elements.draftDialog)elements.draftStudentName.after(links);
+    if(inline){
+      const actions=editor.element.querySelector('.comment-menu');
+      actions.prepend(links);
+    }else if(dialog===elements.draftDialog)elements.draftStudentName.after(links);
     else{
       const person=document.createElement('div'),name=document.createElement('strong');
       person.className='thuy-comment-person';name.textContent=studentName;
@@ -1622,7 +1633,29 @@ function buildStudentRow(student) {
   return row;
 }
 
+function speakingTarget(dashboard,student){
+  return {classId:dashboard.classId,studentRef:student.studentRef,sessionNumber:dashboard.sessionNumber,
+    ...(dashboard.portalSessionId?{assignmentId:dashboard.assignmentId,portalSessionId:dashboard.portalSessionId}:{})};
+}
+
 function renderStudentList() {
+  const tab=THUY_UI&&document.getElementById('thuyResultsStudents');
+  if(tab){
+    const title=state.dashboard?.results?.speaking?'Kết quả của từng học viên':'Nhận xét cá nhân';
+    if(tab.textContent!==title)tab.textContent=title;
+  }
+  if(THUY_UI&&state.thuyMode==='results'&&state.dashboard?.results?.speaking){
+    const dashboard=state.dashboard;
+    const canEdit=state.classes.some(row=>String(row.class_id)===String(dashboard.classId)&&row.can_manage===true);
+    renderSpeakingRoster(elements.studentList,{dashboard,reviewerKey:state.reviewer.email,liveByStudent:state.liveByStudent,
+      canEdit,onOpen:openDraft,hasDraft:student=>hasLocalCommentDraft(speakingTarget(dashboard,student),state.reviewer.email),
+      mount:(cell,student)=>{
+        cell.dataset.assignment=dashboard.assignmentId;
+        mountCommentEditor(cell,cell,speakingTarget(dashboard,student),student.name,student.sessionComment,
+          false,dashboard.displaySessionNumber,true);
+      }});
+    return;
+  }
   if(THUY_UI&&state.dashboard){renderThuyRoster(elements.studentList,{dashboard:state.dashboard,liveByStudent:state.liveByStudent,
     mode:state.thuyMode||'progress',
     query:state.thuySearch||'',filter:state.thuyFilter||'all',onQuery:value=>{state.thuySearch=value;renderStudentList();},
