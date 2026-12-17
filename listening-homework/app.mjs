@@ -214,7 +214,10 @@ async function chooseClassroomStudent(current){
   classCode:choice.classCode,expectedRef:choice.studentRef,allowedClassCodes:[choice.classCode]
  }).catch(()=>null);
  if(!current())return;
- if(remembered?.status==='unique')return confirmChoice(remembered);
+  if(remembered?.status==='unique'){
+    try{await confirmChoice(remembered);return;}
+    catch(error){if(person||!current())throw error;token='';storage.remove(sessionKey);}
+  }
  setClasses('class',[{id:choice.classId,classCode:choice.classCode}]);
  group.value=choice.classId;
  group.disabled=true;
@@ -232,11 +235,13 @@ async function chooseClassroomStudent(current){
  form.hidden=false;
  entryReady();
 }
+let classroomMapped=false;
 async function classroomAccess(generation){
  const entry=await resolveClassroomHomeworkEntry(request,{documentId:entryDocument,code,version:params.get('contentVersion')});
  const current=()=>!readonly&&generation===accessGeneration;
  if(!current())return;
  $('teacher-entry').hidden=true;
+  classroomMapped=entry.namePicker===true;
  const saved=storage.get(sessionKey);
  if(!params.has('fresh')&&saved?.token){
   token=saved.token;
@@ -317,7 +322,7 @@ $('teacher-entry').onclick=()=>{if(loginPending)return;params.set('teacher','1')
 $('retry-login').onclick=()=>teacher().catch(fatal);$('teacher-class').onchange=()=>{stopObservation();teacherReadGeneration++;identityGeneration++;view?.destroy();view=null;clearTimeout(pollTimer);$('history-button').disabled=true;showWork(false);loadRoster($('teacher-class').value,true).catch(fatal);};$('teacher-student').onchange=()=>teacherWork($('teacher-class').value,$('teacher-student').value).catch(fatal);
 $('teacher-logout').onclick=async()=>{try{await request('/teacher/logout',{method:'POST'});stopObservation();identityGeneration++;view?.destroy();const next=new URL(location.href);next.searchParams.set('teacher','1');next.searchParams.set('mode','teacher');next.searchParams.set('assignmentCode',code);next.searchParams.delete('fresh');location.href=next.href;}catch(e){fatal(e);}};
 $('submit').onclick=submit;$('save-retry').onclick=()=>flush().catch(saveFailed);$('download-draft').onclick=downloadDraft;$('history-refresh').onclick=()=>history().catch(fatal);$('close-history').onclick=()=>{$('history-view').hidden=true;};$('close-history-dialog').onclick=()=>$('history-dialog').close();let outside=false;const historyDialog=$('history-dialog');historyDialog.onpointerdown=e=>{const r=historyDialog.getBoundingClientRect();outside=e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom;};historyDialog.onpointerup=e=>{const r=historyDialog.getBoundingClientRect();if(outside&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))historyDialog.close();outside=false;};historyDialog.onclose=()=>$('history-button').focus({preventScroll:true});
-$('change-person').onclick=async()=>{try{if(!accessRevoked)await flush();await request('/student/logout',{method:'POST'});stopObservation();identityGeneration++;view?.destroy();if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=null;clearTimeout(pollTimer);token='';person=null;storage.remove(sessionKey);if(!classroomIntent)await memory.forget();const next=new URL(location.href);next.searchParams.set('assignmentCode',code);next.searchParams.set('fresh','1');next.searchParams.set('mode','student');next.searchParams.delete('teacher');next.searchParams.delete('classId');next.searchParams.delete('studentRef');location.href=next.href;}catch(e){saveFailed(e);}};
+$('change-person').onclick=async()=>{try{if(!accessRevoked)await flush();await request('/student/logout',{method:'POST'});stopObservation();identityGeneration++;view?.destroy();if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=null;clearTimeout(pollTimer);token='';person=null;storage.remove(sessionKey);if(!classroomIntent||classroomMapped)await memory.forget();const next=new URL(location.href);next.searchParams.set('assignmentCode',code);next.searchParams.set('fresh','1');next.searchParams.set('mode','student');next.searchParams.delete('teacher');next.searchParams.delete('classId');next.searchParams.delete('studentRef');location.href=next.href;}catch(e){saveFailed(e);}};
 $('new-run').onclick=async()=>{if(accessRevoked)return;if(!confirm('Bắt đầu lượt luyện mới? Nháp và các lần nộp cũ vẫn được giữ trong lịch sử.'))return;try{await flush();draft=await request('/reset',{method:'POST',body:{baseRevision:draft.revision,mutationId:crypto.randomUUID()}});journalBinding=null;stopObservation();fillBody(draft.body,{restart:true});bindJournal(draft.listeningJournal);backup();feedbackRevision='';view.setFeedback(null);text('grade-status','Đã mở lượt luyện mới.');await history();}catch(e){saveFailed(e);}};
 window.addEventListener('beforeunload',e=>{if(dirty||pendingSave){backup();e.preventDefault();e.returnValue='';}});
 window.addEventListener('pagehide',()=>{stopObservation();view?.stop();});
