@@ -107,7 +107,7 @@ async function setup(options = {}) {
       assignmentStatus: 'open', selectedStudentRef: refB } });
     if (endpoint === '/assignment/roster') return send({ assignment: {
       assignmentCode, classCode: code, title: 'Bài Speaking thử', assignmentStatus: 'open',
-      ...(body.documentId ? options.unmatched ? { intakeMode: 'unmatched', selectedStudentRef: options.savedDocSelection || '' } : { selectedStudentRef: refB } : {}),
+      ...(body.documentId ? options.unmatched ? { intakeMode: 'unmatched', selectedStudentRef: options.savedDocSelection || '' } : { selectedStudentRef: refB,...(options.direct?{intakeMode:'linked',directDocEntry:true}:{}) } : {}),
       students: code === 'IC2305' ? [{ student_ref: refB, name: 'Học viên thử B' }]
         : [{ student_ref: refOther, name: 'Học viên thử A' }, { student_ref: refA, name: 'Học viên thử A' }],
       parts: lessonParts.map(([part_key, min_questions]) => ({ part_key, min_questions })),
@@ -338,12 +338,28 @@ try {
     await f.page.locator('#homework-content').waitFor({ state: 'visible' });
     assert.equal(await field.inputValue(), '');
   });
-  await scenario('Docs riêng chưa gắn lớp vẫn mở và tải lại được khi chưa có nhận diện ERP', { documentIntake: true, query: '?documentId=fixture-private-doc-a' }, async f => {
+  await scenario('Docs đã gắn lớp vẫn chờ xác nhận tên trên máy mới', { direct:true,query:'?documentId=fixture-doc-b&class=IC2305' }, async f => {
+    await f.page.waitForFunction(()=>!document.getElementById('open-homework').disabled);
+    assert.equal(await f.page.locator('#student-select').inputValue(),refB);
+    assert.equal(f.sessionRequests().length,0);
+    await f.page.locator('#open-homework').click();
+    await f.page.locator('#homework-content').waitFor({state:'visible'});
+    assert.equal(f.sessionRequests()[0].body.studentRef,refB);
+  });
+  await scenario('Docs riêng chưa gắn lớp xác nhận tên khi mở và tải lại khi chưa có nhận diện ERP', { documentIntake: true, query: '?documentId=fixture-private-doc-a' }, async f => {
+    await f.page.waitForFunction(()=>!document.getElementById('open-homework').disabled);
+    assert.equal(await f.page.locator('#student-select').inputValue(),refA);
+    assert.equal(f.sessionRequests().length,0);
+    await f.page.locator('#open-homework').click();
     await f.page.locator('#homework-content').waitFor({ state: 'visible' });
     assert.equal(f.sessionRequests().at(-1).body.studentRef, refA);
     const draft = 'https://chatgpt.com/share/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
     await f.page.locator(`#${firstPart}-link`).fill(draft);
     await f.page.reload();
+    await f.page.waitForFunction(()=>!document.getElementById('open-homework').disabled);
+    assert.equal(await f.page.locator('#student-select').inputValue(),refA);
+    assert.equal(f.sessionRequests().length,1);
+    await f.page.locator('#open-homework').click();
     await f.page.locator('#homework-content').waitFor({ state: 'visible' });
     assert.equal(f.sessionRequests().length, 2);
     assert.equal(f.sessionRequests().at(-1).body.documentId, 'fixture-private-doc-a');
