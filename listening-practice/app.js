@@ -5,7 +5,7 @@ const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
 let serverCapabilities={};
-const AuthoredUI=await import('./authored-ui.js?v=20261109-map-flow1&editorial=20261203-1');
+const AuthoredUI=await import('./authored-ui.js?routes=20261217-1&v=20261109-map-flow1&editorial=20261203-1');
 const {fetchListeningAudio,clearListeningAudioMemory}=await import('./audio-delivery.mjs?v=20261026-review-fast1&journal=20261024-audio-v1&audio=20261028-part-rescue-v1&r2=20261107-1&practice-r2-catalog=20261127-1');
 let AUTHORED_DEF=null;
 // Nhận bài từ API sau bắt đầu. Nháp giữ trên máy; điểm, lượt và thời gian do máy chủ xác nhận.
@@ -36,10 +36,91 @@ const timeLabel=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return `${String(Mat
 const normal=s=>String(s||'').trim().toLowerCase().replace(/\s+/g,' ');
 let KEY=Object.fromEntries(Array.from({length:10},(_,i)=>[i+21,[]]));
 let LESSON=null;
+let routesAvailable=false,stopStudy=null,plannedVariant=null,studyGeneration=0;
+const routeCode='67-practice-listening_c21_t1_full_test';
+const inReadAhead=a=>!!LESSON?.readAheadMs&&a?.phase==='listening'&&(a.audioPosition||0)*1000<LESSON.readAheadMs;
+const attemptTotal=a=>a.route?.questionCount||a.result?.rows?.length||(a.code===routeCode||CODE===routeCode?40:total());
+function endStudy(){studyGeneration++;stopStudy?.();stopStudy=null;plannedVariant=null;}
+function backToWork(){
+ const a=current();
+ if(a?.status==='submitted')loadResult(a.no);
+ else navigate(a?'resume':'prep');
+}
+async function launchStudy(resetMode=false){
+ endStudy();
+ const generation=studyGeneration,token=sessionToken,selected=identity.bindingId;
+ const live=()=>generation===studyGeneration&&token===sessionToken&&selected===identity?.bindingId;
+ const old=resetMode?current():null;
+ const scope=old?{attemptId:old.id,...(old.status==='paused'&&lease?{lease}:{})}:{};
+ try{
+  const {mountPreparation}=await import('./listening-preparation.mjs?v=20261217-1');
+  if(!live())return;
+  stopStudy=mountPreparation({
+    app,hero,identityBar,footer,ui:AuthoredUI,clock:timeLabel,notify,cancel:old?backToWork:null,
+    request:(body,signal)=>request('/pre-homework',{...scope,...body},false,false,{signal}),
+    async clip(id,backup,signal){
+     const response=await fetch(`${API}/pre-homework/audio`,{method:'POST',cache:'no-store',
+       headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',
+        ...(personalEntry&&entryValidated?{'X-Izone-Document':docId,'X-Izone-Assignment':entryInfo.assignmentCode}:{}),...(classroomBinding&&identity?.documentId?{'X-Izone-Document':identity.documentId,'X-Izone-Assignment':requestedLesson}:{})},
+       body:JSON.stringify({...scope,id,backup}),signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])});
+     if(!response.ok)throw Object.assign(Error('Chưa mở được bản nghe.'),{status:response.status});
+     return response.arrayBuffer();
+    },
+    ready({variant,lesson}){
+     if(!live())return;
+     plannedVariant=variant;setAuthoredLesson(lesson);AUTHORED_DEF=null;PASSAGE={};
+     const copy=variant==='parts34'?'20 câu · Khoảng 16 phút 40 giây. Bạn có thêm 30 giây đọc Part 3 trước khi audio tự phát. Nghe một lượt ở tốc độ gốc. Sau Part 4, bạn có 2 phút rà lại cả 20 câu.':'Nghe một lượt ở tốc độ gốc. Sau audio có thời gian rà bài.';
+     app.innerHTML=hero('BUỔI 15 · CHUẨN BỊ LÀM BÀI',variant==='parts34'?'Homework chính · Part 3 và Part 4':escape(lesson.title),copy)+identityBar()+
+       AuthoredUI.prepHtml(lesson,null,'listening',btn,textBtn)+(old?'<div class="section">'+textBtn('Quay lại lượt cũ','cancel-reset')+'</div>':'')+footer();
+     window.scrollTo(0,0);
+    }
+  });
+ }catch(e){
+  if(!live())return;
+  app.innerHTML='<section class="card card-pad" role="alert">Chưa tải được phần chuẩn bị. '+btn('Thử lại','retry-preparation')+'</section>';
+ }
+}
+async function prepareReset(){
+ if(busy||activating)return;
+ if(!routesAvailable)return reset();
+ const a=current(),id=a?.id,me=identity.bindingId;
+ if(!id)return;
+ if(a.status==='running')pause('reset',false);
+ busy=true;
+ try{
+   await queue;
+   if(identity?.bindingId!==me||current()?.id!==id)return;
+   if(current().status==='paused'){
+    const local=snapshot(),oldLease=lease;
+    const value=await request('/resume',{owner:TAB,attemptId:id,operationId:crypto.randomUUID(),
+      ...(a.route?{variant:a.route.variant}:{}),...(oldLease&&oldLease.id===current().leaseId?{recovery:{lease:oldLease,snapshot:local}}:{})});
+    if(identity?.bindingId!==me)return;
+    apply(value);persist(false);
+    if(!value.lease)return backToWork();
+   }
+   clearPendingOperation();
+   navigate('new-attempt');
+ }catch(e){notify(e.message);backToWork();}finally{busy=false;}
+}
+function syncReading(a){
+ if(!LESSON?.readAheadMs)return;
+ const reading=inReadAhead(a),bar=document.querySelector('.listening-audio-bar'),phase=document.querySelector('#audio-phase');
+ if(!bar||!phase)return;
+ if(reading){
+   const left=Math.ceil((LESSON.readAheadMs-(a.audioPosition||0)*1000)/1000);
+   phase.textContent='Đọc trước Part 3 · Audio sẽ phát sau '+timeLabel(left*1000);
+   if(audioStarted)document.querySelector('#audio-status').textContent='Đọc và đánh dấu câu 21–30';
+ }else if(bar.dataset.reading==='true'&&a.phase==='listening'){
+   document.querySelector('#audio-status').textContent='Đang nghe · tốc độ gốc';
+ }
+ bar.dataset.reading=String(reading);
+ document.querySelectorAll('button[data-question]').forEach(b=>{if(+b.dataset.question>30)b.disabled=reading;});
+}
+
 const total=()=>Object.keys(KEY).length;
 function setAuthoredLesson(lesson){
  if(!lesson?.authored)return;
- LESSON=lesson;document.body.classList.toggle('listening-full-test',Boolean(lesson.parts?.length));CODE=lesson.code;FULL_TIME=lesson.totalMs;AUDIO_DURATION=lesson.audioMs/1000;REVIEW_TIME=lesson.reviewMs;
+ LESSON=lesson;document.body.classList.toggle("listening-short",lesson.variant==="parts34");document.body.classList.toggle('listening-full-test',Boolean(lesson.parts?.length));CODE=lesson.code;FULL_TIME=lesson.totalMs;AUDIO_DURATION=lesson.audioMs/1000;REVIEW_TIME=lesson.reviewMs;
  KEY=Object.fromEntries(lesson.questionIds.map(n=>[n,[]]));document.body.dataset.teacherCode=CODE;
  document.title=`Listening thực chiến · Buổi ${lesson.lesson} · ${lesson.title}`;
  document.querySelectorAll('[data-lesson-title]').forEach(el=>el.textContent=`Listening thực chiến · Buổi ${lesson.lesson}`);
@@ -51,7 +132,7 @@ function questionPane(n){
  if(LESSON&&AuthoredUI.isNoteDocument(LESSON.groups))return 'questions';
  return LESSON?(LESSON.groups.length>1&&n<=LESSON.groups[0].end?'passage':'questions'):n<=25?'passage':'questions';
 }
-function audioScope(){return LESSON?.parts?.length?'Listening · 4 part':`Listening Part ${LESSON?.part||3}`;}
+function audioScope(){return LESSON?.variant==='parts34'?'Part 3 và Part 4':LESSON?.parts?.length?'Listening · 4 part':`Listening Part ${LESSON?.part||3}`;}
 let PASSAGE={},HEADINGS=[],MCQ=[],BANK=[],FLOW=[],SUMMARY=[],STUDENTS=[],identity,entryInfo,entryToken='',sessionToken='';
 let db={students:{}},studentId='',route='',routeParams=new URLSearchParams(),lastTick=0,lastSave=0;
 let saveError=false,simulatedOffline=false,toastTimeout,modalAction=null,fontSize=17,lease=null,queue=Promise.resolve(),debounce,networkFailed=false,busy=false,ready=false;
@@ -233,6 +314,8 @@ function persist(schedule=true){
 }
 function showStorageError(){app.innerHTML=`<section class="notice-panel card card-pad"><h1>Chưa lưu được bài trên thiết bị</h1><p>Đồng hồ đã dừng. Giữ nguyên tab và cho phép trình duyệt lưu dữ liệu để bảo toàn phần vừa nhập.</p>${btn('Thử lưu lại','retry-save')}</section>`;}
 function apply(response,{preserve=false}={}){
+ if(!preserve)routesAvailable=!!response.listeningRoutes;
+ if(identity?.bindingId!==response.identity?.bindingId){AUTHORED_DEF=null;PASSAGE={};lease=null;pendingOperation=null;}
  if(classroomBinding&&response.preparation)classroomPreparation=response.preparation;
  response=expandPracticeHistory(response,{identity,attempts:record()?.attempts});
  for(const attempt of response.attempts||[])if(attempt.detailsLoaded===false)resultCache.delete(attempt.id);
@@ -288,19 +371,43 @@ function tick(){if(current()?.status!=='running'||route!=='exercise')return;if(d
 function clearPendingOperation(){
  pendingOperation=null;sessionStorage.removeItem(`listening-operation:${identity.bindingId}`);
 }
+// Ở cuối hai phút rà, gói lưu đến chậm có thể làm máy chủ còn vài phần giây.
+// Giữ nguyên nháp và mã nộp. Chỉ máy chủ được quyết định thời điểm hết giờ.
+async function confirmOperation(action,op){
+ const {payload}=op;
+ const timed=action==='submit'&&payload.method==='timeout'&&current()?.route?.clock==='audio-v1';
+ const same=()=>pendingOperation===op&&current()?.id===payload.attemptId&&lease?.id===payload.lease?.id;
+ const delays=[220,540,1350,3100];
+ for(let i=0;;i++){
+  try{return await request('/'+action,payload);}
+  catch(e){
+   if(!timed||e.code!=='TIME_NOT_EXHAUSTED'||i>=delays.length||!same())throw e;
+   await new Promise(resolve=>setTimeout(resolve,delays[i]));
+   if(!same()||!navigator.onLine)throw e;
+  }
+ }
+}
 async function perform(action,payload){
  if(busy||activating)return;busy=true;clearTimeout(debounce);
+ if(action==='resume'&&current()?.route)payload.variant=current().route.variant;
  const op=pendingOperation?.action===action?pendingOperation:{action,payload:{operationId:crypto.randomUUID(),...payload}};pendingOperation=op;
  const clearActivity=action==='submit'?showActivity('Đang gửi bài…'):null;
  try{sessionStorage.setItem(`listening-operation:${identity.bindingId}`,JSON.stringify(op));persist(false);
- await serial(async()=>{const response=await request(`/${action}`,op.payload);clearPendingOperation();apply(response,{preserve:!!response.attempts.at(-1)?.progressRecovery});persist(false);lastPulse=performance.now();
+ await serial(async()=>{const response=await confirmOperation(action,op);clearPendingOperation();apply(response,{preserve:!!response.attempts.at(-1)?.progressRecovery});persist(false);lastPulse=performance.now();
   if(current()?.status==='submitted'){lastTick=0;await loadResult(current().no);}else if(response.lease){
    // Đề mở sau ACK tạo lượt. Gửi mốc kích hoạt cùng lúc mở đề, không chờ thêm ACK để chạy giờ.
    const id=current().id,proof=lease;current().status='running';lastTick=0;activating=true;busy=false;navigate('exercise');
    await startPlayback(id,proof);
 
   }else{lastTick=0;current().status='paused';if(!current().progressRecovery)lease=null;navigate('resume');if(current().progressRecovery)notify(current().progressRecovery.message);}
- });}catch(e){if(e.httpStatus>=400&&e.httpStatus<500)clearPendingOperation();stopLocal(e.code,e.message);notify(e.message);}finally{clearActivity?.();busy=false;}
+ });}catch(e){
+  if(e.httpStatus>=400&&e.httpStatus<500)clearPendingOperation();
+  if(['begin','reset'].includes(action)&&routesAvailable&&!activating){
+   if(['ROUTE_CHANGED','STUDY_REQUIRED','READINESS_UNAVAILABLE','NEW_ATTEMPTS_PAUSED'].includes(e.code)){
+    clearPendingOperation();launchStudy(action==='reset');
+   }else if(e.code==='ATTEMPT_EXISTS'||e.code==='ATTEMPT_CHANGED')location.reload();
+  }else stopLocal(e.code,e.message);
+  notify(e.message);}finally{clearActivity?.();busy=false;}
 }
 
 // Giữ tiến độ nghe và giờ rà trong lượt; tải audio qua API có kiểm chủ bài.
@@ -342,13 +449,13 @@ function consumeTime(){
  a.remainingMs=Math.max(0,FULL_TIME-leaseBaseline-activeMs);a.reviewRemainingMs=a.phase==='review'?a.remainingMs:REVIEW_TIME;lastTick=now;
 }
 function audioToolbar(a) {
-    return `<section class="listening-audio-bar" aria-label="${audioScope()}"><div class="audio-heading"><strong id="audio-phase">${a.phase==='review'?'Rà bài trong 2 phút':`${audioScope()} · Nghe một lượt`}</strong><span id="audio-position">${timeLabel((a.audioPosition||0)*1000)} / ${timeLabel(AUDIO_DURATION*1000)}</span></div><progress id="audio-progress" max="${AUDIO_DURATION}" value="${a.audioPosition||0}" aria-label="Tiến độ nghe"></progress><div class="audio-controls"><span id="audio-status" role="status">${a.phase==='review'?'Audio đã kết thúc':'Đang chuẩn bị audio…'}</span><label>Âm lượng <input id="audio-volume" type="range" min="0" max="1" step="0.05" value="${audio.volume}" aria-label="Âm lượng"></label><button type="button" class="cbt-tool-button" data-action="audio-play" id="audio-play" hidden>Phát audio để tiếp tục</button></div></section>`;
+    return `<section class="listening-audio-bar" aria-label="${audioScope()}"><div class="audio-heading"><strong id="audio-phase">${a.phase==='review'?'Rà bài trong 2 phút':`${audioScope()} · Nghe một lượt`}</strong><span id="audio-position">${timeLabel((a.route?.clock==="audio-v1"?Math.floor(a.audioPosition||0):(a.audioPosition||0))*1000)} / ${timeLabel((a.route?.clock==="audio-v1"?Math.floor(AUDIO_DURATION):AUDIO_DURATION)*1000)}</span></div><progress id="audio-progress" max="${AUDIO_DURATION}" value="${a.audioPosition||0}" aria-label="Tiến độ nghe"></progress><div class="audio-controls"><span id="audio-status" role="status">${a.phase==='review'?'Audio đã kết thúc':'Đang chuẩn bị audio…'}</span><label>Âm lượng <input id="audio-volume" type="range" min="0" max="1" step="0.05" value="${audio.volume}" aria-label="Âm lượng"></label><button type="button" class="cbt-tool-button" data-action="audio-play" id="audio-play" hidden>Phát audio để tiếp tục</button></div></section>`;
   }
 function updateAudioToolbar() {
     const a=current(),progress=document.querySelector('#audio-progress');if(!a||!progress)return;
     progress.value=a.audioPosition||0;
     document.querySelector('#audio-phase').textContent=a.phase==='review'?'Rà bài trong 2 phút':`${audioScope()} · Nghe một lượt`;
-    document.querySelector('#audio-position').textContent=timeLabel((a.audioPosition||0)*1000)+' / '+timeLabel(AUDIO_DURATION*1000);
+    document.querySelector('#audio-position').textContent=timeLabel((a.route?.clock==="audio-v1"?Math.floor(a.audioPosition||0):(a.audioPosition||0))*1000)+' / '+timeLabel((a.route?.clock==="audio-v1"?Math.floor(AUDIO_DURATION):AUDIO_DURATION)*1000);
     if(a.phase==='review')document.querySelector('#audio-status').textContent='Audio đã kết thúc · kiểm tra đáp án rồi nộp';
   }
 
@@ -365,7 +472,7 @@ async function startPlayback(id,proof){
    // cancels through stopAudio, and each network part has its own timeout.
    const controller=audioFetchController=new AbortController(),timer=setTimeout(()=>controller.abort(),120000);
    let blob;
-   try{blob=await fetchListeningAudio(`${API}/audio/${id}`,{headers:{Authorization:`Bearer ${sessionToken}`},signal:controller.signal});}
+   try{blob=await fetchListeningAudio(`${API}/audio/${id}`,{headers:{Authorization:`Bearer ${sessionToken}`},expectedSha256:a.route?.audioSha256,signal:controller.signal});}
    catch(error){const reason=error.name==='AbortError'?'aborted':[401,403].includes(error.httpStatus)?'access_denied':error.httpStatus?'http_error':error.message==='AUDIO_VERSION_MISMATCH'?'integrity':error.name==='TypeError'?'network':'unknown';observeListeningAudio('failed',reason,error.httpStatus?{httpStatus:error.httpStatus}:{},id);throw error;}
    finally{clearTimeout(timer);if(audioFetchController===controller)audioFetchController=null;}
    if(generation!==playbackGeneration||current()?.id!==id)return;
@@ -376,11 +483,13 @@ async function startPlayback(id,proof){
   observeListeningAudio('ready',undefined,{durationMs:Math.min(600000,Math.round(performance.now()-audioLoadStarted))},id);
   audio.currentTime=Math.min(a.audioPosition||0,AUDIO_DURATION);audio.playbackRate=1;seekingAudio=false;
  }
+ if(document.hidden||!navigator.onLine){pause(document.hidden?'hidden':'offline');return;}
  const activated=await request('/activate',{attemptId:id,lease:proof});
  if(generation!==playbackGeneration||current()?.id!==id||lease?.id!==proof.id||current()?.status!=='running'||route!=='exercise')return;
  apply(activated,{preserve:true});
  if(a.phase==='listening'){
-  try{await audio.play();}catch(e){if(e.name==='NotAllowedError'){observeListeningAudio('autoplay_blocked',undefined,{},id);setActivating(false);const status=document.querySelector('#audio-status'),button=document.querySelector('#audio-play');if(status)status.textContent='Nhấn Phát audio để bắt đầu';if(button)button.hidden=false;return;}observeListeningAudio('failed','media_error',{},id);throw e;}
+  if(document.hidden||!navigator.onLine){pause(document.hidden?'hidden':'offline');return;}
+  try{await audio.play();}catch(e){if(e.name==='NotAllowedError'){observeListeningAudio('autoplay_blocked',undefined,{},id);setActivating(false);const status=document.querySelector('#audio-status'),button=document.querySelector('#audio-play');if(status)status.textContent='Nhấn Phát audio để bắt đầu';if(button){button.hidden=false;if(LESSON?.readAheadMs)button.textContent='Tiếp tục nghe';}return;}observeListeningAudio('failed','media_error',{},id);throw e;}
  }
  if(generation!==playbackGeneration||current()?.id!==id||current()?.status!=='running'||route!=='exercise'){audio.pause();return;}
  lastTick=performance.now();setActivating(false);document.querySelector('#audio-play').hidden=true;
@@ -394,7 +503,12 @@ audio.addEventListener('error',()=>{observeListeningAudio('failed','media_error'
 audio.addEventListener('volumechange',()=>observeListeningAudio(audio.paused?'paused':'playing','user'));
 document.addEventListener('input',e=>{if(e.target.id==='audio-volume')audio.volume=Number(e.target.value);});
 
-function begin(){if(classroomBinding&&!classroomPreparation?.canBegin)return;if(current()?.status==='submitted'){loadResult(current().no);return;}if(current())return resume();perform('begin',{owner:TAB});}
+function begin(){if(classroomBinding&&!classroomPreparation?.canBegin)return;
+ if(routesAvailable&&(route==='new-attempt'||!current())){
+  if(!plannedVariant||busy||activating)return;
+  if(route==='new-attempt')return reset(plannedVariant);
+  return perform('begin',{owner:TAB,variant:plannedVariant});
+ }if(current()?.status==='submitted'){loadResult(current().no);return;}if(current())return resume();perform('begin',{owner:TAB});}
 function resume(){
  if(!navigator.onLine){notify('Khôi phục kết nối trước khi tiếp tục.');return;}
  // Tiếp tục luôn giữ lượt hiện tại; không phát lại Reset cũ khi trạng thái kết quả chưa rõ.
@@ -453,7 +567,7 @@ function pause(reason='manual',shouldRender=true){
  if(shouldRender&&!saveError)navigate('resume');
 }
 function finish(method){if(busy||activating||!current()||!['running','paused'].includes(current().status))return;consumeTime();rememberScroll();stopAudio();lastTick=0;persist(false);perform('submit',{attemptId:current().id,lease,snapshot:snapshot(),method});}
-function reset(){if(busy||activating)return;consumeTime();stopAudio();rememberScroll();lastTick=0;const a=current();perform('reset',{attemptId:a.id,owner:TAB,...(['running','paused'].includes(a.status)&&lease?{lease,snapshot:snapshot()}:{} )});}
+function reset(variant){if(busy||activating)return;consumeTime();stopAudio();rememberScroll();lastTick=0;const a=current();perform('reset',{attemptId:a.id,owner:TAB,...(variant?{variant}:{}),...(['running','paused'].includes(a.status)&&lease?{lease,snapshot:snapshot()}:{} )});}
 let resultRead=0,clearResultRetry;
 async function loadResult(no){
  clearResultRetry?.();clearResultRetry=null;
@@ -478,7 +592,7 @@ function docs(){app.innerHTML=hero('BUỔI 8 · LISTENING THỰC CHIẾN','Scien
 function login(){
  const selected=personalEntry?entryInfo.selectedStudentRef:'';
  const classOptions=sharedEntry?CLASSES.map(c=>`<option value="${escape(c.id)}" ${c.id===selectedClassId?'selected':''}>${escape(c.classCode)}</option>`).join(''):`<option value="${escape(entryInfo?.classCode)}" ${selected?'selected':''}>${escape(entryInfo?.classCode)}</option>`;
- app.innerHTML=`<div class="login-layout"><section><span class="kicker">BUỔI ${LESSON?.lesson||8} · LISTENING THỰC CHIẾN</span><h1>${escape(LESSON?.title||'Science experiment for Year 12 students')}</h1><p class="login-copy">Nghe một lượt ở tốc độ gốc.<br>${total()} câu và ${REVIEW_TIME/60000} phút rà bài sau audio.</p><ul class="login-tasks"><li><span>01</span><div><strong>Chuẩn bị</strong><p>${LESSON?escape(LESSON.groups.map(g=>g.label).join(' · ')):'Nhắc nhanh MCQ và Flow-chart completion.'}</p></div></li><li><span>02</span><div><strong>Làm bài</strong><p>${total()} câu · Tự lưu · Có thể tiếp tục lần đang làm.</p></div></li><li><span>03</span><div><strong>Xem kết quả</strong><p>Điểm, đáp án và số lần làm bài.</p></div></li></ul></section><section class="card login-card"><h2>${personalEntry?'Xác nhận người học':'Bạn học lớp nào?'}</h2><p class="muted">${personalEntry?`Bài của ${escape(STUDENTS[0]?.name)} · ${escape(entryInfo.classCode)}. Nếu không phải bạn, hãy mở link Homework của mình.`:'Chọn đúng lớp và tên trước khi bắt đầu.'}</p><form id="login-form"><label for="class-select">Lớp</label><select id="class-select" required ${personalEntry?'disabled':''}><option value="">Chọn lớp của bạn</option>${classOptions}</select><label for="student-select">Học viên</label><select id="student-select" required ${(sharedEntry?selectedClassId:selected)?'':'disabled'}><option value="">Chọn tên của bạn</option>${STUDENTS.map(s=>`<option value="${escape(s.id)}" ${s.id===selected?'selected':''}>${escape(s.name)}</option>`).join('')}</select><p class="memory-help">Trình duyệt sẽ nhớ người học sau khi mở bài. Dùng Đổi người học khi dùng chung thiết bị.</p><button class="button full" id="login-submit" ${selected?'':'disabled'}><span>Mở bài Listening</span><span>→</span></button><p class="form-error" role="status" id="login-error"></p></form></section></div>`;
+ app.innerHTML=`<div class="login-layout"><section><span class="kicker">BUỔI ${LESSON?.lesson||8} · LISTENING THỰC CHIẾN</span><h1>${escape(LESSON?.title||'Science experiment for Year 12 students')}</h1><p class="login-copy">Nghe một lượt ở tốc độ gốc.<br>${CODE===routeCode?'Phần chuẩn bị sẽ hiện sau khi chọn tên.':total()+' câu và '+REVIEW_TIME/60000+' phút rà bài sau audio.'}</p><ul class="login-tasks"><li><span>01</span><div><strong>Chuẩn bị</strong><p>${CODE===routeCode?'Xem hướng dẫn trước khi bắt đầu.':LESSON?escape(LESSON.groups.map(g=>g.label).join(' · ')):'Nhắc nhanh MCQ và Flow-chart completion.'}</p></div></li><li><span>02</span><div><strong>Làm bài</strong><p>${CODE===routeCode?'Nghe và trả lời':total()+' câu'} · Tự lưu · Có thể tiếp tục lần đang làm.</p></div></li><li><span>03</span><div><strong>Xem kết quả</strong><p>Điểm, đáp án và số lần làm bài.</p></div></li></ul></section><section class="card login-card"><h2>${personalEntry?'Xác nhận người học':'Bạn học lớp nào?'}</h2><p class="muted">${personalEntry?`Bài của ${escape(STUDENTS[0]?.name)} · ${escape(entryInfo.classCode)}. Nếu không phải bạn, hãy mở link Homework của mình.`:'Chọn đúng lớp và tên trước khi bắt đầu.'}</p><form id="login-form"><label for="class-select">Lớp</label><select id="class-select" required ${personalEntry?'disabled':''}><option value="">Chọn lớp của bạn</option>${classOptions}</select><label for="student-select">Học viên</label><select id="student-select" required ${(sharedEntry?selectedClassId:selected)?'':'disabled'}><option value="">Chọn tên của bạn</option>${STUDENTS.map(s=>`<option value="${escape(s.id)}" ${s.id===selected?'selected':''}>${escape(s.name)}</option>`).join('')}</select><p class="memory-help">Trình duyệt sẽ nhớ người học sau khi mở bài. Dùng Đổi người học khi dùng chung thiết bị.</p><button class="button full" id="login-submit" ${selected?'':'disabled'}><span>Mở bài Listening</span><span>→</span></button><p class="form-error" role="status" id="login-error"></p></form></section></div>`;
 }
 // Đổi lớp chỉ cập nhật danh sách tương ứng; bỏ phản hồi cũ nếu học viên đã chọn lớp khác.
 async function selectSharedClass(classId){
@@ -497,6 +611,7 @@ async function selectSharedClass(classId){
 
 function navigate(hash){if(classroomBinding)hash=ClassroomUI.retainClassroomBinding(hash,classroomBinding);resultView.close();if(route==='exercise'&&hash.split('?')[0]!=='exercise'&&current()?.status==='running')pause('leave',false);if(saveError)return;if(location.hash.slice(1)===hash)render();else location.hash=hash;}
 function render(){
+ endStudy();
  stopClassroomRefresh?.();stopClassroomRefresh=null;
  resultView.close();
  if(saveError)return showStorageError();if(!ready)return;
@@ -509,6 +624,10 @@ function render(){
  if(route==='exercise'&&!Object.keys(PASSAGE).length)return navigate('resume');
  if(route==='result'){const a=record()?.attempts.find(x=>x.no===+(routeParams.get('attempt')||current()?.no));if(a?.status==='submitted'&&(a.detailsLoaded===false||!resultCache.has(a.id))){loadResult(a.no);return;}}
  if(route==='login'&&classroomBinding)return classroomLoginScreen();
+ if(route==='new-attempt'){
+  if(!routesAvailable||!current()||current().status==='running'||current().status==='paused'&&!lease)return backToWork();
+  return launchStudy(true);
+ }
  ({docs,login,prep,resume:resumeScreen,exercise,result:resultScreen,teacher:teacherScreen}[route]||login)();if(route!=='exercise')window.scrollTo(0,0);
  if(route==='resume'&&current()?.progressRecovery){const note=document.createElement('p');note.className='note warning';note.textContent=current().progressRecovery.message;app.querySelector('.resume-card>div:last-child')?.prepend(note);}
  if(route==='prep'&&classroomBinding)refreshClassroomStart();
@@ -551,7 +670,7 @@ async function teacherLogout(){
  }catch(error){notify(error.message);}
 }
 function teacherHistory(response,selected){
- return '<section class="section"><h2>Lịch sử làm bài</h2><p class="small muted">Lần hoàn thành đầu tiên: '+(response.firstCompleted||'Chưa có')+'</p><div class="history">'+response.attempts.map(a=>a.status==='submitted'?`<button type="button" data-action="teacher-result" data-submission="${a.submissionId}" class="${a.id===selected.id?'selected':''}">Lần ${a.no}<span>${a.finalScore}/${total()} · Đã nộp</span></button>`:`<details class="card card-pad"><summary>Lần ${a.no} · ${a.status==='reset'?'Đã reset':'Chưa nộp'} · ${countAnswered(a)}/${total()} đã nhập</summary><p>Bắt đầu: ${dateLabel(a.startedAt)} · Còn ${timeLabel(a.remainingMs)}</p><div class="table-wrap"><table><thead><tr><th>Câu</th><th>Bài làm đã lưu</th></tr></thead><tbody>${Object.keys(KEY).map(n=>`<tr><td>${n}</td><td>${escape(a.answers[n]||'—')}</td></tr>`).join('')}</tbody></table></div><p style="white-space:pre-wrap">${escape(a.notes||'Chưa có ghi chú.')}</p></details>`).join('')+'</div></section>';
+ return '<section class="section"><h2>Lịch sử làm bài</h2><p class="small muted">Lần hoàn thành đầu tiên: '+(response.firstCompleted||'Chưa có')+'</p><div class="history">'+response.attempts.map(a=>a.status==='submitted'?`<button type="button" data-action="teacher-result" data-submission="${a.submissionId}" class="${a.id===selected.id?'selected':''}">Lần ${a.no}<span>${a.finalScore}/${attemptTotal(a)} · Đã nộp</span></button>`:`<details class="card card-pad"><summary>Lần ${a.no} · ${a.status==='reset'?'Đã reset':'Chưa nộp'} · ${countAnswered(a)}/${attemptTotal(a)} đã nhập</summary><p>Bắt đầu: ${dateLabel(a.startedAt)} · Còn ${timeLabel(a.remainingMs)}</p><div class="table-wrap"><table><thead><tr><th>Câu</th><th>Bài làm đã lưu</th></tr></thead><tbody>${(CODE===routeCode?Array.from({length:attemptTotal(a)},(_,i)=>i+(attemptTotal(a)===20?21:1)):Object.keys(KEY)).map(n=>`<tr><td>${n}</td><td>${escape(a.answers[n]||'—')}</td></tr>`).join('')}</tbody></table></div><p style="white-space:pre-wrap">${escape(a.notes||'Chưa có ghi chú.')}</p></details>`).join('')+'</div></section>';
 }
 
 function openModal(title,body,confirmLabel,confirm,style='') {
@@ -573,7 +692,7 @@ function rememberScroll() {
 
 function requestReset() {
     const n=current()?.no;
-    openModal('Làm lại từ đầu?',`<p>Bạn sẽ bắt đầu <strong>lần làm bài số ${n+1}</strong> với audio từ đầu và 2 phút rà bài. Đáp án lần hiện tại sẽ không chuyển sang lần mới.</p><p>Lịch sử lần ${n} vẫn được giữ. Kết quả và tài liệu bài tập sẽ ghi rõ số lần reset.</p>`,'Reset và bắt đầu lại',reset,'red');
+    openModal('Làm lại từ đầu?',`<p>Bạn sẽ bắt đầu <strong>lần làm bài số ${n+1}</strong> với audio từ đầu và 2 phút rà bài. Đáp án lần hiện tại sẽ không chuyển sang lần mới.</p><p>Lịch sử lần ${n} vẫn được giữ. Kết quả và tài liệu bài tập sẽ ghi rõ số lần reset.</p>`,routesAvailable?'Xem lại phần chuẩn bị':'Reset và bắt đầu lại',prepareReset,'red');
   }
 
 function requestSubmit() {
@@ -585,13 +704,14 @@ function hero(kicker,title,copy) { if(LESSON){kicker=kicker.replace('BUỔI 8',`
 
 function prep() {
     const a=current();
+    if(!a&&routesAvailable&&(!classroomBinding||classroomPreparation?.canBegin))return launchStudy();
     if(LESSON){app.innerHTML=hero(`BUỔI ${LESSON.lesson} · CHUẨN BỊ LÀM BÀI`,escape(LESSON.title),'Nghe một lượt ở tốc độ gốc; sau audio có thời gian rà bài.')+identityBar()+AuthoredUI.prepHtml({...LESSON,groups:AUTHORED_DEF?.groups||LESSON.groups},a,'listening',btn,textBtn)+footer();return;}
     app.innerHTML=hero('BUỔI 8 · CHUẨN BỊ LÀM BÀI','Science experiment for Year 12 students','Nghe một lượt ở tốc độ gốc. Khoảng đọc đề nằm sẵn trong audio; sau audio có 2 phút rà bài.')+identityBar()+`<div class="meta-row section"><span><strong>Cam 19 · Test 3 · Part 3</strong></span><span>10 câu · 21–30</span><span>Audio 7:39 + rà bài 2:00</span></div><section class="card"><div class="section-heading"><h2><span class="step-number">01</span>Nhắc nhanh phương pháp</h2></div><div class="method-grid"><section><h3>Multiple Choice</h3><ul><li>Đọc câu hỏi, xác định kịch bản audio</li><li>Đọc A-C: đọc hiểu + đào sâu ý nghĩa (dịch tiếng Việt / paraphrase tiếng Anh / tưởng tượng hình ảnh / so sánh các phương án với nhau...)</li><li>Nghe audio: để ý thái độ người nói, nhận định rõ ít nhất 2/3 option trong A B C</li></ul></section><section><h3>Flow-chart completion</h3><ul><li>Đọc các bước và ngân hàng A–H.</li><li>Đoán loại từ, ý nghĩa cần điền; gạch từ khóa.</li><li>Nghe theo trình tự, đối chiếu ý rồi chọn chữ cái.</li></ul></section></div></section><div class="prep-bottom"><section><h3>Trước khi bắt đầu</h3><p class="muted">Kiểm âm lượng và dùng tai nghe. Mỗi lượt nghe một lần, không tua hoặc đổi tốc độ.</p><p class="small muted">Đóng bài, chuyển tab, mất mạng hoặc audio bị đứng: bài tạm dừng và giữ vị trí nghe. Nhấn Tiếp tục để quay lại.</p><p class="small muted">Reset tạo lượt mới, audio về đầu; lịch sử và số lần làm vẫn được giữ.</p></section><section class="start-panel"><span class="kicker">${a?.status==='submitted'?'BẠN ĐÃ CÓ KẾT QUẢ':'SẴN SÀNG LÀM BÀI'}</span><h3>${a?.status==='submitted'?`Lần ${a.no} · ${a.finalScore}/${total()} câu đúng`:'10 câu · Nghe một lượt'}</h3><p class="small muted">Khi nhấn Bắt đầu, tài liệu bài tập ghi nhận lần làm và audio được phát.</p>${a?.status==='submitted'?btn('Xem kết quả →','show-result')+textBtn('Reset và làm lại từ đầu','request-reset'):btn('Bắt đầu làm bài →','begin')}</section></div>`+footer();
   }
 function resumeScreen() {
     const a=current(); if(!a) { navigate('prep'); return; }
     const offline=!isOnline(), conflict=a.pauseReason==='conflict';
-    app.innerHTML=hero('BUỔI 8 · TIẾP TỤC BÀI LISTENING',offline?'Bài đang tạm dừng':conflict?'Bài vừa được mở ở tab khác':'Bạn còn thời gian để làm tiếp',offline?'Đáp án đã được giữ trên thiết bị. Khôi phục kết nối rồi tiếp tục đúng chỗ đang dừng.':'Thời gian không trôi khi bạn rời màn làm bài. Tiếp tục lần hiện tại hoặc reset để bắt đầu lại.')+identityBar()+`<p id="listening-recovery-notice" class="m170-recovery-notice" role="status" ${recoveryNotice?'':'hidden'}>${escape(recoveryNotice)}</p><section class="card resume-card"><div><span class="kicker">LẦN LÀM BÀI SỐ ${a.no}</span><div class="remaining-big">${timeLabel(a.remainingMs)}</div><p class="muted">Thời gian còn lại</p><div class="resume-stats"><div><strong>${countAnswered(a)}/${total()}</strong><span>Đã trả lời</span></div><div><strong>${a.flags.length}</strong><span>Câu đánh dấu</span></div><div><strong>${a.no-1}</strong><span>Lần reset</span></div></div><span class="pill good">✓ Đã giữ bản nháp</span></div><div><h2>${offline?'Kết nối đang tạm ngắt':'Sẵn sàng tiếp tục?'}</h2><p class="muted">${conflict?'Tiếp tục tại đây sẽ chuyển quyền làm bài về tab này. Tab kia sẽ tạm dừng.':'Bạn sẽ quay lại phần câu hỏi đã mở, với toàn bộ đáp án và ghi chú.'}</p>${offline?`<div class="note warning">Đồng hồ đã dừng. Trong lúc mất mạng, vùng đề và câu hỏi được đóng lại.</div>${btn('Kiểm tra kết nối','check-network','outline')}`:btn(`Tiếp tục lần ${a.no} →`,'resume','full')}<div style="margin-top:16px">${textBtn('Reset và làm lại từ đầu','request-reset',offline?'disabled':'')}</div></div></section>`+footer();
+    app.innerHTML=hero('BUỔI 8 · TIẾP TỤC BÀI LISTENING',offline?'Bài đang tạm dừng':conflict?'Bài vừa được mở ở tab khác':'Bạn còn thời gian để làm tiếp',offline?'Đáp án đã được giữ trên thiết bị. Khôi phục kết nối rồi tiếp tục đúng chỗ đang dừng.':'Thời gian không trôi khi bạn rời màn làm bài. Tiếp tục lần hiện tại hoặc reset để bắt đầu lại.')+identityBar()+`<p id="listening-recovery-notice" class="m170-recovery-notice" role="status" ${recoveryNotice?'':'hidden'}>${escape(recoveryNotice)}</p><section class="card resume-card"><div><span class="kicker">LẦN LÀM BÀI SỐ ${a.no}</span><div class="remaining-big">${timeLabel(a.remainingMs)}</div><p class="muted">Thời gian còn lại</p><div class="resume-stats"><div><strong>${countAnswered(a)}/${attemptTotal(a)}</strong><span>Đã trả lời</span></div><div><strong>${a.flags.length}</strong><span>Câu đánh dấu</span></div><div><strong>${a.no-1}</strong><span>Lần reset</span></div></div><span class="pill good">✓ Đã giữ bản nháp</span></div><div><h2>${offline?'Kết nối đang tạm ngắt':'Sẵn sàng tiếp tục?'}</h2><p class="muted">${conflict?'Tiếp tục tại đây sẽ chuyển quyền làm bài về tab này. Tab kia sẽ tạm dừng.':'Bạn sẽ quay lại phần câu hỏi đã mở, với toàn bộ đáp án và ghi chú.'}</p>${offline?`<div class="note warning">Đồng hồ đã dừng. Trong lúc mất mạng, vùng đề và câu hỏi được đóng lại.</div>${btn('Kiểm tra kết nối','check-network','outline')}`:btn(`Tiếp tục lần ${a.no} →`,'resume','full')}<div style="margin-top:16px">${textBtn('Reset và làm lại từ đầu','request-reset',offline?'disabled':'')}</div></div></section>`+footer();
   }
 
 function exercise() {
@@ -648,7 +768,7 @@ function renderQuestions() {
 function updateProgress() {
     const a=current(); if(!a) return;
     const timer=document.querySelector('#timer');
-    if(timer) { timer.querySelector('strong').textContent=a.phase==='listening'?timeLabel((AUDIO_DURATION-(a.audioPosition||0))*1000):timeLabel(a.reviewRemainingMs??a.remainingMs);updateAudioToolbar(); timer.classList.toggle('is-warning',a.remainingMs<60000); }
+    if(timer) { timer.querySelector('strong').textContent=a.phase==='listening'?timeLabel(((a.route?.clock==="audio-v1"?Math.floor(AUDIO_DURATION):AUDIO_DURATION)-(a.audioPosition||0))*1000):timeLabel(a.reviewRemainingMs??a.remainingMs);updateAudioToolbar(); timer.classList.toggle('is-warning',a.remainingMs<60000); }
     document.querySelectorAll('button[data-listening-part]').forEach(button=>{const p=AuthoredUI.partForQuestion(LESSON||{},a.activeQuestion),selected=p?button.dataset.listeningPart===p.id:true;button.classList.toggle('is-active',selected);button.setAttribute('aria-pressed',String(selected));});
     const progress=document.querySelector('#answered-progress'); if(progress) progress.textContent=`${countAnswered(a)}/${total()} đã nhập`;
     const reviewCount=document.querySelector('#review-count'); if(reviewCount)reviewCount.textContent=`${total()-countAnswered(a)} chưa làm · ${a.flags.length} đã đánh dấu`;
@@ -660,7 +780,7 @@ function updateProgress() {
     });
     document.querySelectorAll('[data-question-number]').forEach(el=>{const n=+el.dataset.questionNumber;el.classList.toggle('is-answered',!!normal(a.answers[n]));el.classList.toggle('is-active',a.activeQuestion===n);el.classList.toggle('is-flagged',a.flags.includes(n));});
     document.querySelectorAll('.cbt-flag-button').forEach(el=>{const selected=a.flags.includes(+el.dataset.question);el.classList.toggle('is-flagged',selected);el.setAttribute('aria-pressed',String(selected));});
-    revealActiveQuestion();
+    syncReading(a);revealActiveQuestion();
   }
 
 function revealActiveQuestion(force=false){
@@ -679,6 +799,7 @@ window.addEventListener('resize',()=>revealActiveQuestion(true));
 function switchTab(tab) { jump(tab==='headings'?14:tab==='mcq'?21:24); }
 
 function jump(n) {
+    if(!Object.hasOwn(KEY,n)||inReadAhead(current())&&n>30)return;
     const a=current();rememberScroll();a.activeQuestion=n;a.tab=LESSON?LESSON.groups.find(g=>n>=g.start&&n<=g.end).kind:n<=25?'mcq':'flowchart';
     const part=AuthoredUI.partForQuestion(LESSON||{},n);if(part&&document.querySelector('#readingView')?.dataset.listeningPart!==part.id)renderQuestions();
     const pane=questionPane(n);
@@ -708,7 +829,7 @@ function changeFont(delta) {
 
 function review(filter='all') {
     const a=current(), panel=document.querySelector('#review-panel');if(!panel)return;
-    const rows=Object.keys(KEY).filter(n=>filter==='blank'?!normal(a.answers[n]):filter==='flagged'?a.flags.includes(+n):true);
+    const rows=Object.keys(KEY).filter(n=>!inReadAhead(a)||n<=30).filter(n=>filter==='blank'?!normal(a.answers[n]):filter==='flagged'?a.flags.includes(+n):true);
     panel.innerHTML=`<header><strong>Rà soát bài · ${countAnswered(a)}/${total()} đã nhập</strong><button type="button" class="cbt-review-close" data-action="close-review" aria-label="Đóng rà soát">×</button></header><nav class="cbt-review-filters">${[['all','Tất cả'],['blank','Chưa trả lời'],['flagged','Đã đánh dấu']].map(([key,label])=>`<button type="button" class="cbt-review-filter ${filter===key?'is-active':''}" data-action="review-filter" data-filter="${key}">${label}</button>`).join('')}</nav><div class="cbt-review-grid">${rows.map(n=>`<button type="button" data-action="review-jump" data-question="${n}" class="cbt-review-question ${normal(a.answers[n])?'is-answered':''} ${a.flags.includes(+n)?'is-flagged':''}" aria-label="Câu ${n}">${n}</button>`).join('')}</div>${rows.length?'':'<p class="cbt-review-empty">Không có câu nào trong nhóm này.</p>'}`;panel.hidden=false;
   }
   // Dữ liệu vào là lời giải đã gắn đúng số câu từ tab t.0; chỉ dựng sau nộp bài.
@@ -782,14 +903,16 @@ function resultTable(a) {
   }
 
 function attemptHistory(rec,selected,teacher=false,id=studentId) {
-    return `<div class="history">${rec.attempts.map(a=>`<button type="button" data-action="${teacher?'teacher-attempt':'result-attempt'}" data-student="${id}" data-attempt="${a.no}" class="${a.no===selected?'selected':''}">Lần ${a.no}<span>${a.status==='submitted'?`${a.finalScore}/${total()} · Đã nộp`:a.status==='reset'?'Đã reset':`Đang làm · ${countAnswered(a)}/${total()}`}</span></button>`).join('')}</div>`;
+    return `<div class="history">${rec.attempts.map(a=>`<button type="button" data-action="${teacher?'teacher-attempt':'result-attempt'}" data-student="${id}" data-attempt="${a.no}" class="${a.no===selected?'selected':''}">Lần ${a.no}<span>${a.status==='submitted'?`${a.finalScore}/${attemptTotal(a)} · Đã nộp`:a.status==='reset'?'Đã reset':`Đang làm · ${countAnswered(a)}/${attemptTotal(a)}`}</span></button>`).join('')}</div>`;
   }
 
 function resultScreen({preserve=false}={}) {
     const rec=record(); const a=rec?.attempts.find(a=>a.no===+(routeParams.get('attempt') || current()?.no));
     if(!a) { navigate('prep'); return; }
+    const selectedData=resultCache.get(a.id);
+    if(selectedData?.lesson){setAuthoredLesson(selectedData.lesson);AUTHORED_DEF=selectedData.definition;}
     const submitted=a.status==='submitted';
-    const markup=hero(submitted?'BUỔI 8 · KẾT QUẢ LISTENING':'BUỔI 8 · LỊCH SỬ LÀM BÀI',submitted?'Bạn đã hoàn thành bài nghe':`Lần ${a.no} đã ${a.status==='reset'?'reset':'tạm dừng'}`,submitted?completionCopy(a):'Bài này chưa được nộp. Đáp án đúng chỉ mở sau khi hoàn thành.')+identityBar()+`<div class="meta-row section"><span>Lần làm bài <strong>${a.no}</strong></span><span>${submitted?(a.method==='timeout'?'Hệ thống thu bài khi hết giờ':'Bạn chủ động nộp bài'):'Chưa nộp bài'}</span><span>Đã làm <strong>${timeLabel(FULL_TIME-a.remainingMs)}</strong></span></div>${submitted?`<section class="result-summary"><div class="score-box"><strong>${a.finalScore}<span>/${total()}</span></strong><small>Số câu trả lời đúng<br>${LESSON?.parts?.length?'Điểm toàn bài Listening':`Điểm của riêng Listening Part ${LESSON?.part||3}`}</small></div><div class="score-details"><h2>${escape(LESSON?.title||'Science experiment for Year 12 students')}</h2><p class="small muted">${LESSON?escape(AuthoredUI.sourceLabel(LESSON))+` · Câu ${LESSON.questionIds[0]}–${LESSON.questionIds.at(-1)}`:'Cambridge 19 · Test 3 · Part 3 · Câu 21–30'}</p><div class="type-scores">${(LESSON?.parts?.map(p=>({...p,label:p.title.split(' · ')[0]}))||LESSON?.groups||[{start:21,end:25,label:'Multiple Choice'},{start:26,end:30,label:'Flow-chart completion'}]).map(g=>`<div><strong>${resultFor(a,g.start,g.end)}/${g.end-g.start+1}</strong><span>${escape(g.label)}</span></div>`).join('')}</div></div></section>${docsNotice(a)}`:`<div class="note">${countAnswered(a)}/${total()} câu đã trả lời. ${a.status==='reset'?'Lần này được lưu trong lịch sử nhưng không có điểm hoàn thành.':'Bạn có thể tiếp tục bằng thời gian còn lại.'}</div>`}<div class="actions section">${current()?.status==='paused'?btn('Tiếp tục lần đang làm','resume'):''}${btn('Reset và làm lại từ đầu','request-reset','outline')}${textBtn('Về tài liệu bài tập','show-docs')}</div><section class="section"><h3>Lịch sử làm bài</h3>${attemptHistory(rec,a.no)}</section>${submitted?resultTable(a):''}`+footer();
+    const markup=hero(submitted?'BUỔI 8 · KẾT QUẢ LISTENING':'BUỔI 8 · LỊCH SỬ LÀM BÀI',submitted?'Bạn đã hoàn thành bài nghe':`Lần ${a.no} đã ${a.status==='reset'?'reset':'tạm dừng'}`,submitted?completionCopy(a):'Bài này chưa được nộp. Đáp án đúng chỉ mở sau khi hoàn thành.')+identityBar()+`<div class="meta-row section"><span>Lần làm bài <strong>${a.no}</strong></span><span>${submitted?(a.method==='timeout'?'Hệ thống thu bài khi hết giờ':'Bạn chủ động nộp bài'):'Chưa nộp bài'}</span><span>Đã làm <strong>${timeLabel(a.usedMs??FULL_TIME-a.remainingMs)}</strong></span></div>${submitted?`<section class="result-summary"><div class="score-box"><strong>${a.finalScore}<span>/${attemptTotal(a)}</span></strong><small>Số câu trả lời đúng<br>${LESSON?.variant==='parts34'?'Điểm Part 3 và Part 4':LESSON?.parts?.length?'Điểm toàn bài Listening':`Điểm của riêng Listening Part ${LESSON?.part||3}`}</small></div><div class="score-details"><h2>${escape(LESSON?.title||'Science experiment for Year 12 students')}</h2><p class="small muted">${LESSON?escape(AuthoredUI.sourceLabel(LESSON))+` · Câu ${LESSON.questionIds[0]}–${LESSON.questionIds.at(-1)}`:'Cambridge 19 · Test 3 · Part 3 · Câu 21–30'}</p><div class="type-scores">${(LESSON?.parts?.map(p=>({...p,label:p.title.split(' · ')[0]}))||LESSON?.groups||[{start:21,end:25,label:'Multiple Choice'},{start:26,end:30,label:'Flow-chart completion'}]).map(g=>`<div><strong>${resultFor(a,g.start,g.end)}/${g.end-g.start+1}</strong><span>${escape(g.label)}</span></div>`).join('')}</div></div></section>${docsNotice(a)}`:`<div class="note">${countAnswered(a)}/${attemptTotal(a)} câu đã trả lời. ${a.status==='reset'?'Lần này được lưu trong lịch sử nhưng không có điểm hoàn thành.':'Bạn có thể tiếp tục bằng thời gian còn lại.'}</div>`}<div class="actions section">${current()?.status==='paused'?btn('Tiếp tục lần đang làm','resume'):''}${btn('Reset và làm lại từ đầu','request-reset','outline')}${textBtn('Về tài liệu bài tập','show-docs')}</div><section class="section"><h3>Lịch sử làm bài</h3>${attemptHistory(rec,a.no)}</section>${submitted?resultTable(a):''}`+footer();
     putResultMarkup(markup,preserve);if(submitted)resultView.sync();else resultView.close();
     if(submitted)warmReviewResult(a,resultCache.get(a.id));
   }
@@ -800,6 +923,7 @@ document.addEventListener('click',event=>{
  const actions={
   'open-assignment':()=>navigate('login'),'show-docs':()=>identity?.documentUrl?window.open(identity.documentUrl,'_blank','noopener'):navigate('docs'),
   'change-student':changeStudent,
+  'retry-preparation':()=>launchStudy(route==='new-attempt'),'cancel-reset':backToWork,
   begin,resume,'show-annotation-backup':showAnnotationBackup,pause:()=>pause(),'request-reset':requestReset,'request-submit':requestSubmit,'show-result':()=>loadResult(a.no),
   'close-modal':closeModal,'confirm-modal':()=>{const fn=modalAction;closeModal();fn?.();},
   tab:()=>switchTab(target.dataset.tab),jump:()=>jump(n),
@@ -890,7 +1014,7 @@ function refreshClassroomStart(){
  const token=sessionToken,active=()=>route==='prep'&&token===sessionToken;
  stopClassroomRefresh=ClassroomUI.refreshPreparation(classroomPreparation,{mount:app,active,
   read:async()=>ClassroomUI.verifiedPracticeSession({...await request('/state'),token},classroomBinding,requestedLesson).preparation,
-  update(next){classroomPreparation=next;refreshClassroomStart();}});
+  update(next){classroomPreparation=next;if(routesAvailable&&!current()&&next.canBegin)render();else refreshClassroomStart();}});
 }
 async function restoreClassroomSession(){
  try{sessionToken=forceNamePicker?'':sessionStorage.getItem(SESSION)||'';}catch{}
@@ -938,7 +1062,7 @@ async function bootstrap(){
    if(sessionToken&&identity?.entryMode!=='shared'){sessionToken='';studentId='';identity=null;sessionStorage.removeItem(SESSION);}
    let catalog;
    try{catalog=await request(`/library/${encodeURIComponent(personalEntry?entryInfo.assignmentCode:requestedLesson)}`);}catch(e){if(e.code!=='LESSON_NOT_OPEN'||!sessionToken)throw e;}
-   if(catalog){CLASSES=personalEntry?catalog.classes.filter(c=>c.id===entryInfo.classId&&c.classCode===entryInfo.classCode):catalog.classes;if(!personalEntry)entryInfo=catalog;setAuthoredLesson(catalog.lesson);}
+   if(catalog){CLASSES=personalEntry?catalog.classes.filter(c=>c.id===entryInfo.classId&&c.classCode===entryInfo.classCode):catalog.classes;if(!personalEntry)entryInfo=catalog;if(!sessionToken||!current())setAuthoredLesson(catalog.lesson);}
    if(personalEntry&&!catalog&&sessionToken)CLASSES=[{id:entryInfo.classId,classCode:entryInfo.classCode}];
    if(personalEntry&&CLASSES.length!==1)throw new Error('Chủ link chưa còn trong lớp được mở bài.');
    let memory={};try{memory=JSON.parse(localStorage.getItem(MEMORY))||{};}catch{}
