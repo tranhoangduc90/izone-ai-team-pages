@@ -13,7 +13,7 @@ const app=document.querySelector('#app'),modal=document.querySelector('#modal'),
 const API=window.READING_CONFIG.apiBase.replace(/\/$/,'');
 const MEMORY='reading-practice67-identity';
 const classroomRoute=/(?:^|[?&])classroom=/.test(location.hash.slice(1));
-const ClassroomUI=classroomRoute?await import('../shared/classroom-practice-entry.mjs?v=20261205-practice2'):null;
+const ClassroomUI=classroomRoute?await import('../shared/classroom-practice-entry.mjs?v=20261205-practice2&picker=20261217'):null;
 const classroomBinding=ClassroomUI?.classroomBindingFromHash(location.hash);
 let classroomPreparation,stopClassroomRefresh;
 const entryQuery=new URLSearchParams(location.search),requestedLesson=entryQuery.get('lesson')||'9';
@@ -977,7 +977,7 @@ window.ReadingInteractionBridge={current,questionIds:()=>LESSON.questionIds,scop
 window.dispatchEvent(new Event('reading-interaction-ready'));
 setInterval(tick,250);
 function classroomLoginScreen(){
- app.innerHTML='<section class="card card-pad"><h1>Xác nhận tài khoản Classroom</h1><div id="classroom-practice-signin"></div></section>';
+ app.innerHTML='<section class="card card-pad"><h1>Chọn tên của bạn</h1><div id="classroom-practice-signin"></div></section>';
  ClassroomUI.mountPracticeGoogle({mount:app.querySelector('#classroom-practice-signin'),binding:classroomBinding,lesson:requestedLesson,request,
   accept(result){
    sessionToken=result.token;
@@ -993,7 +993,7 @@ function refreshClassroomStart(){
   update(next){classroomPreparation=next;refreshClassroomStart();}});
 }
 async function restoreClassroomSession(){
- try{sessionToken=sessionStorage.getItem(SESSION)||'';}catch{}
+ try{sessionToken=forceNamePicker?'':sessionStorage.getItem(SESSION)||'';}catch{}
  if(sessionToken){
   try{
    const restored=ClassroomUI.verifiedPracticeSession({...await request('/state'),token:sessionToken},classroomBinding,requestedLesson);
@@ -1049,7 +1049,7 @@ async function bootstrap(){
   ready=true;
   if(sessionToken){courseIdentity.pin(identity.studentRef);navigate(['running','paused'].includes(current()?.status)?'resume':'prep');}
   else{let automatic=false;try{automatic=await autoLoginRemembered();}catch(e){notify(e.message);}if(!automatic)navigate('login');}
- }catch(e){app.innerHTML=`<section class="card card-pad"><h1>Chưa mở được bài Reading</h1><p>${escape(e.message)}</p><p>Giữ nguyên link và thử tải lại khi kết nối ổn định.</p></section>`;}
+ }catch(e){app.innerHTML=`<section class="card card-pad">${location.pathname.endsWith('/teacher.html')?'<h1>Chưa mở được bài Reading</h1>':'<h1>Chọn tên của bạn</h1><label class="field">Lớp<select disabled><option>Chọn lớp của bạn</option></select></label><label class="field">Học viên<select disabled><option>Chọn tên của bạn</option></select></label>'}<p>${escape(e.message)}</p><p>Giữ nguyên link và thử tải lại khi kết nối ổn định.</p></section>`;}
 }
 bootstrap();
 

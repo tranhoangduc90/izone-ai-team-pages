@@ -1,3 +1,4 @@
+import {startNamePicker} from './verified-name-picker.mjs?v=20261217-1';
 const loginErrors = {
   GOOGLE_IDENTITY_INVALID:'Hãy dùng tài khoản Google đang học trong lớp hoặc thử đăng nhập lại.',
   DOCUMENT_OWNER_MISMATCH:'Tài khoản Google chưa khớp với người được giao bản Homework này.',
@@ -33,7 +34,7 @@ export function confirmClassroomHomework({mount,entry,clientId,request,buttonCla
   status.setAttribute('role','status');
   action.type='button';
   action.className=buttonClass;
-  mount.replaceChildren(host,status,action);
+
 
   return new Promise(resolve=>{
     let generation=0;
@@ -43,7 +44,7 @@ export function confirmClassroomHomework({mount,entry,clientId,request,buttonCla
       host.hidden=false;
       host.replaceChildren();
       action.hidden=true;
-      status.textContent='';
+      status.textContent='Đang mở xác minh tài khoản…';
       try{
         const [google,reply]=await Promise.all([
           googleIdentity(),request('/student/classroom/challenge',{documentId:entry.documentId}),
@@ -61,7 +62,7 @@ export function confirmClassroomHomework({mount,entry,clientId,request,buttonCla
             const person=session.identity;
             if(!session.token||person?.classroomHomework!==true||!person.ownerId||!person.courseId||!person.name||!person.className)
               throw Error('Chưa xác nhận được người học và lớp từ Classroom.');
-            status.textContent=person.name+' · '+person.className;
+          display(person.name,person.className);
             action.textContent='Xác nhận và vào bài';
             action.hidden=false;
             action.onclick=()=>{if(active()){action.disabled=true;resolve(session);}};
@@ -78,6 +79,6 @@ export function confirmClassroomHomework({mount,entry,clientId,request,buttonCla
         action.onclick=prepare;
       }
     }
-    prepare();
+  const display=startNamePicker(mount,host,status,action,prepare);
   });
 }

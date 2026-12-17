@@ -1,4 +1,4 @@
-import {createClassroomSpeakingIdentity} from './classroom-identity.js?v=20261205-speaking';
+import {createClassroomSpeakingIdentity} from './classroom-identity.js?v=20261205-speaking&picker=20261217';
 import { memoryKey, readMemory, writeMemory } from '../shared/student-memory.js';
 import { createStudentIdentityMemory } from '../shared/student-identity.js?v=20261018-identity-v1';
 import { createStudentIdentityClient, selectStudentIdentityAlias } from '../shared/student-identity-client.js?v=20261018-identity-v1';

@@ -5,7 +5,7 @@ import {createOnlineAccess} from '../homework-writing/online-access.js';
 const assignment='hw-classroom-writing-practice01-123-456';
 const doc='qa-q51-doc-12345678901234';
 function fixture({mode='student'}={}){
- const route=new URL('https://pages.example.test/homework-writing/?'+new URLSearchParams({mode,assignment,documentId:doc,q51View:'result'}));
+ const route=new URL('https://pages.example.test/homework-writing/?'+new URLSearchParams({mode,assignment,documentId:doc,q51View:'result',...(mode==='teacher'?{fresh:'1'}:{})}));
  globalThis.location=route;
  globalThis.history={state:{},replaceState(state,_,uri){this.state=state;if(uri){route.search=new URL(uri,route).search;}}};
  const storage=new Map();
@@ -39,16 +39,20 @@ function fixture({mode='student'}={}){
 }
 const turn=()=>new Promise(resolve=>setImmediate(resolve));
 
-test('Q51 opens real Google sign-in path even when the same Docs has a cached Homework session',async()=>{
+test('Q51 shows the name picker before Google sign-in even when the same Docs has a cached Homework session',async()=>{
  const f=fixture();
  void f.access.open(f.root).catch(()=>{});
  await turn();
- assert.match(f.root.innerHTML,/<h1>Đăng nhập<\/h1>/);
- assert.match(f.root.innerHTML,/Dùng tài khoản Google là chủ Docs được giao/);
+  assert.match(f.root.innerHTML,/<h1>Chọn tên của bạn<\/h1>/);
+  assert.match(f.root.innerHTML,/<select disabled>/);
+  assert.equal(f.rendered.length,0);
+  assert.deepEqual(f.requests,['/homework/api/access/config']);
+  f.root.querySelector('#verify-student').onclick();
+  await turn();
  assert.equal(f.rendered.length,1);
  assert.deepEqual(f.requests,['/homework/api/access/config','/homework/api/access/student/challenge']);
 });
-test('Q51 teacher sign-in keeps assignment, Docs and result intent before any restore',async()=>{
+test('Q51 fresh teacher sign-in keeps assignment, Docs and result intent before any restore',async()=>{
  const f=fixture({mode:'teacher'});
  void f.access.open(f.root).catch(()=>{});
  await turn();

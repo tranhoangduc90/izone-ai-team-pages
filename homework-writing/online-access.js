@@ -1,6 +1,6 @@
 import {createCourseStudentIdentity} from './identity/course-student-identity.js';
 import {createStudentIdentityMemory} from './identity/student-identity.js';
-import {mountStudentEntry} from './student-entry.js?v=20261212-traffic-entry-title&practice=20261214';
+import {mountStudentEntry} from './student-entry.js?v=20261212-traffic-entry-title&practice=20261214&picker=20261217';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const changed=()=>Object.assign(Error('Người hoặc bài đang mở đã đổi. Chưa dùng phản hồi cũ.'),{stale:true,handled:true});
@@ -165,24 +165,44 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
   const roleField=()=>'<label class="field"><span>Vai trò</span><select id="online-role"><option value="student">Học viên</option><option value="teacher">Giảng viên</option><option value="operator">Vận hành</option></select></label>';
   function roleListener(root,reject){const input=root.querySelector('#online-role');input.value=intent;input.onchange=()=>{intent=input.value;invalidate();const u=routeUrl(context?{assignment:context.assignmentId}:{});history.replaceState(history.state,'',u);reject(changed());void open(root).then(session=>onReady(session,epoch)).catch(e=>{if(!e.stale)showError(root,e);});};}
   function studentGoogle(root,stamp,initial={}){
-    root.innerHTML='<div class="login-layout compact-login"><section class="card login-card"><h1>Đăng nhập</h1>'+roleField()+'<p>Dùng tài khoản Google là chủ Docs được giao. Homework sẽ ghi nhớ sau khi xác nhận.</p><div id="google-login"></div><div id="owned-profiles"></div><div id="online-error" role="alert"></div>'+lesson5DraftLink()+'</section></div>';
+    root.innerHTML='<div class="login-layout compact-login"><section class="card login-card"><h1>Chọn tên của bạn</h1>'+roleField()+'<div id="owned-profiles"><label class="field">Lớp<select disabled><option>Chọn lớp của bạn</option></select></label><label class="field">Học viên<select disabled><option>Chọn tên của bạn</option></select></label></div><div id="verify-profile"><p>Xác minh tài khoản được giao bài để hiện đúng tên của bạn.</p><button type="button" class="primary" id="verify-student">Xác minh để hiện tên</button><div id="google-login"></div></div><div id="online-error" role="alert"></div>'+lesson5DraftLink()+'</section></div>';
     return new Promise((resolve,reject)=>{
       pendingReject=reject;roleListener(root,reject);const error=root.querySelector('#online-error'),profiles=root.querySelector('#owned-profiles');let busy=false,credential='',restore=!!initial.restore;
-      async function accept(value){if(stamp!==epoch)throw changed();if(value.choiceRequired){showProfiles(value.choices,value.classroomConfirmation===true);return;}const session=await completeStudent(value,stamp,{remember:true});credential='';pendingReject=null;resolve(session);}
-      async function submit(selection={}){if(busy||stamp!==epoch)return;busy=true;error.textContent='';try{const value=await raw(restore?'/access/student/restore':'/access/student/login',{...selection,...(lesson5Selection?{lesson5Selection}:{}),...(!restore?{credential}:{})});await accept(value);}catch(e){if(stamp===epoch)error.textContent=e.message;}finally{busy=false;}}
-      function showProfiles(choices,classroomConfirmation=false){
+      const verify=root.querySelector('#verify-student');
+      async function accept(value,selected){
+        if(stamp!==epoch)throw changed();
+        if(value.choiceRequired){showProfiles(value.choices,value.classroomConfirmation===true);return;}
+        if(!selected){
+          const id=value.identity;
+          if(!id?.name||!id.className||value.person?.role!=='student')throw Error('Chưa xác nhận được lớp và tên.');
+          showProfiles([{classCode:id.className,name:id.name}],true,value);
+          return;
+        }
+        const session=await completeStudent(value,stamp,{remember:true});
+        credential='';pendingReject=null;resolve(session);
+      }
+      async function submit(selection={}){if(busy||stamp!==epoch)return;busy=true;error.textContent='';try{const value=await raw(restore?'/access/student/restore':'/access/student/login',{...selection,...(lesson5Selection?{lesson5Selection}:{}),...(!restore?{credential}:{})});await accept(value,!!selection.studentRef);}catch(e){if(stamp===epoch)error.textContent=e.message;}finally{busy=false;}}
+      function showProfiles(choices,classroomConfirmation=false,verified=null){
         if(!Array.isArray(choices)||!choices.length)throw Error('Chưa có hồ sơ thuộc Google này.');
-        profiles.innerHTML='<label class="field"><span>Hồ sơ đã xác minh</span><select id="online-profile">'+choices.map((p,i)=>'<option value="'+i+'">'+esc(p.classCode+' - '+p.name)+'</option>').join('')+'</select></label><button id="online-login" class="primary">'+(classroomConfirmation?'Xác nhận và vào bài':'Mở bài')+'</button>';
-        profiles.querySelector('#online-login').onclick=()=>{const p=choices[Number(profiles.querySelector('select').value)];void submit({classId:p.classId,studentRef:p.studentRef});};
+        root.querySelector('#verify-profile').hidden=true;
+        profiles.innerHTML='<label class="field"><span>Chọn tên của bạn</span><select id="online-profile">'+choices.map((p,i)=>'<option value="'+i+'">'+esc(p.classCode+' - '+p.name)+'</option>').join('')+'</select></label><button id="online-login" class="primary">'+(classroomConfirmation?'Xác nhận và vào bài':'Mở bài')+'</button>';
+        profiles.querySelector('#online-login').onclick=async()=>{
+          if(busy||stamp!==epoch)return;
+          const p=choices[Number(profiles.querySelector('select').value)];
+          if(!verified)return submit({classId:p.classId,studentRef:p.studentRef});
+          busy=true;
+          try{await accept(verified,true);}catch(e){if(stamp===epoch)error.textContent=e.message;}finally{busy=false;}
+        };
       }
       if(initial.choices)showProfiles(initial.choices,initial.classroomConfirmation===true);
-      void(async()=>{
-        if(!publicConfig.googleClientId){error.textContent='Chưa cấu hình đăng nhập Google riêng cho Homework.';return;}
+      verify.onclick=()=>{if(stamp!==epoch||busy||verify.disabled)return;verify.disabled=true;error.textContent='';void(async()=>{
+        if(!publicConfig.googleClientId)throw Error('Chưa cấu hình đăng nhập Google riêng cho Homework.');
         const challenge=await raw('/access/student/challenge',{});if(stamp!==epoch)return;
         if(!window.google?.accounts?.id)await script('https://accounts.google.com/gsi/client');if(stamp!==epoch)return;
-        window.google.accounts.id.initialize({client_id:publicConfig.googleClientId,nonce:challenge.nonce,callback:async value=>{if(stamp!==epoch||busy)return;credential=value.credential;restore=false;profiles.innerHTML='';await submit();}});
+        window.google.accounts.id.initialize({client_id:publicConfig.googleClientId,nonce:challenge.nonce,callback:async value=>{if(stamp!==epoch||busy||root.querySelector('#verify-profile').hidden)return;credential=value.credential;restore=false;await submit();}});
         window.google.accounts.id.renderButton(root.querySelector('#google-login'),{theme:'outline',size:'large',text:'signin_with'});
-      })().catch(e=>{if(stamp===epoch)error.textContent=e.message;});
+        verify.hidden=true;
+      })().catch(e=>{if(stamp===epoch)error.textContent=e.message;}).finally(()=>{verify.disabled=false;});};
     });
   }
   function chooseStudent(root,stamp,initial){
@@ -253,7 +273,8 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
         }finally{busy=false;if(stamp===epoch)picker.setBusy(false);}
       }
       if(initial){try{display(initial);}catch(e){error.textContent=e.message;}return;}
-      void run(async()=>{
+      const verify=root.querySelector('#verify-student');
+      verify.onclick=()=>run(async()=>{
         if(!publicConfig.googleClientId)throw Error('Chưa cấu hình xác minh Google cho Homework.');
         const challenge=await raw('/access/student/challenge',{});
         if(stamp!==epoch)return;
@@ -263,6 +284,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
           void run(async()=>{credential=value.credential;display(await raw('/access/student/login',{credential}));});
         }});
         window.google.accounts.id.renderButton(root.querySelector('#google-login'),{theme:'outline',size:'large',text:'signin_with'});
+        verify.hidden=true;
       });
     });
   }
@@ -289,7 +311,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
       void (async()=>{if(!window.google?.accounts?.id)await script('https://accounts.google.com/gsi/client');if(stamp!==epoch)return;window.google.accounts.id.initialize({client_id:publicConfig.googleClientId,callback:async value=>{if(stamp!==epoch)return;try{await sso.login('homeworkwriting',value.credential,true);const session=await teacherSession(stamp);pendingReject=null;resolve(session);}catch(e){if(stamp===epoch)error.textContent=e.message;}}});window.google.accounts.id.renderButton(root.querySelector('#google-login'),{theme:'outline',size:'large',text:'signin_with'});})().catch(e=>{if(stamp===epoch)error.textContent=e.message;});
     });
   }
-  function showError(root,error){if(error.stale)return;root.innerHTML='<div class="login-layout compact-login"><section class="card login-card"><h1>Chưa mở được Homework</h1>'+roleField()+'<p role="alert">'+esc(error.message)+'</p><button id="access-retry" class="primary">Thử lại</button>'+lesson5DraftLink()+'</section></div>';roleListener(root,()=>{});root.querySelector('#access-retry').onclick=()=>void open(root).then(session=>onReady(session,epoch)).catch(e=>showError(root,e));}
+  function showError(root,error){if(error.stale)return;root.innerHTML='<div class="login-layout compact-login"><section class="card login-card">'+(teacherIntent()?'<h1>Chưa mở được Homework</h1>':'<h1>Chọn tên của bạn</h1><label class="field">Lớp<select disabled><option>Chọn lớp của bạn</option></select></label><label class="field">Học viên<select disabled><option>Chọn tên của bạn</option></select></label>')+''+roleField()+'<p role="alert">'+esc(error.message)+'</p><button id="access-retry" class="primary">Thử lại</button>'+lesson5DraftLink()+'</section></div>';roleListener(root,()=>{});root.querySelector('#access-retry').onclick=()=>void open(root).then(session=>onReady(session,epoch)).catch(e=>showError(root,e));}
   async function afterLogout(){const before=active;if(before?.person.role==='student'){const current=memory.read();if(current.identity?.id===before.identity?.erpId){const forgotten=await course.forget();if(forgotten.status!=='empty')onWarning('Đã đăng xuất Homework; chưa xóa được mã đã nhớ trên thiết bị.');}try{sessionStorage.removeItem(storageKey);}catch{}if(scopedIdentity(before.identity)){try{localStorage.removeItem(scopedMemoryKey);}catch{}}}else try{localStorage.setItem('izone:teacher-sso-logout',String(Date.now()));}catch{}invalidate();const u=routeUrl(context?{assignment:context.assignmentId}:{});u.searchParams.set('fresh','1');history.replaceState(history.state,'',u);}
   memory.subscribe(record=>{if(active?.person.role==='student'&&record.identity?.id!==active.identity?.erpId)onWarning('Mã người học đã nhớ ở tab khác vừa đổi. Tab này vẫn giữ đúng người đang làm bài.');});
   addEventListener('storage',event=>{if(active&&teacherIntent()&&['izone:teacher-sso-login','izone:teacher-sso-logout'].includes(event.key))void onTeacherChanged();});

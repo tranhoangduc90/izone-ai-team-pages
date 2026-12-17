@@ -3,7 +3,7 @@ import {setWorkspaceText} from './workspace-status.mjs?v=20261101-space1';
 import {hasAnswerContent} from './answer-content.mjs?v=20261029-grading2';
 import {createListeningWorkspace} from './interactive-workspace.mjs?v=20261102-state1&audio=20261028-part-rescue-v1&r2=20261107-1';
 import {createCourseStudentIdentity} from '../shared/course-student-identity.js?v=20261101-listening-owner1';
-import {confirmClassroomHomework,resolveClassroomHomeworkEntry} from '../shared/classroom-homework-entry.mjs?v=20261205-classroom-1';
+import {confirmClassroomHomework,resolveClassroomHomeworkEntry} from '../shared/classroom-homework-entry.mjs?v=20261205-classroom-1&picker=20261217';
 import {createTestStateObserver} from '../shared/test-state-observer.mjs?v=20261101-state1';
 const $=id=>document.getElementById(id),params=new URLSearchParams(location.search);
 const API=location.hostname==='127.0.0.1'||location.hostname==='localhost'?'/api/listening-homework67':'https://ducizone.ddns.net/listening-homework67/api/listening-homework67';
@@ -244,8 +244,8 @@ async function classroomAccess(generation){
   catch(error){token='';if(error.status!==401&&error.status!==403)throw error;storage.remove(sessionKey);}
  }
  if(entry.namePicker===true)return chooseClassroomStudent(current);
- text('access-title','Xác nhận người học');
- text('access-status','Dùng tài khoản Google đã được giao Homework trong Classroom.');
+  text('access-title','Chọn tên của bạn');
+  text('access-status','');
  const mount=document.createElement('div');
  $('access-status').after(mount);
  const session=await confirmClassroomHomework({entry,mount,clientId:config.googleClientId,current,
@@ -323,4 +323,9 @@ window.addEventListener('beforeunload',e=>{if(dirty||pendingSave){backup();e.pre
 window.addEventListener('pagehide',()=>{stopObservation();view?.stop();});
 window.addEventListener('pageshow',e=>{if(e.persisted)watchAttempt();});
 memory.subscribe(()=>{if(person&&!readonly&&!classroomIntent)warning('Người đã nhớ ở tab khác vừa đổi. Bài và nháp tại tab này vẫn giữ đúng người đang làm.');});
-try{config=await request('/config');$('fixture-status').hidden=!config.fixture;const oldAlias=code==='67-listening-scandinavian-studies'&&params.get('assignmentCode')==='67-listening-02';if(params.get('assignmentCode')&&params.get('assignmentCode')!==code&&!oldAlias)throw Error('Mã trong link không khớp bài Listening này.');if(oldAlias||code==='67-listening-scandinavian-studies'&&location.pathname.endsWith('/lesson-2.html')){const canonical=new URL(location.href);canonical.pathname=canonical.pathname.replace('/lesson-2.html','/scandinavian-studies.html');canonical.searchParams.set('assignmentCode',code);try{window.history.replaceState(null,'',canonical);}catch{/* URL không được chặn xử lý bài hoặc màn đang xem. */}}if(readonly)await teacher();else await access();}catch(e){text('access-status',problem(e));$('access-retry').hidden=false;}
+try{config=await request('/config');$('fixture-status').hidden=!config.fixture;const oldAlias=code==='67-listening-scandinavian-studies'&&params.get('assignmentCode')==='67-listening-02';if(params.get('assignmentCode')&&params.get('assignmentCode')!==code&&!oldAlias)throw Error('Mã trong link không khớp bài Listening này.');if(oldAlias||code==='67-listening-scandinavian-studies'&&location.pathname.endsWith('/lesson-2.html')){const canonical=new URL(location.href);canonical.pathname=canonical.pathname.replace('/lesson-2.html','/scandinavian-studies.html');canonical.searchParams.set('assignmentCode',code);try{window.history.replaceState(null,'',canonical);}catch{/* URL không được chặn xử lý bài hoặc màn đang xem. */}}if(readonly)await teacher();else await access();}catch(e){
+  if(!readonly&&!person&&$('student-form').hidden){
+    text('access-title','Chọn tên của bạn');
+    if(!$('access').querySelector('select:not(#student-form select)'))$('access-status').insertAdjacentHTML('afterend','<label class="field">Lớp<select disabled><option>Chọn lớp của bạn</option></select></label><label class="field">Học viên<select disabled><option>Chọn tên của bạn</option></select></label>');
+  }
+  text('access-status',problem(e));$('access-retry').hidden=false;}

@@ -64,6 +64,8 @@ $('confirm').addEventListener('click',async()=>{
   }
 });
 
+$('selection').hidden=false;
+$('student').disabled=true;
 try {
   if(!uuid.test(id)) throw new Error('Hãy mở link xác nhận từ bản bài được giao trong Classroom.');
   offer=await request('form');
@@ -81,7 +83,7 @@ try {
     if(offer.students.length) {
       $('account').textContent='Bài này được giao cho tài khoản Google '+offer.account;
       for(const person of offer.students) $('student').add(new Option(person.name,person.studentRef));
-      $('selection').hidden=false;
+      $('student').disabled=false;
     }
   } else throw new Error('Chưa nhận được màn xác nhận hợp lệ.');
 } catch(error) { $('status').textContent=error.message; }

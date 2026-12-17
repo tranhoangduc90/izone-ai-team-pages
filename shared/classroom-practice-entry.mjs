@@ -1,3 +1,4 @@
+import {startNamePicker} from './verified-name-picker.mjs?v=20261217-1';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let sdk;
 function googleIdentity(){
@@ -41,7 +42,7 @@ export function mountPracticeGoogle({mount,binding,lesson,request,accept}){
   const host=document.createElement('div'),status=document.createElement('p');
   const action=document.createElement('button');
   status.setAttribute('role','status');action.type='button';action.className='button';
-  mount.replaceChildren(host,status,action);
+
   let generation=0;
   async function prepare(){
     const attempt=++generation;
@@ -59,7 +60,7 @@ export function mountPracticeGoogle({mount,binding,lesson,request,accept}){
         try{
           const result=verifiedPracticeSession(await request('/classroom-login',{bindingId:binding,credential}),binding,lesson);
           if(!current())return;
-          status.textContent=result.identity.name+' · '+result.identity.classCode;
+        display(result.identity.name,result.identity.classCode);
           action.textContent='Xác nhận và vào bài';
           action.hidden=false;action.onclick=()=>{if(current()){action.disabled=true;accept(result);}};
         }catch(error){retry(error);}
@@ -72,7 +73,7 @@ export function mountPracticeGoogle({mount,binding,lesson,request,accept}){
       action.textContent='Thử đăng nhập lại';action.hidden=false;action.onclick=prepare;
     }
   }
-  void prepare();
+  const display=startNamePicker(mount,host,status,action,prepare);
 }
 
 export function refreshPreparation(preparation,{mount,active,read,update}){
