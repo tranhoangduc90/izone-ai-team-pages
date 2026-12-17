@@ -6,7 +6,7 @@ import { analysisStatus, analysisPending } from './analysis-status.js?v=20261020
 import { createSpeakingIdentity } from './speaking-identity.js?v=20261214-speaking-match&picker=20261217c';
 import { createSpeakingLivePoller as createPendingPoller } from './live-tracking.js?v=20261102-speaking1';
 import { createAutoSubmit } from './auto-submit.js?v=20261019-auto-submit-v1';
-import { parseShareUrl } from './logic.mjs';
+import { parseShareUrl } from './logic.mjs?chain=1';
 import { resolveSpeakingCta } from './speaking-cta-code.js?v=20261207-l15';
 import { freestyleInstructions } from './assignment-instructions.js';
 import { lesson5Code, lesson5Parts } from './lesson-5-parts.js';
@@ -735,4 +735,4 @@ window.addEventListener('beforeunload', event => {
   saveDraft(); event.preventDefault(); event.returnValue = '';
 });
 identityController.start();
-import { acceptanceMessage, checkReason, updateSubmitControl, technicalCheckFeedback, renderCheckResult, updateCheckControl } from './check-feedback.js?v=20261208-share-context-r1&gradeProgress=1&attachmentTitle=20261210';
+import { acceptanceMessage, checkReason, updateSubmitControl, technicalCheckFeedback, renderCheckResult, updateCheckControl } from './check-feedback.js?chain=1&v=20261208-share-context-r1&gradeProgress=1&attachmentTitle=20261210';

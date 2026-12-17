@@ -17,6 +17,7 @@ export function acceptanceMessage(link, fallback = 'Đã công nhận phần luy
   return fallback;
 }
 export function checkReason(link) {
+  if(link?.check_code==='SHARE_CONTINUATION_INVALID')return 'Chưa nối được các đoạn. Kiểm tra thứ tự link, lời cuối của chatbot cũ trong tin đầu của chat mới và phần bạn tự trả lời. Nếu thiếu link gốc hoặc chưa rõ, hãy báo giảng viên để kiểm tra phần còn thiếu.';
   if (link?.evidence?.systemIssue === 'CATALOG_LINK_MISMATCH') return link.evidence.checkMessage;
   const code = link?.check_code;
   if (code === 'REUSED_CONVERSATION') return 'Hội thoại này đã dùng cho bài khác trong khóa. Hãy dùng hội thoại riêng của phần này.';

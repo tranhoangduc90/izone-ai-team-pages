@@ -5,7 +5,7 @@ import {renderDocsProgress,docsProgressPending} from './docs-progress.js?v=20261
 import { createSpeakingIdentity } from './speaking-identity.js?v=20261214-speaking-match&picker=20261217c';
 import { createSpeakingLivePoller as createPendingPoller } from './live-tracking.js?v=20261102-speaking1';
 import { createAutoSubmit } from './auto-submit.js?v=20261019-auto-submit-v1';
-import { parseShareUrl } from './logic.mjs';
+import { parseShareUrl } from './logic.mjs?chain=1';
 
 const independentApi = 'https://ducizone.ddns.net/mapping-api/api/speaking-homework-independent';
 let apiBase = independentApi;
@@ -307,4 +307,4 @@ window.addEventListener('beforeunload', event => {
   saveDraft(); event.preventDefault(); event.returnValue = '';
 });
 identityController.start();
-import { acceptanceMessage, checkReason, updateSubmitControl, technicalCheckFeedback, renderCheckResult, updateCheckControl } from './check-feedback.js?v=20261207-review-r1&gradeProgress=1';
+import { acceptanceMessage, checkReason, updateSubmitControl, technicalCheckFeedback, renderCheckResult, updateCheckControl } from './check-feedback.js?chain=1&v=20261207-review-r1&gradeProgress=1';
