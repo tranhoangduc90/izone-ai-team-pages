@@ -1,4 +1,4 @@
-import {confirmClassroomHomework} from '../shared/classroom-homework-entry.mjs?v=20261205-speaking';
+import {confirmClassroomHomework} from '../shared/classroom-homework-entry.mjs?v=20261205-speaking&picker=20261217';
 
 const $ = id => document.getElementById(id);
 const revealing=['lesson-hero','identity-confirmed','homework-content'];
@@ -24,12 +24,13 @@ export function createClassroomSpeakingIdentity({assignmentCode,version,original
     status.textContent='';
     card.replaceChildren();
     const heading=$('identity-title');
-    if(heading)heading.textContent='Xác minh tài khoản Classroom';
+    if(heading)heading.textContent='Chọn tên của bạn';
     const subtitle=login.querySelector('.identity-subtitle');
-    if(subtitle)subtitle.textContent='Dùng tài khoản Google được giao bản Homework này.';
+    if(subtitle)subtitle.textContent='Kiểm tra lớp và tên trước khi mở bài Speaking.';
     const support=login.querySelector('.login-support');
     if(support)support.hidden=true;
     if(!/^[A-Za-z0-9_-]{5,120}$/.test(originalDocumentId)||!/^[a-f0-9]{64}$/.test(version)){
+      card.innerHTML='<label class="field">Lớp<select disabled><option>Chọn lớp của bạn</option></select></label><label class="field">Học viên<select disabled><option>Chọn tên của bạn</option></select></label>';
       status.textContent='Hãy mở lại link từ Docs cá nhân trong Classroom.';
       return;
     }

@@ -1,5 +1,6 @@
+import {nameFields} from '../../shared/verified-name-picker.mjs?v=20261217-1';
 import runtime from '../../homework-writing/runtime-config.js?v=20261111-ic2363';
-import {frontendConfiguration,createOnlineAccess} from '../../homework-writing/online-access.js?v=20261211-writing-private-profile';
+import {frontendConfiguration,createOnlineAccess} from '../../homework-writing/online-access.js?v=20261211-writing-private-profile&picker=20261217';
 import {rememberApprovedOutline} from '../../homework-writing/fast-food-dev-entry.js?v=20261111-ic2363';
 
 const root=document.getElementById('lesson-access');
@@ -51,7 +52,7 @@ function showOpeningError(host,error,retry){
   action.textContent=denied?'Về cửa vào Writing':'Thử lại';
   if(denied)action.href=writing.href;
   else {action.type='button';action.onclick=retry;}
-  host.replaceChildren(status,action);
+  host.replaceChildren(status,action); nameFields(host);
   // Diagnostic stage and HTTP status only; do not log a Docs link, identity or session.
   console.warn('Lesson 3: không mở được dàn ý',denied?'access-denied':'open-failed',error.status||0);
 }

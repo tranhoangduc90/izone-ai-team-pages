@@ -10,7 +10,7 @@ const template = (traffic, practice) => `<div class="login-layout hw-student-ent
       <p class="hw-entry-hint">Trình duyệt sẽ nhớ người học sau khi mở bài. Dùng Đổi người học khi dùng chung thiết bị.</p>
       <button type="button" class="primary" id="online-login" disabled>Mở bài Writing <span aria-hidden="true">→</span></button>
     </div>
-    <div id="hw-entry-verification"><p>Đăng nhập Google để xác nhận đúng chủ bài trước khi chọn tên.</p><div id="google-login"></div></div>
+    <div id="hw-entry-verification"><button type="button" class="primary" id="verify-student">Xác minh để hiện tên</button><div id="google-login"></div></div>
     <div id="online-error" role="alert"></div>
     <button type="button" class="hw-entry-link" id="hw-entry-change" hidden>Đổi người học</button>
     <div class="hw-entry-footer"><p>Không thấy lớp hoặc tên? Nhờ giảng viên kiểm tra.</p><button type="button" class="hw-entry-link" id="hw-entry-teacher">Giảng viên</button></div>

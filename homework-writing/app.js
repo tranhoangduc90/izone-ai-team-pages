@@ -1,5 +1,5 @@
 import runtime from './runtime-config.js?living=20261214-1&v=20261111-student-entry-r2&q51=1';
-import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?living=20261214-1&v=20261212-traffic-entry-title&q51=3&googlebudget=1&q51Results=1&q51Worksheet=20261210';
+import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?living=20261214-1&v=20261212-traffic-entry-title&q51=3&googlebudget=1&q51Results=1&q51Worksheet=20261210&picker=20261217';
 import {setupRichReview} from './rich-review.js';
 import {mountIntegratedReview,equalReview} from './integrated-review.js?v=20261211-q51-review-parity';
 import {basicSubmissionError} from './submission-check.js';

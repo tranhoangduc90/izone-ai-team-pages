@@ -3,7 +3,7 @@
 (function(){
  'use strict';
  const prefix=window.READING67_API_BASE||new URL('../api/reading-skills67',location.href).pathname,params=new URLSearchParams(location.search);
- const classroomModule=new URL('../shared/classroom-homework-entry.mjs?v=20261205-classroom-1',document.currentScript?.src||location.href).href;
+ const classroomModule=new URL('../shared/classroom-homework-entry.mjs?v=20261205-classroom-1&picker=20261217',document.currentScript?.src||location.href).href;
  const classroomIntent=params.get('classroomHomework')==='1';
  let token='',person=null,config=null,course=null,key='',teacher=params.get('teacher')==='1',entryContext=null,entryDocument='';
  const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -134,7 +134,7 @@
   }
   if(entry.namePicker===true)return chooseClassroomName();
   const app=document.querySelector('#app');
-  app.innerHTML='<section class="access-card"><h1>'+escape(config.title)+'</h1><p>Dùng tài khoản Google đã được giao Homework trong Classroom.</p><div id="classroom-google"></div></section>';
+  app.innerHTML='<section class="access-card"><h1>'+escape(config.title)+'</h1><h2>Chọn tên của bạn</h2><div id="classroom-google"></div></section>';
   const session=await gate.confirmClassroomHomework({entry,mount:app.querySelector('#classroom-google'),
    clientId:config.googleClientId,request:post,buttonClass:'primary'});
   token=session.token;person=session.identity;
@@ -205,5 +205,14 @@
   if(entryContext||classroomIntent){const target=new URL(location.href);target.searchParams.set('mode','student');target.searchParams.set('documentId',entryDocument);target.searchParams.set('fresh','1');location.href=target.href;}
   else location.href=location.pathname+'?server=1';
  }
- window.Reading67Access={open,request,change,get config(){return config;},get person(){return person;},get headers(){return token&&!teacher?{...entryHeaders(),Authorization:'Bearer '+token}:entryHeaders();},get teacherEntryUrl(){return teacherEntryUrl();},get teacherPath(){return '/teacher/work/'+encodeURIComponent(params.get('classId'))+'/'+encodeURIComponent(params.get('studentRef'));},get teacher(){return teacher;}};
+ async function openWithPicker(){
+    try{return await open();}
+    catch(error){
+      if(teacher||params.get('mode')==='teacher'||params.has('classId')||params.has('studentRef')||person)throw error;
+      document.querySelector('#app').innerHTML='<section class="access-card"><h1>Chọn tên của bạn</h1><label class="field">Lớp<select disabled><option>Chọn lớp của bạn</option></select></label><label class="field">Học viên<select disabled><option>Chọn tên của bạn</option></select></label><p role="alert">'+escape(error.message)+'</p><button type="button" class="primary">Thử lại</button></section>';
+      document.querySelector('#app button').onclick=()=>location.reload();
+      return new Promise(()=>{});
+    }
+  }
+  window.Reading67Access={open:openWithPicker,request,change,get config(){return config;},get person(){return person;},get headers(){return token&&!teacher?{...entryHeaders(),Authorization:'Bearer '+token}:entryHeaders();},get teacherEntryUrl(){return teacherEntryUrl();},get teacherPath(){return '/teacher/work/'+encodeURIComponent(params.get('classId'))+'/'+encodeURIComponent(params.get('studentRef'));},get teacher(){return teacher;}};
 }());
