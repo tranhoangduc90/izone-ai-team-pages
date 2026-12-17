@@ -1,3 +1,4 @@
+import {paint,signature,timeline,preservePages} from './writing-flow-health.js?v=20261217-1';
 import {createTeacherAuthState} from "../../shared/teacher-auth-state.js?v=20261026-startup1";
 import { createTeacherApi } from './api.js?rev=20260922-table-polish-v1&startup=20261026-v2';
 import { createRequestId } from './core.js';
@@ -507,6 +508,7 @@ async function openDetail(pair) {
       grid.append(warning);
     } else if (detail.test) grid.append(testDetailSection(detail.test));
     grid.append(results, log);
+    if(dialog.open && detailResponse.data.recovery?.length)grid.append(timeline(detailResponse.data.recovery));
     content.replaceChildren(makeText('h2', sourceName(detail.pair)), grid);
   } catch (error) {
     content.textContent = `Chưa đọc được chi tiết: ${error.message}`;
@@ -620,59 +622,101 @@ function renderDaily() {
   }
   root.append(legend, makeText('p', 'Vuốt ngang để xem thêm ngày.', 'flow-chart-scroll-hint'), chart);
 }
-function renderAll() { renderHeading(); renderCounts(); renderSummary(); renderCoverage(); renderAttention(); renderClasses(); renderPairs(); renderReviews(); renderIssues(); renderFailures(); renderOperatorEvents(); renderLegacy(); renderDaily(); setViewVisibility(); }
+function renderAll(keepRows=false) { renderHeading(); renderCounts(); renderSummary(); renderCoverage(); renderAttention(); renderClasses(); if(!keepRows)renderPairs(); renderReviews(); renderIssues(); renderFailures(); renderOperatorEvents(); renderLegacy(); renderDaily(); setViewVisibility(); }
 
-async function loadPairs(reset = true) { const page = reset ? {} : state.nextCursor || (state.nextOffset == null ? {} : { offset: state.nextOffset }); const response = await state.api.writingPairsPage(currentFilters({ ...pairViewFilters(), ...page })); const rows = response.data.pairs || []; state.pairs = reset ? rows : [...state.pairs, ...rows]; state.nextCursor = response.data.nextCursor || null; state.nextOffset = response.data.nextOffset ?? null; }
-async function loadSourceIssues(reset = true) {
-  const offset = reset ? 0 : state.nextOffset;
+async function loadPairs(reset = true, target = state) { const page = reset ? {} : target.nextCursor || (target.nextOffset == null ? {} : { offset: target.nextOffset }); const response = await target.api.writingPairsPage(currentFilters({ ...pairViewFilters(), ...page })); const rows = response.data.pairs || []; target.pairs = reset ? rows : [...target.pairs, ...rows]; target.nextCursor = response.data.nextCursor || null; target.nextOffset = response.data.nextOffset ?? null; }
+async function loadSourceIssues(reset = true, target = state) {
+  const offset = reset ? 0 : target.nextOffset;
   if (offset == null) return;
-  const response = await state.api.writingSourceIssues({ ...currentFilters(), status: 'open',
-    warningGroup: state.sourceWarningGroup, offset, limit: 51 });
+  const response = await target.api.writingSourceIssues({ ...currentFilters(), status: 'open',
+    warningGroup: target.sourceWarningGroup, offset, limit: 51 });
   const rows = response.data.issues || [];
   const visible = rows.slice(0, 50);
-  state.issues = reset ? visible : [...state.issues, ...visible];
-  state.pairs = state.issues.map(sourceIssueRow);
-  state.nextCursor = null;
-  state.nextOffset = rows.length > 50 ? offset + 50 : null;
+  target.issues = reset ? visible : [...target.issues, ...visible];
+  target.pairs = target.issues.map(sourceIssueRow);
+  target.nextCursor = null;
+  target.nextOffset = rows.length > 50 ? offset + 50 : null;
 }
-async function loadCommon() { const [counts, activeClasses, completedClasses] = await Promise.all([state.api.writingCounts($('flow-class').value, $('flow-teacher').value, activeSourceKind()), state.api.writingClasses('active'), state.api.writingClasses('completed')]); state.counts = counts.data.counts || null; state.activeClasses = activeClasses.data.classes || []; state.completedClasses = completedClasses.data.classes || []; if (!state.filtersLoaded) { const response = await state.api.writingFilterOptions(); populateFilters(response.data.filters || {}); state.filtersLoaded = true; } }
-async function loadView() {
+async function loadCommon(target = state) { const [counts, activeClasses, completedClasses] = await Promise.all([target.api.writingCounts($('flow-class').value, $('flow-teacher').value, activeSourceKind()), target.api.writingClasses('active'), target.api.writingClasses('completed')]); target.health = counts.data.health || null; target.counts = counts.data.counts || null; target.activeClasses = activeClasses.data.classes || []; target.completedClasses = completedClasses.data.classes || []; if (!target.filtersLoaded) { const response = await target.api.writingFilterOptions(); populateFilters(response.data.filters || {}); target.filtersLoaded = true; } }
+async function loadView(target = state) {
   const filters = currentFilters();
   const view = baseView();
   if (view === 'overview') {
-    if (isTestView()) { await loadPairs(true); state.coverage = []; state.reviews = []; state.issues = []; return; }
+    if (isTestView()) { await loadPairs(true,target); target.coverage = []; target.reviews = []; target.issues = []; return; }
     const [coverage, reviews, issues] = await Promise.all([
-      state.api.writingClassCoverage(), state.api.writingReviews({ ...filters, limit: 8 }),
-      state.api.writingSourceIssues({ ...filters, status: 'open', warningGroup: 'review', limit: 8 }),
+      target.api.writingClassCoverage(), target.api.writingReviews({ ...filters, limit: 8 }),
+      target.api.writingSourceIssues({ ...filters, status: 'open', warningGroup: 'review', limit: 8 }),
     ]);
-    state.coverage = coverage.data.classes || []; state.reviews = reviews.data.reviews || [];
-    state.issues = issues.data.issues || []; return;
+    target.coverage = coverage.data.classes || []; target.reviews = reviews.data.reviews || [];
+    target.issues = issues.data.issues || []; return;
   }
-  if (view === 'mapping') { const response = await state.api.writingClassCoverage(); state.coverage = response.data.classes || []; return; }
-  if (view === 'daily') { const response = await state.api.writingDailyStats(filters); state.daily = response.data.days || []; return; }
-  if (view === 'classes') { if ($('flow-class').value) { const [stats] = await Promise.all([state.api.writingDailyStats(filters), loadPairs(true)]); state.daily = stats.data.days || []; } else { state.pairs = []; state.daily = []; state.nextCursor = null; state.nextOffset = null; } return; }
-  if (view === 'completed_classes') { if ($('flow-class').value) await loadPairs(true); else state.pairs = []; return; }
-  if (view === 'review') { await loadPairs(true); return; }
+  if (view === 'mapping') { const response = await target.api.writingClassCoverage(); target.coverage = response.data.classes || []; return; }
+  if (view === 'daily') { const response = await target.api.writingDailyStats(filters); target.daily = response.data.days || []; return; }
+  if (view === 'classes') { if ($('flow-class').value) { const [stats] = await Promise.all([target.api.writingDailyStats(filters), loadPairs(true,target)]); target.daily = stats.data.days || []; } else { target.pairs = []; target.daily = []; target.nextCursor = null; target.nextOffset = null; } return; }
+  if (view === 'completed_classes') { if ($('flow-class').value) await loadPairs(true,target); else target.pairs = []; return; }
+  if (view === 'review') { await loadPairs(true,target); return; }
   if (view === 'source') {
-    await loadSourceIssues(true); return;
+    await loadSourceIssues(true,target); return;
   }
   if (view === 'skipped') {
-    await loadPairs(true);
+    await loadPairs(true,target);
     if (isTestView()) return;
-    const response = await state.api.writingSourceIssues({ ...filters, status: 'skipped', limit: 100 });
+    const response = await target.api.writingSourceIssues({ ...filters, status: 'skipped', limit: 100 });
     const skippedIssues = (response.data.issues || []).map(sourceIssueRow);
-    state.pairs = [...state.pairs, ...skippedIssues].sort((left, right) =>
+    target.pairs = [...target.pairs, ...skippedIssues].sort((left, right) =>
       new Date(right.skipped_at || right.updated_at).getTime()
         - new Date(left.skipped_at || left.updated_at).getTime());
     return;
   }
-  if (view === 'logs') { const response = await state.api.writingWorkflowFailures(0, 100); state.failures = response.data.failures || []; return; }
-  if (view === 'audit') { const response = await state.api.writingOperatorEvents({ classCode: filters.classCode, limit: 100 }); state.events = response.data.events || []; return; }
-  if (view === 'legacy') { const response = await state.api.writingLegacy(filters.classCode, 0, 50); state.legacy = response.data.records || []; state.pairs = state.legacy.map(legacyRow); state.nextCursor = null; state.nextOffset = null; return; }
-  await loadPairs(true);
+  if (view === 'logs') { const response = await target.api.writingWorkflowFailures(0, 100); target.failures = response.data.failures || []; return; }
+  if (view === 'audit') { const response = await target.api.writingOperatorEvents({ classCode: filters.classCode, limit: 100 }); target.events = response.data.events || []; return; }
+  if (view === 'legacy') { const response = await target.api.writingLegacy(filters.classCode, 0, 50); target.legacy = response.data.records || []; target.pairs = target.legacy.map(legacyRow); target.nextCursor = null; target.nextOffset = null; return; }
+  await loadPairs(true,target);
 }
 
-async function refreshData() { clearTimeout(state.timer); if (!state.authenticated || !state.api) return; const generation = state.loginGeneration; try { await loadCommon(); await loadView(); if (generation !== state.loginGeneration) return; renderAll(); $('flow-login').hidden = true;authView.ready(); $('flow-dashboard').hidden = false; $('flow-updated').textContent = `Đã cập nhật lúc ${new Date().toLocaleTimeString('vi-VN')}`; showError('flow-login-error'); showError('flow-error'); } catch (error) { const failure = teacherAuthFailure(error.status); if (failure) { clearLogin(); showError('flow-login-error', failure.message); globalThis.google?.accounts?.id?.disableAutoSelect?.(); return; } showError($('flow-dashboard').hidden ? 'flow-login-error' : 'flow-error', `Chưa tải được trạng thái: ${error.message}`); } state.timer = setTimeout(refreshData, 30_000); }
+let refreshSequence=0;
+async function refreshData(background=false){
+  clearTimeout(state.timer);
+  if(!state.authenticated||!state.api)return;
+  const seq=++refreshSequence,generation=state.loginGeneration,view=state.activeView;
+  const current=()=>seq===refreshSequence&&generation===state.loginGeneration&&state.authenticated&&view===state.activeView;
+  const again=()=>{if(current())state.timer=setTimeout(()=>refreshData(true),30000)};
+  if(background===true&&state.loadingMore){again();return}
+  const prior=signature(state),count=state.pairs.length,oldRows=JSON.stringify(state.pairs);
+  const frame={...state};
+  try{
+    await loadCommon(frame);
+    if(!current())return;
+    await loadView(frame);
+    if(!current())return;
+    if(background===true&&count>50)await preservePages(count,baseView(),frame,source=>source?loadSourceIssues(false,frame):loadPairs(false,frame));
+    if(!current())return;
+    if(background===true&&(state.loadingMore||state.pairs.length!==count)){again();return}
+    const saved=background===true?captureReading():null;
+    for(const key of ['counts','pairs','issues','nextOffset','nextCursor','coverage','daily','failures','events','legacy','reviews','activeClasses','completedClasses','filtersLoaded','health'])state[key]=frame[key];
+    paint($('flow-health'),state.health,isTestView());
+    if(background!==true||prior!==signature(state)){
+      renderAll(background===true&&oldRows===JSON.stringify(state.pairs));
+    }
+    if(!background||$('flow-dashboard').hidden){$('flow-login').hidden=true;authView.ready();$('flow-dashboard').hidden=false}
+    $('flow-updated').textContent='Đã cập nhật lúc '+new Date().toLocaleTimeString('vi-VN');
+    showError('flow-login-error');showError('flow-error');
+    if(saved)saved();
+  }catch(error){
+    if(!current())return;
+    const failure=teacherAuthFailure(error.status);
+    if(failure){clearLogin();showError('flow-login-error',failure.message);globalThis.google?.accounts?.id?.disableAutoSelect?.();return}
+    paint($('flow-health'),state.health,isTestView());
+    showError($('flow-dashboard').hidden?'flow-login-error':'flow-error','Chưa tải được trạng thái. '+error.message);
+  }
+  again();
+}
+function captureReading(){
+  const nodes=[document.scrollingElement,...document.querySelectorAll('.flow-table-wrap,.flow-sidebar,.wh-records,#flow-detail,#flow-detail-content')].filter(Boolean);
+  const offsets=nodes.map(n=>[n,n.scrollLeft,n.scrollTop]);
+  return ()=>{for(const [node,x,y] of offsets)if(node.isConnected){if(node.scrollLeft!==x)node.scrollLeft=x;if(node.scrollTop!==y)node.scrollTop=y}};
+}
+
 async function submitManual(event) {
   event.preventDefault();
   // Giữ biểu mẫu ngay khi người dùng bấm: currentTarget của trình duyệt thành null sau await.
@@ -709,7 +753,7 @@ async function submitManual(event) {
 async function handleCredential(response) { if (!response?.credential) return showError('flow-login-error', 'Không nhận được thông tin đăng nhập.'); state.loginGeneration += 1; state.authenticated = false; try { await state.sessionClient.login(response.credential); state.authenticated = true; if ($('remember-flow-login').checked) loginPreference.set(true); await refreshData(); } catch (error) { clearLogin(); showError('flow-login-error', `Không thể đăng nhập: ${error.message}`); } }
 async function waitForGoogle(clientId) { for (let attempt = 0; attempt < 100; attempt += 1) { const accounts = globalThis.google?.accounts?.id; if (accounts) { accounts.initialize({ client_id: clientId, callback: handleCredential, auto_select: loginPreference.read() }); accounts.renderButton($('google-signin'), { theme: 'outline', size: 'large', text: 'signin_with', locale: 'vi' }); return; } await new Promise(resolve => setTimeout(resolve, 100)); } throw new Error('Không tải được dịch vụ đăng nhập Google.'); }
 function clearLogin() {
-  if(googleClientId)void ensureGoogle().catch(error=>showError('flow-login-error',error.message)); state.loginGeneration += 1; state.authenticated = false; clearTimeout(state.timer); $('flow-dashboard').hidden = true; $('flow-login').hidden = false;authView.signedOut(); }
+  if(googleClientId)void ensureGoogle().catch(error=>showError('flow-login-error',error.message)); state.loginGeneration += 1; state.authenticated = false; clearTimeout(state.timer); state.health=null; paint($('flow-health'),null,true); $('flow-dashboard').hidden = true; $('flow-login').hidden = false;authView.signedOut(); }
 function selectView(view) { state.activeView = view; document.body.dataset.kind = view.startsWith('test_') ? 'test' : 'homework'; syncDialogLabels(); $('flow-stage-status').value = ''; state.pairs = []; state.nextCursor = null; state.nextOffset = null; void refreshData(); }
 function selectSourceWarningGroup(group) {
   if (!['review', 'warned'].includes(group) || state.sourceWarningGroup === group) return;
