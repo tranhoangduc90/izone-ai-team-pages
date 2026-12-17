@@ -395,6 +395,7 @@ async function bootstrap(){
       const loaded=await serverClient.initialize();teacher=!!loaded.teacher;content=loaded.content;activeQuestion=content.questions[0]?.number||1;scenario='current';state={...newState(),...loaded.draft.body,id:'draft-'+loaded.identity.ownerId,status:'draft',savedAt:loaded.draft.savedAt};
       if(tfng())window.ButterfliesUI?.bind(loaded,{current:()=>({state,content}),teacher,writable,active:q=>{activeQuestion=q},
         jump:q=>jumpTo('question',q),locate:jumpRepairField,pane:setMobilePane,review,toast,modal:showModal,close:closeModal,grow:autoGrow});
+      if (window.ReadingNativeUi && await window.ReadingNativeUi.mount(loaded)) return;
       window.ReadingMaterialsExperience?.bind({localDemo,current:()=>({state,content,teacher}),history:()=>serverClient.initialHistory?.attempts||serverClient.initialHistory||[],
         draftRevision:()=>serverClient.revision,runNo:()=>serverClient.runNo,fetchAttempt:id=>serverClient.getAttempt(id),identity:()=>serverClient.identity,
         openAttempt:async id=>{closeModal();trackServerAttempt(await serverClient.getAttempt(id));},edit:()=>serverAction('repair-edit'),

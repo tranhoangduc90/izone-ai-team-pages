@@ -1,0 +1,213 @@
+<!doctype html>
+<html data-izone-theme="master170" lang="vi"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' file:; style-src 'self' 'unsafe-inline' file: https://tranhoangduc90.github.io; img-src data: file: https://tranhoangduc90.github.io; font-src data: file: https://tranhoangduc90.github.io; connect-src 'none'; form-action 'none'; base-uri 'none'">
+    <link rel="icon" type="image/svg+xml" href="../../../shared/izone-favicon.svg?v=20261105">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin">
+<title>The Desolenator: producing clean water · Reading Homework</title>
+<link rel="stylesheet" href="../../../reading-practice/styles.css"><link rel="stylesheet" href="../../../reading-practice/term-style/computer-based.css"><link rel="stylesheet" href="../../../reading-practice/explanation-dialog.css"><link rel="stylesheet" href="../../../reading-skills67/prototype.css?v=20261123-homework-submit-progress">
+<link rel="stylesheet" href="../../../reading-skills67/materials-beyond-concrete/teacher-login.css?v=20261023-materials-login">
+
+<link rel="stylesheet" href="../../../reading-skills67/repair-experience.css?v=20261025-nav1">
+<link rel="stylesheet" href="../../../shared/master170/theme.css">
+<link rel="stylesheet" href="../../../shared/master170/materials.css?v=20261024-master170-status">
+<link rel="stylesheet" href="../../../reading-skills67/repair-workspace.css?v=20261025-ux1">
+<link rel="stylesheet" href="../../../reading-skills67/headings.css?v=20261029-practice-gate1">
+<link rel="stylesheet" href="../../../shared/master170/assessment-v1.1.css?v=20261029-approved-r3">
+
+<link rel="stylesheet" href="../../../reading-skills67/concise-homework.css?v=20261031-concise1">
+<link rel="stylesheet" href="../../../shared/master170/workspace-space.css?v=20261101-space1">
+
+<style>
+[hidden]{display:none!important}
+.study-grid .question-block:focus,.study-grid .passage-block:focus{outline:2px solid #174265;outline-offset:-2px}
+.demo-gist{overflow-wrap:anywhere;margin:0 0 12px;font-size:16px}
+.demo-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:16px}
+.demo-actions button{margin:0}
+@media(max-width:800px){
+  .headings-work{grid-template-columns:minmax(0,1fr);width:100%;min-width:0}
+  .headings-bank{margin:12px 0}
+  .reading-practice-content .mobile-return:not([hidden]){display:inline-flex}
+}
+
+body.headings-homework .headings-work{display:block;min-width:0;width:100%}
+body.headings-homework .headings-work .question-block{width:100%;max-width:none}
+body.headings-homework .headings-work textarea{display:block;width:100%;max-width:none}
+body.headings-homework .headings-bank{position:static;width:100%;margin:12px 0 16px}
+.demo-hint{margin:5px 0 10px;color:#465269}
+.demo-options{display:grid;gap:8px;border:0;margin:12px 0 0;padding:0;min-width:0}
+.demo-option{display:grid;grid-template-columns:auto 24px minmax(0,1fr);gap:7px;align-items:start;padding:9px 10px;min-height:44px;background:white;border:1px solid #a5b2c0;border-radius:8px;cursor:pointer}
+.demo-option:has(input:checked){background:#eaf1f8;border-color:#174265}
+.demo-option:focus-within{outline:2px solid #1769ae;outline-offset:2px}
+.demo-option input{margin:.28em 0 0;accent-color:#152b4e}
+.pane-jumps [aria-pressed=true]{background:#eaf1f8;border-color:#174265}
+</style><link rel="stylesheet" href="demo.css"><link rel="stylesheet" href="../../reading-workspace.css?v=k67-learner-v2-r8"><script defer src="../../reading-compact.js?v=k67-learner-v2-r8"></script><script src="config.js?v=k67-learner-v2-r8"></script><script src="../../reading-backend.js?v=k67-learner-v2-r8"></script></head><body data-izone-design="master170@1.1" data-izone-ui-profile="skill-homework" data-izone-consumer="reading-homework" data-m170-product="materials" data-homework-layout="compact" data-submit-progress class="reading-skills headings-homework">
+<div class="prototype-strip" hidden><span></span><label hidden><select id="scenario" aria-label="Trạng thái"><option value="current">Bài đang làm</option></select></label></div>
+<header class="app-header"><span class="wordmark"><img class="m170-logo" src="../../../shared/master170/assets/izone-logo-color.png" alt="IZONE — IELTS chiến lược" width="145" height="48"></span><span class="product-name">READING 67 <i>/</i> LUYỆN KỸ NĂNG</span><button class="quiet header-notes" data-action="notes">Ghi chú</button><button class="quiet" id="teacher">Giảng viên</button></header>
+<main id="app" aria-busy="false"><p class="loading">Đang mở bài Reading…</p></main><dialog id="modal" aria-labelledby="modal-title"></dialog><dialog id="explanation-dialog" aria-labelledby="explanation-dialog-title"></dialog><div id="toast" role="status" aria-live="polite" hidden></div><noscript>Bật JavaScript để dùng bài Reading.</noscript>
+<script>/* Matching Headings + nén hai cấp: dùng shell, lưu bài và vòng sửa native Homework. */
+(function(){
+ 'use strict';
+ const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ function question(q,content,ctx){
+  const {state,writable,feedback}=ctx,flag=state.flags.includes(q.number),heading=state.answers[q.targets.section]||'';
+  return `<section class="question-block" id="question-${q.number}" data-question-number="${q.number}"><div class="question-top"><span class="question-number cbt-question-number">${q.paragraph}</span><h3>Đoạn ${q.paragraph}</h3><button type="button" class="flag-button" data-flag="${q.number}" aria-label="Đánh dấu đoạn ${q.paragraph}" aria-pressed="${flag}" ${writable?'':'disabled'}>⚑</button></div>${['l1','l2'].map((level,index)=>{const id=q.targets[level];return `<div class="answer-field" data-field="${id}"><label for="answer-${id.replaceAll('.','-')}">Nén cấp ${index+1} đoạn ${q.paragraph}<span class="field-indicator" data-indicator="${id}"></span></label><textarea id="answer-${id.replaceAll('.','-')}" data-target="${id}" rows="3" ${writable?'':'readonly'} placeholder="Viết bản nén của bạn…">${e(state.answers[id]||'')}</textarea>${feedback(id)}</div>`;}).join('')}<div class="selection-field"><label for="answer-${q.targets.section.replaceAll('.','-')}">Heading cho đoạn ${q.paragraph}</label><select id="answer-${q.targets.section.replaceAll('.','-')}" data-target="${q.targets.section}" ${writable?'':'disabled'}><option value="">Chọn…</option>${content.headings.map(h=>`<option value="${h.id}" ${heading===h.id?'selected':''}>${h.id} — ${e(h.text)}</option>`).join('')}</select>${feedback(q.targets.section)}</div><button type="button" class="quiet" data-paragraph="${q.paragraph}">Đối chiếu đoạn ${q.paragraph} ↗</button></section>`;
+ }
+ function shell(content,ctx){
+  const {state,teacher,writable,mobilePane:pane}=ctx;
+  return `<div class="lesson-head"><div><p class="headings-kicker">READING HOMEWORK</p><h1>${e(content.title)}</h1><div class="lesson-meta"><span>Matching Headings · C–G</span><span>Nén hai cấp độ</span><span>15 phần trả lời</span></div></div><div class="learner"></div></div>${teacher?'<div class="notice teacher-notice"></div>':''}${state.status==='review'?'<div class="notice result-note"></div>':''}${state.status==='waiting'?'<div class="notice waiting-card"></div>':''}<section class="share-practice" aria-labelledby="practice-title"><div><p class="headings-kicker">TRƯỚC KHI ĐỌC</p><h2 id="practice-title">${e(content.practice.title)}</h2><p>Luyện đến khi chatbot kết thúc bài, rồi gửi link chia sẻ cả hội thoại.</p></div><a class="primary practice-open" href="${e(content.practice.url)}" target="_blank" rel="noopener">Mở bài luyện ↗</a><details><summary>Cách lấy link chia sẻ</summary><ol><li>Mở bài luyện, nhấn tiếp tục hội thoại và gõ “Bắt đầu”.</li><li>Luyện theo hướng dẫn. Khi chatbot kết thúc bài, chọn Chia sẻ → Tạo liên kết → Sao chép liên kết.</li><li>Dán link dạng chatgpt.com/share/… vào ô dưới. Nếu luyện tiếp, cập nhật link chia sẻ trước khi kiểm lại.</li></ol><p>Chia sẻ cả cuộc hội thoại để hệ thống đọc được bài luyện.</p></details><label for="practice-share">Link chia sẻ hội thoại</label><div class="share-practice-input"><input id="practice-share" type="url" inputmode="url" autocomplete="off" placeholder="https://chatgpt.com/share/…" ${teacher?'readonly':''}><button type="button" class="secondary" id="practice-check" ${teacher?'hidden':''}>Kiểm tra link</button></div><p id="practice-status" role="status" aria-live="polite">Đang đọc trạng thái luyện tập…</p></section><div class="reading-practice-gate" data-locked="${!teacher&&state.status==='draft'}"><div class="reading-practice-overlay" ${teacher||state.status!=='draft'?'hidden':''}><section class="reading-practice-lock-notice" role="status" aria-live="polite" aria-labelledby="practice-lock-title"><h2 id="practice-lock-title">Hoàn thành luyện ChatGPT để mở bài đọc</h2><p>Gửi link chia sẻ ở trên. Bài đọc sẽ mở khi hệ thống xác nhận bạn đã luyện xong.</p><button type="button" class="primary" id="practice-gate-jump">Tới phần luyện ChatGPT ↑</button></section></div><div class="reading-practice-content" ${!teacher&&state.status==='draft'?'inert':''}><div class="mobile-tabs" role="tablist" aria-label="Vùng làm bài"><button role="tab" data-pane="passage" aria-selected="${pane==='passage'}" aria-controls="pane-passage">Bài đọc</button><button role="tab" data-pane="questions" aria-selected="${pane==='questions'}" aria-controls="pane-questions">Nén & chọn Heading</button></div><div class="study-grid"><section class="study-pane ${pane==='passage'?'active':''}" id="pane-passage" aria-label="Bài đọc"><div class="pane-heading"><div><h2>Bài đọc</h2><small>Đọc A–B làm mẫu, tự làm C–G</small></div><nav class="pane-jumps" aria-label="Chuyển đoạn">${content.paragraphs.map(p=>`<button type="button" data-paragraph="${p.id}">${p.id}</button>`).join('')}</nav></div><div class="pane-scroll" id="scroll-passage"><button type="button" class="mobile-return" data-action="return-question" hidden>← Về phần đang làm</button><div class="source-intro"><h2>${e(content.title)}</h2><p>${e(content.instruction)}</p></div>${content.paragraphs.map(p=>`<section class="passage-block" id="paragraph-${p.id}"><div class="paragraph-heading"><span class="paragraph-letter cbt-paragraph-label">${p.id}</span><h3>ĐOẠN ${p.id}</h3></div><div class="passage-text cbt-reading-passage" data-annotation-root-key="desolenator-paragraph-${p.id}" data-question-numbers="1 2 3 4 5">${p.text.split('\n\n').map(t=>'<p>'+e(t)+'</p>').join('')}</div>${content.examples.headings[p.id]?'<p class="example-heading">Heading mẫu: <strong>'+content.examples.headings[p.id]+'</strong></p>':''}</section>`).join('')}</div></section><section class="study-pane ${pane==='questions'?'active':''}" id="pane-questions" aria-label="Nén hai cấp độ và Matching Headings"><div class="pane-heading"><div><h2>Nén & chọn Heading</h2><small>C–G · 5 Heading và 10 bản nén</small></div><nav class="pane-jumps" aria-label="Chuyển phần">${content.questions.map(q=>`<button type="button" data-question="${q.number}">${q.paragraph}</button>`).join('')}</nav></div><div class="pane-scroll" id="scroll-questions"><details class="headings-example"><summary>Cách nén hai cấp · Ví dụ đoạn A</summary><p><strong>Cấp 1:</strong> Nén nội dung các câu; khái quát hoặc lược chi tiết.</p><p>${e(content.examples.l1)}</p><p>Dấu [ ] thể hiện chi tiết đã được khái quát hoặc lược bỏ.</p><p><strong>Cấp 2:</strong> Nêu mạch ý tổng quát và quan hệ giữa các ý.</p><p>${e(content.examples.l2)}</p></details><div class="headings-work"><div>${content.questions.map(q=>question(q,content,ctx)).join('')}</div><aside class="headings-bank" aria-label="List of headings"><h3>List of headings</h3><ol>${content.headings.map(h=>`<li><strong>${h.id}</strong><span>${e(h.text)}</span></li>`).join('')}</ol></aside></div></div></section></div></div></div><footer class="study-footer"><div class="progress-area"><div class="progress-label" id="progress-label"></div><div class="progress-track"><span id="progress-bar"></span></div></div><span class="save-state" id="save-state" aria-live="polite"></span><div class="footer-tools"><div class="font-control"><button class="quiet" data-font="-10" aria-label="Giảm cỡ chữ">A−</button><span id="font-scale">${ctx.scale}%</span><button class="quiet" data-font="10" aria-label="Tăng cỡ chữ">A+</button></div><button class="quiet notes-button" data-action="notes">Ghi chú</button><button class="quiet history-button" data-action="history">Lịch sử</button><button class="quiet" data-action="review">Rà soát</button>${teacher?'<span>Chỉ xem</span>':state.status==='review'?'<button class="primary" data-action="edit">Sửa bài</button>':state.status==='waiting'?'<button class="secondary" data-action="show-result" hidden>Đang chờ chấm</button>':'<button class="primary" id="grade-button" data-action="grade">Nộp bài</button>'}</div></footer><aside id="notes-panel" class="general-notes" hidden><header><strong>Ghi chú của bạn</strong><button class="close-button" data-action="close-notes" aria-label="Đóng ghi chú">×</button></header><div class="homework-notes"><label for="general-note">Chọn chữ trong bài để Highlight / Note.</label><textarea id="general-note" ${writable?'':'readonly'}>${e(state.notes||'')}</textarea></div></aside>`;
+ }
+ window.ReadingHeadingsRenderer={shell,reviewGroups:[['Heading C–G','section'],['Nén cấp 1','l1'],['Nén cấp 2','l2']]};
+}());
+
+const data=structuredClone(window.parent.ReadingNativeUi.loaded.content);
+
+const baseline = false;
+data.questions=data.paragraphs.map(({id},index)=>({
+  paragraph:id,number:index+1,targets:{l1:id+'.l1',l2:id+'.l2',section:id+'.heading'}
+}));
+const app=document.querySelector('#app');
+const state={status:'draft',answers:{},flags:[],notes:''};
+app.innerHTML=ReadingHeadingsRenderer.shell(data,{state,writable:true,teacher:false,feedback:()=>'',mobilePane:'passage',scale:100});
+const q=s=>app.querySelector(s), all=s=>[...app.querySelectorAll(s)];
+q('.lesson-meta').innerHTML='<span>Matching Headings · A–G</span><span>Nén hai cấp độ</span><span>21 phần trả lời</span>';
+q('#pane-passage .pane-heading small').textContent='Đoạn A–G';
+q('#pane-passage .pane-jumps').setAttribute('aria-label','Cuộn tới đoạn văn');
+q('#pane-questions .pane-heading small').textContent='Mỗi thẻ là một đoạn';
+all('.example-heading,.headings-example').forEach(element=>{element.hidden=true;});
+const gate=q('.reading-practice-gate');
+gate.dataset.locked='false';
+q('.reading-practice-content').removeAttribute('inert');
+q('.reading-practice-overlay').hidden=true;
+q('#practice-status').textContent='Trạng thái mô phỏng · Đã hoàn thành phần luyện.';
+q('.share-practice').dataset.state='accepted';
+q('.practice-open').replaceWith(Object.assign(document.createElement('span'),{textContent:'Bản xem thử cục bộ',className:'practice-open'}));
+q('#practice-share').disabled=true;
+q('#practice-check').disabled=true;
+document.querySelector('#teacher').disabled=true;
+document.querySelectorAll('[data-action="grade"],[data-action="history"],[data-action="review"]').forEach(el=>el.disabled=true);
+const bank=q('.headings-bank'), work=q('.headings-work'), bankHeading=bank.querySelector('h3');
+bank.id='heading-bank'; bankHeading.tabIndex=-1;
+const summary=document.createElement('p'); summary.className='demo-gist';
+bankHeading.after(summary);
+const blocks=all('.question-block');
+bankHeading.textContent='Danh sách tiêu đề';
+const list=document.createElement('fieldset');
+list.className='demo-options';
+list.setAttribute('aria-label','Chọn một tiêu đề');
+const prompt=document.createElement('p');prompt.textContent='Tiêu đề nào nói được ý của cả đoạn?';summary.after(prompt);
+bank.querySelector('ol').replaceWith(list);
+for(const heading of data.headings){
+ const label=document.createElement('label');label.className='demo-option';
+ const radio=document.createElement('input');radio.type='radio';radio.name='heading-choice';radio.value=heading.id;
+ const numeral=document.createElement('strong');numeral.textContent=heading.id;
+ const wording=document.createElement('span');wording.textContent=heading.text;wording.lang='en';
+ label.append(radio,numeral,wording);list.append(label);
+}
+list.onchange=event=>{
+ const select=open.querySelector('select');select.value=event.target.value;
+ select.dispatchEvent(new Event('change',{bubbles:true}));
+};
+let active='A',open=null;
+const compact=matchMedia('(max-width:800px)');
+function update(){
+  work.classList.toggle('demo-open',open!==null || baseline);
+  if(!baseline){
+    bank.hidden=open===null;
+    const choices = open && !compact.matches && q('#scroll-heading-choices');
+    if (choices) {
+      if (bank.parentElement !== choices) choices.append(bank);
+    } else if (open) {
+      const actions = open.querySelector('.demo-actions');
+      if (actions.nextElementSibling !== bank) actions.after(bank);
+    } else if (bank.parentElement !== work) work.append(bank);
+  }
+  blocks.forEach(block=>{
+    const select=block.querySelector('.selection-field');
+    select.hidden=true;
+    block.hidden=data.questions[Number(block.dataset.questionNumber)-1].paragraph!==active;
+    const b=block.querySelector('.demo-toggle');
+    if(b){b.setAttribute('aria-expanded',String(open===block));b.textContent=open===block?'Thu danh sách tiêu đề':'Xem danh sách tiêu đề';}
+  });
+  all('#pane-questions .pane-jumps button').forEach(button=>{
+   const letter=button.dataset.paragraph||data.questions[Number(button.dataset.question)-1]?.paragraph;
+   button.setAttribute('aria-pressed',String(letter===active));
+  });
+  const selected=open?.querySelector('select').value;
+  for(const radio of list.querySelectorAll('input'))radio.checked=radio.value===selected;
+  const gist=open?.querySelectorAll('textarea')[1].value.trim();
+  summary.hidden=!gist;summary.textContent=gist?'Ý chính của em · '+gist:'';
+}
+function pane(name){
+  all('.study-pane').forEach(p=>p.classList.toggle('active',p.id==='pane-'+name));
+  all('[data-pane]').forEach(p=>p.setAttribute('aria-selected',String(p.dataset.pane===name)));
+}
+function go(el){el.tabIndex=-1;el.focus({preventScroll:true});el.scrollIntoView({block:'nearest'});}
+function jump(id,destination='passage'){
+  const item=data.questions.find(item=>item.paragraph===id);
+  const block=item&&q('#question-'+item.number);
+  if(active!==id){active=id;open=null;update();}
+  pane(destination);
+  go(destination==='questions'&&block ? block : q('#paragraph-'+id));
+  const back=q('.mobile-return');
+  back.hidden=!block;
+  back.onclick=()=>{pane('questions');go(block);};
+}
+for(const [i,block] of blocks.entries()){
+  const fields=block.querySelectorAll('textarea');
+  if(!baseline){
+    block.querySelector('h3').textContent='Nén ý đoạn '+data.questions[i].paragraph;
+    const instruction=document.createElement('p');instruction.className='demo-hint';
+    instruction.textContent='Đọc đoạn văn, tự ghi ý rồi mở danh sách tiêu đề để đối chiếu.';
+    block.querySelector('.question-top').after(instruction);
+    const copy=[
+     ['Ghi ý từng cụm · Nén cấp 1','Ghi vài ý ngắn bằng lời em. Có thể dùng tiếng Việt.'],
+     ['Nói ý chính cả đoạn · Nén cấp 2','Nối các ý ở trên thành một câu nói cả đoạn muốn nói gì.']
+    ];
+    fields.forEach((field,index)=>{
+     const [title,hint]=copy[index];
+     field.labels[0].firstChild.textContent=title;field.removeAttribute('placeholder');
+     const text=document.createElement('p');text.textContent=hint;text.className='demo-hint';text.id=field.id+'-hint';
+     field.before(text);field.setAttribute('aria-describedby',text.id);
+    });
+    const actions=document.createElement('div');
+    actions.className='demo-actions';
+    block.querySelector('.selection-field').before(actions);
+    const button=document.createElement('button');
+    button.type='button';button.className='primary demo-toggle';button.setAttribute('aria-controls','heading-bank');
+    actions.append(button,block.querySelector('button[data-paragraph]'));
+    button.onclick=()=>{
+      open=open===block?null:block;update();
+      if(open)go(bankHeading);
+    };
+    fields[1].addEventListener('input',update);
+    const next=data.questions[i+1];
+    if(next){
+      const n=document.createElement('button');n.type='button';n.className='quiet';n.textContent='Sang đoạn '+next.paragraph;
+      n.onclick=()=>jump(next.paragraph,'questions');
+      actions.append(n);
+    }
+  }
+}
+compact.addEventListener('change',update);
+all('[data-paragraph]').forEach(el=>el.onclick=()=>jump(el.dataset.paragraph));
+all('#pane-passage .pane-jumps button').forEach(button=>button.onclick=()=>{
+  go(q('#paragraph-'+button.dataset.paragraph));
+});
+all('[data-question]').forEach(el=>el.onclick=()=>{jump(data.questions[Number(el.dataset.question)-1].paragraph,'questions');});
+all('[data-pane]').forEach(el=>el.onclick=()=>pane(el.dataset.pane));
+function progress(){
+  const done=all('[data-target]').filter(el=>el.value.trim()).length;
+  const total=data.questions.length*3;
+  q('#progress-label').textContent='Đã điền '+done+'/'+total+' mục · Bản xem thử';
+  q('#progress-bar').style.width=(done/total*100)+'%';
+}
+app.addEventListener('input',progress);
+app.addEventListener('change',progress);
+all('[data-flag]').forEach(el=>el.onclick=()=>el.setAttribute('aria-pressed',String(el.getAttribute('aria-pressed')!=='true')));
+let zoom=100;
+all('[data-font]').forEach(el=>el.onclick=()=>{zoom=Math.max(90,Math.min(150,zoom+Number(el.dataset.font)));document.body.style.setProperty('--reading-scale',zoom/100);q('#font-scale').textContent=zoom+'%';});
+const notes=q('#notes-panel');
+document.querySelectorAll('[data-action="notes"],[data-action="close-notes"]').forEach(el=>el.onclick=()=>{notes.hidden=!notes.hidden;if(!notes.hidden)q('#general-note').focus();});
+update();progress();
+</script><script src="../../reading-review.js?v=k67-learner-v2-r8"></script><script src="demo.js?v=k67-learner-v2-r8"></script><script src="annotations.js?v=k67-learner-v2-r8"></script></body></html>
