@@ -1,4 +1,4 @@
-import {paint,signature,timeline,preservePages} from './writing-flow-health.js?v=20261217-2';
+import {paint,signature,timeline,preservePages,checkAI} from './writing-flow-health.js?v=20261217-3';
 import {createTeacherAuthState} from "../../shared/teacher-auth-state.js?v=20261026-startup1";
 import { createTeacherApi } from './api.js?rev=20260922-table-polish-v1&startup=20261026-v2';
 import { createRequestId } from './core.js';
@@ -441,13 +441,19 @@ async function openDetail(pair) {
   const dialog = $('flow-detail');
   const content = $('flow-detail-content');
   const reviewMessage = historicalReviewMessage(pair);
-  content.textContent = 'Đang tải đề bài, nội dung và nhật ký…';
+  // Only this request and this signed-in session may replace the pending detail.
+  const generation=state.loginGeneration;
+  const pending=document.createTextNode('Đang tải đề bài, nội dung và nhật ký…');
+  content.replaceChildren(pending);
+  const current=()=>dialog.open&&content.firstChild===pending&&generation===state.loginGeneration&&state.authenticated;
   dialog.showModal();
   try {
     const [detailResponse, historyResponse] = await Promise.all([
       state.api.writingPairDetail(pair.pair_id), state.api.writingPairHistory(pair.pair_id),
     ]);
+    if(!current())return;
     const detail = detailResponse.data.detail;
+    if(detail?.pair?.pair_id!==pair.pair_id)throw Error('Kết quả không khớp hồ sơ đang mở. Vui lòng mở lại.');
     const history = historyResponse.data.history;
     const topic = document.createElement('section');
     topic.className = 'flow-detail-panel flow-detail-panel-wide flow-detail-topic';
@@ -509,8 +515,12 @@ async function openDetail(pair) {
     } else if (detail.test) grid.append(testDetailSection(detail.test));
     grid.append(results, log);
     if(dialog.open && detailResponse.data.recovery?.length)grid.append(timeline(detailResponse.data.recovery));
-    content.replaceChildren(makeText('h2', sourceName(detail.pair)), grid);
+    const uncertain=detail.pair.source_type!=='term_test'&&state.health?.status?.attention?.some(
+      item=>item.pair_id===pair.pair_id&&item.unknown_ai===true);
+    content.replaceChildren(makeText('h2', sourceName(detail.pair)),
+      ...(uncertain?[makeText('p',checkAI,'wh-alert')]:[]),grid);
   } catch (error) {
+    if(!current())return;
     content.textContent = `Chưa đọc được chi tiết: ${error.message}`;
   }
 }
@@ -767,6 +777,8 @@ async function submitManual(event) {
 async function handleCredential(response) { if (!response?.credential) return showError('flow-login-error', 'Không nhận được thông tin đăng nhập.'); state.loginGeneration += 1; state.authenticated = false; try { await state.sessionClient.login(response.credential); state.authenticated = true; if ($('remember-flow-login').checked) loginPreference.set(true); await refreshData(); } catch (error) { clearLogin(); showError('flow-login-error', `Không thể đăng nhập: ${error.message}`); } }
 async function waitForGoogle(clientId) { for (let attempt = 0; attempt < 100; attempt += 1) { const accounts = globalThis.google?.accounts?.id; if (accounts) { accounts.initialize({ client_id: clientId, callback: handleCredential, auto_select: loginPreference.read() }); accounts.renderButton($('google-signin'), { theme: 'outline', size: 'large', text: 'signin_with', locale: 'vi' }); return; } await new Promise(resolve => setTimeout(resolve, 100)); } throw new Error('Không tải được dịch vụ đăng nhập Google.'); }
 function clearLogin() {
+  if($('flow-detail').open)$('flow-detail').close();
+  $('flow-detail-content').replaceChildren();
   if(googleClientId)void ensureGoogle().catch(error=>showError('flow-login-error',error.message)); state.loginGeneration += 1; state.authenticated = false; clearTimeout(state.timer); state.health=null; paint($('flow-health'),null,true); $('flow-dashboard').hidden = true; $('flow-login').hidden = false;authView.signedOut(); }
 function selectView(view) { state.activeView = view; document.body.dataset.kind = view.startsWith('test_') ? 'test' : 'homework'; syncDialogLabels(); $('flow-stage-status').value = ''; state.pairs = []; state.nextCursor = null; state.nextOffset = null; void refreshData(); }
 function selectSourceWarningGroup(group) {
