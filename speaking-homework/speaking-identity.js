@@ -177,7 +177,7 @@ export function createSpeakingIdentity({ apiBase, identityBase, assignmentCode, 
     studentSelect.disabled = !roster.size;
     studentSelect.value = roster.has(preferred) ? preferred : '';
     button.disabled = !studentSelect.value;
-    $('remembered-identity').hidden = !studentSelect.value;
+    $('remembered-identity').hidden = !studentSelect.value || Boolean(useDocument(selectedCode));
   }
   function itemFor(code) { return classes.find(item => item.classCode === code || item.classRef === code); }
   function useDocument(code) { return originalDocumentId && !documentDropped && originalClass === code; }
@@ -345,15 +345,16 @@ export function createSpeakingIdentity({ apiBase, identityBase, assignmentCode, 
           const profile=originalAssignment.students[0];
           const wrongRemembered = (hasShared || restore) && (!sharedResolution || !resolutionIsCurrent(sharedResolution)
               || !sharedResolution.aliases.some(alias => alias.studentRef === refOf(profile)));
-          if (wrongRemembered || requireManualSelection) {
+          if (!sharedResolution || wrongRemembered || requireManualSelection) {
             assignment = originalAssignment; selectedCode = originalClass;
             roster.set(refOf(profile), profile.name);
             classSelect.replaceChildren(new Option('Bài riêng', originalClass)); classSelect.value = originalClass; classSelect.disabled = true;
             studentSelect.replaceChildren(new Option('Chọn tên của bạn', ''), new Option(profile.name, refOf(profile)));
-            studentSelect.disabled = false; button.disabled = true;
+            studentSelect.value = wrongRemembered || requireManualSelection ? '' : refOf(profile);
+            studentSelect.disabled = false; button.disabled = !studentSelect.value;
             $('assignment-context').textContent = `Link bài riêng của ${profile.name}. Nếu không phải bạn, hãy mở link Homework của mình.`;
             mismatchNotice = wrongRemembered ? 'Link bài riêng khác người học đã nhớ. Xác nhận chủ bài để tiếp tục.' : '';
-            message('Chọn chủ bài rồi bấm Mở bài Speaking. Hồ sơ lớp đã nhớ được giữ nguyên.');
+            message('Xác nhận tên rồi bấm Mở bài Speaking. Hồ sơ lớp đã nhớ được giữ nguyên.');
             return;
           }
           const opened=await requestJson(apiBase,'/session/start-selected',{
@@ -427,11 +428,6 @@ export function createSpeakingIdentity({ apiBase, identityBase, assignmentCode, 
     if ((useDocument(selectedCode) && assignment?.intakeMode === 'unmatched')
         || requireManualSelection || active
         || generation !== selectionGeneration || !assignment || !canOpenClass(selectedCode)) return;
-    if (canAutoOpenVerifiedDoc()) {
-      studentSelect.value = assignment.selectedStudentRef;
-      await openSelected({ automatic: true, verifiedDirect: true });
-      return;
-    }
     if (!sharedResolution || !resolutionIsCurrent(sharedResolution)) return;
     const choice = selectStudentIdentityAlias(sharedResolution, { classHint: selectedCode });
     if (choice.status !== 'unique' || !roster.has(choice.alias.studentRef)) return;
@@ -446,13 +442,6 @@ export function createSpeakingIdentity({ apiBase, identityBase, assignmentCode, 
     studentSelect.value = choice.alias.studentRef;
     button.disabled = false;
     await openSelected({ automatic: true, resolution: sharedResolution });
-  }
-  function canAutoOpenVerifiedDoc() {
-    const rememberedState = sharedMemory?.read();
-    return !requireManualSelection && !tabBinding && !sharedResolution && useDocument(selectedCode)
-      && assignment?.intakeMode === 'linked' && assignment.directDocEntry === true
-      && roster.size === 1 && roster.has(assignment.selectedStudentRef)
-      && rememberedState?.status === 'empty' && rememberedState.revision === null;
   }
   classSelect.addEventListener('change', () => {
     if (active) return;
@@ -492,10 +481,9 @@ export function createSpeakingIdentity({ apiBase, identityBase, assignmentCode, 
     studentSelect.focus();
   });
   $('reload-roster').addEventListener('click', () => classes.length && selectedCode ? loadRoster(selectedCode) : start());
-  async function openSelected({ automatic = false, resolution = null, confirmedMatch = null, verifiedDirect = false } = {}) {
+  async function openSelected({ automatic = false, resolution = null, confirmedMatch = null } = {}) {
     if (active || !assignment || !roster.has(studentSelect.value)) return;
-    if (verifiedDirect && (!canAutoOpenVerifiedDoc() || studentSelect.value !== assignment.selectedStudentRef)) return;
-    if (automatic && !verifiedDirect && (!resolution || !resolutionIsCurrent(resolution)
+    if (automatic && (!resolution || !resolutionIsCurrent(resolution)
         || !resolution.aliases.some(alias => alias.classCode === selectedCode && alias.studentRef === studentSelect.value))) return;
     const studentRef = studentSelect.value;
     const code = selectedCode;
@@ -527,7 +515,7 @@ export function createSpeakingIdentity({ apiBase, identityBase, assignmentCode, 
         || (confirmedMatch && !uuid.test(session.selfMatchDecisionId || ''))) {
         throw new Error('Phiên trả về chưa khớp người, lớp hoặc file Homework. Hãy thử lại.');
       }
-      const stored = documentOnly || fallbackOnly || verifiedDirect || writeMemory(storage, key, remember.checked ? studentRef : '');
+      const stored = documentOnly || fallbackOnly || writeMemory(storage, key, remember.checked ? studentRef : '');
       let sharedNotice = '';
       if (sharedClient && !automatic && !documentOnly && !fallbackOnly) {
         if (remember.checked) {
