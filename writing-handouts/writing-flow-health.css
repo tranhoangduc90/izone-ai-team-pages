@@ -1,0 +1,25 @@
+.wh-health{border:1px solid #d3dee9;background:#fff;border-radius:12px;margin:0 0 14px;padding:14px 18px;color:#173859;min-width:0;overflow-wrap:anywhere}
+.wh-health [hidden],.wh-health[hidden]{display:none!important}
+.wh-health h2,.wh-health h3,.wh-health p{margin:0}
+.wh-health h2{font-size:1.1rem;color:#143a61;line-height:1.3}
+.wh-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.wh-state{background:#e3f5ec;color:#115e40;padding:4px 10px;border-radius:18px;font-size:.9rem}
+.wh-health[data-tone=incident] .wh-state,.wh-health .wh-alert{color:#9e2233;background:#fff0f1}
+.wh-health .wh-alert{margin-top:10px;padding:9px 12px;border-radius:6px;font-weight:600}
+.wh-health:is([data-tone=slow],[data-tone=paused],[data-tone=unknown],[data-tone=recovering]) .wh-state,.wh-services [data-warning=true]{background:#fff1d8;color:#864900}
+.wh-stamp{margin-left:auto;font-variant-numeric:tabular-nums}
+.wh-times,.wh-stamp,.wh-services span{color:#4c6176;font-size:.9rem}
+.wh-health .wh-stats,.wh-services{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 8px}
+.wh-stats div,.wh-services div{padding:8px 12px;border-radius:8px;background:#f1f6fb;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.wh-stats b{font-size:1.3rem;font-variant-numeric:tabular-nums}
+.wh-details{margin-top:10px}
+.wh-health summary{font-weight:650;cursor:pointer;color:#174e80;line-height:1.5}
+.wh-health h3{font-size:1rem;margin-top:12px}
+.wh-services{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.wh-services div{align-items:start;flex-direction:column}
+.wh-health ul,.wh-health ol{margin:5px 0;padding-left:22px}
+.wh-records{max-height:320px;overflow:auto;scrollbar-gutter:stable}
+.wh-records details{border-top:1px solid #e1e8ef;padding:9px 0}
+.wh-health .wh-records p{padding:6px 0;color:#435970}
+@media(max-width:900px){.wh-health .wh-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.wh-stamp{margin:0}.wh-health{padding:12px}}
+@media(max-width:420px){.wh-stats div{align-items:start;flex-direction:column}.wh-stats span{font-size:.92rem}}

@@ -1,0 +1,115 @@
+// The health panel owns its nodes. A refresh never replaces the filter toolbar, table or dialog.
+const states={running:'Đang hoạt động',paused:'Đã tạm dừng',unknown:'Chưa xác định',recovering:'Đang đối soát',slow:'Đang chờ Google',incident:'Có sự cố'};
+const labels={stalled:'Có bài đến hạn nhưng chưa có tiến triển',expired:'Quá hạn đối soát',offline:'Mất tín hiệu bộ chấm',paused:'Dừng ngoài chủ đích',quota:'Google giới hạn lượt gọi',review:'Hồ sơ cần kiểm tra',scanner:'Quét Classroom chậm',growth:'Số bài tồn đang tăng',write:'Chưa xác nhận lần ghi'};
+const steps={intake:'Tiếp nhận',classroom:'Quét lớp',precheck:'Kiểm tra đầu vào',main:'Chấm chính',critic:'Phản biện',arbiter:'Phân xử',render:'Dựng kết quả',deliver:'Trả bài'};
+const decisions={retry_scheduled:'Đã hẹn lại',review:'Cần kiểm tra',needs_review:'Cần kiểm tra',verify:'Cần xác minh',quota:'Đợi hạn mức',wait:'Đang chờ',retry:'Sẽ thử lại',sent:'Đã gửi',unknown:'Chưa xác nhận',expired:'Hết hạn xử lý',succeeded:'Đã lưu kết quả',committed:'Đã tiếp nhận',acknowledged:'Đã xác nhận',skipped:'Đã bỏ qua',receipt:'Có biên nhận ghi',failed:'Chưa thành công',excluded:'Ngoài phạm vi',pending:'Chờ xử lý'};
+const reasons={NATIVE_GOOGLE_HTTP_429:'Google giới hạn lượt gọi',NATIVE_GOOGLE_COOLDOWN:'Chờ hạn mức Google',NATIVE_GOOGLE_HTTP_403:'Cần xác minh quyền truy cập',NATIVE_GOOGLE_HTTP_404:'Chưa tìm thấy tài liệu',AI_UNCONFIRMED:'Chưa xác định kết quả AI',NATIVE_WORKSHEET_AI_UNRESOLVED:'Chưa xác nhận kết quả chấm phiếu',STAGE_TIMEOUT:'Quá thời gian xử lý',NATIVE_SOURCE_RECONCILIATION_READY:'Đã đối soát nguồn',NATIVE_SOURCE_INTERRUPTED:'Tiếp nhận bị gián đoạn',DOC_SOURCE_CHANGED:'Nội dung đã thay đổi'};
+const help={stalled:'Kiểm tra lượt nhận bài và kết nối với máy chủ.',expired:'Đối soát quyền xử lý trước khi chạy lại.',offline:'Kiểm tra tiến trình chấm và kết nối.',paused:'Đối chiếu lệnh tạm dừng của người vận hành.',quota:'Hệ thống sẽ thử lại theo hạn mức. Không cần gửi lại bài.',review:'Xem hồ sơ cần kiểm tra trước khi thử lại.',scanner:'Đối chiếu lần quét Classroom gần nhất.',growth:'So sánh tốc độ nhận và trả bài.',write:'Kiểm tra biên nhận và tài liệu trước khi ghi lại.'};
+const describeReason=code=>reasons[code]||(/^NATIVE_GOOGLE_HTTP_5/.test(code)?'Google tạm thời không phản hồi':/PERMISSION|FORBIDDEN/.test(code)?'Cần kiểm tra quyền truy cập':/CHANGED|MISMATCH/.test(code)?'Dữ liệu cần được đối chiếu':/TIMEOUT|TRANSPORT/.test(code)?'Kết nối bị gián đoạn':/rateLimit|quotaExceeded|RESOURCE_EXHAUSTED/i.test(code)?'Đã chạm hạn mức Google':'Xem chi tiết trong nhật ký');
+export const formatTime=value=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Chưa ghi nhận';
+export function eventText(e){
+ const step=steps[e.stage]||(/sources/.test(e.stage)?'Đọc nguồn':'Xử lý');
+ return [formatTime(e.at),step,e.service,decisions[e.decision]||'Đang kiểm tra',e.attempt?'Lượt '+e.attempt:'',e.reason?describeReason(e.reason):'',e.due_at?'Hẹn '+formatTime(e.due_at):''].filter(Boolean).join(' · ');
+}
+export function model(health,now=Date.now()){
+ const data=health?.status;
+ const sampled=Date.parse(health?.sampled_at);
+ if(!data||!Number.isFinite(sampled)||now-sampled>150000||sampled>now+60000)return {stale:true,title:'Chưa có tín hiệu giám sát mới',tone:'unknown'};
+ const age=stamp=>Date.parse(stamp)>now;
+ const signals=Array.isArray(data.signals)?data.signals:[];
+ const services=['Classroom','Drive','Docs','AI','Trả bài'].map((name,i)=>{
+  const wait=data.services?.[name];
+  const last=[data.lastScan,data.lastRead,data.lastRead,data.lastAI,data.lastDelivery][i];
+  const problem=i===4&&signals.includes('write')||i===0&&signals.includes('scanner');
+  return {name,warning:age(wait)||problem,text:age(wait)?'Chờ đến '+formatTime(wait):problem?'Cần kiểm tra':last?'Gần nhất '+formatTime(last):'Chưa có dữ liệu'};
+ });
+ return {title:states[data.state]||states.unknown,tone:data.state,counts:[data.due,data.grading,data.waiting,data.review],
+  read:formatTime(data.lastRead),delivered:formatTime(data.lastDelivery),sample:formatTime(health.sampled_at),services,
+  signals:signals.map(s=>labels[s]||'Cần kiểm tra'),
+  guidance:signals.length?[signals.includes('stalled')&&data.lastProgress?'Tiến triển gần nhất '+formatTime(data.lastProgress):'',
+   data.classes?data.classes+' lớp có bài chờ':'',
+   data.lastFailure?.service?'Lỗi gần nhất tại '+data.lastFailure.service:'',
+   help[signals.includes('write')?'write':signals[0]]].filter(Boolean).join(' · '):'',
+  scanning:data.scanActive,records:health.records||[],incidents:(health.incidents||[]).map(i=>
+    formatTime(i.opened_at)+' · '+(labels[i.kind]||'Sự cố')+' · '+(i.resolved_at?'Đã phục hồi sau '+Math.max(1,Math.round((Date.parse(i.resolved_at)-Date.parse(i.opened_at))/60000))+' phút':'Đang xử lý'))};
+}
+export function text(node,value){const s=String(value);if(node.textContent!==s)node.textContent=s}
+export function el(tag,content,cls){
+ const node=document.createElement(tag);if(cls)node.className=cls;if(content!=null)text(node,content);return node;
+}
+export function timeline(rows){
+ const panel=el('section',null,'flow-detail-panel flow-detail-panel-wide');
+ panel.append(el('h3','Lịch sử xử lý và phục hồi'));
+ if(!rows?.length)panel.append(el('p',rows?'Chưa có sự kiện':'Chưa tải được lịch sử'));
+ for(const row of rows||[])panel.append(el('p',eventText(row)));
+ return panel;
+}
+function list(parent,items){
+ const stamp=JSON.stringify(items);
+ if(parent.dataset.stamp===stamp)return;
+ parent.dataset.stamp=stamp;parent.replaceChildren(...items.map(t=>el('li',t)));
+}
+function renderRecords(parent,records){
+ const found=new Map([...parent.children].map(n=>[n.dataset.id,n]));
+ for(const r of records){
+  const row=found.get(r.source_id)||el('details');
+  if(!row.parentNode){row.dataset.id=r.source_id;row.append(el('summary'),el('p'),el('ol'));parent.append(row)}
+  found.delete(r.source_id);
+  text(row.children[0],[r.class_code,r.display_name||'Tài liệu',decisions[r.dispatch_status]||'Đã đối soát'].filter(Boolean).join(' · '));
+  const reason=r.last_error_code||r.reason;
+  text(row.children[1],[reason?describeReason(reason):'',r.attempts+' lần hẹn lại',
+   r.next_dispatch_at&&r.dispatch_status!=='needs_review'?'Lần tiếp theo '+formatTime(r.next_dispatch_at):'',
+   r.dispatch_status==='needs_review'?'Cần kiểm tra trước khi chạy lại':''].filter(Boolean).join(' · '));
+  list(row.children[2],(r.events||[]).map(eventText));
+ }
+ for(const row of found.values())row.remove();
+}
+export function paint(root,health,isTest){
+ root.hidden=!!isTest;
+ if(isTest){root.replaceChildren();return}
+ const m=model(health);
+ if(!root.childElementCount){
+  const top=el('div',null,'wh-top');
+  const title=el('h2','Tình trạng chấm Writing 56–67');
+  const badge=el('strong',null,'wh-state');badge.setAttribute('role','status');
+  top.append(title,badge,el('span',null,'wh-stamp'));
+  const stats=el('div',null,'wh-stats');
+  for(const label of ['Chờ đọc','Đang chấm','Chờ thử lại','Cần kiểm tra']){
+   const box=el('div');box.append(el('span',label),el('b'));stats.append(box);
+  }
+  const details=el('details',null,'wh-details');
+  details.append(el('summary','Dịch vụ, sự cố và hồ sơ cần theo dõi'),el('div',null,'wh-services'),el('h3','Sự cố gần đây'),el('ul'),el('h3','Hồ sơ cần theo dõi'),el('div',null,'wh-records'));
+  root.append(top,el('p',null,'wh-alert'),stats,el('p',null,'wh-times'),details);
+ }
+ const [top,alert,stats,times,details]=root.children;
+ root.dataset.tone=m.tone;text(top.children[1],m.title);text(top.children[2],m.stale?'':('Cập nhật '+m.sample));
+ for(const node of [stats,times,details])node.hidden=!!m.stale;
+ if(m.stale){text(alert,'Chưa thể xác nhận tình trạng hiện tại. Kiểm tra lại kết nối và bộ giám sát.');alert.hidden=false;return}
+ alert.hidden=!m.signals.length;text(alert,[...m.signals,m.guidance].filter(Boolean).join(' · '));
+ [...stats.children].forEach((box,i)=>text(box.lastElementChild,m.counts[i]??'—'));
+ text(times,(m.scanning?'Đang quét Classroom  ·  ':'')+'Tiếp nhận gần nhất '+m.read+'  ·  Trả bài gần nhất '+m.delivered+'  ·  Toàn hệ thống, giờ Việt Nam');
+ const services=details.children[1];
+ m.services.forEach((s,i)=>{
+   const line=services.children[i]||el('div');
+   if(!line.parentNode){line.append(el('b'),el('span'));services.append(line)}
+   text(line.children[0],s.name);text(line.children[1],s.text);line.dataset.warning=String(s.warning);
+ });
+ list(details.children[3],m.incidents.length?m.incidents:['Chưa ghi nhận sự cố']);
+ text(details.children[4],m.records.length?'Hồ sơ cần theo dõi ('+m.records.length+')':'Không có hồ sơ cần theo dõi');
+ renderRecords(details.children[5],m.records);
+}
+export function signature(s){
+ return JSON.stringify([s.activeView,s.sourceWarningGroup,s.counts,s.pairs,s.nextCursor,s.nextOffset,s.issues,s.reviews,
+  s.activeClasses,s.completedClasses,s.events,s.failures,s.legacy,s.daily,s.coverage,s.summary,s.sortRules,s.visibleColumns]);
+}
+export async function preservePages(before,view,s,load){
+ if(!s.pairs.length||s.pairs.length>=before)return;
+ const seen=new Set();
+ while(s.pairs.length<before&&(s.nextCursor||s.nextOffset!=null)){
+   const token=JSON.stringify([s.nextCursor,s.nextOffset]);
+   if(seen.has(token))break;seen.add(token);
+   const n=s.pairs.length;
+   await load(view==='source');
+   if(s.pairs.length<=n)break;
+ }
+}
