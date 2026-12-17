@@ -52,12 +52,7 @@ function render(receipt) {
       reason_action: 'Lý do làm một việc', how_to_do: 'Cách làm một việc',
       comparison_direct: 'So sánh trực tiếp', comparison_extended: 'So sánh mở rộng' };
     const heading = document.createElement('h3'); heading.textContent = labels[part] || part;
-    const link = document.createElement('a'); link.textContent = 'Mở hội thoại ChatGPT Share';
-    if (/^https:\/\/chatgpt\.com\/share\/[a-z0-9-]+$/i.test(details.url || '')) {
-      link.href = details.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-    } else {
-      link.textContent = 'Link hội thoại không hợp lệ';
-    }
+    const link=conversationLinks(details.url);
     const count = document.createElement('p'); count.textContent = part === 'benefit_harm'
       ? 'Đã nhận link; phần này không yêu cầu khối lượng luyện tập.'
       : `Số câu/chu trình được ghi nhận: ${details.questionCount ?? '—'}`;
@@ -75,11 +70,7 @@ function render(receipt) {
     const section = document.createElement('section'); section.className = 'part';
     const heading = document.createElement('h3');
     heading.textContent = `${Number(practice.slot) <= 2 ? 'Bài bổ trợ bắt buộc' : 'Bài luyện thêm'} ${practice.slot}: ${practice.exerciseTitle || 'Bài cá nhân'}`;
-    const link = document.createElement('a');
-    link.textContent = 'Mở hội thoại ChatGPT Share';
-    if (/^https:\/\/(?:www\.)?chatgpt\.com\/share\/[a-z0-9-]+$/i.test(practice.url || '')) {
-      link.href = practice.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-    } else link.textContent = 'Link hội thoại không hợp lệ';
+    const link=conversationLinks(practice.url);
     const status = document.createElement('p');
     status.textContent = practice.status === 'accepted'
       ? practice.analysisStatus === 'done' ? 'Đã nhận và phân tích lỗi.' : 'Đã nhận; đang phân tích lỗi.'
@@ -161,3 +152,17 @@ async function restoreSession(){
  }catch(error){fail(error);}
 }
 void restoreSession();
+
+function conversationLinks(value){
+  const block=document.createElement('div');
+  const urls=String(value||'').trim().split(/\s+/);
+  for(const [i,url] of urls.entries()){
+    const link=document.createElement('a');
+    if(/^https:\/\/(?:www\.)?chatgpt\.com\/share\/[a-z0-9-]+$/i.test(url)){
+      link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+      link.textContent=urls.length===1?'Mở hội thoại ChatGPT Share':i?'Mở hội thoại tiếp nối '+i:'Mở hội thoại gốc';
+    }else link.textContent='Link hội thoại không hợp lệ';
+    link.style.display='block';block.append(link);
+  }
+  return block;
+}

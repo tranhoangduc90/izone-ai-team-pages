@@ -1,6 +1,16 @@
 // Nhận link học viên dán vào và chuẩn hóa về đúng ChatGPT Share.
 // Kết quả là URL dùng để đối chiếu, hoặc lý do cần sửa hiển thị ngay trên webapp.
 export function parseShareUrl(value) {
+  const items=String(value||'').trim().split(/\s+/);
+  if(items.length>3)return {ok:false,reason:'Mỗi phần nhận tối đa ba link. Nếu cần nối thêm, hãy báo giảng viên.'};
+  const links=items.map(parseOne);
+  const invalid=links.find(link=>!link.ok);
+  if(invalid)return invalid;
+  const urls=links.map(link=>link.url);
+  if(new Set(urls).size!==urls.length)return {ok:false,reason:'Bạn đã dán trùng link. Mỗi hội thoại chỉ cần một link.'};
+  return {ok:true,url:urls.join(' ')};
+}
+function parseOne(value) {
   let url;
   try { url = new URL(String(value || '').trim()); } catch { return { ok: false, reason: 'Hãy dán một đường link ChatGPT Share.' }; }
   if (url.protocol !== 'https:' || url.port || url.username || url.password
@@ -19,7 +29,7 @@ export function parseShareUrl(value) {
   url.hostname = 'chatgpt.com';
   url.search = '';
   url.hash = '';
-  url.pathname = url.pathname.replace(/\/$/, '');
+  url.pathname = url.pathname.toLowerCase().replace(/\/$/, '');
   return { ok: true, url: url.toString() };
 }
 
