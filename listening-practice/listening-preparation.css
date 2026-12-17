@@ -26,5 +26,6 @@ body.listening-short button[data-listening-part]:disabled,body.listening-short .
  #app .study-exam{padding:12px}
  .study-card .section-heading h2{font-size:19px}
  .study-card .study-tip{padding:11px}
- body.listening-short .listening-audio-bar[data-reading=true] #audio-phase{display:block;font-size:13px}
+ /* Trên điện thoại, tách đếm ngược khỏi hàng điều khiển âm lượng. */
+ body.listening-short #readingView .listening-audio-bar[data-reading=true] #audio-phase{display:block;grid-column:1/-1;grid-row:3;white-space:normal;font-size:13px}
 }
