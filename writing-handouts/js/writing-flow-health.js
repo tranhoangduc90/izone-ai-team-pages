@@ -34,6 +34,22 @@ const reasons={
  DELIVERY_WRITE_FAILED:'Chưa ghi được nhận xét vào tài liệu',
  NATIVE_SOURCE_WARNING_FLOW_PENDING:'Cần xác nhận thông báo trên tài liệu',
  ATOMIC_WRONG_ITEM:'Cần đối chiếu vị trí lỗi trong câu',
+ AI_ISSUES_NOT_ATOMIC:'Nhận xét chưa tách rõ từng lỗi và cách sửa',
+ AI_FINAL_REASON_MISSING:'Bản chấm còn thiếu lời giải thích cho một nhận xét',
+ AI_FINAL_UNRESOLVED_REVIEW:'Còn nhận xét chưa được phân xử dứt điểm',
+ AI_FINAL_REPAIR_REQUIRED:'Bản sửa chưa giải quyết hết các mục cần kiểm tra',
+ AI_KEEP_WITH_ISSUES:'Nhận xét nêu lỗi ở câu được đánh dấu giữ nguyên',
+ AI_JSON_INVALID:'Không đọc được cấu trúc kết quả AI',
+ AI_JSON_REPAIR_GATEWAY_KEY_MISMATCH:'Phản hồi sửa nhận xét chưa khớp lượt gửi',
+ AI_GATEWAY_OPERATION_MISMATCH:'Phản hồi AI chưa khớp lượt gửi',
+ AI_EXPLANATION_EMPTY:'Thiếu lời giải thích trong nhận xét',
+ AI_EXPLANATION_LANGUAGE_INVALID:'Ngôn ngữ của lời giải thích chưa đúng yêu cầu',
+ AI_EXPLANATION_VOICE_INVALID:'Cách xưng hô trong nhận xét chưa đúng yêu cầu',
+ AI_ITEM_COUNT_MISMATCH:'Số câu trong nhận xét chưa khớp bài làm',
+ AI_ITEM_IDENTITY_MISMATCH:'Câu được nhận xét chưa khớp câu trong bài làm',
+ AI_ITEM_DECISION_INVALID:'Kết luận cho một câu chưa đúng định dạng',
+ AI_CRITIC_SCHEMA_INVALID:'Phản biện chưa đúng cấu trúc',
+ AI_CRITIC_FINDING_INVALID:'Phản biện có mục chưa hợp lệ',
  AI_STAGE_FAILED:'Bước chấm AI chưa hoàn thành',NATIVE_GOOGLE_HTTP_429:'Google giới hạn lượt gọi',NATIVE_GOOGLE_COOLDOWN:'Chờ hạn mức Google',NATIVE_GOOGLE_HTTP_403:'Cần xác minh quyền truy cập',NATIVE_GOOGLE_HTTP_404:'Chưa tìm thấy tài liệu',AI_UNCONFIRMED:'Chưa xác định kết quả AI',NATIVE_WORKSHEET_AI_UNRESOLVED:'Chưa xác nhận kết quả chấm phiếu',STAGE_TIMEOUT:'Quá thời gian xử lý',NATIVE_SOURCE_RECONCILIATION_READY:'Đã đối soát nguồn',NATIVE_SOURCE_INTERRUPTED:'Tiếp nhận bị gián đoạn',DOC_SOURCE_CHANGED:'Nội dung đã thay đổi'};
 const help={class_hold:'Mở chi tiết để xem từng lớp và nguyên nhân.',stalled:'Kiểm tra lượt nhận bài và kết nối với máy chủ.',expired:'Đối soát quyền xử lý trước khi chạy lại.',offline:'Kiểm tra tiến trình chấm và kết nối.',paused:'Đối chiếu lệnh tạm dừng của người vận hành.',quota:'Hệ thống sẽ thử lại theo hạn mức. Không cần gửi lại bài.',review:'Xem hồ sơ cần kiểm tra trước khi thử lại.',scanner:'Đối chiếu lần quét Classroom gần nhất.',growth:'So sánh tốc độ nhận và trả bài.',write:'Kiểm tra biên nhận và tài liệu trước khi ghi lại.'};
 const describeReason=code=>reasons[code]||worksheetReason(code)||(/^NATIVE_GOOGLE_HTTP_5/.test(code)?'Google tạm thời không phản hồi':/PERMISSION|FORBIDDEN/.test(code)?'Cần kiểm tra quyền truy cập':/CHANGED|MISMATCH/.test(code)?'Dữ liệu cần được đối chiếu':/TIMEOUT|TRANSPORT/.test(code)?'Kết nối bị gián đoạn':/rateLimit|quotaExceeded|RESOURCE_EXHAUSTED/i.test(code)?'Đã chạm hạn mức Google':'Xem chi tiết trong nhật ký');
@@ -124,7 +140,8 @@ function renderRecords(parent,records,onDetail){
   }
   text(row.children[0],[r.class_code,r.display_name||'Tài liệu',r.unknown_ai?'Chưa xác nhận kết quả AI':decisions[r.dispatch_status]||'Đã đối soát'].filter(Boolean).join(' · '));
   const reason=r.last_error_code||r.reason;
-  text(row.children[1],[r.unknown_ai?checkAI:reason?describeReason(reason):'',r.pair_id?r.attempts+' lần xử lý':r.attempts+' lần hẹn lại',
+  text(row.children[1],[r.unknown_ai?checkAI:'',
+   reason&&(!r.unknown_ai||!['AI_STAGE_FAILED','AI_UNCONFIRMED','NATIVE_AI_UNCONFIRMED','NATIVE_WORKSHEET_AI_UNRESOLVED'].includes(reason))?describeReason(reason):'',r.pair_id?r.attempts+' lần xử lý':r.attempts+' lần hẹn lại',
    r.next_dispatch_at&&r.dispatch_status!=='needs_review'?'Lần tiếp theo '+formatTime(r.next_dispatch_at):'',
    !r.unknown_ai&&r.dispatch_status==='needs_review'?'Cần kiểm tra trước khi chạy lại':''].filter(Boolean).join(' · '));
   list(row.children[2],(r.events||[]).map(eventText));
