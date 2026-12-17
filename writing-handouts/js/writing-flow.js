@@ -1,4 +1,4 @@
-import {paint,signature,timeline,preservePages} from './writing-flow-health.js?v=20261217-1';
+import {paint,signature,timeline,preservePages} from './writing-flow-health.js?v=20261217-2';
 import {createTeacherAuthState} from "../../shared/teacher-auth-state.js?v=20261026-startup1";
 import { createTeacherApi } from './api.js?rev=20260922-table-polish-v1&startup=20261026-v2';
 import { createRequestId } from './core.js';
@@ -637,7 +637,18 @@ async function loadSourceIssues(reset = true, target = state) {
   target.nextCursor = null;
   target.nextOffset = rows.length > 50 ? offset + 50 : null;
 }
-async function loadCommon(target = state) { const [counts, activeClasses, completedClasses] = await Promise.all([target.api.writingCounts($('flow-class').value, $('flow-teacher').value, activeSourceKind()), target.api.writingClasses('active'), target.api.writingClasses('completed')]); target.health = counts.data.health || null; target.counts = counts.data.counts || null; target.activeClasses = activeClasses.data.classes || []; target.completedClasses = completedClasses.data.classes || []; if (!target.filtersLoaded) { const response = await target.api.writingFilterOptions(); populateFilters(response.data.filters || {}); target.filtersLoaded = true; } }
+async function loadCommon(target=state){
+  // The server already exposes both lifecycle states in one authenticated mapping query.
+  const [counts,classes]=await Promise.all([
+    target.api.writingCounts($('flow-class').value,$('flow-teacher').value,activeSourceKind()),
+    target.api.writingClasses('all')
+  ]);
+  target.health=counts.data.health||null;
+  target.counts=counts.data.counts||null;
+  const rows=classes.data.classes||[];
+  target.activeClasses=rows.filter(c=>c.operational_state==='active');
+  target.completedClasses=rows.filter(c=>c.operational_state==='completed');
+}
 async function loadView(target = state) {
   const filters = currentFilters();
   const view = baseView();
@@ -685,16 +696,19 @@ async function refreshData(background=false){
   const prior=signature(state),count=state.pairs.length,oldRows=JSON.stringify(state.pairs);
   const frame={...state};
   try{
-    await loadCommon(frame);
-    if(!current())return;
-    await loadView(frame);
+    if(!frame.filtersLoaded){
+      const response=await frame.api.writingFilterOptions();
+      if(!current())return;
+      populateFilters(response.data.filters||{});frame.filtersLoaded=true;
+    }
+    await Promise.all([loadCommon(frame),loadView(frame)]);
     if(!current())return;
     if(background===true&&count>50)await preservePages(count,baseView(),frame,source=>source?loadSourceIssues(false,frame):loadPairs(false,frame));
     if(!current())return;
     if(background===true&&(state.loadingMore||state.pairs.length!==count)){again();return}
     const saved=background===true?captureReading():null;
     for(const key of ['counts','pairs','issues','nextOffset','nextCursor','coverage','daily','failures','events','legacy','reviews','activeClasses','completedClasses','filtersLoaded','health'])state[key]=frame[key];
-    paint($('flow-health'),state.health,isTestView());
+    paint($('flow-health'),state.health,isTestView(),openDetail);
     if(background!==true||prior!==signature(state)){
       renderAll(background===true&&oldRows===JSON.stringify(state.pairs));
     }
@@ -706,7 +720,7 @@ async function refreshData(background=false){
     if(!current())return;
     const failure=teacherAuthFailure(error.status);
     if(failure){clearLogin();showError('flow-login-error',failure.message);globalThis.google?.accounts?.id?.disableAutoSelect?.();return}
-    paint($('flow-health'),state.health,isTestView());
+    paint($('flow-health'),state.health,isTestView(),openDetail);
     showError($('flow-dashboard').hidden?'flow-login-error':'flow-error','Chưa tải được trạng thái. '+error.message);
   }
   again();

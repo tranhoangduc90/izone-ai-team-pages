@@ -3,7 +3,13 @@ const states={running:'Đang hoạt động',paused:'Đã tạm dừng',unknown:
 const labels={stalled:'Có bài đến hạn nhưng chưa có tiến triển',expired:'Quá hạn đối soát',offline:'Mất tín hiệu bộ chấm',paused:'Dừng ngoài chủ đích',quota:'Google giới hạn lượt gọi',review:'Hồ sơ cần kiểm tra',scanner:'Quét Classroom chậm',growth:'Số bài tồn đang tăng',write:'Chưa xác nhận lần ghi'};
 const steps={intake:'Tiếp nhận',classroom:'Quét lớp',precheck:'Kiểm tra đầu vào',main:'Chấm chính',critic:'Phản biện',arbiter:'Phân xử',render:'Dựng kết quả',deliver:'Trả bài'};
 const decisions={retry_scheduled:'Đã hẹn lại',review:'Cần kiểm tra',needs_review:'Cần kiểm tra',verify:'Cần xác minh',quota:'Đợi hạn mức',wait:'Đang chờ',retry:'Sẽ thử lại',sent:'Đã gửi',unknown:'Chưa xác nhận',expired:'Hết hạn xử lý',succeeded:'Đã lưu kết quả',committed:'Đã tiếp nhận',acknowledged:'Đã xác nhận',skipped:'Đã bỏ qua',receipt:'Có biên nhận ghi',failed:'Chưa thành công',excluded:'Ngoài phạm vi',pending:'Chờ xử lý'};
-const reasons={NATIVE_GOOGLE_HTTP_429:'Google giới hạn lượt gọi',NATIVE_GOOGLE_COOLDOWN:'Chờ hạn mức Google',NATIVE_GOOGLE_HTTP_403:'Cần xác minh quyền truy cập',NATIVE_GOOGLE_HTTP_404:'Chưa tìm thấy tài liệu',AI_UNCONFIRMED:'Chưa xác định kết quả AI',NATIVE_WORKSHEET_AI_UNRESOLVED:'Chưa xác nhận kết quả chấm phiếu',STAGE_TIMEOUT:'Quá thời gian xử lý',NATIVE_SOURCE_RECONCILIATION_READY:'Đã đối soát nguồn',NATIVE_SOURCE_INTERRUPTED:'Tiếp nhận bị gián đoạn',DOC_SOURCE_CHANGED:'Nội dung đã thay đổi'};
+const reasons={
+ RENDER_RAW_FEEDBACK_PROOF_PENDING:'Cần đối chiếu nhận xét với kết quả chấm gốc',
+ RENDER_FINAL_REASON_REVIEW_REQUIRED:'Cần kiểm tra lời giải thích trước khi trả bài',
+ DELIVERY_WRITE_FAILED:'Chưa ghi được nhận xét vào tài liệu',
+ NATIVE_SOURCE_WARNING_FLOW_PENDING:'Cần xác nhận thông báo trên tài liệu',
+ ATOMIC_WRONG_ITEM:'Cần đối chiếu vị trí lỗi trong câu',
+ AI_STAGE_FAILED:'Bước chấm AI chưa hoàn thành',NATIVE_GOOGLE_HTTP_429:'Google giới hạn lượt gọi',NATIVE_GOOGLE_COOLDOWN:'Chờ hạn mức Google',NATIVE_GOOGLE_HTTP_403:'Cần xác minh quyền truy cập',NATIVE_GOOGLE_HTTP_404:'Chưa tìm thấy tài liệu',AI_UNCONFIRMED:'Chưa xác định kết quả AI',NATIVE_WORKSHEET_AI_UNRESOLVED:'Chưa xác nhận kết quả chấm phiếu',STAGE_TIMEOUT:'Quá thời gian xử lý',NATIVE_SOURCE_RECONCILIATION_READY:'Đã đối soát nguồn',NATIVE_SOURCE_INTERRUPTED:'Tiếp nhận bị gián đoạn',DOC_SOURCE_CHANGED:'Nội dung đã thay đổi'};
 const help={stalled:'Kiểm tra lượt nhận bài và kết nối với máy chủ.',expired:'Đối soát quyền xử lý trước khi chạy lại.',offline:'Kiểm tra tiến trình chấm và kết nối.',paused:'Đối chiếu lệnh tạm dừng của người vận hành.',quota:'Hệ thống sẽ thử lại theo hạn mức. Không cần gửi lại bài.',review:'Xem hồ sơ cần kiểm tra trước khi thử lại.',scanner:'Đối chiếu lần quét Classroom gần nhất.',growth:'So sánh tốc độ nhận và trả bài.',write:'Kiểm tra biên nhận và tài liệu trước khi ghi lại.'};
 const describeReason=code=>reasons[code]||(/^NATIVE_GOOGLE_HTTP_5/.test(code)?'Google tạm thời không phản hồi':/PERMISSION|FORBIDDEN/.test(code)?'Cần kiểm tra quyền truy cập':/CHANGED|MISMATCH/.test(code)?'Dữ liệu cần được đối chiếu':/TIMEOUT|TRANSPORT/.test(code)?'Kết nối bị gián đoạn':/rateLimit|quotaExceeded|RESOURCE_EXHAUSTED/i.test(code)?'Đã chạm hạn mức Google':'Xem chi tiết trong nhật ký');
 export const formatTime=value=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Chưa ghi nhận';
@@ -23,14 +29,22 @@ export function model(health,now=Date.now()){
   const problem=i===4&&signals.includes('write')||i===0&&signals.includes('scanner');
   return {name,warning:age(wait)||problem,text:age(wait)?'Chờ đến '+formatTime(wait):problem?'Cần kiểm tra':last?'Gần nhất '+formatTime(last):'Chưa có dữ liệu'};
  });
- return {title:states[data.state]||states.unknown,tone:data.state,counts:[data.due,data.grading,data.waiting,data.review],
+ const hasReview=signals.length===1&&signals[0]==='review';
+ const reviewOnly=hasReview&&!data.manual&&!data.worker?.unresolved&&!data.worker?.paused;
+ const label=data.manual?states.paused:reviewOnly?'Có bài cần kiểm tra':states[data.state]||states.unknown;
+ return {title:label,tone:reviewOnly?'slow':data.state,counts:[data.due,data.grading,data.waiting,data.review],
   read:formatTime(data.lastRead),delivered:formatTime(data.lastDelivery),sample:formatTime(health.sampled_at),services,
   signals:signals.map(s=>labels[s]||'Cần kiểm tra'),
-  guidance:signals.length?[signals.includes('stalled')&&data.lastProgress?'Tiến triển gần nhất '+formatTime(data.lastProgress):'',
+  guidance:hasReview?[Number(data.exhausted||0)?data.exhausted+' đoạn hoặc tài liệu đã hết lượt thử hoặc cần xác minh':'',
+   data.sourceReview?data.sourceReview+' nguồn cần kiểm tra':'',
+   data.manual?'Đang tạm dừng theo lệnh.':'Mở chi tiết để đối chiếu trước khi thử lại.'].filter(Boolean).join(' · '):signals.length?[signals.includes('stalled')&&data.lastProgress?'Tiến triển gần nhất '+formatTime(data.lastProgress):'',
    data.classes?data.classes+' lớp có bài chờ':'',
    data.lastFailure?.service?'Lỗi gần nhất tại '+data.lastFailure.service:'',
    help[signals.includes('write')?'write':signals[0]]].filter(Boolean).join(' · '):'',
-  scanning:data.scanActive,records:health.records||[],incidents:(health.incidents||[]).map(i=>
+  scanning:data.scanActive,records:[
+   ...(data.attention||[]).map(item=>({...item,source_id:'pair-'+item.pair_id,
+    display_name:'Đoạn '+item.essay_slot+' · '+(steps[item.stage]||'Xử lý')+' · '+formatTime(item.observed_at),
+    dispatch_status:'needs_review'})),...(health.records||[])],incidents:(health.incidents||[]).map(i=>
     formatTime(i.opened_at)+' · '+(labels[i.kind]||'Sự cố')+' · '+(i.resolved_at?'Đã phục hồi sau '+Math.max(1,Math.round((Date.parse(i.resolved_at)-Date.parse(i.opened_at))/60000))+' phút':'Đang xử lý'))};
 }
 export function text(node,value){const s=String(value);if(node.textContent!==s)node.textContent=s}
@@ -49,22 +63,26 @@ function list(parent,items){
  if(parent.dataset.stamp===stamp)return;
  parent.dataset.stamp=stamp;parent.replaceChildren(...items.map(t=>el('li',t)));
 }
-function renderRecords(parent,records){
+function renderRecords(parent,records,onDetail){
  const found=new Map([...parent.children].map(n=>[n.dataset.id,n]));
  for(const r of records){
   const row=found.get(r.source_id)||el('details');
   if(!row.parentNode){row.dataset.id=r.source_id;row.append(el('summary'),el('p'),el('ol'));parent.append(row)}
   found.delete(r.source_id);
+  if(r.pair_id&&onDetail&&row.children.length===3){
+    const open=el('button','Xem bài và kết quả đã lưu','secondary wh-inspect');
+    open.type='button';open.addEventListener('click',()=>onDetail({pair_id:r.pair_id}));row.append(open);
+  }
   text(row.children[0],[r.class_code,r.display_name||'Tài liệu',decisions[r.dispatch_status]||'Đã đối soát'].filter(Boolean).join(' · '));
   const reason=r.last_error_code||r.reason;
-  text(row.children[1],[reason?describeReason(reason):'',r.attempts+' lần hẹn lại',
+  text(row.children[1],[reason?describeReason(reason):'',r.pair_id?r.attempts+' lần xử lý':r.attempts+' lần hẹn lại',
    r.next_dispatch_at&&r.dispatch_status!=='needs_review'?'Lần tiếp theo '+formatTime(r.next_dispatch_at):'',
    r.dispatch_status==='needs_review'?'Cần kiểm tra trước khi chạy lại':''].filter(Boolean).join(' · '));
   list(row.children[2],(r.events||[]).map(eventText));
  }
  for(const row of found.values())row.remove();
 }
-export function paint(root,health,isTest){
+export function paint(root,health,isTest,onDetail){
  root.hidden=!!isTest;
  if(isTest){root.replaceChildren();return}
  const m=model(health);
@@ -96,7 +114,7 @@ export function paint(root,health,isTest){
  });
  list(details.children[3],m.incidents.length?m.incidents:['Chưa ghi nhận sự cố']);
  text(details.children[4],m.records.length?'Hồ sơ cần theo dõi ('+m.records.length+')':'Không có hồ sơ cần theo dõi');
- renderRecords(details.children[5],m.records);
+ renderRecords(details.children[5],m.records,onDetail);
 }
 export function signature(s){
  return JSON.stringify([s.activeView,s.sourceWarningGroup,s.counts,s.pairs,s.nextCursor,s.nextOffset,s.issues,s.reviews,
