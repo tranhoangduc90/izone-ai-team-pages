@@ -42,10 +42,11 @@ const note=document.createElement('p');note.className='journey-note';
 document.querySelector('.submission-progress').after(note,$('draft-status'));
 const intro=document.querySelector('.section-intro');
 if(intro){const help=document.createElement('details');help.className='link-help';const summary=document.createElement('summary');summary.textContent='Link nào dùng để nộp bài?';help.append(summary);const p=intro.querySelector('p');if(p)help.append(p);intro.replaceWith(help);$('homework-content').append(help);}
+const browserHelp='Nếu chatbot không mở, hãy mở trang bài tập này bằng Safari hoặc Chrome rồi thử lại. Trong Zalo, nhấn dấu ⋯ ở góc trên bên phải và chọn mở bằng trình duyệt.';
 for(const card of cards){
   const instructions=card.querySelector('.instructions');const panel=card.querySelector('.submission-panel');
   const practice=card.querySelector('.practice-button');instructions.append(practice);practice.textContent='Bắt đầu luyện với chatbot ↗';
-  const returnHint=document.createElement('p');returnHint.className='return-hint';returnHint.textContent='Chatbot mở ở tab mới. Luyện xong, quay lại đây để nộp link.';instructions.append(returnHint);
+  const returnHint=document.createElement('p');returnHint.className='return-hint';returnHint.textContent='Chatbot mở ở tab mới. Luyện xong, quay lại đây để nộp link. '+browserHelp;instructions.append(returnHint);
   const h=document.createElement('h3');h.textContent='Luyện xong? Nộp tại đây';panel.prepend(h);
   card.querySelector('.confirm-button').textContent='Xác nhận hội thoại →';
 }
@@ -65,7 +66,7 @@ const doctor=$('doctor-section');
 if(doctor){
   const required=doctor.querySelector('.doctor-required');
   if(required){const aside=document.createElement('div');aside.className='doctor-recommendations';for(const el of [...doctor.children])if(el!==required)aside.append(el);doctor.prepend(aside);
-    required.querySelector('h3').textContent='Hai bài bổ trợ';required.querySelector('p').textContent='Mỗi bài: chọn bài → mở chatbot và luyện → lấy link Share → xác nhận. Hai bài phải khác nhau và dùng hai hội thoại riêng.';
+    required.querySelector('h3').textContent='Hai bài bổ trợ';required.querySelector('p').textContent='Mỗi bài: chọn bài → mở chatbot và luyện → lấy link Share → xác nhận. Hai bài phải khác nhau và dùng hai hội thoại riêng. '+browserHelp;
   }else doctor.classList.add('without-required');
 }
 if($('extra-practice'))$('extra-practice').before($('completion-card'));
