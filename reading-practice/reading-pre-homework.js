@@ -6,12 +6,13 @@ const action = (text,className,click) => {
 };
 const format = value => 'Từ vựng '+(value.correctVocabulary||0)+'/6 · Bài luyện '+(value.correctPractice||0)+'/4';
 
-export function createPreHomeworkUi({request,app,identity}) {
+export function createPreHomeworkUi({request,app,identity,frozen=()=>false}) {
+ const control=(text,style,click)=>action(text,frozen()?(style==='primary'?'button':'button outline'):style,click);
  const css = document.createElement('link');
  css.rel='stylesheet';css.href='../reading-skills67/materials-beyond-concrete/materials-learning-support.css?v=20261211-gloss';
  document.head.append(css);
  const extra=document.createElement('link');
- extra.rel='stylesheet';extra.href='reading-pre-homework.css?v=1';document.head.append(extra);
+ extra.rel='stylesheet';extra.href='reading-pre-homework.css?v=20261217-1';document.head.append(extra);
  let sessionGeneration=0,mountGeneration=0,activeBinding='',saved,entryPassed=false,dialog,phaseRoot,requestInFlight;
  let lastGloss=null;
  const tooltip=create('span');tooltip.id='deep-sea-support-tooltip';tooltip.hidden=true;
@@ -29,115 +30,155 @@ export function createPreHomeworkUi({request,app,identity}) {
  document.addEventListener('keydown',event=>{if(event.key==='Escape')closeTooltip();});
  document.addEventListener('pointerdown',event=>{if(!event.target.closest('[data-deep-sea-gloss]'))closeTooltip();});
  window.addEventListener('resize',closeTooltip);
+ function clear(){
+  sessionGeneration++;mountGeneration++;
+  activeBinding='';entryPassed=false;saved=null;phaseRoot=null;requestInFlight=null;
+  closeTooltip();dialog?.close();
+ }
  function scope(){
-  const next=identity()?.bindingId||'';
-  if(next!==activeBinding){
-   activeBinding=next;entryPassed=false;saved=null;requestInFlight=null;closeTooltip();
-   sessionGeneration++;dialog?.close();
-  }
-  return activeBinding;
+  const who=identity();
+  const next=who?.bindingId?JSON.stringify([who.bindingId,who.studentRef,who.assignmentId,who.code,who.attemptId]):'';
+  if(next!==activeBinding){clear();activeBinding=next;}
+  return next;
  }
  function lessonState(refresh=false){
-  scope();
+  const binding=scope();
+  if(!binding)return Promise.resolve(null);
   if(!refresh&&saved)return Promise.resolve(saved);
-  if(requestInFlight)return requestInFlight;
+  if(!refresh&&requestInFlight)return requestInFlight;
   const generation=sessionGeneration;
-  requestInFlight=request('/pre-homework').catch(error=>{
-   if(error.status===404&&!error.code)return {needsSupport:false};
+  const pending=request('/pre-homework').catch(error=>{
+   if(!frozen()&&error.status===404&&!error.code)return {needsSupport:false};
    throw error;
   }).then(data=>{
-   if(generation!==sessionGeneration)return null;
-   saved=data;
-   return data;
-  }).finally(()=>{if(generation===sessionGeneration)requestInFlight=null;});
-  return requestInFlight;
+   if(scope()!==binding||generation!==sessionGeneration||pending!==requestInFlight)return null;
+   saved=data;return data;
+  }).finally(()=>{if(requestInFlight===pending)requestInFlight=null;});
+  requestInFlight=pending;return pending;
  }
- function progressKey(data){return 'reading-practice-pre:'+JSON.stringify([scope(),data.version]);}
+ function progressKey(data){return 'reading-practice-pre:'+JSON.stringify([identity().bindingId,data.version]);}
  function beginLesson(data,go){
-  if(!data.done||data!==saved)return;
+  if(!scope()||!data?.done||data!==saved)return;
   entryPassed=true;dialog?.close();go();
  }
- function dialogFor(data,go,origin){
-  if(dialog?.open)return;
-  const key=progressKey(data),generation=sessionGeneration;
+ function dialogFor(data,go,origin,force){
+  if(dialog?.open||!scope()||data!==saved)return;
+  const key=progressKey(data),generation=sessionGeneration,binding=activeBinding;
   let local=null;
   try{local=JSON.parse(localStorage.getItem(key));}catch{/* Progress remains server-backed. */}
-  const channel=crypto.randomUUID();
+  const channel=crypto.randomUUID(),food=frozen();
   const frame=create('iframe');
-  frame.title='Ôn từ vựng và luyện cô đọng thông tin';
+  frame.title=food?'Ôn từ vựng, điền một từ và phân biệt T/F/NG':'Ôn từ vựng và luyện cô đọng thông tin';
   frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';
-  const setup=JSON.stringify({channel,progress:local,reviewing:false,version:data.version,
+  const setup=JSON.stringify({channel,progress:local,reviewing:food&&data.done,version:data.version,
    confirmed:data.completed,solutions:data.solutions}).replaceAll('<','\\u003c');
   frame.srcdoc=data.document.replace('__MATERIALS_PRE_SETUP__',()=>setup);
-  dialog=create('dialog','','materials-pre-dialog');
-  dialog.setAttribute('aria-labelledby','deep-sea-pre-title');
-  const top=create('div','','materials-pre-top'),title=create('h2','Pre-homework Deep Sea Mining');
-  title.id='deep-sea-pre-title';title.tabIndex=-1;
+  const box=dialog=create('dialog','','materials-pre-dialog');
+  box.setAttribute('aria-labelledby','reading-pre-title');
+  const top=create('div','','materials-pre-top'),title=create('h2','Pre-homework '+(food?'Frozen Food':'Deep Sea Mining'));
+  title.id='reading-pre-title';title.tabIndex=-1;
   const status=create('p',format(data));status.setAttribute('role','status');
   const intro=create('div');intro.append(title,status);
   const footer=create('div','','materials-pre-actions');
-  const box=dialog;
-  footer.append(action('Đóng','secondary',()=>box.close()));
+  footer.append(control('Đóng','secondary',()=>box.close()));
   top.append(intro,footer);box.append(top,frame);document.body.append(box);
+  const current=()=>scope()===binding&&sessionGeneration===generation;
+  let saving=false;
   const listener=async event=>{
-   if(!box.open||event.source!==frame.contentWindow||event.origin!=='null'||event.data?.channel!==channel||generation!==sessionGeneration)return;
+   if(!box.open||event.source!==frame.contentWindow||event.origin!=='null'||event.data?.channel!==channel||!current())return;
    const input=event.data;
    if(input.type==='close')box.close();
    if(input.type==='homework'&&saved?.done)beginLesson(saved,go);
-   if(input.type==='save'&&JSON.stringify(input.progress).length<65536) {
-    try{localStorage.setItem(key,JSON.stringify(input.progress));}catch{/* Progress remains server-backed. */}
+   if(input.type==='save'&&input.progress){
+    try{
+     const raw=JSON.stringify(input.progress);
+     if(raw.length<65536)localStorage.setItem(key,raw);
+    }catch{/* Progress remains server-backed. */}
    }
-   if(input.type!=='answer')return;
+   if(input.type!=='answer'||saving||input.version!==data.version)return;
+   const {version,item,answer,evidence}=input;
+   const reply=payload=>{
+    if(box.open&&current())frame.contentWindow.postMessage({channel,type:'answer-result',id:input.id,...payload},'*');
+   };
+   saving=true;
    try{
-    const {version,item,answer,evidence}=input;
-    const result=await request('/pre-homework/answer',{version,item,answer,evidence});
-    if(!box.open||generation!==sessionGeneration)return;
-    saved={...saved,...result};status.textContent=format(saved);
-    frame.contentWindow.postMessage({channel,type:'answer-result',id:input.id,value:result},'*');
+    const value=await request('/pre-homework/answer',{version,item,answer,evidence});
+    if(!current()||saved?.version!==version)return;
+    saved={...saved,...value};status.textContent=format(saved);reply({value});
    }catch(error){
-    if(box.open&&generation===sessionGeneration)frame.contentWindow.postMessage({channel,type:'answer-result',id:input.id,error:error.message},'*');
+    if(!current())return;
+    // A write may already have committed. Read once before prompting for a retry.
+    const state=await lessonState(true).catch(()=>null);
+    if(!current())return;
+    if(state&&(!state.needsSupport||state.version!==version)){
+     box.close();return;
+    }
+    if(state?.completed?.[item]){
+     status.textContent=format(state);
+     reply({value:{...state,document:undefined,correct:true,solution:state.solutions[item]}});
+    }else reply({error:error.code==='NETWORK'?'Chưa kiểm tra được tiến độ. Em hãy nối mạng rồi thử lại.':error.message});
+   }finally{
+    saving=false;
+    if(!box.open&&current()&&phaseRoot?.isConnected&&dialog===null)showSaved(go,force,true);
    }
   };
   window.addEventListener('message',listener);
   box.addEventListener('close',()=>{
    window.removeEventListener('message',listener);
    box.remove();if(dialog===box)dialog=null;
-   if(phaseRoot?.isConnected)renderIntroduction(saved,go);else origin?.focus({preventScroll:true});
+   if(!current())return;
+   if(phaseRoot?.isConnected&&!entryPassed){
+    if(saving){origin.disabled=true;origin.textContent='Đang kiểm tra tiến độ…';}
+    else showSaved(go,force,true);
+   }else if(origin.isConnected)origin.focus({preventScroll:true});
   },{once:true});
   box.showModal();title.focus();
  }
- function renderIntroduction(data,go){
+ function showSaved(go,force,focus=false){
+  if(!saved?.needsSupport){entryPassed=true;go();return;}
+  renderIntroduction(saved,go,force,focus);
+ }
+ function renderIntroduction(data,go,force,focus=false){
+  const food=frozen();
   const section=create('section','','materials-pre-entry materials-intro');
-  const title=create('h1','Chuẩn bị trước khi làm Deep Sea Mining');
+  const title=create('h1','Chuẩn bị trước khi làm '+(food?'Frozen Food':'Deep Sea Mining'));
   section.append(title);
   const steps=create('div','','materials-intro-steps');
   const first=create('section','','materials-intro-step'),second=create('section','','materials-intro-step');
-  first.append(create('h2','Bước 1 · Pre-homework'),create('p','Ôn 6 nhóm từ rồi luyện cách cô đọng và tìm câu chứa thông tin.'));
-  second.append(create('h2','Bước 2 · Homework chính'),create('p',
+  first.append(create('h2','Bước 1 · Pre-homework'),create('p',food?
+   'Ôn 6 cụm từ trong câu, luyện điền một từ và phân biệt TRUE, FALSE, NOT GIVEN.':
+   'Ôn 6 nhóm từ rồi luyện cách cô đọng và tìm câu chứa thông tin.'));
+  second.append(create('h2',food?'Bước 2 · Bài chính Frozen Food':'Bước 2 · Homework chính'),create('p',
    data.done?'Bài Reading thực chiến có chú giải từ vựng. Đồng hồ bắt đầu khi em bấm Bắt đầu.':'Hoàn thành Bước 1 để mở bài chính.'));
   steps.append(first,second);section.append(steps);
   const progress=create('p',format(data),'materials-intro-reminder');progress.setAttribute('role','status');section.append(progress);
   const buttons=create('div','','materials-pre-actions');
-  if(data.done)buttons.append(action('Vào Homework chính','primary',()=>beginLesson(data,go)));
-  buttons.append(action(data.done?'Ôn lại Pre-homework':Object.keys(data.completed||{}).length?'Tiếp tục Pre-homework':'Bắt đầu Pre-homework',
-   data.done?'secondary':'primary',event=>dialogFor(data,go,event.currentTarget)));
+  if(data.done)buttons.append(control(food?'Vào bài chính':'Vào Homework chính','primary',()=>beginLesson(data,go)));
+  let draft=false;
+  if(food)try{draft=!!localStorage.getItem(progressKey(data));}catch{/* no local draft */}
+  const open=control(data.done?'Ôn lại Pre-homework':draft||Object.keys(data.completed||{}).length?'Tiếp tục Pre-homework':'Bắt đầu Pre-homework',
+   data.done?'secondary':'primary',event=>dialogFor(data,go,event.currentTarget,force));
+  buttons.append(open);
+  if(force&&identity()?.attemptId)buttons.append(control('Quay lại lần làm hiện tại','secondary',go));
   section.append(buttons);phaseRoot=section;app.replaceChildren(section);
+  if(focus)open.focus({preventScroll:true});
  }
  function mounted(go,{force=false}={}){
   const binding=scope();
   if(!binding)return false;
   if(!force&&entryPassed)return false;
   if(!force&&saved?.needsSupport===false)return false;
+  if(force){entryPassed=false;saved=null;}
   const generation=++mountGeneration;
   const loading=create('section','Đang kiểm tra phần chuẩn bị…','materials-pre-entry');
   app.replaceChildren(loading);
   lessonState(force).then(data=>{
    if(!loading.isConnected||generation!==mountGeneration||scope()!==binding||!data)return;
-   if(!data.needsSupport){entryPassed=true;go();return;}
-   renderIntroduction(data,go);
+   showSaved(go,force);
   }).catch(error=>{
-   if(!loading.isConnected||generation!==mountGeneration)return;
-   loading.replaceChildren(create('p',error.message),action('Thử lại','primary',()=>mounted(go,{force:true})));
+   if(!loading.isConnected||generation!==mountGeneration||scope()!==binding)return;
+   loading.replaceChildren(create('p',error.message),control('Thử lại','primary',()=>mounted(go,{force:true})));
+   if(force&&identity()?.attemptId)loading.append(control('Quay lại lần làm hiện tại','secondary',go));
   });
   return true;
  }
@@ -146,7 +187,7 @@ export function createPreHomeworkUi({request,app,identity}) {
   if(!target)return;
   const binding=scope();
   lessonState().then(data=>{
-   if(!target.isConnected||scope()!==binding||!data?.needsSupport||!data.glossary)return;
+   if(!target.isConnected||!binding||scope()!==binding||!data?.needsSupport||!data.glossary)return;
    const entries=Object.entries(data.glossary);
    if(!entries.length)return;
    for(const paragraph of target.querySelectorAll('.cbt-passage-paragraph p')){
@@ -181,5 +222,5 @@ export function createPreHomeworkUi({request,app,identity}) {
    }
   }).catch(()=>{/* Access to an existing attempt survives a transient support reader failure. */});
  }
- return {mounted,decorate};
+ return {mounted,decorate,clear};
 }
