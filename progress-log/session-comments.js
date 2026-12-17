@@ -10,7 +10,15 @@ export function commentPanel(comment,{compact=false}={}) {
   panel.append(node('b',compact?'Nhận xét':'Nhận xét của giáo viên'));
   if(!compact) panel.append(node('small',[comment.authorDisplayName||'Giáo viên',
     comment.updatedAt?new Date(comment.updatedAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):''].filter(Boolean).join(' · ')));
-  panel.append(node('p',comment.noteText));return panel;
+  if(comment.speaking){
+    for(const [key,label] of [['strengths','Điểm mạnh'],['improvements','Cần cải thiện']]){
+      if(!comment.speaking[key])continue;
+      const p=node('p');
+      p.append(node('strong',label),node('br'),document.createTextNode(comment.speaking[key]));
+      panel.append(p);
+    }
+  }else panel.append(node('p',comment.noteText));
+  return panel;
 }
 export function latestComment(sessions,onOpen) {
   const session=[...sessions].filter(s=>s.sessionComment?.visibility!=='hidden'&&s.sessionComment?.noteText)
