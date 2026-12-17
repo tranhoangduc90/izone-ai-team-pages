@@ -23,3 +23,4 @@
 .wh-health .wh-records p{padding:6px 0;color:#435970}
 @media(max-width:900px){.wh-health .wh-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.wh-stamp{margin:0}.wh-health{padding:12px}}
 @media(max-width:420px){.wh-stats div{align-items:start;flex-direction:column}.wh-stats span{font-size:.92rem}}
+.wh-health .wh-inspect{font-size:.9rem;margin:.3rem 0 .6rem;white-space:normal;text-align:left;height:auto;max-width:100%}
