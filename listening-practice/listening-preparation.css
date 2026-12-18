@@ -29,3 +29,31 @@ body.listening-short button[data-listening-part]:disabled,body.listening-short .
  /* Trên điện thoại, tách đếm ngược khỏi hàng điều khiển âm lượng. */
  body.listening-short #readingView .listening-audio-bar[data-reading=true] #audio-phase{display:block;grid-column:1/-1;grid-row:3;white-space:normal;font-size:13px}
 }
+
+.listening-study .jump{margin:12px 0}
+.guided .listen-bar{background:white;position:sticky;top:0;z-index:5;padding:6px 0;border-bottom:1px solid #dce3ed}
+.guided .listen-bar audio{height:44px}
+.guided [hidden]{display:none!important}
+.guided details{margin:18px 0}
+.guided summary{cursor:pointer;color:#133252;font-weight:700;padding:12px 0}
+.guided .repair{display:grid;gap:10px;justify-items:start;grid-template-columns:minmax(0,1fr)}
+.guided .repair :is(p,h3){margin:0}
+.guided .repair label{font:inherit;color:inherit}
+.guided #retry-choice,.guided .study-matching select{width:100%!important;max-width:100%!important;min-width:0!important;font-size:16px!important;text-overflow:ellipsis;min-height:44px}
+.guided #retry-choice{color:#152b4e;border:1px solid #69829e;border-radius:8px;background:white;padding:6px}
+.guided [data-current]{outline:none;margin:10px 0}
+.guided .study-matching select{scroll-margin-top:155px}
+@media(max-width:640px){
+ .guided .study-matching select{width:calc(100% - 38px)!important}
+ .listening-study .study-card .jump{margin:8px 0 14px}
+ .guided .listen-bar{font-size:14px}
+ .guided .listen-bar .text-button{min-height:32px}
+}
+.listening-study .card.study-exam.guided{overflow:visible!important}
+.guided .study-matching .cbt-select-answer{width:100%!important;max-width:100%!important;min-width:0!important}
+.guided .study-matching [data-answer-slot]{display:flex;flex:1 1 0!important;width:auto!important;min-width:0!important;max-width:none!important}
+.guided .study-matching .cbt-select-answer select.cbt-answer-select{width:100%!important;max-width:100%!important;flex:1 1 auto!important}
+.guided .listen-bar [hidden]{display:none!important}
+.guided .listen-bar{box-shadow:0 -5px white;z-index:12}
+.guided .repair [data-choice]:empty{display:none}
+.guided .repair [data-choice]{font-size:15px}

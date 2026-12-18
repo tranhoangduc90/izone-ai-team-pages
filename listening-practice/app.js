@@ -53,18 +53,25 @@ async function launchStudy(resetMode=false){
  const old=resetMode?current():null;
  const scope=old?{attemptId:old.id,...(old.status==='paused'&&lease?{lease}:{})}:{};
  try{
-  const {mountPreparation}=await import('./listening-preparation.mjs?v=20261217-1');
+  const initial=await request('/pre-homework',{...scope,action:'inspect',guided:true});
+  if(!live())return;
+  const {mountPreparation}=initial.guided?await import('./guided-preparation.mjs?v=20261218-1'):
+    await import('./listening-preparation.mjs?v=20261217-1');
+  let first=initial;
   if(!live())return;
   stopStudy=mountPreparation({
     app,hero,identityBar,footer,ui:AuthoredUI,clock:timeLabel,notify,cancel:old?backToWork:null,
-    request:(body,signal)=>request('/pre-homework',{...scope,...body},false,false,{signal}),
+    request:(body,signal)=>{
+      if(first&&body.action==='inspect'){const data=first;first=null;return Promise.resolve(data);}
+      return request('/pre-homework',{...scope,...body,guided:!!initial.guided},false,false,{signal});
+    },
     async clip(id,backup,signal){
      const response=await fetch(`${API}/pre-homework/audio`,{method:'POST',cache:'no-store',
        headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',
         ...(personalEntry&&entryValidated?{'X-Izone-Document':docId,'X-Izone-Assignment':entryInfo.assignmentCode}:{}),...(classroomBinding&&identity?.documentId?{'X-Izone-Document':identity.documentId,'X-Izone-Assignment':requestedLesson}:{})},
-       body:JSON.stringify({...scope,id,backup}),signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])});
+       body:JSON.stringify({...scope,id,backup,direct:!!initial.guided}),signal:AbortSignal.any([signal,AbortSignal.timeout(8000)])});
      if(!response.ok)throw Object.assign(Error('Chưa mở được bản nghe.'),{status:response.status});
-     return response.arrayBuffer();
+     return initial.guided?response.json():response.arrayBuffer();
     },
     ready({variant,lesson}){
      if(!live())return;
