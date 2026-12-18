@@ -245,7 +245,8 @@ export function mountPreparation({listen,app,hero,identityBar,footer,ui,request,
   if(pick){
    pick.value=s.answers[i];
    const update=()=>{
-    q('[data-choice]').textContent=pick.selectedOptions[0].textContent;
+    const label=pick.selectedOptions[0].textContent;
+    q('[data-choice]').textContent=label.length*7.8+40>pick.clientWidth?label:'';
     q('[data-study="check"]').disabled=pick.value===s.checked[i];
    };
    pick.oninput=()=>{update();scheduleDraft()};update();
@@ -265,7 +266,15 @@ export function mountPreparation({listen,app,hero,identityBar,footer,ui,request,
     if(match)opt.textContent=match.value+' · '+match.text;
    }
    el.value=s.answers[i];
-   el.oninput=()=>{listenStatus();scheduleDraft()};
+   const caption=document.createElement('div');
+   caption.style.cssText='font-size:15px;line-height:1.4;margin-top:5px';
+   el.closest('.authored-matching-answer').after(caption);
+   const selected=()=>{
+    const label=el.selectedOptions[0]?.textContent||'';
+    caption.textContent=el.value&&label.length*7.8+40>el.clientWidth?label:'';
+   };
+   selected();
+   el.oninput=()=>{selected();listenStatus();scheduleDraft()};
   });
   miniFeedback();attachPlayer();listenStatus();
  }

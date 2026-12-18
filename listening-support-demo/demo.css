@@ -37,3 +37,11 @@
  .guided .listen-bar{font-size:14px}
  .guided .listen-bar .text-button{min-height:32px}
 }
+.listening-study .card.study-exam.guided{overflow:visible!important}
+.guided .study-matching .cbt-select-answer{width:100%!important;max-width:100%!important;min-width:0!important}
+.guided .study-matching [data-answer-slot]{display:flex;flex:1 1 0!important;width:auto!important;min-width:0!important;max-width:none!important}
+.guided .study-matching .cbt-select-answer select.cbt-answer-select{width:100%!important;max-width:100%!important;flex:1 1 auto!important}
+.guided .listen-bar [hidden]{display:none!important}
+.guided .listen-bar{box-shadow:0 -5px white;z-index:12}
+.guided .repair [data-choice]:empty{display:none}
+.guided .repair [data-choice]{font-size:15px}

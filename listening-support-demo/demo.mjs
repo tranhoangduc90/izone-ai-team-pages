@@ -1,7 +1,7 @@
 import {coverage} from './coverage.mjs';
-import {mountPreparation} from './preparation.mjs?v=3';
+import {mountPreparation} from './preparation.mjs?v=4';
 import * as ui from '../listening-practice/authored-ui.js';
-import {study} from './study.mjs?v=3';
+import {study} from './study.mjs?v=4';
 
 const $=id=>document.getElementById(id),app=$('app'),audio=$('listening-audio');
 const key='izone:public-listening:15:v2';
