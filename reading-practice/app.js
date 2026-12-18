@@ -203,14 +203,21 @@ async function autoLoginRemembered(){
  if(selected.status!=='unique')return false;
  await loginSelected(selected.alias.studentRef,sharedEntry?selectedClassId:classCode,{selection:selected});return true;
 }
+let changingStudent=false,resumeGeneration=0;
 async function changeStudent(){
+ if(changingStudent)return;
  resultView.close();
  if(current()&&!persist(false))return;
- pause('identity',false);await queue;
- if(!classroomBinding&&(await courseIdentity.forget()).status!=='empty'){notify('Chưa đổi được người học. Bài và nháp vẫn được giữ.');return;}
- try{sessionStorage.removeItem(SESSION);}catch{}
- clearReadingJournal();
- sessionToken='';studentId='';identity=null;navigate('login');
+ changingStudent=true;
+ try{
+  pause('identity',false);
+  resumeGeneration++;
+  await queue;
+  if(!classroomBinding&&(await courseIdentity.forget()).status!=='empty'){notify('Chưa đổi được người học. Bài và nháp vẫn được giữ.');return;}
+  try{sessionStorage.removeItem(SESSION);}catch{}
+  clearReadingJournal();
+  sessionToken='';studentId='';identity=null;navigate('login');
+ }finally{changingStudent=false;}
 }
 
 function completionCopy(a){const first=record()?.firstCompleted;return a.no===1?'Hoàn thành ngay từ lần đầu.':first&&first!==a.no?`Kết quả lượt luyện lại số ${a.no} · Lần hoàn thành đầu tiên: lượt ${first}.`:`Hoàn thành sau ${a.no-1} lần reset · Kết quả của lần làm bài số ${a.no}.`;}
@@ -301,17 +308,22 @@ function clearPendingOperation(){
  try{sessionStorage.removeItem(`reading-operation:${identity.bindingId}`);}catch{}
 }
 async function perform(action,payload){
- if(busy||activating)return;busy=true;clearTimeout(debounce);
+ if(busy||activating||changingStudent)return;busy=true;clearTimeout(debounce);
+ const generation=resumeGeneration,staleResume=()=>action==='resume'&&generation!==resumeGeneration;
  const op=pendingOperation?.action===action?pendingOperation:{action,payload:{operationId:crypto.randomUUID(),...payload}};pendingOperation=op;
  const clearActivity=action==='submit'?showActivity('Đang gửi bài…'):null;
  try{sessionStorage.setItem(`reading-operation:${identity.bindingId}`,JSON.stringify(op));persist(false);
- await serial(async()=>{const response=await request(`/${action}`,op.payload);clearPendingOperation();apply(response);persist(false);lastPulse=performance.now();
+ await serial(async()=>{
+  const response=await request(`/${action}`,op.payload);clearPendingOperation();
+  if(staleResume())return;
+  apply(response);persist(false);lastPulse=performance.now();
   if(current()?.status==='submitted'){lastTick=0;await loadResult(current().no);}else if(response.lease){
    // Đề mở sau ACK tạo lượt. Gửi mốc kích hoạt cùng lúc mở đề, không chờ thêm ACK để chạy giờ.
    const id=current().id,proof=lease;current().status='running';lastTick=performance.now();activating=true;busy=false;observeReadingTimer('running','user');navigate('exercise');
-   try{const activated=await request('/activate',{attemptId:id,lease:proof});if(current()?.id===id&&lease?.id===proof.id&&current().status==='running'&&route==='exercise')apply(activated,{preserve:true});}finally{setActivating(false);}
+   try{const activated=await request('/activate',{attemptId:id,lease:proof});if(!staleResume()&&current()?.id===id&&lease?.id===proof.id&&current().status==='running'&&route==='exercise')apply(activated,{preserve:true});}finally{setActivating(false);}
   }else{lastTick=0;current().status='paused';lease=null;navigate('resume');}
  });}catch(e){
+  if(staleResume())return;
   if(['ANNOTATION_LIMIT','DRAFT_TOO_LARGE','INVALID_DRAFT'].includes(e.code))clearPendingOperation();
   if(['PRE_HOMEWORK_REQUIRED','FROZEN_PRE_HOMEWORK_REQUIRED','PRE_HOMEWORK_STATUS_UNAVAILABLE'].includes(e.code)&&['begin','reset'].includes(action)){
    clearPendingOperation();
@@ -326,12 +338,12 @@ async function perform(action,payload){
 function begin(){if(classroomBinding&&!classroomPreparation?.canBegin)return;if(current()?.status==='submitted'){loadResult(current().no);return;}if(current())return resume();perform('begin',{owner:TAB});}
 let readingStatusPending=false;
 async function retryPendingOperation(operation){
- if(readingStatusPending||busy)return;
+ if(readingStatusPending||busy||changingStudent)return;
  readingStatusPending=true;
- const bindingId=identity?.bindingId;
+ const bindingId=identity?.bindingId,generation=resumeGeneration;
  try{
   const saved=await request('/state');
-  if(identity?.bindingId!==bindingId||saved.identity?.bindingId!==bindingId||pendingOperation!==operation)return;
+  if(generation!==resumeGeneration||identity?.bindingId!==bindingId||saved.identity?.bindingId!==bindingId||pendingOperation!==operation)return;
   const latest=saved.attempts?.at(-1);
   if(latest?.status==='submitted'||latest&&operation.payload.attemptId&&latest.id!==operation.payload.attemptId){
    clearPendingOperation();apply(saved);recoverLocal();
@@ -345,7 +357,7 @@ async function retryPendingOperation(operation){
    clearPendingOperation();resume();return;
   }
   await perform(operation.action,operation.payload);
- }catch(error){notify(error.message);}
+ }catch(error){if(generation===resumeGeneration)notify(error.message);}
  finally{readingStatusPending=false;}
 }
 function resume(){
