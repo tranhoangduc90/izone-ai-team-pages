@@ -1,5 +1,5 @@
 // Local transitions for the public practice exercise. No identity or server session.
-export function study(pack,state){
+export function study(pack,state,listen){
  const ids=[0,1,2,3],maxStudy=900000,clock=Date.now;
  const audit=()=>{},invalid=()=>{throw Error('Hãy kiểm tra lại lựa chọn.')};
  const fresh=(scope)=>({scope,version:pack.version,revision:0,stage:'intro',index:0,marks:[],
@@ -73,7 +73,7 @@ export function study(pack,state){
     p.answers=answers.map((answer,j)=>locked(p,j)?p.checked[j]:answer);
     if(input.seek!==undefined)p.seek=Math.min(input.seek,pack.edges[4]);
     if(action==='check'){
-     if(!p.answers.every(Boolean))invalid();
+     if((!p.checks&&!listen.done())||!p.answers.every(Boolean))invalid();
      for(const j of ids){
        if(!locked(p,j)&&p.answers[j]!==p.checked[j]&&p.answers[j]!==pack.keyMini[j])p.misses[j]++;
      }

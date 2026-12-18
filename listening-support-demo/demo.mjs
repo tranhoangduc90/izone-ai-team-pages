@@ -1,9 +1,10 @@
-import {mountPreparation} from './preparation.mjs?v=2';
+import {coverage} from './coverage.mjs';
+import {mountPreparation} from './preparation.mjs?v=3';
 import * as ui from '../listening-practice/authored-ui.js';
-import {study} from './study.mjs?v=2';
+import {study} from './study.mjs?v=3';
 
 const $=id=>document.getElementById(id),app=$('app'),audio=$('listening-audio');
-const key='izone:public-listening:15:v1';
+const key='izone:public-listening:15:v2';
 let state={},resetting=false,stopStudy,toast;
 try{state=JSON.parse(localStorage.getItem(key))||{}}catch{}
 function notify(message){
@@ -144,8 +145,9 @@ async function init(){
  const response=await fetch('./practice.json');
  if(!response.ok)throw Error();
  const pack=await response.json();check=pack.simulation;
- const step=study(pack,state);
- stopStudy=mountPreparation({app,hero,identityBar,footer:()=>'',ui,clock,notify,ready:entry,
+ const listen=coverage(state,pack.edges[4],save);
+ const step=study(pack,state,listen);
+ stopStudy=mountPreparation({listen,app,hero,identityBar,footer:()=>'',ui,clock,notify,ready:entry,
  request:async input=>{const value=step(input);save();return structuredClone(value)},
  clip:async(id,backup,signal)=>{
  const r=await fetch('./audio/'+id+'.wav',{signal,cache:backup?'reload':'default'});
