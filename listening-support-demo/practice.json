@@ -1,0 +1,224 @@
+{
+  "version": "listening-b15-20261217-v1",
+  "cards": [
+    {
+      "prompt": "I found it _____.",
+      "phrase": "hard going at first",
+      "translation": "Lúc đầu thấy khó theo dõi.",
+      "note": "Hard going nói về độ khó. At first giới hạn nhận xét ở thời điểm ban đầu.",
+      "question": "Một bạn mô tả việc đọc bài báo là “hard going at first”, rồi nói các ví dụ đã giúp bạn ấy. Ý bạn ấy là gì?",
+      "choices": [
+        "Lúc đầu bạn ấy thấy bài báo khó hiểu.",
+        "Tác giả gặp khó khăn khi viết bài báo.",
+        "Đến cuối bài, bạn ấy mới thấy khó hiểu."
+      ],
+      "correct": 0,
+      "hints": [
+        "“Hard going” diễn tả cảm giác khó theo dõi của người đọc. “At first” cho biết cảm giác ấy xuất hiện lúc đầu.",
+        "Người đang nhận xét là người đọc. Hãy nghĩ xem việc gì khiến bạn ấy thấy khó.",
+        "“At first” chỉ thời điểm nào? Chú ý chi tiết các ví dụ đã giúp người đọc."
+      ]
+    },
+    {
+      "prompt": "A rather _____.",
+      "phrase": "one-sided picture",
+      "translation": "Cách mô tả thiên về một phía.",
+      "note": "Picture ở đây là cách mô tả. One-sided nói về sự thiếu cân bằng, chưa đủ để kết luận thông tin sai.",
+      "question": "Một sinh viên cho rằng bài đánh giá về học trực tuyến đưa ra “a one-sided picture”. Bạn ấy nhận xét điều gì?",
+      "choices": [
+        "Bài viết chỉ đánh giá một khóa học.",
+        "Bài viết đưa ra bằng chứng cho mọi nhận định.",
+        "Bài viết nghiêng về một phía, ít đề cập đến góc nhìn khác."
+      ],
+      "correct": 2,
+      "hints": [
+        "“Side” ở đây nói về góc nhìn. Hãy xem người viết trình bày vấn đề có cân bằng không.",
+        "Có bằng chứng vẫn có thể thiên lệch. Hãy chú ý đến các góc nhìn mà bài viết đề cập.",
+        "“Picture” là cách bài viết mô tả vấn đề. “One-sided” cho thấy một góc nhìn được nhấn mạnh quá mức."
+      ]
+    },
+    {
+      "prompt": "_____.",
+      "phrase": "stating the obvious",
+      "translation": "Nói điều người nghe vốn đã biết.",
+      "note": "Nghe đủ stating, the và obvious. Người nói cho rằng thông tin này chẳng có gì mới.",
+      "question": "Sau buổi thuyết trình, Lan bảo diễn giả đang “stating the obvious”. Lan muốn nói gì?",
+      "choices": [
+        "Diễn giả giải thích một ý khó rất dễ hiểu.",
+        "Diễn giả nói một điều mà khán giả đã biết.",
+        "Diễn giả chứng minh một kết luận bất ngờ."
+      ],
+      "correct": 1,
+      "hints": [
+        "“Obvious” nói về bản thân điều được nêu. Hãy nghĩ xem khán giả đã biết điều đó chưa.",
+        "“Stating” là nói ra. Với Lan, điều vừa nghe đã quá rõ nên lời nói ấy không cung cấp thêm thông tin.",
+        "Một điều “obvious” có khiến người nghe bất ngờ không?"
+      ]
+    },
+    {
+      "prompt": "Was _____.",
+      "phrase": "way above my head",
+      "translation": "Quá khó để tôi hiểu.",
+      "note": "Way nhấn mạnh mức độ. Người nói gặp khó khăn khi hiểu nội dung, dù có thể vẫn nghe rõ từng từ.",
+      "question": "Minh nhận xét phần giải thích của giảng viên là “way above my head”. Minh gặp khó khăn gì?",
+      "choices": [
+        "Minh nghe không rõ giọng giảng viên.",
+        "Minh không đồng ý với lời giải thích.",
+        "Phần giải thích quá khó để Minh hiểu."
+      ],
+      "correct": 2,
+      "hints": [
+        "Minh vẫn có thể nghe rõ từng từ. Hãy nghĩ đến việc nắm được ý của giảng viên.",
+        "Để phản đối một ý, ta thường phải hiểu ý đó trước. Minh đã hiểu lời giải thích chưa?",
+        "“Above my head” nghĩa là vượt quá khả năng hiểu của người nói. “Way” nhấn mạnh mức độ khó."
+      ]
+    }
+  ],
+  "miniGroup": {
+    "id": "cycling",
+    "start": 1,
+    "end": 4,
+    "kind": "matching",
+    "label": "Matching",
+    "instruction": "What do the students think about each resource? Choose FOUR answers from the box, A–F.",
+    "questions": [
+      {
+        "n": 1,
+        "text": "Video on cycling safety"
+      },
+      {
+        "n": 2,
+        "text": "Report on cycle lanes"
+      },
+      {
+        "n": 3,
+        "text": "Article on traffic modelling"
+      },
+      {
+        "n": 4,
+        "text": "Book on urban transport"
+      }
+    ],
+    "options": [
+      {
+        "text": "It requires knowledge they don't have.",
+        "value": "A"
+      },
+      {
+        "text": "It gets easier to understand later.",
+        "value": "B"
+      },
+      {
+        "text": "The information is out of date.",
+        "value": "C"
+      },
+      {
+        "text": "It presents only one point of view.",
+        "value": "D"
+      },
+      {
+        "text": "It tells them very little that is new.",
+        "value": "E"
+      },
+      {
+        "text": "It gives useful practical advice.",
+        "value": "F"
+      }
+    ]
+  },
+  "why": [
+    "Jack muốn có mẹo hữu ích, nhưng “stating the obvious” cho thấy video chỉ nói những điều ai cũng biết.",
+    "“One-sided picture” nghĩa là trình bày thiên về một phía. Báo cáo chỉ lấy ý kiến người đi xe đạp.",
+    "“Way above my head” cho thấy phần toán vượt quá khả năng của Emma. Cô ấy thiếu kiến thức để hiểu bài.",
+    "“Hard going at first” chỉ nói đến khó khăn ban đầu. Nhờ các ví dụ, cuối cùng Emma đã hiểu khá rõ."
+  ],
+  "clue": [
+    "Jack mong có lời khuyên. Nghe sau từ “but” để biết video thực sự mang lại điều gì.",
+    "Hãy nghe Emma nói họ đã phỏng vấn ai. Các nhóm khác có được lên tiếng không?",
+    "Chú ý nhận xét của Emma về phần toán. Cô ấy có theo kịp nội dung không?",
+    "Đừng dừng ở “at first”. Khi có các ví dụ, cảm nhận của Emma thay đổi thế nào?"
+  ],
+  "keyMini": "EDAB",
+  "edges": [
+    0,
+    9.91,
+    21.39,
+    29.96,
+    40.100816
+  ],
+  "files": {
+    "0": {
+      "sha256": "14155aceed78a0517b1cd415623f458fa1e97b1eeb5efac02fbcc138f4157f29"
+    },
+    "1": {
+      "sha256": "a5ace32290165033f179c2999ffe1069578b206537f7c4ee3b830c19ea6d187a"
+    },
+    "2": {
+      "sha256": "524e1b78949c8a6ef72728b99e4d118e6513dc99e5b721a5ccd872bf31c643f1"
+    },
+    "3": {
+      "sha256": "d666fd45ec536ff44b906d949cf36deba6e5cc874d7a84fb03d00a3169629e12"
+    },
+    "cycling": {
+      "sha256": "aea4cc765b96bd8ffd0404ee3d1677fc831cb6636bc78b985988171b02e3357b"
+    }
+  },
+  "simulation": [
+    [
+      "a",
+      "c"
+    ],
+    [
+      "b",
+      "d"
+    ],
+    [
+      "e"
+    ],
+    [
+      "b"
+    ],
+    [
+      "f"
+    ],
+    [
+      "a"
+    ],
+    [
+      "d"
+    ],
+    [
+      "c"
+    ],
+    [
+      "machines"
+    ],
+    [
+      "gloves"
+    ],
+    [
+      "brazil"
+    ],
+    [
+      "temperature"
+    ],
+    [
+      "cup"
+    ],
+    [
+      "seeds"
+    ],
+    [
+      "profitable"
+    ],
+    [
+      "engine"
+    ],
+    [
+      "aircraft"
+    ],
+    [
+      "soil"
+    ]
+  ]
+}
