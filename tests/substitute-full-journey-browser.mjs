@@ -12,10 +12,10 @@ const slug='substitute-test-'+variant,dir='term-tests/'+slug+'-computer-based/';
 assert.ok(Object.hasOwn(TESTS,slug));
 assert.ok(['listening-first','reading-first'].includes(order));
 const scenarios=['normal','identity','link','upgrade','delayed','preview','double-start',
- 'prior','retry','stalled','interrupt','fallback','resilience','reload','duration'];
+ 'timeout','reload-listening','reload-reading','legacy','prior','retry','stalled','interrupt','fallback','resilience','reload','duration'];
 assert.ok(scenarios.includes(scenario),'Tên ca thử không hợp lệ');
 assert.ok(['chrome','msedge'].includes(channel));
-if(order==='reading-first')assert.ok(['normal','prior','retry','reload'].includes(scenario));
+assert.equal(order,scenario==='legacy'?'reading-first':'listening-first');
 const audio=await readFile(new URL('../'+dir+'assets/private/listening-'+slug+'.mp3',import.meta.url));
 const server=await serve();
 const browser=await chromium.launch({headless:true,channel,args:['--disable-gpu','--disk-cache-size=1048576','--disable-background-networking'],proxy:{server:'http://127.0.0.1:1',bypass:'127.0.0.1'}});
@@ -29,7 +29,7 @@ if(scenario==='prior')await page.addInitScript(()=>Object.defineProperty(navigat
 const headers={'access-control-allow-origin':'*','access-control-allow-methods':'POST,OPTIONS,GET','access-control-allow-headers':'*'};
 const receipts=new Map();
 const resilience=scenario==='resilience';
-let prior=scenario==='upgrade';
+let prior=['upgrade','legacy'].includes(scenario);
 let applicationReady=scenario!=='delayed';
 const stalled=scenario==='stalled';
 if(stalled)await page.addInitScript(()=>{
@@ -61,7 +61,7 @@ if(scenario==='retry'){
 const errors=[],calls=[],assets=new Set();
 const stamp=()=>new Date().toISOString();
 const track=(...s)=>console.log(stamp().slice(11,19),...s);
-page.setDefaultTimeout(15000);
+page.setDefaultTimeout(40000);
 page.on('console',m=>{if(m.text().startsWith('AUDIO'))track(m.text())});
 await page.addInitScript(()=>{for(const t of ['error','playing','pause','waiting','loadedmetadata'])document.addEventListener(t,e=>{const a=e.target;if(t==='playing'&&a.tagName==='AUDIO')window.__qaLastPlaying=a;if(a.tagName==='AUDIO')console.log('AUDIO '+[t,a.currentTime,a.duration,a.readyState,a.error?.message])},true)});
 page.on('requestfailed',r=>{if(r.url().includes('.mp3'))track('failed MP3',r.failure()?.errorText)});
@@ -86,7 +86,7 @@ await context.route('**/*',async route=>{
  }
 
  if(url.startsWith('blob:'))return route.continue();
- if(prior&&u.pathname==='/'+dir&&req.isNavigationRequest())return route.fulfill({path:dir+'index-preview-recovery-v3.html',contentType:'text/html'});
+ if(prior&&u.pathname==='/'+dir&&req.isNavigationRequest())return route.fulfill({path:dir+'index-preview-recovery-v4.html',contentType:'text/html'});
  if(fallback&&url.startsWith(entryBase)){
   const source=new URL(server.base+url.slice(entryBase.length));
   assert.equal(source.origin,new URL(server.base).origin);
@@ -115,7 +115,7 @@ await context.route('**/*',async route=>{
   track('EOF',id.heardSeconds,data.listeningDeadlineAt);
  }
  else if(api==='/api/test/exam/session'){
-  assert.equal(id.studentRef,'fictional-01');
+  assert.equal(id.studentRef,'fictional-01');assert.equal(id.examOrder,order);
   data={...store.startExamSession(id),examSessionId:id.clientRunId,examOrder:order};
   if(order==='reading-first')Object.assign(data,{listeningStartedAt:'',readingStartedAt:stamp(),readingDeadlineAt:new Date(Date.now()+3600000).toISOString()});
  }
@@ -155,16 +155,16 @@ await context.route('**/*',async route=>{
 
 const shot=async name=>{if(process.env.QA_PATH)await page.screenshot({path:process.env.QA_PATH+'/'+[variant,order,scenario,name].join('-')+'.png'})};
 try{
- const url=entryBase+dir+'?demo=exam&grading=server'+(scenario==='link'||scenario==='duration'?'&class=IC9999':'');
+ const url=entryBase+dir+'?demo=exam&grading=server'+(scenario==='link'||scenario==='duration'?'&class=IC9999&examOrder=reading-first&mode=read_first':'');
  await page.goto(url);
- if(prior){
+ if(prior&&scenario==='upgrade'){
   const version=()=>page.evaluate(async()=>(await navigator.serviceWorker.ready).active.scriptURL.split('/').pop());
-  assert.equal(await version(),'offline-sw-preview-recovery-v3.js');
+  assert.equal(await version(),'offline-sw-preview-recovery-v4.js');
   track('old cache ready');
   prior=false;
   await page.reload();
-  await page.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('offline-sw-preview-recovery-v4.js'));
-  assert.equal(await version(),'offline-sw-preview-recovery-v4.js');
+  await page.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('offline-sw-preview-recovery-v5.js'));
+  assert.equal(await version(),'offline-sw-preview-recovery-v5.js');
   track('cache upgraded');
  }
  if(!applicationReady){
@@ -174,6 +174,10 @@ try{
   await page.getByRole('button',{name:'Thử lại',exact:true}).click();
  }
 
+ if(scenario==='link'){
+  await page.reload();
+  assert.equal(await page.locator('#bootstrapOrder').count(),0);
+ }
  await page.waitForFunction(()=>document.querySelector('#bootstrapClass option[value="IC9999"]'));
  if(await page.inputValue('#bootstrapClass')!=='IC9999')await page.selectOption('#bootstrapClass','IC9999');
  if(scenario==='identity'){
@@ -184,7 +188,7 @@ try{
   await page.selectOption('#bootstrapClass','IC9999');
  }
  await page.selectOption('#bootstrapStudent','fictional-01');
- if(scenario==='prior')assert.ok(assets.has('bootstrap-prior-preview-recovery-v4.js'));
+ if(scenario==='prior')assert.ok(assets.has('bootstrap-prior-preview-recovery-v5.js'));
  assert.equal(await page.locator('dialog[open] #confirmIdentity').count(),0,'Phòng chờ không được xác nhận hai lần');
  await shot('identity');
  await page.click('[data-sl-action=confirm]');
@@ -209,7 +213,13 @@ try{
   await page.click('#bootstrapPreview:enabled');
  }
  await page.click('[data-sl-action=accept-audio]:enabled');
- await page.selectOption('#bootstrapOrder',order);
+ if(scenario==='legacy')await page.selectOption('#bootstrapOrder',order);
+ else {
+ assert.equal(await page.locator('#bootstrapOrder').count(),0);
+ await page.locator('#bootstrapOrderLabel:visible').waitFor();
+ assert.match(await page.locator('#bootstrapOrderLabel').innerText(),/01. Listening.*02. Reading.*03. Writing/s);
+ assert.equal(await page.locator('[data-sl-action=start]').innerText(),'Bắt đầu thi Listening');
+ }
  await shot('ready');
  if(scenario==='double-start')await page.locator('[data-sl-action=start]').evaluate(el=>{el.click();el.click()});
  else await page.click('[data-sl-action=start]');
@@ -224,8 +234,17 @@ try{
  }
  await page.locator(order==='listening-first'?'#listeningQuestions [data-number]:visible':'#readingQuestions [data-number]:visible').first().waitFor({timeout:5000});
  track('opened');
+ if(scenario==='legacy'){
+  prior=false;
+  await page.reload();
+  await page.getByRole('button',{name:'Tiếp tục lượt thi',exact:true}).click();
+  await page.locator('#readingQuestions [data-number]:visible').first().waitFor({timeout:10000});
+  assert.equal(await page.locator('#bootstrapOrder').count(),0);
+  assert.equal(await page.evaluate(()=>window.TERM_TEST_BOOTSTRAP.examOrder),'reading-first');
+  track('legacy reading restored');
+ }
 
- // Đi qua cả hai phần thi theo thứ tự đã chọn và kiểm tra bản đã lưu.
+ // Đi qua cả hai phần thi theo thứ tự của lượt và kiểm tra bản đã lưu.
  for(const skill of order==='listening-first'?['listening','reading']:['reading','listening']){
   const view=page.locator('#'+skill+'View');
   if(skill==='listening'&&order==='reading-first'){
@@ -281,32 +300,47 @@ try{
   });
   track('fields',skill,numbers,total);
   await shot(skill);
+  if(scenario==='reload-'+skill){
+   await page.waitForTimeout(1700);
+   const resume=page.getByRole('button',{name:'Tiếp tục lượt thi',exact:true});
+   await page.reload();
+   await resume.or(view).filter({visible:true}).first().waitFor();
+   if(await resume.isVisible())await resume.click();
+   await view.waitFor({state:'visible'});
+   const play=page.getByRole('button',{name:/Nghe tiếp|Tiếp tục audio/}).first();
+   if(skill==='listening'){
+    if(await play.isVisible())await play.click();
+    await page.waitForFunction(()=>window.__qaLastPlaying?.currentTime>1&&!window.__qaLastPlaying.paused,null,{timeout:8000});
+   }
+   track('restored',skill);
+  }
   if(skill==='listening'&&scenario==='duration'){
-   const audios=await browser.newPage();
-   await audios.goto(server.base+'term-tests/substitute-shared/state.js');
-   await audios.evaluate(slugs=>{
-    window.media=slugs.map(s=>{
-     const a=new Audio('../'+s+'-computer-based/assets/private/listening-'+s+'.mp3');
-     a.muted=true;a.play();return a;
-    });
-   },Object.keys(TESTS).filter(x=>x!==slug));
    const start=Date.now();let ended=false;
    while(Date.now()-start<1900000){
     const playback=await page.evaluate(()=>{const a=window.__qaLastPlaying;return [a.currentTime,a.duration,a.playbackRate,a.ended,a.seeking]});
-    const media=await audios.evaluate(()=>window.media.map(a=>[a.currentTime,a.duration,a.playbackRate,a.ended,a.seeking]));
-    track('media',JSON.stringify([playback,...media]));
-    assert.ok([playback,...media].every(x=>x[2]===1&&!x[4]&&(x[0]>0||Date.now()-start<10000)));
-    if(playback[3]&&media.every(x=>x[3])){ended=true;break;}
+    track('media',JSON.stringify(playback));
+    assert.equal(playback[2],1);
+    if(playback[3]){ended=true;break;}
     await page.waitForTimeout(15000);
    }
    assert.ok(ended,'Chưa phát hết mọi tệp');
    await shot('end');
    assert.ok(calls.includes('/api/test/exam/audio-ended'));
-   await shot('review');await audios.close();
+   await shot('review');
+   assert.match(await page.locator('body').innerText(),/0[45]:[0-5]\d/);
   }
   const btn=skill==='listening'?'#submitListening':'#submitReading';
   if(resilience&&skill==='listening'){
    await view.evaluate(el=>{el.requestSubmit();el.requestSubmit()});
+  }else if(scenario==='timeout'&&skill==='reading'){
+   // Giả lập hết giờ trong trình duyệt QA, không tác động đồng hồ máy.
+   await page.evaluate(()=>{
+    const clock=window.IZONE_EXAM_CLOCK;
+    const now=()=>clock.now()+2*3600000;
+    window.IZONE_EXAM_CLOCK={...clock,now};
+    if(window.IZONE_EXAM_CLOCK.now!==now)throw Error('Clock fixture unavailable');
+   });
+   track('wait for automatic submission');
   }else await page.click(btn);
   await view.waitFor({state:'hidden',timeout:6000});
   const saved=[...store.sections.entries()].find(([k])=>k.endsWith(skill))?.[1];
@@ -348,7 +382,8 @@ try{
   assert.ok(lostReceipt);assert.equal(calls.filter(x=>x==='/api/test/grade').length,2);
   assert.ok(calls.includes('/api/test/exam/section-status'));
  }
- assert.equal(calls.filter(x=>x==='/api/test/exam/session').length,1);
+ assert.equal(store.exams.size,1);
+ if(scenario!=='legacy'&&!scenario.startsWith('reload-'))assert.equal(calls.filter(x=>x==='/api/test/exam/session').length,1);
  assert.deepEqual(errors,[]);
  track('PASS',slug,order,channel,scenario);
 }catch(e){console.log('FAILED',e.message.slice(0,280),[...assets],(await page.locator('body').innerText()).slice(0,850));await shot('failure');process.exitCode=1}

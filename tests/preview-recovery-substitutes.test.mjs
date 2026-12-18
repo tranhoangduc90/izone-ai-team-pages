@@ -87,13 +87,13 @@ test('cancelled registrations never activate the previous controller',()=>{
 });
 for(const [i,slug] of slugs.entries())test('pinned sample and unchanged access scope for '+slug,async()=>{
  const d=slug+'/', index=await source(d+'index.html');
- assert.match(index,i<4?/preview-recovery-v4/:/preview-recovery-v3/);
+ assert.match(index,i<4?/preview-recovery-v5/:/preview-recovery-v3/);
  const guard='../shared/sample-play-preview-recovery-v3.mjs';
  if(i<4){
-   const sw=await source(d+'offline-sw-preview-recovery-v4.js');
+   const sw=await source(d+'offline-sw-preview-recovery-v5.js');
    const hashes=JSON.parse(sw.match(/const PINNED_ASSETS=(.*?);\n/)[1]);
    for(const [path,expected] of Object.entries(hashes)){
-     const file=path==='./'?'index-preview-recovery-v4.html':path;
+     const file=path==='./'?'index-preview-recovery-v5.html':path;
      assert.equal(sha(await bytes(d+file)),expected,path);
    }
    assert.ok(hashes[guard]);assert.equal(sha(index),hashes['./']);
