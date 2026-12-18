@@ -1,0 +1,279 @@
+// Mỗi lần mở phần ôn có trình phát và hàng đợi riêng. Máy chủ giữ bước, chấm và giới hạn thời gian.
+export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,clock,ready,notify,cancel}){
+ const esc=ui.esc;
+ const button=(t,k,cls='',disabled=false)=>`<button type="button" class="button ${cls}" data-study="${k}" ${disabled?'disabled':''}>${t}</button>`;
+ const link=(t,k)=>`<button type="button" class="text-button" data-study="${k}">${t}</button>`;
+ const row=(left,right)=>`<div class="study-line">${left}${right}</div>`;
+ const heading=(n,t)=>`<div class="section-heading"><h2><span class="step-number">${n}</span>${t}</h2></div>`;
+ const norm=t=>t.toLowerCase().replace(/[-.,!? ]+/g,' ').trim();
+ const guard=new AbortController(),signal=guard.signal;
+ let s=null,deadline=0,expiryPending=false,player=null,cut=0,blobUrl='',mediaVersion=0;
+ let queue=Promise.resolve(),draftTimer,clockTimer,blocking=false,lastSeek=0;
+ const live=()=>!signal.aborted;
+ const q=selector=>app.querySelector(selector);
+ const halt=()=>{player?.pause();cut=0;};
+ function stop(){
+  halt();mediaVersion++;if(player){player.removeAttribute('src');player.load();player=null;}
+  if(blobUrl)URL.revokeObjectURL(blobUrl);blobUrl='';
+ }
+ function close(){
+  if(!live())return;
+  guard.abort();clearInterval(clockTimer);clearTimeout(draftTimer);stop();
+ }
+ const show=(body,title,subtitle,kicker='PRE-HOMEWORK')=>{
+  app.innerHTML=hero(kicker,title,subtitle)+identityBar()+`<div class="listening-study">${body}${cancel?'<div class="study-exit">'+link('Quay lại lượt cũ','cancel')+'</div>':''}</div>`+footer();
+ };
+ const countDown=()=>`<span>Còn <strong data-study-clock>${clock(s.remainingMs)}</strong></span>`;
+ const msg=()=>'<p class="small" data-study-notice role="status"></p>';
+ function updateTime(){
+  if(!live()||!s||!deadline||!q('[data-study-clock]'))return;
+  const ms=Math.max(0,deadline-performance.now());
+  q('[data-study-clock]').textContent=clock(ms);
+  if(!ms&&!(s.stage==='mini'&&s.complete)&&!expiryPending){
+   halt();expiryPending=true;
+   requestStep('inspect').finally(()=>{expiryPending=false;});
+  }
+ }
+ function showError(e){
+  if(!live())return;
+  const message=e?.code==='NETWORK'?'Kết nối bị gián đoạn. Hãy thử lại để xem bước đã lưu.':e.message;
+  const target=q('[data-study-notice]');
+  if(target)target.innerHTML=esc(message)+' '+link('Thử lại','retry');
+  else show('<section class="card card-pad">'+button('Thử lại','retry')+'</section>','Chuẩn bị bài nghe',esc(message),'LISTENING THỰC CHIẾN');
+ }
+ function requestStep(action,payload={},quiet=false){
+  if(!live()||blocking&&action!=='inspect')return Promise.resolve();
+  const stage=s?.stage,index=s?.index;
+  if(!quiet){clearTimeout(draftTimer);halt();blocking=true;}
+  async function send(){
+   if(!live()||action!=='inspect'&&(stage!==s?.stage||index!==s?.index))return;
+   const started=performance.now();
+   const data=await request({action,...(s?{revision:s.revision}:{}),...payload},signal);
+   if(!live())return;
+   const moved=s?.stage!==data.stage||s?.index!==data.index;
+   s=data;
+   if(data.stage==='ready'){close();ready(data);return;}
+   deadline=performance.now()+data.remainingMs-Math.min(400,(performance.now()-started)/2);
+   if(data.resynced)notify('Tiến độ vừa được cập nhật. Đã mở bước gần nhất.');
+   if(quiet&&!moved&&!data.resynced){
+    if(action==='heard')heardUpdate();
+    return;
+   }
+   if(!moved&&data.stage==='mini'&&['check','ack'].includes(action)&&!data.resynced){
+    bindAnswers();miniFeedback();const focus=action==='ack'?q('[data-study^="ack"]')||q('[data-study="summary"]'):q('[data-feedback]');
+    focus?.scrollIntoView({block:'nearest'});return;
+   }
+   display();
+   if(moved)window.scrollTo(0,0);
+   if(action==='pick')(q('[data-study="next"]')||q('[data-result]'))?.scrollIntoView({block:'nearest'});
+  }
+  queue=queue.then(send).catch(showError).finally(()=>{if(!quiet)blocking=false;});
+  return queue;
+ }
+ function heardUpdate(){
+  if(!s.heard)return;
+  const play=q('[data-study="play"]');if(play)play.textContent='▶ Nghe lại';
+  const bar=q('[data-after-play]');
+  if(!bar)return;
+  if(s.stage==='fill'){
+    bar.innerHTML=button('Đối chiếu','compare')+link('Chưa nghe ra','miss');
+    q('[data-word]')?.focus({preventScroll:true});
+  }
+  if(s.stage==='compare')bar.innerHTML=button('Kiểm tra nghĩa →','meaning');
+ }
+ function onPlaybackEnd(){
+  if(!live()||s.stage==='mini')return;
+  if(!s.heard)void requestStep('heard',{},true);else heardUpdate();
+ }
+ function attachPlayer(){
+   const version=++mediaVersion,audio=s.audio,p=new Audio();player=p;
+   const ok=()=>live()&&version===mediaVersion&&player===p;
+   const mini=s.stage==='mini';
+   p.controls=mini;p.preload='auto';p.setAttribute('aria-label',mini?'Hội thoại về xe đạp':'Cụm từ');
+   if(mini){
+     q('[data-track]').append(p);
+     p.onseeking=()=>{if(cut&&(p.currentTime<cut[0]-.01||p.currentTime>=cut[1]))cut=0;};
+     p.ontimeupdate=()=>{
+       if(!ok())return;
+       if(cut&&p.currentTime>=cut[1]-.05)halt();
+       if(Math.abs(p.currentTime-lastSeek)>2.5){lastSeek=p.currentTime;scheduleDraft();}
+     };
+     p.onpause=()=>{if(ok())scheduleDraft();};
+     p.onplay=()=>{if(ok()&&!s.heard)void requestStep('heard',{},true);};
+   }
+   p.onended=()=>{if(ok())onPlaybackEnd();};
+   let fallback=false;
+   function showFailure(){
+     if(!ok())return;
+     q('[data-study-notice]').innerHTML='Chưa tải được audio. '+link('Thử lại','reload-audio');
+   }
+   async function load(backup){
+    fallback=backup;
+    try{
+      const bytes=await clip(audio.id,backup,signal);
+      if(!ok())return;
+      const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+      if(digest!==audio.sha256)throw Error('AUDIO_VERSION_MISMATCH');
+      if(!ok())return;
+      if(blobUrl)URL.revokeObjectURL(blobUrl);
+      blobUrl=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
+      p.onloadedmetadata=()=>{
+        if(!ok())return;
+        if(mini&&s.seek>0)p.currentTime=Math.min(s.seek,p.duration);
+        const note=q('[data-study-notice]');if(note)note.textContent='';
+        const play=q('[data-study="play"]');if(play)play.disabled=false;
+      };
+      p.src=blobUrl;
+    }catch(error){
+     if(!ok())return;
+     if(!backup&&![401,403,409].includes(error.status))return load(true);
+     showFailure();
+    }
+   }
+   p.onerror=()=>{if(ok()){if(!fallback)void load(true);else showFailure();}};
+   void load(false);
+ }
+ function play(i){
+   if(!player?.src)return notify('Vui lòng đợi audio tải xong.');
+   halt();
+   if(i!==undefined)cut=s.edges.slice(i,i+2);
+   player.currentTime=cut?cut[0]:0;
+   const btn=q('[data-study="play"]');if(btn)btn.textContent='↻ Nghe lại từ đầu';
+   player.play().catch(e=>{if(live()&&e.name!=='AbortError')notify('Chưa phát được. Hãy thử nghe lại.');});
+ }
+ function intro(){
+   const body=`<section class="card study-card">${heading('01','Pre-homework · 8–10 phút')}<div class="method-grid">
+    <section><h3>Vòng 1 · Học từng cụm</h3><p>Nghe và điền 4 cụm từ. Đối chiếu rồi chọn cách hiểu đúng bằng tiếng Việt.</p></section>
+    <section><h3>Vòng 2 · Mini Listening</h3><p>Nghe một đoạn hội thoại và ghép 4 tài liệu với nhận xét. Bạn có thể nghe lại và tua tùy ý.</p></section>
+   </div><p class="muted">Bạn có tối đa 15 phút cho cả hai vòng. Phần ôn không tính vào điểm bài chính.</p>
+   ${button('Bắt đầu ôn →','start')}${msg()}</section>
+   <section class="card study-card section">${heading('02','Homework chính · Part 3 và Part 4')}
+   <p>20 câu · Khoảng 16 phút 40 giây. Bạn có thêm 30 giây đọc Part 3 trước khi nghe.</p></section>`;
+   show(body,'Cambridge 21 · Test 1 · Listening','Nghe và học 4 cụm từ trước khi làm bài Listening.','BUỔI 15 · CHUẨN BỊ LÀM BÀI');
+ }
+ function card(){
+   const playButton=button(s.heard?'▶ Nghe lại':'▶ Nghe audio','play','',true);
+   let body=row(`<strong>Cụm ${s.index+1}/4</strong>`,countDown())+`<progress value="${s.index}" max="4" aria-label="Tiến độ vòng 1"></progress>`;
+   if(s.stage==='fill'){
+    body+=`<p class="study-en">${esc(s.prompt)}</p><p>Điền ${s.wordCount} từ.${s.index===1?' Từ có dấu gạch nối tính là một từ.':''}</p>
+     ${playButton}<input data-word class="study-word" maxlength="140" autocomplete="off" spellcheck="false" aria-label="Cụm nghe được" placeholder="Nhập cụm bạn nghe được" value="${esc(s.typed)}">
+     <div data-after-play class="study-line">${button('Đối chiếu','compare','',true)}</div>`;
+   }else if(s.stage==='compare'){
+    body+=`<p><strong>${norm(s.typed)===norm(s.phrase)?'✓ Chính xác':'Đối chiếu với cụm bên dưới'}</strong></p>
+     <p>Bạn nghe được <b>${esc(s.typed||'Chưa nghe ra')}</b></p>
+     <div class="study-tip"><strong class="study-en">${esc(s.phrase)}</strong><p>${esc(s.translation)}</p>${esc(s.note)}</div>
+     <p class="study-en">${esc(s.prompt.replace('_____',s.phrase))}</p>${row(playButton,'<span data-after-play>Nghe lại khi nhìn thấy mặt chữ.</span>')}`;
+   }else{
+    body+=`<h3>Chọn cách hiểu đúng</h3><p>${esc(s.question)}</p>${playButton}`+
+     s.choices.map((choice,i)=>`<button type="button" class="study-choice ${s.chosen===i?s.correct?'is-right':'is-wrong':''}" data-study="pick${i}" ${s.correct?'disabled':''}><strong>${'ABC'[i]}.</strong> ${esc(choice)}</button>`).join('')+
+     (s.chosen==null?'':`<div data-result role="status" class="study-tip ${s.correct?'is-right':'is-wrong'}"><strong>${s.correct?'✓ Chính xác':'Chưa đúng · Thử lại nhé'}</strong><p>${esc(s.hint)}</p>${s.correct?'':'Bạn có thể nghe lại rồi chọn đáp án khác.'}</div>`)+
+     (s.correct?button(s.index===3?'Xem lại vòng 1 →':'Cụm tiếp theo →','next'):'');
+   }
+   show('<section class="card study-card">'+body+msg()+'</section>','Học từng cụm','Nghe thử, đối chiếu và kiểm tra cách hiểu của bạn.','PRE-HOMEWORK · VÒNG 1');
+   heardUpdate();attachPlayer();
+ }
+ const selections=()=>Array.from(app.querySelectorAll('.study-exam select'),e=>e.value);
+ function saveDraft(){
+  if(!live()||!s||blocking)return;
+  if(s.stage==='fill'&&q('[data-word]'))return requestStep('draft',{text:q('[data-word]').value},true);
+  if(s.stage==='mini'&&!s.complete&&selections().length===4)return requestStep('draft',{answers:selections(),seek:player?.currentTime||0},true);
+ }
+ function scheduleDraft(){
+  clearTimeout(draftTimer);draftTimer=setTimeout(saveDraft,350);
+ }
+ const quotes=[
+  ['I wanted some useful tips, but it was just ','.'],
+  ['It gave a rather ','. I agree. They only talked to cyclists.'],
+  ['I tried, but the maths was ','.'],
+  ['I found it ', ', but the examples really helped. In the end, I understood it quite well.']
+ ];
+ function miniFeedback(){
+  const answers=selections(),changed=answers.every(Boolean)&&answers.some((a,i)=>s.feedback[i]?.misses!==3&&s.checked[i]!==a);
+  const retry=s.feedback.some(x=>!x.ok&&x.misses<3);
+  const pending=s.feedback.filter(x=>!x.ok&&x.misses===3&&!x.seen).length;
+  const controls=s.complete?button('Xem kết quả →','summary'):!s.checks||retry?
+    button(s.checks?'Kiểm tra lại':'Kiểm tra đáp án','check','',!changed):'';
+  const cards=s.feedback.map((item,i)=>{
+   const solution=!item.ok&&item.misses===3;
+   const title=item.ok||item.seen?item.outcome:solution?'Cùng xem lời giải':item.misses===1?'Gợi ý 1 · Nghe lại':'Gợi ý 2 · Nghe và đọc';
+   const quote=item.misses>=2?`<p lang="en">“${quotes[i][0]}<strong>${esc(item.phrase)}</strong>${quotes[i][1]}”</p><p>${esc(item.phrase)} · ${esc(item.translation)}</p>`:'';
+   const answer=solution?`<p><strong>Đáp án ${esc(item.answer)}</strong></p>`:'';
+   const ack=solution&&!item.seen?button('Em đã hiểu · Câu '+(i+1),'ack'+i):'';
+   return `<article class="study-tip ${item.ok?'is-right':solution?'':'is-wrong'}">
+    <strong>${i+1}. ${esc(s.group.questions[i].text)} · ${title}</strong>
+    ${quote}${answer}<p>${esc(item.message)}</p>
+    <div class="study-line">${link('▶ Nghe lại đoạn này','snippet'+i)}${ack}</div></article>`;
+  }).join('');
+  q('[data-feedback]').innerHTML=controls+(s.checks?
+    '<h3>'+(s.complete?'Hoàn thành Mini Listening':retry?'Nghe lại và đổi lựa chọn ở câu cần sửa':'Xem lời giải để tiếp tục')+'</h3>'+
+    (pending?'<p>Còn '+pending+' câu cần đọc lời giải và nhấn “Em đã hiểu”.</p>':'')+cards:'');
+ }
+ function bindAnswers(){
+  app.querySelectorAll('.study-exam select').forEach((el,i)=>{
+   el.value=s.answers[i];const item=s.feedback[i];
+   el.disabled=!!item?.ok||item?.misses===3;
+   if(item?.misses===3)el.value=item.answer[0];
+   el.oninput=e=>{e.stopPropagation();scheduleDraft();miniFeedback();};
+  });
+ }
+ function mini(){
+  const html=ui.groupsHtml([s.group],{answers:Object.fromEntries(s.answers.map((v,i)=>[i+1,v]))},()=>'',{practiceLayout:true});
+  show(`<section class="card study-card study-exam">${row('<strong>Nghe và tua tùy ý</strong>',countDown())}
+    <div data-track></div>${msg()}<div class="study-matching">${html}</div><div data-feedback role="status"></div></section>`,
+    'Mini Listening · Cycling in cities','Nghe hai sinh viên nhận xét về bốn tài liệu. Ghép mỗi tài liệu với một nhận xét.','PRE-HOMEWORK · VÒNG 2');
+  bindAnswers();miniFeedback();attachPlayer();
+ }
+ function summary(){
+  const last=s.stage==='summary';
+  const focus=s.cards.filter(c=>['Đúng sau gợi ý','Đã xem giải thích'].includes(c.outcome)).map(c=>c.phrase);
+  const copy=last?(s.expired?'Bạn có thể chuyển sang bài chính.':'Em đã luyện tập cả 4 cụm từ trong bài nghe.')+
+    (focus.length?' Khi nghe bài chính, chú ý thêm '+esc(focus.join(', '))+'.':'')+' Đánh dấu tối đa hai cụm còn chưa chắc.':
+    'Đúng 4/4 cụm. Ở vòng tiếp theo, hãy vận dụng những cụm này trong một cuộc hội thoại ngắn.';
+  const rows=s.cards.map((c,i)=>{
+   const marked=s.marks.includes(i);
+   const detail=!c.learned?'Chưa hoàn thành vòng 1':c.outcome;
+   return `<article class="study-tip"><strong class="study-en">${esc(c.phrase)}</strong><p>${esc(c.translation)}</p>
+     ${last?row('<span>'+detail+'</span>',`<button type="button" class="text-button" aria-pressed="${marked}" data-study="mark${i}">${marked?'★ Đã đánh dấu':'☆ Chưa chắc'}</button>`):esc(c.note)}</article>`;
+  }).join('');
+  show(`<section class="card study-card">${last?'':row('<strong>Vòng 1</strong>',countDown())}${rows}
+    ${last?button('Sang phần chuẩn bị →','finish'):button('Sang vòng 2 →','mini')}${msg()}</section>`,
+    last?(s.expired?'Đã hết thời gian ôn':'Hoàn thành Mini Listening!'):'Đối chiếu vòng 1',copy);
+ }
+ function display(){
+   stop();clearTimeout(draftTimer);
+   if(s.stage==='intro')intro();
+   else if(s.stage==='mini')mini();
+   else if(['summary','review'].includes(s.stage))summary();
+   else card();
+ }
+ function onClick(ev){
+  const key=ev.target.closest('[data-study]')?.dataset.study;if(!key||!live())return;
+  ev.preventDefault();ev.stopPropagation();
+  const n=Number(key.slice(-1));
+  if(key==='cancel'){close();cancel?.();return;}
+  if(key==='play'){play();return;}
+  if(key.startsWith('snippet')){play(n);return;}
+  if(key==='reload-audio'){stop();attachPlayer();return;}
+  if(blocking)return;
+  if(key==='retry'){void requestStep('inspect');return;}
+  if(key==='compare'||key==='miss'){void requestStep('compare',{text:key==='miss'?'':q('[data-word]').value});return;}
+  if(key.startsWith('pick')){void requestStep('pick',{choice:n});return;}
+  if(key.startsWith('mark')){
+    const marks=s.marks.includes(n)?s.marks.filter(i=>i!==n):[...s.marks,n];
+    if(marks.length>2){notify('Bạn đã chọn hai cụm. Bỏ một dấu trước khi chọn thêm.');return;}
+    void requestStep('mark',{marks});return;
+  }
+  if(key==='finish'){void requestStep(key,{marks:s.marks});return;}
+  if(key.startsWith('ack')){void requestStep('ack',{item:n,answers:selections(),seek:player?.currentTime||0});return;}
+  if(key==='check'){void requestStep(key,{answers:selections(),seek:player?.currentTime||0});return;}
+  void requestStep(key);
+ }
+ app.addEventListener('click',onClick,{signal});
+ app.addEventListener('input',e=>{if(e.target.matches('[data-word]'))scheduleDraft();},{signal});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){halt();void saveDraft();}else updateTime();},{signal});
+ window.addEventListener('pagehide',()=>{halt();void saveDraft();},{signal});
+ clockTimer=setInterval(updateTime,200);
+ app.innerHTML='<section class="card card-pad" role="status">Đang mở phần chuẩn bị…</section>';
+ void requestStep('inspect');
+ return close;
+}
