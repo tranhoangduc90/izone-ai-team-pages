@@ -24,9 +24,11 @@ for(const slug of ['substitute-test-1-k56','substitute-test-2-k56','substitute-t
   const {window,context,location}=await fixture(slug,hint);
   // Mô phỏng URL cũ còn ở tab sau bootstrap tự nhớ học viên.
   location.search='?demo=exam&grading=server'+(hint?'&class='+hint:'');
-  for(const [path,end] of [[`term-tests/${app}/app.js`,'  const storageKey ='],[`term-tests/${slug}-computer-based/enhance.js`,'  if (!contentConfig'],[`term-tests/${slug}-computer-based/annotations.js`,'  const storageKey =']]){
-   const source=read(path),cut=source.indexOf(end);assert.ok(cut>0,path);
-   vm.runInContext(source.slice(0,cut)+'window.fixtureClass=classCode;}());',context);
+  for(const path of [`term-tests/${app}/app.js`,`term-tests/${slug}-computer-based/enhance.js`,`term-tests/${slug}-computer-based/annotations.js`]){
+   // Đọc qua phép gán classCode. Các bước khởi chạy bất đồng bộ kế tiếp cần trình duyệt thật.
+   const source=read(path),start=source.indexOf('const classCode =');assert.ok(start>=0,path);
+   const cut=source.indexOf(';',start)+1;assert.ok(cut>start,path);
+   await vm.runInContext(source.slice(0,cut)+'window.fixtureClass=classCode;}());',context);
    assert.equal(window.fixtureClass,'IC2238',path);
    assert.equal(window.SUBSTITUTE_STATE.payload({classCode:hint}).classCode,'IC2238');
   }

@@ -54,6 +54,8 @@ async function fullPreparationFixture(bootstrapName, { assignedRun = official, o
   runInContext(stateSource, ctx);
   await window.SUBSTITUTE_STATE.initialize({ slug }, { API_BASE_URL: 'https://fixture.invalid/' });
   ctx.saveState({});
+  const lobby = await readFile(new URL('../substitute-shared/audio-lobby-20261127-v2.js', directory), 'utf8');
+  runInContext(lobby.slice(lobby.indexOf('window.SUBSTITUTE_PREPARATION_DEADLINE =')), ctx);
   const uuidStart = source.indexOf('  function isUuid(');
   const entryStart = source.indexOf('  async function openAssignmentIntake(');
   runInContext(source.slice(uuidStart, source.indexOf('  async function readState(', uuidStart)), ctx);
