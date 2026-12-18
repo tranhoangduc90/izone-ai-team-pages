@@ -9,8 +9,11 @@ function fixture(source,restored){
  const init=source.indexOf('  const state = {'),initEnd=source.indexOf('\n  };',init)+5;
  const save=source.indexOf('  function saveSession()'),saveEnd=source.indexOf('\n  }',save)+4;
  assert.ok(init>=0&&initEnd>init&&save>=0&&saveEnd>save);
+ const helperStart=source.indexOf('  function activeMiniOffline()');
+ const helper=helperStart<0?'':source.slice(helperStart,source.indexOf('\n  }',helperStart)+4);
+ if(source.slice(save,saveEnd).includes('activeMiniOffline(')) assert.ok(helper.includes('function activeMiniOffline()'));
  const context=vm.createContext({offline:null,window:{},document:{getElementById:()=>null},availableStorages:()=>[storage],restoredSession:restored});
- vm.runInContext(`const miniAnswerSheet=false,miniConfirmed=false,miniGeneration=0,paperMini=false,paperConfirmed=false,paperIdentity=null,storageKey='fixture',classCode='FIXTURE';${source.slice(init,initEnd)}\n${source.slice(save,saveEnd)}\nsaveSession();`,context);
+ vm.runInContext(`const miniCbt=null,miniJourney=null,miniOffline=null,miniAnswerSheet=false,miniConfirmed=false,miniGeneration=0,paperMini=false,paperConfirmed=false,paperIdentity=null,storageKey='fixture',classCode='FIXTURE';${helper}\n${source.slice(init,initEnd)}\n${source.slice(save,saveEnd)}\nsaveSession();`,context);
  return JSON.parse(data.get('fixture'));
 }
 for(const module of ['shared','k56-shared','k56-test2-shared','k56-mini-shared'])test(module+': lưu và khôi phục nguyên gói nộp đang chờ',()=>{

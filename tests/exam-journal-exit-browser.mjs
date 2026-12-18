@@ -11,7 +11,10 @@ const evidence=process.env.JOURNAL_EVIDENCE||path.join(root,'output/exam-journal
 const modules=process.env.CODEX_NODE_MODULES||path.join(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules');
 const {chromium}=createRequire(path.join(modules,'playwright/package.json'))('playwright');
 const entry=fs.readFileSync(path.join(root,'term-tests/term-test-2-computer-based/index.html'),'utf8');
-const definition=entry.match(/src="([^"]*test-config\.js[^\"]*)"/)[1];
+const definition=entry.match(/src="([^"]*test-config(?:-[\w-]+)?\.js[^\"]*)"/)[1];
+const config=fs.readFileSync(path.resolve(root,'term-tests/term-test-2-computer-based',definition.split('?')[0]),'utf8');
+const bridge=config.match(/'(bridge(?:-[\w-]+)?\.mjs\?v=20261024-startup-v2[^']*)'/)?.[1];
+assert.ok(bridge && entry.includes('href="../shared/exam-journal/'+bridge+'"'),'preload and actual URL must match');
 const preloads=[...entry.matchAll(/<link rel="modulepreload"[^>]*>/g)].map(m=>m[0].replace('href="../','href="/term-tests/')).join('');
 const logs=[],requests=[],proofs=[],results=[];let deny=false,delay=0;
 const server=createServer(async(q,s)=>{
@@ -40,18 +43,33 @@ const server=createServer(async(q,s)=>{
  }
  const file=path.resolve(root,'.'+u.pathname);
  if(file.startsWith(root+path.sep)&&fs.existsSync(file)&&fs.statSync(file).isFile()){
-  s.setHeader('Content-Type',/\.(mjs|js)$/.test(file)?'text/javascript':'text/plain');return s.end(fs.readFileSync(file));
+  s.setHeader('Content-Type',/\.(mjs|js)$/.test(file)?'text/javascript':'text/plain');if (u.pathname.endsWith('/storage-worker-classes-v1.mjs') && u.searchParams.get('stallFixture')==='1')
+    return s.end("Object.defineProperty(self,'indexedDB',{value:{open(){return {};}}});\n"+fs.readFileSync(file,'utf8'));
+  return s.end(fs.readFileSync(file));
  }
  s.statusCode=404;s.end();
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
-const url='http://127.0.0.1:'+server.address().port,browser=await chromium.launch({channel:'msedge',headless:true});
+const url='http://127.0.0.1:'+server.address().port,browser=await chromium.launch({channel:process.env.TERM2_BROWSER_CHANNEL||'msedge',headless:true});
 const events=()=>logs.flatMap(r=>r.body.events);
 async function until(fn,ms=4500){const end=Date.now()+ms;while(!fn()){if(Date.now()>end)throw Error('Missing exit receipt');await new Promise(r=>setTimeout(r,25));}}
 async function run(name,fn){try{await fn();results.push({case:name,status:'PASS'});}catch(e){results.push({case:name,status:'FAIL',message:e.message});process.exitCode=1;}}
 try{
- for(const blocked of [false,true])await run('real change-learner navigation, storage '+(blocked?'stalled':'normal'),async()=>{
+ for(const mode of ['normal','main-only-stalled','all-stalled','stalled-without-worker'])await run('real change-learner navigation, storage '+mode,async()=>{
+  const blocked=mode!=='normal';
   const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const workers=[];
+  page.on('worker',worker=>{if(worker.url().includes('storage-worker-classes-v1.mjs'))workers.push(worker.url());});
+  await page.addInitScript(mode=>{
+    if(mode==='stalled-without-worker')Object.defineProperty(window,'Worker',{value:undefined});
+    if(mode==='all-stalled')window.Worker=class extends Worker {
+      constructor(path,opts) {
+        const u=new URL(path,location.href);
+        if(u.pathname.endsWith('/storage-worker-classes-v1.mjs'))u.searchParams.set('stallFixture','1');
+        super(u,opts);
+      }
+    };
+  },mode);
   const offset=events().length;await page.goto(url+'/fixture?class=ICFIXA'+(blocked?'&blockedStorage=1':''));
   await until(()=>events().slice(offset).some(e=>e.data.action==='capture_started'));
   const id=events().slice(offset).find(e=>e.data.action==='capture_started').pageVisitId;
@@ -61,7 +79,11 @@ try{
   await until(()=>events().some(e=>e.pageVisitId===id&&e.type==='page_hidden'&&e.data.stage==='initialization'));
   // A normal IDB write can finish before unload while its network ACK is still
   // pending. Reopen the app in the same tab to verify durable replay as well.
-  if(!blocked){await page.goto(url+'/fixture?class=ICFIXA');}
+  // The window and a dedicated worker have independent IndexedDB globals.
+  // Verify both paths, including the case where no write can ever complete.
+  if(mode==='stalled-without-worker')assert.equal(workers.length,0);
+  else assert.ok(workers.length>0 && (mode!=='all-stalled'||workers.some(u=>u.includes('stallFixture=1'))));
+  if(!blocked || mode==='main-only-stalled'){await page.goto(url+'/fixture?class=ICFIXA');}
   await until(()=>events().some(e=>e.pageVisitId===id&&e.data.action==='change_learner_requested'));
   const rows=events().filter(e=>e.pageVisitId===id);
   assert.ok(rows.some(e=>e.data.action==='change_learner_requested'));
@@ -100,9 +122,9 @@ try{
  await run('bridge module starts fetching in head before the definition executes',async()=>{
   const page=await browser.newPage(),offset=requests.length;let release;
   const gate=new Promise(r=>release=r);
-  await page.route('**/test-config.js?**',async r=>{await gate;await r.continue();});
+  await page.route(u=>u.pathname.endsWith('/'+path.basename(definition.split('?')[0])),async r=>{await gate;await r.continue();});
   const navigation=page.goto(url+'/fixture?class=ICFIXA');
-  try{await until(()=>requests.slice(offset).some(r=>r.path.endsWith('/exam-journal/bridge.mjs')),1800);}finally{release();await navigation;}
+  try{await until(()=>requests.slice(offset).some(r=>r.path.endsWith('/exam-journal/'+bridge.split('?')[0])),1800);}finally{release();await navigation;}
   await page.close();
  });
 }finally{

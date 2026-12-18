@@ -14,7 +14,7 @@ fs.mkdirSync(evidence,{recursive:true});
 const entry=fs.readFileSync(path.join(root,'term-tests/term-test-2-computer-based/index.html'),'utf8');
 // An older entry legitimately has no early observer. Still exercise its real audio bridge,
 // so RED means lost behavior, rather than a missing import or a broken harness.
-const configSrc=entry.match(/<script src="([^"]*test-config\.js[^\"]*)"><\/script>/)?.[1];
+const configSrc=entry.match(/<script src="([^"]*test-config(?:-[\w-]+)?\.js[^\"]*)"><\/script>/)?.[1];
 assert.ok(configSrc,'A real entry must load its test definition');
 const logs=[],proofs=[],requests=[];let releaseContext=false,denyContext=false;
 const server=createServer(async(q,s)=>{
@@ -50,7 +50,7 @@ const server=createServer(async(q,s)=>{
  s.statusCode=404;s.end();
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
-const browser=await chromium.launch({channel:'msedge',headless:true});const results=[];
+const browser=await chromium.launch({channel:process.env.TERM2_BROWSER_CHANNEL||'msedge',headless:true});const results=[];
 const url='http://127.0.0.1:'+server.address().port;
 async function until(predicate){const deadline=Date.now()+12000;while(!predicate()){if(Date.now()>deadline)throw Error('Expected journal evidence did not arrive');await new Promise(r=>setTimeout(r,50));}}
 try{
