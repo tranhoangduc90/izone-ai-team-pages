@@ -1,5 +1,17 @@
 (() => {
   'use strict';
+  function partialLabel(p){
+    const count='Đã chấm '+p.checked+'/'+p.total+' mục';
+    return p.review ? count+' · '+p.review+' mục cần đối chiếu, chưa tính là sai' : count;
+  }
+  function historyLabel(a,label){
+    if(a.partial)return partialLabel(a.partial);
+    const rows=Object.values(a.feedback||{});
+    if(![14,15].includes(rows.length)||rows.some(x=>!['correct','partial','incorrect','blank'].includes(x?.status)))return label;
+    const ok=rows.filter(x=>x.status==='correct').length;
+    return 'Đã chấm xong · Đúng '+ok+'/'+rows.length+' mục · '+(ok===rows.length?'Đã làm đúng toàn bộ':'Còn '+(rows.length-ok)+' mục cần sửa');
+  }
+
 
   const lesson = window.GreenRoofsLesson;
   const state = window.GreenRoofsState;
@@ -539,7 +551,7 @@
     control.dataset.value = String(latest.number);
     status.hidden = false;
     status.dataset.outcome = outcome;
-    const title = latest.partial ? latest.partial.review ? '1 mục cần đối chiếu' : 'Đã chấm '+latest.partial.checked+'/'+latest.partial.total : complete ? `Lượt ${latest.number} đã chấm` : attemptLabels[outcome];
+    const title = latest.partial ? partialLabel(latest.partial) : complete ? `Lượt ${latest.number} đã chấm` : attemptLabels[outcome];
     let summary = `Lượt ${latest.number} · ${time(latest.sentAt)}`;
     if (complete) {
       const matchedChoices = lesson.groups.reduce((total, group) => total + choiceResult(latest, group).matches, 0);
@@ -579,7 +591,7 @@
   }
 
   function showHistory() {
-    const rows = [...record.attempts].reverse().map(attempt => `<li><span><strong>Lượt ${attempt.number}</strong> · ${time(attempt.sentAt)} · ${attemptLabels[attemptOutcome(attempt)]}</span><button class="secondary" data-action="attempt" data-value="${attempt.number}">Mở lượt ${attempt.number}</button></li>`).join('');
+    const rows = [...record.attempts].reverse().map(attempt => `<li><span><strong>Lượt ${attempt.number}</strong> · ${time(attempt.sentAt)} · ${escape(historyLabel(attempt,attemptLabels[attemptOutcome(attempt)]))}</span><button class="secondary" data-action="attempt" data-value="${attempt.number}">Mở lượt ${attempt.number}</button></li>`).join('');
     showDialog('Lịch sử nộp bài', rows ? `<ol class="history-list">${rows}</ol>` : '<p>Chưa có lần nộp nào. Em vẫn có thể tiếp tục làm bản nháp.</p>');
     connection?.showTools?.(dialog.querySelector('.dialog-body'));
   }
@@ -719,8 +731,10 @@
       const source = attempt.gradingSource === 'real-grader-live' ? '<p class="muted">Đã chấm bằng bộ chấm thật</p>'
         : attempt.gradingSource === 'archived-verdict' ? '<p class="muted">Kết quả cũ đã ẩn danh</p>'
         : attempt.gradingSource === 'real-grader-replay' ? '<p class="muted">Đã chấm thật trên bài ẩn danh</p>'
-        : connection ? '<p class="muted">Nhận xét mô phỏng</p>' : '';
-      const dialogTitle = attempt.partial ? 'Đã chấm '+attempt.partial.checked+'/'+attempt.partial.total : complete ? 'Đã hoàn thành · Tất cả các mục đều đúng' : repairsOnly ? 'Xem phần cần sửa' : connection ? 'Phản hồi bài làm' : 'Phản hồi mẫu';
+        : attempt.gradingSource === 'simulation' ? '<p class="muted">Nhận xét mô phỏng</p>'
+        : attempt.partial ? '<p class="muted">Kết quả tạm thời</p>'
+        : '';
+      const dialogTitle = attempt.partial ? partialLabel(attempt.partial) : complete ? 'Đã hoàn thành · Tất cả các mục đều đúng' : repairsOnly ? 'Xem phần cần sửa' : connection ? 'Phản hồi bài làm' : 'Phản hồi mẫu';
       showDialog(`Lượt ${attempt.number} · ${dialogTitle}`, `<section class="feedback-card" data-outcome="${outcome}" aria-labelledby="feedback-heading"><div class="feedback-card-heading"><h3 id="feedback-heading" tabindex="-1">${title}</h3>${badge}</div>${source}${content}${related}</section>`,
         `${navigation}<div class="feedback-actions"><button class="quiet" data-action="history">Lịch sử</button>${editable ? `<button class="primary" id="submit-repair" data-action="submit" ${!attempt.partial && state.progress(draft()).canSubmit ? '' : 'disabled'}>Nộp bản sửa</button>` : '<button class="primary" data-action="close">Về bản nháp</button>'}</div>${editable ? '<p id="repair-save" role="status"></p>' : ''}`);
       if (attempt.note) {
