@@ -85,7 +85,7 @@ test(slug + ' K67 paper offline ' + mode, { timeout: 90000 }, async () => {
   let mediaRequests = 0;
   const errors = [], debug = [];
   try {
-    browser = await chromium.launch({ headless: true, channel: process.env.TERM2_BROWSER_CHANNEL || 'msedge' });
+    browser = await chromium.launch({ headless: true, args:['--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1,EXCLUDE localhost','--disable-background-networking','--no-proxy-server'], channel: process.env.TERM2_BROWSER_CHANNEL || 'msedge' });
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
     if(testLeaseFallback)await context.addInitScript(blockPageHideWrite=>{
       Object.defineProperty(navigator,'locks',{value:undefined});
@@ -389,8 +389,9 @@ test(slug + ' K67 paper offline ' + mode, { timeout: 90000 }, async () => {
         }
       }
     }else{
-      const bridge = pretest?'bridge-pretest-k67-paper-cloud-v1.mjs':term?'bridge-term'+term+'-k67-paper-browser-cloud-v1.mjs':'bridge.mjs';
-      assert.ok(journalFailures.has('/term-tests/shared/exam-journal/'+bridge));
+      const bridge = pretest?'bridge-pretest-k67-paper-cloud-v1-jr1.mjs':term?'bridge-term'+term+'-k67-paper-browser-cloud-v1-jr1.mjs':'bridge-lobby-classes-v1.mjs';
+      assert.ok(journalFailures.has('/term-tests/shared/exam-journal/'+bridge),
+        'Missing forced failure at '+bridge+', received '+JSON.stringify([...journalFailures]));
     }
     assert.deepEqual(errors, []);
   } catch (error) {

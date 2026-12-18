@@ -58,13 +58,26 @@ test('all live student entries install early capture before app/bootstrap, with 
  const entries=['term-test-1','term-test-2','mini-test-lesson-5','term-test-1-k56','term-test-2-k56','mini-test-k56'].flatMap(s=>[s,s+'-computer-based'])
   .concat(['substitute-test-1-k67-computer-based','substitute-test-2-k67-computer-based','substitute-test-1-k56-computer-based','substitute-test-2-k56-computer-based']);
  for(const entry of entries){
-  const html=fs.readFileSync('term-tests/'+entry+'/index.html','utf8'),config=html.match(/src="([^"]*test-config\.js[^\"]*)"/);
-  assert.ok(config,entry);assert.ok(config.index<html.search(/<script src="[^"]*(?:shared\/app|bootstrap)\.js/),entry);
-  assert.match(config[1],/journal=20261024-startup-v2/);
-  const definition=fs.readFileSync(path.resolve('term-tests',entry,config[1].split('?')[0]),'utf8');
-  assert.match(definition,/BEGIN GENERATED EXAM JOURNAL STARTUP v1/);
+  const folder=path.resolve('term-tests',entry);
+  const html=fs.readFileSync(path.join(folder,'index.html'),'utf8');
+  const config=html.match(/<script\b[^>]*\bsrc="([^"]*test-config(?:-[\w-]+)?\.js(?:\?[^"]*)?)"/);
+  const launch=html.search(/<script\b[^>]*\b(?:src|data-bootstrap)="(?:[^"]*\/)?(?:app|bootstrap)(?:-[\w-]+)?\.js(?:\?[^"]*)?"/);
+  assert.ok(config && launch > config.index,entry);
+  const definition=fs.readFileSync(path.resolve(folder,config[1].split('?')[0]),'utf8');
+  assert.match(definition,/BEGIN GENERATED EXAM JOURNAL STARTUP v1/,entry);
+  // These entries retain the original startup contract and their existing bridge.
+  if(entry.startsWith('substitute-test-')){
+   assert.match(config[1],/journal=20261024-startup-v2/,entry);
+   assert.match(definition,/\bbridge\.mjs\?v=20261024-startup-v2/,entry);
+   continue;
+  }
+  const bridge=definition.match(/\b(bridge-lobby-classes-v1\.mjs|bridge-term[12]-k(?:56|67)-paper-browser-cloud-v1-jr1\.mjs)(?=\?v=20261024-startup-v2|')/);
+  assert.ok(bridge,entry);
+  const location=path.resolve('term-tests/shared/exam-journal',bridge[1]);
+  assert.ok(fs.existsSync(location),entry+' missing bridge '+bridge[1]);
+  assert.match(fs.readFileSync(location,'utf8'),/from '\.\/pacing-classes-v1\.mjs'/,entry);
  }
  for(const dir of ['shared','k56-shared','k56-test2-shared','k56-mini-shared','substitute-k67-shared','substitute-k56-shared','substitute-test-2-k56-shared']){
-  const source=fs.readFileSync('term-tests/'+dir+'/app.js','utf8');assert.match(source,/EXAM_JOURNAL_STARTUP\?\.startRequest/);assert.match(source,/bridge\.mjs\?[^'\n]+20261024-startup-v2/);
+  const source=fs.readFileSync('term-tests/'+dir+'/app.js','utf8');assert.match(source,/EXAM_JOURNAL_STARTUP\?\.startRequest/);assert.match(source,/bridge(?:-recovery-v1)?\.mjs\?[^'\n]+20261024-startup-v2/);
  }
 });

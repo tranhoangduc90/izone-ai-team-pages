@@ -10,7 +10,7 @@ const {chromium}=imported.chromium?imported:imported.default;
 const A='70000000-0000-4000-8000-000000000001',B='70000000-0000-4000-8000-000000000002';
 const when='2026-10-19T02:00:00.000Z';
 
-for(const family of ['k67','k56'])test(`Term/Mini ${family}: từ CTA tới đúng bài/lớp; xem nháp, giữ lượt cũ, chặn phản hồi muộn/hết phiên và audio`,async t=>{
+for(const family of ['k67','k56'])test(`Term/Mini ${family}: cổng giảng viên riêng đúng lớp, xem nháp, giữ lượt cũ, chặn phản hồi muộn/hết phiên và audio`,async t=>{
  const testSlug=family==='k56'?'term-test-1-k56':'term-test-1',teacherFolder=family==='k56'?'teacher-k56':'teacher';
  const server=await serve(),browser=await chromium.launch({channel:'msedge',headless:true});
  t.after(async()=>{await browser.close();await server.close();});
@@ -20,6 +20,8 @@ for(const family of ['k67','k56'])test(`Term/Mini ${family}: từ CTA tới đú
  await context.addInitScript(()=>{if(location.hostname==='127.0.0.1'&&!localStorage.getItem('fixture-draft'))localStorage.setItem('fixture-draft','Nháp cần giữ');});
  await context.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url()),path=url.pathname;
+  // Preloading application code under /shared/audio/ must not count as playing a recording.
+  if(url.origin===new URL(server.base).origin&&req.method()==='GET'&&/^\/shared\/audio\/[a-z0-9-]+\.mjs$/.test(path))return route.continue();
   if(req.resourceType()==='media'||/\.(mp3|wav|ogg|enc)(?:$|\?)|\/(?:audio|preview|audio-access)(?:\/|$)/i.test(url.href)){forbidden.push(url.href);return route.abort();}
   if(url.hostname==='accounts.google.com')return route.fulfill({contentType:'text/javascript',body:'window.google={accounts:{id:{initialize(){},renderButton(){},prompt(){},disableAutoSelect(){}}}};'});
   if(url.hostname==='127.0.0.1')return route.continue();
@@ -41,10 +43,14 @@ for(const family of ['k67','k56'])test(`Term/Mini ${family}: từ CTA tới đú
     writing:{task2:'Bản Writing '+(ref===A?'A':'B')+(old?' cũ':' mới'),startedAt:when,savedAt:when}});
    return route.fulfill({json:{ok:true,student:{ref,name:ref===A?'Học viên A':'Học viên B'},attempts:ref===A?[attempt(true),attempt()]:[attempt()]}}).catch(()=>{});
   }
-  // Trang học viên chỉ cần giữ lối vào khi nguồn roster lỗi; không giả vờ mở bài thành công.
+  // Chỉ kiểm phòng chờ khi chưa có danh sách lớp. Không mở lượt thi.
   return route.fulfill({status:401,json:{ok:false,error:'FIXTURE_NOT_OPEN',message:'Bộ thử không mở lượt học viên.'}});
  });
  await page.goto(server.base+`term-tests/${teacherFolder}/?class=IC2304&test=${testSlug}&student=${A}`);
+ const dashboard=new URL(page.url());
+ assert.equal(dashboard.pathname,'/term-tests/'+teacherFolder+'/');
+ assert.equal(dashboard.searchParams.get('class'),'IC2304');
+ assert.equal(dashboard.searchParams.get('test'),testSlug);
  await page.getByRole('button',{name:'Xem tiến trình đã lưu'}).click();
  const dialog=page.getByRole('dialog');await dialog.getByText('Bản Writing A mới',{exact:true}).waitFor();
  await dialog.getByLabel('Lượt làm').selectOption('a'.repeat(64));await dialog.getByText('Bản Writing A cũ',{exact:true}).waitFor();
@@ -59,8 +65,11 @@ for(const family of ['k67','k56'])test(`Term/Mini ${family}: từ CTA tới đú
  assert.equal((await page.locator('body').innerText()).includes('Bản Writing B'),false);signed=true;
  for(const slug of family==='k56'?['term-test-1-k56','term-test-2-k56','mini-test-k56']:['term-test-1','term-test-2','mini-test-lesson-5'])for(const suffix of ['', '-computer-based']){
   await page.goto(server.base+`term-tests/${slug}${suffix}/?class=IC2304`);
-  const entry=page.locator('[data-teacher-entry]');await entry.waitFor();const href=new URL(await entry.getAttribute('href'));
-  assert.equal(href.pathname,`/term-tests/${teacherFolder}/index.html`);assert.equal(href.searchParams.get('test'),slug);assert.equal(href.searchParams.get('class'),'IC2304');
+  // Since the teacher portal was separated, student lobby pages must not add teacher access.
+  await page.waitForFunction(()=>!!window.TERM_TEST_CONFIG?.slug);
+  assert.equal(await page.evaluate(()=>window.TERM_TEST_CONFIG.slug),slug);
+  assert.equal(await page.locator('[data-teacher-entry]').count(),0);
+  assert.equal(new URL(page.url()).searchParams.get('class'),'IC2304');
  }
  assert.equal(await page.evaluate(()=>localStorage.getItem('fixture-draft')),'Nháp cần giữ');assert.deepEqual(errors,[]);assert.deepEqual(forbidden,[]);
  assert.equal(calls.some(c=>/\/(open|begin|pulse|submit|audio-access)$/.test(c.path)),false);

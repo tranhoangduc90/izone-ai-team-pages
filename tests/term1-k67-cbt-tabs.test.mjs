@@ -37,8 +37,9 @@ test('Term 1 tabs sharing local storage each keep their own draft and timer', {t
       if (!ready) await new Promise(done=>setTimeout(done,100));
     }
     assert.ok(ready,diagnostics||'Preview fixture did not start.');
-    browser = await chromium.launch({channel:'msedge',headless:true,args:['--no-sandbox']});
+    browser = await chromium.launch({channel:process.env.TERM2_BROWSER_CHANNEL||'msedge',headless:true,args:['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost','--disable-background-networking','--no-proxy-server']});
     const context = await browser.newContext({baseURL:base});
+    await context.route('**/*',route=>new URL(route.request().url()).origin===base ? route.continue() : route.abort());
     const traces = new WeakMap();
     context.on('page',page=>{
       const events = [];
