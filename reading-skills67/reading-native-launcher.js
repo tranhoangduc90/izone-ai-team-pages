@@ -19,7 +19,7 @@
     notice.setAttribute('role', 'status');
     notice.hidden = true;
     const frame = document.createElement('iframe');
-    frame.src = new URL('./next/index.html', location.href).href;
+    frame.src = new URL('./next/index.html?v=issue1223', location.href).href;
     frame.title = loaded.content.title;
     frame.style.cssText = 'display:block;width:100%;height:100%;border:0';
     const toolbar = document.createElement('div');

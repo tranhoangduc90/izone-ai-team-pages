@@ -1,5 +1,17 @@
 (() => {
   'use strict';
+  function partialLabel(p){
+    const count='Đã chấm '+p.checked+'/'+p.total+' mục';
+    return p.review ? count+' · '+p.review+' mục cần đối chiếu, chưa tính là sai' : count;
+  }
+  function historyLabel(a,label){
+    if(a.partial)return partialLabel(a.partial);
+    const rows=Object.values(a.feedback||{});
+    if(![14,15].includes(rows.length)||rows.some(x=>!['correct','partial','incorrect','blank'].includes(x?.status)))return label;
+    const ok=rows.filter(x=>x.status==='correct').length;
+    return 'Đã chấm xong · Đúng '+ok+'/'+rows.length+' mục · '+(ok===rows.length?'Đã làm đúng toàn bộ':'Còn '+(rows.length-ok)+' mục cần sửa');
+  }
+
 
   const roster = ['01', '02', '03', '04'];
   const backend = window.ReadingBackend;
@@ -488,7 +500,7 @@
         needs_review: 'Chưa có phản hồi hoàn tất · Cần đối chiếu',
         result: 'Lượt ' + attempt.number + ' đã chấm'
       }[outcome];
-      attemptStatusLabel.append(textBlock(attempt.partial ? attempt.partial.review ? '1 mục cần đối chiếu' : 'Đã chấm '+attempt.partial.checked+'/'+attempt.partial.total : status, 'strong'));
+      attemptStatusLabel.append(textBlock(attempt.partial ? partialLabel(attempt.partial) : status, 'strong'));
       receiptLabel.textContent = 'Biên nhận ' + attempt.receipt;
       if (outcome === 'waiting') {
         const spinner = document.createElement('span');
@@ -874,7 +886,7 @@
     }
     const sourceLabel = attempt.gradingSource === 'real-grader-live' ? ' · Đã chấm bằng bộ chấm thật'
       : attempt.gradingSource === 'archived-verdict' ? ' · Kết quả cũ đã ẩn danh'
-      : attempt.gradingSource === 'real-grader-replay' ? ' · Đã chấm thật trên bài ẩn danh' : backend?.native ? '' : ' · Nhận xét nén mô phỏng';
+      : attempt.gradingSource === 'real-grader-replay' ? ' · Đã chấm thật trên bài ẩn danh' : attempt.gradingSource === 'simulation' || !connection ? ' · Nhận xét nén mô phỏng' : '';
     const meta = textBlock('Lượt ' + attempt.number + ' · ' + attempt.receipt + sourceLabel);
     if (!results.childElementCount) {
       showDialog('Xem phần cần sửa', [meta, textBlock('Lượt này không có phần cần sửa.')], [makeButton('Lịch sử', history)]);
@@ -882,7 +894,7 @@
     }
     const annotations = makeSubmittedAnnotations(attempt.annotations);
     const complete = [...results.children].every(card=>card.dataset.result === 'correct');
-    const title = attempt.partial ? 'Đã chấm '+attempt.partial.checked+'/'+attempt.partial.total : complete ? 'Đã hoàn thành · Tất cả các mục đều đúng' : repairsOnly ? 'Xem phần cần sửa' : 'Phản hồi bài làm';
+    const title = attempt.partial ? partialLabel(attempt.partial) : complete ? 'Đã hoàn thành · Tất cả các mục đều đúng' : repairsOnly ? 'Xem phần cần sửa' : 'Phản hồi bài làm';
     const actions = [resultNavigation(results, repairsOnly), makeButton(fromHistory ? 'Về lịch sử' : 'Lịch sử', history)];
     if (editable && !complete) actions.push(regrade);
     actions.push(saveMessage);
@@ -983,7 +995,7 @@
       row.className = 'demo-history-item';
       const status = { waiting: 'Đang chờ chấm', result: 'Đã có phản hồi',
         failed: 'Chấm lỗi', needs_review: 'Cần đối chiếu' }[attemptStatus(attempt)];
-      row.append(textBlock('Lượt ' + attempt.number + ' · ' + new Date(attempt.submittedAt).toLocaleString('vi-VN') + ' · ' + status),
+      row.append(textBlock('Lượt ' + attempt.number + ' · ' + new Date(attempt.submittedAt).toLocaleString('vi-VN') + ' · ' + historyLabel(attempt,status)),
         makeButton('Xem lượt ' + attempt.number, () => showAttempt(attempt, true)));
       return row;
     });
