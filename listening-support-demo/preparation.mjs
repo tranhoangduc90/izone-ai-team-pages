@@ -1,5 +1,5 @@
 // Mỗi lần mở phần ôn có trình phát và hàng đợi riêng. Máy chủ giữ bước, chấm và giới hạn thời gian.
-export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,clock,ready,notify,cancel}){
+export function mountPreparation({listen,app,hero,identityBar,footer,ui,request,clip,clock,ready,notify,cancel}){
  const esc=ui.esc;
  const button=(t,k,cls='',disabled=false)=>`<button type="button" class="button ${cls}" data-study="${k}" ${disabled?'disabled':''}>${t}</button>`;
  const link=(t,k)=>`<button type="button" class="text-button" data-study="${k}">${t}</button>`;
@@ -60,8 +60,11 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
     return;
    }
    if(!moved&&data.stage==='mini'&&['check','ack'].includes(action)&&!data.resynced){
-    bindAnswers();miniFeedback();const focus=action==='ack'?q('[data-study^="ack"]')||q('[data-study="summary"]'):q('[data-feedback]');
-    focus?.scrollIntoView({block:'nearest'});return;
+    if(!q('[data-current]'))display();else miniFeedback();
+    const heading=q('[data-current]');
+    heading.focus({preventScroll:true});
+    q('.guided').scrollIntoView({block:'start'});
+    return;
    }
    display();
    if(moved)window.scrollTo(0,0);
@@ -95,11 +98,12 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
      p.onseeking=()=>{if(cut&&(p.currentTime<cut[0]-.01||p.currentTime>=cut[1]))cut=0;};
      p.ontimeupdate=()=>{
        if(!ok())return;
+       listenStatus();
        if(cut&&p.currentTime>=cut[1]-.05)halt();
        if(Math.abs(p.currentTime-lastSeek)>2.5){lastSeek=p.currentTime;scheduleDraft();}
      };
-     p.onpause=()=>{if(ok())scheduleDraft();};
-     p.onplay=()=>{if(ok()&&!s.heard)void requestStep('heard',{},true);};
+     p.onpause=()=>{if(ok()){listenStatus();scheduleDraft();}};
+     p.onplay=()=>{if(ok())listenStatus();if(ok()&&!s.heard)void requestStep('heard',{},true);};
    }
    p.onended=()=>{if(ok())onPlaybackEnd();};
    let fallback=false;
@@ -142,7 +146,7 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
    player.play().catch(e=>{if(live()&&e.name!=='AbortError')notify('Chưa phát được. Hãy thử nghe lại.');});
  }
  function intro(){
-   const body=`<section class="card study-card">${heading('01','Pre-homework · 8–10 phút')}<div class="method-grid">
+   const body=`<section class="card study-card">${heading('01','Pre-homework · 8–10 phút')}<div class="jump">${button('Bắt đầu ôn →','start')}</div><div class="method-grid">
     <section><h3>Vòng 1 · Học từng cụm</h3><p>Nghe và điền 4 cụm từ. Đối chiếu rồi chọn cách hiểu đúng bằng tiếng Việt.</p></section>
     <section><h3>Vòng 2 · Mini Listening</h3><p>Nghe một đoạn hội thoại và ghép 4 tài liệu với nhận xét. Bạn có thể nghe lại và tua tùy ý.</p></section>
    </div><p class="muted">Bạn có tối đa 15 phút cho cả hai vòng. Phần ôn không tính vào điểm bài chính.</p>
@@ -152,7 +156,7 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
    show(body,'Cambridge 21 · Test 1 · Listening','Nghe và học 4 cụm từ trước khi làm bài Listening.','BUỔI 15 · CHUẨN BỊ LÀM BÀI');
  }
  function card(){
-   const playButton=button(s.heard?'▶ Nghe lại':'▶ Nghe audio','play','',true);
+   const playButton=button(s.heard?'▶ Nghe lại':s.stage==='compare'?'▶ Nghe lại để mở kiểm tra nghĩa':'▶ Nghe audio','play','',true);
    let body=row(`<strong>Cụm ${s.index+1}/4</strong>`,countDown())+`<progress value="${s.index}" max="4" aria-label="Tiến độ vòng 1"></progress>`;
    if(s.stage==='fill'){
     body+=`<p class="study-en">${esc(s.prompt)}</p><p>Điền ${s.wordCount} từ.${s.index===1?' Từ có dấu gạch nối tính là một từ.':''}</p>
@@ -162,7 +166,7 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
     body+=`<p><strong>${norm(s.typed)===norm(s.phrase)?'✓ Chính xác':'Đối chiếu với cụm bên dưới'}</strong></p>
      <p>Bạn nghe được <b>${esc(s.typed||'Chưa nghe ra')}</b></p>
      <div class="study-tip"><strong class="study-en">${esc(s.phrase)}</strong><p>${esc(s.translation)}</p>${esc(s.note)}</div>
-     <p class="study-en">${esc(s.prompt.replace('_____',s.phrase))}</p>${row(playButton,'<span data-after-play>Nghe lại khi nhìn thấy mặt chữ.</span>')}`;
+     <p class="study-en">${esc(s.prompt.replace('_____',s.phrase))}</p>${row(playButton,'<span data-after-play>Nghe và nhìn cụm in đậm.</span>')}`;
    }else{
     body+=`<h3>Chọn cách hiểu đúng</h3><p>${esc(s.question)}</p>${playButton}`+
      s.choices.map((choice,i)=>`<button type="button" class="study-choice ${s.chosen===i?s.correct?'is-right':'is-wrong':''}" data-study="pick${i}" ${s.correct?'disabled':''}><strong>${'ABC'[i]}.</strong> ${esc(choice)}</button>`).join('')+
@@ -172,7 +176,14 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
    show('<section class="card study-card">'+body+msg()+'</section>','Học từng cụm','Nghe thử, đối chiếu và kiểm tra cách hiểu của bạn.','PRE-HOMEWORK · VÒNG 1');
    heardUpdate();attachPlayer();
  }
- const selections=()=>Array.from(app.querySelectorAll('.study-exam select'),e=>e.value);
+ const selections=()=>{
+   if(s.checks){
+    const values=[...s.answers],pick=q('#retry-choice');
+    if(pick)values[s.feedback.findIndex(x=>!x.ok&&!x.seen)]=pick.value;
+    return values;
+   }
+   return Array.from(app.querySelectorAll('.study-exam select'),e=>e.value);
+ };
  function saveDraft(){
   if(!live()||!s||blocking)return;
   if(s.stage==='fill'&&q('[data-word]'))return requestStep('draft',{text:q('[data-word]').value},true);
@@ -187,47 +198,82 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
   ['I tried, but the maths was ','.'],
   ['I found it ', ', but the examples really helped. In the end, I understood it quite well.']
  ];
- function miniFeedback(){
-  const answers=selections(),changed=answers.every(Boolean)&&answers.some((a,i)=>s.feedback[i]?.misses!==3&&s.checked[i]!==a);
-  const retry=s.feedback.some(x=>!x.ok&&x.misses<3);
-  const pending=s.feedback.filter(x=>!x.ok&&x.misses===3&&!x.seen).length;
-  const controls=s.complete?button('Xem kết quả →','summary'):!s.checks||retry?
-    button(s.checks?'Kiểm tra lại':'Kiểm tra đáp án','check','',!changed):'';
-  const cards=s.feedback.map((item,i)=>{
-   const solution=!item.ok&&item.misses===3;
-   const title=item.ok||item.seen?item.outcome:solution?'Cùng xem lời giải':item.misses===1?'Gợi ý 1 · Nghe lại':'Gợi ý 2 · Nghe và đọc';
-   const quote=item.misses>=2?`<p lang="en">“${quotes[i][0]}<strong>${esc(item.phrase)}</strong>${quotes[i][1]}”</p><p>${esc(item.phrase)} · ${esc(item.translation)}</p>`:'';
-   const answer=solution?`<p><strong>Đáp án ${esc(item.answer)}</strong></p>`:'';
-   const ack=solution&&!item.seen?button('Em đã hiểu · Câu '+(i+1),'ack'+i):'';
-   return `<article class="study-tip ${item.ok?'is-right':solution?'':'is-wrong'}">
-    <strong>${i+1}. ${esc(s.group.questions[i].text)} · ${title}</strong>
-    ${quote}${answer}<p>${esc(item.message)}</p>
-    <div class="study-line">${link('▶ Nghe lại đoạn này','snippet'+i)}${ack}</div></article>`;
-  }).join('');
-  q('[data-feedback]').innerHTML=controls+(s.checks?
-    '<h3>'+(s.complete?'Hoàn thành Mini Listening':retry?'Nghe lại và đổi lựa chọn ở câu cần sửa':'Xem lời giải để tiếp tục')+'</h3>'+
-    (pending?'<p>Còn '+pending+' câu cần đọc lời giải và nhấn “Em đã hiểu”.</p>':'')+cards:'');
+ function listenStatus(){
+  if(!player||s.checks)return;
+  const ranges=player.played;
+  for(let j=0;j<ranges.length;j++)listen.add(ranges.start(j),ranges.end(j));
+  const ready=listen.done(),answered=selections().filter(Boolean).length;
+  const gap=q('[data-study="gap"]');
+  gap.hidden=ready||!player.paused;
+  gap.textContent=listen.next()>0?'▶ Nghe tiếp từ '+clock(Math.floor(listen.next())*1000):'▶ Nghe từ đầu';
+  q('[data-progress]').textContent=(ready?'✓ Đã nghe đủ': 'Đã nghe '+listen.percent()+'%')+' · Đã chọn '+answered+'/4';
+  q('[data-guide]').textContent=!ready?'Nghe đủ hội thoại để mở kiểm tra. Bạn có thể tạm dừng và tua lại.':
+    answered===4?'Đã sẵn sàng kiểm tra.':'Chọn nhận xét cho câu '+(selections().indexOf('')+1)+'.';
+  q('[data-study="check"]').disabled=!ready||answered!==4;
  }
- function bindAnswers(){
-  app.querySelectorAll('.study-exam select').forEach((el,i)=>{
-   el.value=s.answers[i];const item=s.feedback[i];
-   el.disabled=!!item?.ok||item?.misses===3;
-   if(item?.misses===3)el.value=item.answer[0];
-   el.oninput=e=>{e.stopPropagation();scheduleDraft();miniFeedback();};
-  });
+ function miniFeedback(){
+  if(!s.checks)return;
+  const finished=[],remaining=[];
+  s.feedback.forEach((item,i)=>(item.ok||item.seen?finished:remaining).push(i));
+  const i=remaining[0],item=s.feedback[i];
+  const more=finished.map(j=>{
+   const f=s.feedback[j];
+   return `<article class="study-tip"><strong>${j+1}. ${esc(s.group.questions[j].text)} · ${f.outcome}</strong>
+    <p>${esc(f.answer)}</p><p>${esc(f.message)}</p>${link('▶ Nghe lại đoạn này','snippet'+j)}</article>`;
+  }).join('');
+  const title=s.complete?'Hoàn thành Mini Listening':'Còn '+remaining.length+' câu · '+remaining.map(j=>j+1).join(', ');
+  let body='';
+  if(item){
+   const solution=item.misses===3;
+   const quote=item.misses>=2?`<p lang="en">“${quotes[i][0]}<strong>${esc(item.phrase)}</strong>${quotes[i][1]}”</p><p>${esc(item.phrase)} · ${esc(item.translation)}</p>`:'';
+   const options=s.group.options.map(o=>`<option value="${o.value}">${o.value} · ${esc(o.text)}</option>`).join('');
+   body=`<article class="study-tip repair ${solution?'':'is-wrong'}">
+    <h3>Câu ${i+1} · ${esc(s.group.questions[i].text)}</h3>
+    <strong>${solution?'Cùng xem lời giải':'Gợi ý '+item.misses+' · '+(item.misses===1?'Nghe lại':'Nghe và đọc')}</strong>
+    ${quote}${solution?'<p><b>Đáp án '+esc(item.answer)+'</b></p>':''}<p>${esc(item.message)}</p>
+    ${link('▶ Nghe lại đoạn này','snippet'+i)}
+    ${solution?button('Em đã hiểu · Câu '+(i+1),'ack'+i):
+     `<label for="retry-choice">Bạn đã chọn ${esc(s.checked[i])}. Chọn lại cho câu ${i+1}</label>
+      <select id="retry-choice">${options}</select><div data-choice></div>
+      ${button('Kiểm tra lại câu '+(i+1),'check','',true)}`}</article>`;
+  }
+  const result=button('Xem kết quả →','summary');
+  q('[data-feedback]').innerHTML=`<h3 tabindex="-1" data-current>${title}</h3>
+   ${s.complete?result:body}
+   ${more?`<details ${s.complete?'open':''}><summary>Đã xong ${finished.length}/4 · Xem giải thích</summary>${more}${s.complete?result:''}</details>`:''}`;
+  const pick=q('#retry-choice');
+  if(pick){
+   pick.value=s.answers[i];
+   const update=()=>{
+    q('[data-choice]').textContent=pick.selectedOptions[0].textContent;
+    q('[data-study="check"]').disabled=pick.value===s.checked[i];
+   };
+   pick.oninput=()=>{update();scheduleDraft()};update();
+  }
  }
  function mini(){
-  const html=ui.groupsHtml([s.group],{answers:Object.fromEntries(s.answers.map((v,i)=>[i+1,v]))},()=>'',{practiceLayout:true});
-  show(`<section class="card study-card study-exam">${row('<strong>Nghe và tua tùy ý</strong>',countDown())}
-    <div data-track></div>${msg()}<div class="study-matching">${html}</div><div data-feedback role="status"></div></section>`,
-    'Mini Listening · Cycling in cities','Nghe hai sinh viên nhận xét về bốn tài liệu. Ghép mỗi tài liệu với một nhận xét.','PRE-HOMEWORK · VÒNG 2');
-  bindAnswers();miniFeedback();attachPlayer();
+  const html=s.checks?'':ui.groupsHtml([s.group],{answers:Object.fromEntries(s.answers.map((v,i)=>[i+1,v]))},()=>'',{practiceLayout:true});
+  show(`<section class="card study-card study-exam guided">
+    <div class="listen-bar">${row(s.checks?'<strong>Chữa bài</strong>':'<strong data-progress></strong>',countDown())}
+    <div data-track></div>${s.checks?'':link('▶ Nghe từ đầu','gap')}</div>${msg()}
+    ${s.checks?'':`<div class="study-matching">${html}</div><p data-guide></p>${button('Kiểm tra đáp án','check','',true)}`}
+    <div data-feedback></div></section>`,
+    'Mini Listening · Cycling in cities',s.checks?'Xem phản hồi từng câu. Bạn có thể nghe lại bất cứ lúc nào.':'Nghe đủ một lượt và ghép mỗi tài liệu với một nhận xét.','PRE-HOMEWORK · VÒNG 2');
+  app.querySelectorAll('.study-exam select').forEach((el,i)=>{
+   for(const opt of el.options){
+    const match=s.group.options.find(o=>o.value===opt.value);
+    if(match)opt.textContent=match.value+' · '+match.text;
+   }
+   el.value=s.answers[i];
+   el.oninput=()=>{listenStatus();scheduleDraft()};
+  });
+  miniFeedback();attachPlayer();listenStatus();
  }
  function summary(){
   const last=s.stage==='summary';
   const focus=s.cards.filter(c=>['Đúng sau gợi ý','Đã xem giải thích'].includes(c.outcome)).map(c=>c.phrase);
   const copy=last?(s.expired?'Bạn có thể chuyển sang bài chính.':'Em đã luyện tập cả 4 cụm từ trong bài nghe.')+
-    (focus.length?' Khi nghe bài chính, chú ý thêm '+esc(focus.join(', '))+'.':'')+' Đánh dấu tối đa hai cụm còn chưa chắc.':
+    (focus.length?' Khi nghe bài chính, chú ý thêm '+esc(focus.join(', '))+'.':'')+' Bạn có thể đánh dấu tối đa hai cụm chưa chắc (không bắt buộc).':
     'Đúng 4/4 cụm. Ở vòng tiếp theo, hãy vận dụng những cụm này trong một cuộc hội thoại ngắn.';
   const rows=s.cards.map((c,i)=>{
    const marked=s.marks.includes(i);
@@ -235,8 +281,8 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
    return `<article class="study-tip"><strong class="study-en">${esc(c.phrase)}</strong><p>${esc(c.translation)}</p>
      ${last?row('<span>'+detail+'</span>',`<button type="button" class="text-button" aria-pressed="${marked}" data-study="mark${i}">${marked?'★ Đã đánh dấu':'☆ Chưa chắc'}</button>`):esc(c.note)}</article>`;
   }).join('');
-  show(`<section class="card study-card">${last?'':row('<strong>Vòng 1</strong>',countDown())}${rows}
-    ${last?button('Sang phần chuẩn bị →','finish'):button('Sang vòng 2 →','mini')}${msg()}</section>`,
+  show(`<section class="card study-card">${last?'':row('<strong>Vòng 1</strong>',countDown())}<div class="jump">${last?button('Tiếp tục đến Homework →','finish'):button('Sang vòng 2 →','mini')}</div>${rows}
+    ${last?button('Tiếp tục đến Homework →','finish'):button('Sang vòng 2 →','mini')}${msg()}</section>`,
     last?(s.expired?'Đã hết thời gian ôn':'Hoàn thành Mini Listening!'):'Đối chiếu vòng 1',copy);
  }
  function display(){
@@ -251,6 +297,12 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
   ev.preventDefault();ev.stopPropagation();
   const n=Number(key.slice(-1));
   if(key==='cancel'){close();cancel?.();return;}
+  if(key==='gap'){
+    if(!player?.src)return notify('Đang tải âm thanh…');
+    player.currentTime=Math.max(0,listen.next()-.15);
+    player.play().catch(()=>notify('Hãy nhấn phát trên thanh nghe.'));
+    return;
+  }
   if(key==='play'){play();return;}
   if(key.startsWith('snippet')){play(n);return;}
   if(key==='reload-audio'){stop();attachPlayer();return;}

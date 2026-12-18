@@ -18,3 +18,22 @@
 .views{padding:14px;background:#f3f6fa;border-radius:10px;margin:14px 0}
 #navQ button{flex:1;padding:4px}
 @media(max-width:680px){.topbar.studio-header h1{display:none!important}.desk{font-size:16px;padding:10px}.tools,#navQ{gap:4px;font-size:14px}.desk button{padding:5px 7px}#sheet{height:52dvh}#vol{max-width:80px}#navQ button{min-width:16%}}
+.jump{margin:12px 0}
+.guided .listen-bar{background:white;position:sticky;top:0;z-index:5;padding:6px 0;border-bottom:1px solid #dce3ed}
+.guided .listen-bar audio{height:44px}
+.guided [hidden]{display:none!important}
+.guided details{margin:18px 0}
+.guided summary{cursor:pointer;color:#133252;font-weight:700;padding:12px 0}
+.guided .repair{display:grid;gap:10px;justify-items:start;grid-template-columns:minmax(0,1fr)}
+.guided .repair :is(p,h3){margin:0}
+.guided .repair label{font:inherit;color:inherit}
+.guided #retry-choice,.guided .study-matching select{width:100%!important;max-width:100%!important;min-width:0!important;font-size:16px!important;text-overflow:ellipsis;min-height:44px}
+.guided #retry-choice{color:#152b4e;border:1px solid #69829e;border-radius:8px;background:white;padding:6px}
+.guided [data-current]{outline:none;margin:10px 0}
+.guided .study-matching select{scroll-margin-top:155px}
+@media(max-width:640px){
+ .guided .study-matching select{width:calc(100% - 38px)!important}
+ .listening-study .study-card .jump{margin:8px 0 14px}
+ .guided .listen-bar{font-size:14px}
+ .guided .listen-bar .text-button{min-height:32px}
+}
