@@ -12,31 +12,4 @@ nav a[aria-current]{background:#254461;border-color:#ff6274}
 main,iframe{flex:1;min-height:0;width:100%;border:none}
 iframe{height:100%;display:block}
 [hidden]{display:none!important}
-#review{height:100%;overflow:auto}
-.wrap{max-width:1320px;margin:auto;padding:25px 3.5% 50px}
-.row{justify-content:space-between;flex-wrap:wrap}
-h1,h2,p{margin:0}
-h1{font-size:clamp(22px,2.2vw,31px);letter-spacing:-.7px;line-height:1.25}
-h2{font-size:20px}
-.kicker{font-size:13px;color:var(--red);letter-spacing:1.1px;font-weight:700;margin-bottom:6px;text-transform:uppercase}
-small,.muted{color:#506479;font-size:14px}
-.switches{margin:22px 0 16px;flex-wrap:wrap;gap:8px}
-button,select{color:#153451;font:inherit;font-size:15px;font-weight:600;border:1px solid #bcc9d7;background:white;border-radius:7px;padding:8px 14px;cursor:pointer}
-button:hover{border-color:#243f60}
-button[aria-pressed=true]{background:#173653;color:white;border-color:#173653}
-button.action{background:var(--red);color:white;border-color:var(--red)}
-.grid{display:grid;grid-template-columns:1fr 1.15fr;gap:20px;align-items:start}
-article{background:white;border:1px solid var(--line);border-radius:13px;padding:23px;min-width:0}
-article>p{margin:12px 0}
-article h2{padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:14px}
-.quote{font-size:18px;line-height:1.72}
-mark{background:#ffe6a1;color:#17293e;padding:2px 0}
-.answer{border-radius:8px;padding:12px 15px;background:#eff3f8;margin:12px 0}
-.answer.good{background:#e5f5ef;color:#125748}
-.answer.bad{background:#fff1ee;color:#943425}
-.answer b{display:block;font-size:13px;letter-spacing:.3px;margin-bottom:4px}
-audio{width:100%;margin:12px 0}
-details{margin-top:14px}summary{cursor:pointer;font-weight:600}details p{padding:9px 0}
-.flag{font-size:14px;color:#9a3923;font-weight:600}
-.ok{color:#00634a}
-@media(max-width:900px){header{flex-wrap:wrap;gap:0;padding:5px 12px 0}nav{order:3;width:100%;gap:0;justify-content:space-between}nav a,.doc{font-size:13px;padding:7px 4px}nav a{text-align:center}.grid{grid-template-columns:1fr}.wrap{padding:18px 13px 40px}article{padding:16px}.switches button{padding:7px 10px}.switches{margin:14px 0}.doc{padding:2px}header b{font-size:12px}}
+@media(max-width:900px){header{flex-wrap:wrap;gap:0;padding:5px 12px 0}nav{order:3;width:100%;gap:0;justify-content:space-between}nav a,.doc{font-size:13px;padding:7px 4px}nav a{text-align:center}.doc{padding:2px}header b{font-size:12px}}
