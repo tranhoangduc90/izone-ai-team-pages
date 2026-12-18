@@ -34,18 +34,19 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
   const candidate=currentDraft||legacyDraft;
   const local=matchesPending(candidate,target)?candidate:null;
 
-  let form;
+  let form,revoked=false,dismissHistory;
   let saved=comment,revision=Number(comment?.revision||0),draftRevision=0,ready=false,busy=false;
   let pending=local?.pending||null,editing=Boolean(local),focusWhenReady=false;
   const section=node('section','','session-comment-editor');
   section.append(node('h3','Nhận xét dành cho học viên'),node('p',`${studentName} · Buổi ${displaySessionNumber} · Tùy chọn`,'muted'));
-  if(unbound||candidate&&!local){
+  function showRecovery(){
+    if(!(unbound||candidate&&!local))return;
     const recover=node('details','','notice');
     recover.append(node('summary','Có nháp cũ trên thiết bị. Kiểm tra đúng buổi trước khi chép lại.'),
       node('p',(unbound?prior:candidate).noteText||'Chưa rõ trạng thái gửi. Hãy đối chiếu lịch sử nhận xét.'));
-    section.append(recover);
+    input.before(recover);
   }
-  const input=node('textarea');input.value=local?.noteText??(comment?.visibility==='hidden'?'':comment?.noteText||'');input.disabled=true;
+  const input=node('textarea');input.disabled=true;
   input.rows=5;input.setAttribute('aria-label','Nhận xét dành cho '+studentName);input.placeholder='Viết nhận xét cho buổi học này…';
   const count=node('small'),status=node('p','','notice');status.setAttribute('role','status');
   const hint=node('p','','comment-published-hint');
@@ -56,7 +57,19 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
   const history=node('button',compact?'Xem lịch sử nhận xét':'Xem lịch sử','mini-action'),historyBox=node('div');
   for(const button of [save,send,more,edit,remove,history])button.type='button';
   const visible=()=>saved?.visibility==='visible';
-  const active=()=>current()&&section.isConnected;
+  const active=()=>!revoked&&current()&&section.isConnected;
+  function revokeAccess(error){
+    if(error.status!==403||!active())return;
+    revoked=true;ready=false;editing=false;
+    dismissHistory?.();
+    input.value='';
+    status.textContent=error.message;
+    section.replaceChildren(status);
+  }
+  async function editorRequest(path,options){
+    try{return await request(path,{...options,keepSessionOnClassDenied:true});}
+    catch(error){revokeAccess(error);throw error;}
+  }
   const persist=()=>{const ok=store(key,{noteText:input.value,...(form?{speaking:form.payload(false),unclassified:form.unclassified()}:{}),expectedRevision:revision,expectedDraftRevision:draftRevision,pending});if(!ok)status.textContent='Chưa giữ được bộ đệm trên trình duyệt. Giữ trang đang mở hoặc sao chép nội dung trước khi chuyển người.';return ok;};
   const recount=()=>{count.textContent=[...input.value.trim()].length+' / 1.000 ký tự';};recount();
   const focusInput=()=>form?form.focus():input.focus();
@@ -127,7 +140,7 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
     resolve.hidden=true;
     status.textContent='Đang kiểm tra lần trước…';
     try {
-      const data=await request('/teacher/session-comments/operation-status',{method:'POST',signal,
+      const data=await editorRequest('/teacher/session-comments/operation-status',{method:'POST',signal,
         body:{...operation.body,action:operation.action}});
       if(!active()||operation!==pending)return;
       if(!matchesPending({pending:{body:data}},target) || !sameNote(data.draft) || !sameNote(data.comment)
@@ -189,10 +202,10 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
   });
   let lastEditor;
   async function load({preserve=false}={}){
-    if(busy||!current())return;busy=true;buttons();status.textContent='Đang đọc nhận xét và nháp riêng…';
+    if(busy||!active())return;busy=true;buttons();status.textContent='Đang đọc nhận xét và nháp riêng…';
     const before=input.value,controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),25000);
     try{
-      const data=await request('/teacher/session-comments/editor?'+new URLSearchParams(target),{signal:controller.signal});
+      const data=await editorRequest('/teacher/session-comments/editor?'+new URLSearchParams(target),{signal:controller.signal});
       if(!active())return;
       if(String(data.classId)!==String(target.classId)||data.studentRef!==target.studentRef||data.sessionNumber!==target.sessionNumber
         ||data.draft&&(data.draft.studentRef!==target.studentRef||data.draft.sessionNumber!==target.sessionNumber))throw Error('Nháp trả về không khớp học viên/buổi.');
@@ -200,7 +213,9 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
       if(!sameNote(data.draft)||!sameNote(data.comment))throw Error('Bản đọc chưa đúng người, buổi hoặc phiên bản.');
       saved=data.comment;draftRevision=Number(data.draft?.revision||0);revision=Number(saved?.revision||0);
       if(!preserve&&legacyDraft&&local&&store(key,legacyDraft))store(priorKey,null);
+      if(!preserve)showRecovery();
       if(!preserve&&local){
+        input.value=local.noteText??'';
         revision=Number(local.expectedRevision??data.draft?.baseCommentRevision??revision);
         draftRevision=Number(local.expectedDraftRevision??draftRevision);editing=true;
         status.textContent='Đã khôi phục nội dung trên thiết bị này. Chọn Lưu nháp để giữ riêng trong tài khoản.';
@@ -212,7 +227,7 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
       }
       lastEditor=data;
       if(allowSpeaking&&data.speakingEnabled){
-        form??=speakingForm({section,input,studentName,displaySessionNumber,target,request,active,
+        form??=speakingForm({section,input,studentName,displaySessionNumber,target,request:editorRequest,active,
           actions,save,send,more,menu,count,hint,status,resolve,comparison:review,historyBox});
         if(!preserve)form.restore(data,local||(data.draft?.noteText!=null?data.draft:visible()?saved:null));
         if(!local&&!data.draft?.noteText&&!visible())status.textContent='';
@@ -252,7 +267,7 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
     persist();busy=true;buttons();status.textContent=action==='draft'?'Đang lưu nháp vào tài khoản…':action==='send'?'Đang gửi cho học viên…':'Đang xóa nhận xét đã gửi…';
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),25000);
     try{
-      const data=await request('/teacher/session-comments/'+action,{method:action==='draft'?'PUT':'POST',signal:controller.signal,body:operation.body});
+      const data=await editorRequest('/teacher/session-comments/'+action,{method:action==='draft'?'PUT':'POST',signal:controller.signal,body:operation.body});
       if(!active())return;
       if(verifyOperations && (data.operationId!==operation.body.operationId || !matchesPending({pending:{body:data}},target))) {
         throw Error('Chưa kiểm được đúng lớp, buổi và lượt gửi.');
@@ -263,7 +278,7 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
         ||action!=='delete'&&note.noteText!==text||action==='delete'&&note.visibility!=='hidden')throw Error('Nhận xét trả về không khớp học viên/buổi/nội dung.');
       if(note.replayed && verifyOperations){await checkPending(operation,controller.signal);return;}
       if(note.replayed){
-        const latest=await request('/teacher/session-comments/editor?'+new URLSearchParams(target),{signal:controller.signal});
+        const latest=await editorRequest('/teacher/session-comments/editor?'+new URLSearchParams(target),{signal:controller.signal});
         if(!active())return;
         if(String(latest.classId)!==String(target.classId)||latest.studentRef!==target.studentRef||latest.sessionNumber!==target.sessionNumber)throw Error('Bản hiện hành không khớp học viên/buổi.');
         if(action==='draft'?latest.draft?.revision!==note.revision:
@@ -309,13 +324,16 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
     history.addEventListener('click',()=>{
       if(!active())return;
       closeMenu();more.focus({preventScroll:true});
-      openCommentHistory({request:historyRequest,target,studentName,className,displaySessionNumber,host,opener:more,current:()=>active()&&!host.hidden});
+      dismissHistory=openCommentHistory({request:historyRequest,target,studentName,className,displaySessionNumber,host,opener:more,current:()=>active()&&!host.hidden,onForbidden:revokeAccess});
     });
   }else{
-    history.addEventListener('click',async()=>{try{
-      const data=await request('/teacher/session-comments/history?'+new URLSearchParams(target));
-      if(current())historyBox.replaceChildren(...historyEntries(data.history));
-    }catch(error){status.textContent=error.message;}});
+    history.addEventListener('click',async()=>{
+      if(!active())return;
+      try{
+        const data=await editorRequest('/teacher/session-comments/history?'+new URLSearchParams(target));
+        if(active())historyBox.replaceChildren(...historyEntries(data.history));
+      }catch(error){if(active())status.textContent=error.message;}
+    });
     actions.append(history);
   }
   actions.prepend(save,send,more,menu);section.append(hint,input,count,actions,status,resolve,review,historyBox);buttons();
@@ -349,7 +367,7 @@ function showCommentDialog(dialog,{title,host,opener,current,onClose}) {
   dialog.showModal();
 }
 
-function openCommentHistory({request,target,studentName,className,displaySessionNumber,host,opener,current}) {
+function openCommentHistory({request,target,studentName,className,displaySessionNumber,host,opener,current,onForbidden}) {
   const title='Lịch sử nhận xét';
   const dialog=node('dialog','','draft-dialog comment-history-dialog');
   const close=node('button','Đóng','mini-action'),retry=node('button','Thử lại','mini-action');
@@ -376,11 +394,15 @@ function openCommentHistory({request,target,studentName,className,displaySession
       list.replaceChildren(...historyEntries(data.history,true));
       status.textContent=list.children.length?'':'Chưa có nhận xét đã gửi trong buổi này.';
     }catch(error){
-      if(active()){status.textContent=signal.aborted?'Chưa đọc được lịch sử trong thời gian chờ.':error.message;retry.hidden=false;}
+      if(active()){
+        if(error.status===403)onForbidden(error);
+        else{status.textContent=signal.aborted?'Chưa đọc được lịch sử trong thời gian chờ.':error.message;retry.hidden=false;}
+      }
     }finally{clearTimeout(timeout);controller=null;}
   }
   showCommentDialog(dialog,{title,host,opener,current,onClose:()=>controller?.abort()});
   void load();
+  return ()=>{controller?.abort();dialog.replaceChildren();dialog.close();};
 }
 
 export function journeyLinkManager({request,target,studentName,current,host,opener,className}) {
