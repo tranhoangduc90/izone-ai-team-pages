@@ -25,7 +25,7 @@ export function hasLocalCommentDraft(target,reviewerKey){
   return Boolean(stored(key)||stored(oldKey)||previous&&stored(previous));
 }
 // Nháp máy chủ theo tài khoản/lớp/người/buổi; bộ đệm trình duyệt giữ chữ khi lỗi mạng.
-export function commentEditor({target,studentName,comment,displaySessionNumber=target.sessionNumber,reviewerKey,request,historyRequest=request,current,onSaved,compact=false,host,className,allowSpeaking=true}) {
+export function commentEditor({target,studentName,comment,displaySessionNumber=target.sessionNumber,reviewerKey,request,historyRequest=request,current,onSaved,onConfirmed,compact=false,host,className,allowSpeaking=true}) {
   const {key,oldKey,previous}=scopedDraftKeys(target,reviewerKey);
   const currentDraft=stored(key),prior=previous?stored(previous):null;
   const unbound=prior&&!prior.pending?.body;
@@ -71,7 +71,7 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
     catch(error){revokeAccess(error);throw error;}
   }
   const persist=()=>{const ok=store(key,{noteText:input.value,...(form?{speaking:form.payload(false),unclassified:form.unclassified()}:{}),expectedRevision:revision,expectedDraftRevision:draftRevision,pending});if(!ok)status.textContent='Chưa giữ được bộ đệm trên trình duyệt. Giữ trang đang mở hoặc sao chép nội dung trước khi chuyển người.';return ok;};
-  const recount=()=>{count.textContent=[...input.value.trim()].length+' / 1.000 ký tự';};recount();
+  const recount=()=>{const n=[...input.value.trim()].length;count.textContent=n>1000?'Cần rút gọn '+(n-1000)+' ký tự':n+' / 1.000 ký tự';};recount();
   const focusInput=()=>form?form.focus():input.focus();
   function buttons(){
     save.disabled=send.disabled=!ready||busy||!editing||comparison;resolve.disabled=busy;more.disabled=!compact&&(!ready||busy);more.hidden=!compact&&!visible();
@@ -300,6 +300,21 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
         action==='send'?'Đã gửi. Học viên đọc được khi mở hoặc làm mới Progress log.':'Đã xóa nhận xét đã gửi. Lịch sử và các bản nháp riêng được giữ.';
       if(form&&action!=='draft')status.textContent=action==='send'?
         'Đã lưu. Học viên có thể xem nhận xét trên Hành trình.':'Đã ẩn nhận xét trên Hành trình. Lịch sử và nháp riêng vẫn được giữ.';
+      if(unchanged&&!form&&onConfirmed&&(action==='draft'||action==='send')){
+        const offer=onConfirmed(action);
+        if(offer){
+          status.append(' ',offer.message);
+          if(offer.open){
+            const go=node('button',offer.label,'mini-action');go.type='button';
+            go.addEventListener('click',()=>{
+              if(!active()||busy||changedSince(operation))return;
+              if(!offer.open())status.textContent='Danh sách đã đổi. Quay lại bảng để chọn học viên.';
+            });
+            status.append(' ',go);
+          }
+          status.scrollIntoView({block:'nearest',behavior:'instant'});
+        }
+      }
       if(!unchanged)status.textContent+=' Phần vừa gõ thêm chưa được lưu.';
       if(action==='delete'&&unchanged){editing=true;persist();}
     }catch(error){if(active()){

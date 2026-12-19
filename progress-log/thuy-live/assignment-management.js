@@ -23,7 +23,13 @@ export function mountAssignmentManagement({host,getContext,request,onChanged,sho
    const label=node('label','Lý do');label.append(reason);
    const time=node('input');time.type='datetime-local';time.setAttribute('aria-label','Hạn mới (giờ Việt Nam)');
    form.append(summary,node('p',action==='extend'?'Áp dụng cho cả lớp. Chỉ phần chưa nộp và đang mở được làm tiếp; bài đã nộp giữ chỉ đọc.':'Phiếu ngừng nhận bài và học viên chuyển sang bài mới khi được giao. Nháp, bài nộp và điểm danh đã ghi được giữ; chỉ giảng viên xem lịch sử.'));
-   if(action==='extend'){time.required=true;const timeLabel=node('label','Hạn mới (giờ Việt Nam)');timeLabel.append(time);form.append(timeLabel);}
+   if(action==='extend'){time.required=true;const timeLabel=node('label','Hạn mới (giờ Việt Nam)');timeLabel.append(time);
+     const preview=node('p','','notice');preview.setAttribute('role','status');
+     time.addEventListener('input',()=>{
+       preview.textContent=time.value&&time.validity.valid?
+         'Cả lớp '+context.className+' · Buổi '+context.sessionNumber+' · Hạn mới '+date(time.value+':00+07:00')+' (giờ Việt Nam). Bài đã nộp vẫn chỉ đọc.':'';
+     });
+     form.append(timeLabel,preview);}
    form.append(label,notice);const submit=node('button',action==='extend'?'Gia hạn cho cả lớp':'Thu hồi và giữ lịch sử','button primary');submit.type='submit';form.append(submit);view.body.append(form);
    let revision=null,operation=null;
    async function read(){submit.disabled=true;try{const reply=await request('/teacher/assignments/'+context.assignmentId+'/management');if(run!==lifecycle)return;revision=reply.management.revision;
