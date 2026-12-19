@@ -311,7 +311,7 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
       if(unchanged&&!form&&onConfirmed&&(action==='draft'||action==='send')){
         const offer=onConfirmed(action);
         if(offer){
-          status.append(' ',offer.message);
+          status.replaceChildren(node('span',status.textContent),node('br'),' ',offer.message);
           if(offer.open){
             const go=node('button',offer.label,'mini-action');go.type='button';
             go.addEventListener('click',()=>{
