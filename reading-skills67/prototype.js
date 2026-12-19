@@ -40,7 +40,7 @@ const headings=()=>content?.type==='matching_headings';
 const lessonRenderer=()=>content?.type==='sentence_completion'?window.ReadingSentenceRenderer:content?.type==='matching_people'?window.ReadingPeopleRenderer:content?.type==='green-roofs'?window.ReadingGreenRoofsRenderer:tfng()?window.ReadingTfngRenderer:null;
 const totalTargets=()=>content?.targets?.length||20;
 const minimumRequired=()=>content?.minimumRequired||16;
-const panePositions = {passage: 0, questions: 0};
+const panePositions = {passage: 0, questions: null};
 const statusNames = {correct: localDemo ? 'Đã ghi nhận' : 'Đúng', partial: localDemo ? 'Thử sửa' : 'Đúng một phần', incorrect: 'Cần sửa', blank: 'Bỏ trống'};
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const e = escapeHtml;
@@ -173,7 +173,13 @@ function setMobilePane(pane){
   if(mobile&&mobilePane!==pane){panePositions[mobilePane]=scrollY;mobilePane=pane;}
   document.querySelectorAll('[data-pane]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.pane===pane)));
   document.querySelectorAll('.study-pane').forEach(p=>p.classList.toggle('active',p.id==='pane-'+pane));
-  if(mobile)scrollTo({top:panePositions[pane]||0,behavior:'instant'});
+  if(mobile){
+    // On the first switch begin at the work tabs. Preserve even a saved zero.
+    const tabs=app.querySelector('.mobile-tabs');
+    const start=!teacher&&document.body.hasAttribute('data-reading-space')&&tabs
+      ? tabs.getBoundingClientRect().top+scrollY : 0;
+    scrollTo({top:panePositions[pane]??start,behavior:'instant'});
+  }
 }
 function jumpTo(kind,value){
   const pane=kind==='paragraph'?'passage':'questions';
@@ -262,7 +268,7 @@ async function changeScenario(next){
     if(next==='waiting')state.status='waiting';
     if(next==='review'){state.status='review';state.feedback=structuredClone(f.feedback);}
   }
-  panePositions.passage=0;panePositions.questions=0;render();scrollTo(0,0);
+  panePositions.passage=0;panePositions.questions=null;render();scrollTo(0,0);
 }
 function renderEntry(){
   app.innerHTML=`<section class="entry"><div><p class="eyebrow">READING 67 · LUYỆN KỸ NĂNG</p><h1>${e(content.title)}</h1><p>Đọc để hiểu ý. Nén để giữ điều cốt lõi.</p><small>Matching Information · Câu 1–4<br>8 đoạn đọc · 20 phần trả lời</small></div><div class="entry-card"><h2>Bài luyện của bạn</h2><p>Học viên minh họa · Lớp 6.0–7.0</p><ol><li>Nén cấp 1 các đoạn A–H.</li><li>Nén thông tin của từng câu hỏi.</li><li>Tìm và nén câu chứa thông tin.</li><li>Chọn đoạn A–H cho câu 1–4.</li></ol><p class="minimum-note">Đổi qua lại tự do. Đủ 16/20 phần để chấm. Bài luyện không có đồng hồ đếm ngược.</p><button class="primary" data-action="start">Bắt đầu làm bài</button><button class="quiet" data-action="history">Xem lịch sử minh họa</button></div></section>`;app.removeAttribute('aria-busy');

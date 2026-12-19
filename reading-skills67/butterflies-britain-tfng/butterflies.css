@@ -160,3 +160,22 @@
  #pop .map .node aside{line-height:1.4;padding:6px 7px}
  #pop .map .node,#pop .map .origin{padding:10px 8px}
 }
+
+/* Only the editable student workspace. Leave review and teacher screens intact. */
+#app:has(.bf-info) .lesson-head{padding:4px 0!important;align-items:center;gap:6px;flex-wrap:wrap}
+#app .bf-info summary{color:#174265;cursor:pointer;font-weight:600;line-height:40px}
+#app .bf-info[open]{padding:4px;max-height:32dvh;overflow:auto}
+#app:has(.bf-info) .tfng-kicker{display:none}
+#app:has(.bf-info) .pane-heading{padding:4px 10px!important;gap:4px}
+#app:has(.bf-info) #pane-questions .pane-heading>div{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#app .bf-location{font-size:16px;margin:0}
+#app:has(.bf-info) #pages{padding:3px 10px}
+@media(max-width:800px),(max-width:1000px) and (max-height:500px){
+ body:has(#app .bf-info) .app-header{padding:4px 12px!important;gap:4px!important}
+ body:has(#app .bf-info) .app-header .header-notes{display:none!important}
+ #app:has(.bf-info) .lesson-head{margin:0 auto!important;padding-inline:12px!important}
+ #app:has(.bf-info) .lesson-head .learner{width:auto;flex-wrap:wrap;gap:6px}
+ #app:has(.bf-info) #pane-questions .pane-heading{padding:2px 6px!important}
+ #app:has(.bf-info) #scroll-questions{padding:8px!important}
+ #app:has(.bf-info) .tfng-hints{margin:6px 0;padding:6px 8px}
+}

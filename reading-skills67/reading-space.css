@@ -1,0 +1,26 @@
+/* Existing Reading routes. Keep instructions, identity, draft and permission messages. */
+body[data-reading-space]:has(#app .study-grid):not(:has(.teacher-notice)) #app .lesson-head{
+  padding-block:6px!important;gap:6px;align-items:center
+}
+body[data-reading-space]:has(#app .study-grid) #app .lesson-head h1{
+  font-size:clamp(18px,2vw,23px);line-height:1.25;margin:0
+}
+body[data-reading-space] #app .study-pane .pane-heading{padding:5px 10px;gap:5px}
+@media(max-width:800px),(max-width:1000px) and (max-height:500px){
+  body[data-reading-space]:has(#app .study-grid) .app-header{padding-block:3px!important;gap:4px!important}
+  body[data-reading-space] #app .lesson-head [class$="-kicker"]{display:none}
+  body[data-reading-space] #app .lesson-head .lesson-meta{margin:2px 0;line-height:1.4}
+  body[data-reading-space] #app .lesson-head .learner{flex-wrap:wrap;gap:4px;max-width:100%}
+  body[data-reading-space] #app .study-pane .pane-heading{padding-block:4px!important}
+  body[data-reading-space] #app .study-pane .pane-scroll{padding:10px}
+  body[data-reading-space] #app .study-footer{padding-block:4px!important;gap:4px!important}
+  body[data-reading-space] #app .study-footer .footer-tools{gap:4px;flex-wrap:wrap}
+  body[data-reading-space] #app .study-footer .footer-tools button{padding-inline:6px}
+}
+@media(max-width:680px){
+  body[data-reading-space] #app .materials-intro{margin-block:8px;padding:12px}
+  body[data-reading-space] .materials-intro .materials-intro-steps{margin-top:10px;gap:8px}
+  body[data-reading-space] .materials-intro .materials-intro-step{padding:10px}
+  body[data-reading-space] .materials-intro-step h2{margin-bottom:5px}
+  body[data-reading-space] .materials-intro .materials-intro-reminder{margin:10px 0;padding:7px 10px}
+}
