@@ -833,7 +833,13 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
     const readonly=reviewMode||draft.status==='published';session.disabled=readonly;
     if(!libraryEnabled)editor.append(el('h3',`${statusLabel(draft.status)} · bản ${draft.revision}${dirty?' · chưa lưu':''}`));
     if(conflict){const compare=el('section',undefined,{className:'editor-conflict'});
-      compare.append(el('h4','Đối chiếu bản mới trên máy chủ'),el('p',`Bản máy chủ ${conflict.revision}: ${conflict.definition.title} · buổi ${conflict.sessionNumber}`));
+      const scopeLabel=conflict.scope==='personal'?'Kho cá nhân':conflict.scope==='izone'?'Kho chung':
+        Number.isInteger(conflict.sessionNumber)&&conflict.sessionNumber>0?'Buổi '+conflict.sessionNumber:'';
+      const updated=conflict.updatedAt?new Date(conflict.updatedAt):null;
+      const when=updated&&Number.isFinite(updated.getTime())
+        ?'Cập nhật '+updated.toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',dateStyle:'short',timeStyle:'short'})+' (giờ Việt Nam)':'';
+      const version=['Bản máy chủ '+conflict.revision,scopeLabel,when].filter(Boolean).join(' · ');
+      compare.append(el('h4','Đối chiếu bản mới trên máy chủ'),el('p',version),el('p','Tên trên máy chủ: '+conflict.definition.title));
       const details=el('details');details.append(el('summary','Xem nội dung bản mới'));
       for(const block of conflict.definition.blocks){details.append(el('h4',block.title));for(const item of block.items)details.append(el('p',`${item.position}. ${item.prompt} · ${item.options.map(o=>o.label).join(' / ')}`));}compare.append(details);
       compare.append(button('Dùng bản mới từ máy chủ',()=>{if(window.confirm('Bỏ phần đang soạn để dùng bản máy chủ?'))adopt(conflict);}),
