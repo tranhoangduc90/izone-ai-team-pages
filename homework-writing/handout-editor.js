@@ -14,12 +14,15 @@ export function setupHandoutEditor(root,{person,assignment,save,isCurrent,onChan
  function draw(){
   if(!active()||!data)return;
   const sourceBadge=root.querySelector('.handout-person .badge');
-  if(data.sourceKind==='homework-created-trial')sourceBadge.textContent='Handout thử · Homework';
+  const unavailable=lesson5&&data.outlinePreview&&data.status==='source_unavailable'&&!data.tables.length;
+  if(unavailable)sourceBadge.textContent='Chưa tải được';
+  else if(data.sourceKind==='homework-created-trial')sourceBadge.textContent='Handout thử · Homework';
   else if(data.readMode==='homework-copy')sourceBadge.textContent='Bản sao Homework';
   else if(lesson5&&data.status==='ready')sourceBadge.textContent=data.readMode==='submission-snapshot'?'Dàn ý lúc nộp':'Dàn ý đã chốt';
   else sourceBadge.textContent=data.tables.length?'Nguồn K67 · bản sao':'Chưa có handout';
   if(data.outlinePreview){
-    const markup='<p class="section-note">'+esc(data.message||'')+'</p>'+handoutTablesHtml(data.tables,esc,{lesson5});
+    const markup='<p class="section-note">'+esc(data.message||'')+'</p>'+
+      (unavailable?'<p class="section-note">Bấm “Tải lại handout” để thử lại. Em có thể đóng dàn ý để xem đề.</p>':handoutTablesHtml(data.tables,esc,{lesson5}));
     if(!lesson5||markup!==renderedOutline){
       content().innerHTML=markup;
       renderedOutline=markup;

@@ -171,6 +171,9 @@ test('Lesson 5 link chung mở đúng bài đã xác minh, đạt X2 rồi tự 
   if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
   assert.match(await panel.locator('h2').innerText(),/Dàn ý từ Handout Lesson 5/);
   await panel.getByText('Chưa đọc được dàn ý từ Handout.',{exact:true}).waitFor({timeout:3000});
+  assert.equal(await panel.locator('.handout-person .badge').innerText(),'Chưa tải được');
+  assert.doesNotMatch(await panel.innerText(),/Chưa có handout|Chưa có bảng tổng hợp/);
+  assert.match(await panel.innerText(),/Tải lại handout.+thử lại/);
   hasRetainedOutline=true;
   await page.reload();
   await page.getByRole('button',{name:'Nộp thân bài',exact:true}).waitFor();
