@@ -143,3 +143,20 @@
   pointer-events: none;
 }
 .materials-gloss-tooltip[hidden] { display: none; }
+
+@media (max-width: 740px) {
+  dialog.materials-pre-dialog[open] {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    height: 100%;
+    max-height: 100%;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+  }
+  .materials-pre-dialog .materials-pre-top {padding: 4px 8px; gap: 4px}
+  .materials-pre-dialog .materials-pre-top h2 {font-size: 1rem; margin: 0}
+  .materials-pre-dialog .materials-pre-actions {margin: 0; gap: 6px}
+  .materials-pre-dialog .materials-pre-actions button {width: auto; padding: 6px 10px; min-height: 44px}
+}
