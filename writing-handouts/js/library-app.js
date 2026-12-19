@@ -28,11 +28,13 @@ function selectedClass() {
   return $("class-select").value;
 }
 
-function showNotice(message, error = false) {
+let copyRequest = 0;
+function clearCopyNotice() {
+  ++copyRequest;
   const notice = $("library-notice");
-  notice.textContent = message;
-  notice.classList.toggle("error", error);
-  notice.hidden = !message;
+  notice.hidden = true;
+  notice.textContent = "";
+  $("handout-list").before(notice);
 }
 
 async function copyText(value) {
@@ -107,11 +109,20 @@ function renderHandout(handout) {
       window.open(studentUrl(handout, classQuery, document.baseURI), "_blank", "noopener");
     }),
     actionButton("Sao chép link học viên", "button-primary", async () => {
+      const request = ++copyRequest;
+      const notice = $("library-notice");
+      notice.hidden = false;
+      notice.textContent = "";
+      notice.classList.remove("error");
+      actions.append(notice);
       try {
         await copyText(studentUrl(handout, classCode, document.baseURI));
-        showNotice(`Đã sao chép link “${handout.title}” cho lớp ${classCode}.`);
-      } catch (error) {
-        showNotice(error.message || "Chưa sao chép được link.", true);
+        if (request !== copyRequest || !card.isConnected) return;
+        notice.textContent = `Đã sao chép link cho lớp ${classCode}.`;
+      } catch {
+        if (request !== copyRequest || !card.isConnected) return;
+        notice.classList.add("error");
+        notice.textContent = "Chưa sao chép. Mở handout để lấy link.";
       }
     }, !available),
     actionButton("Xem dashboard", "button-quiet", () => {
@@ -124,6 +135,7 @@ function renderHandout(handout) {
 }
 
 function renderLibrary() {
+  clearCopyNotice();
   const handouts = sortHandoutsByWritingLesson(state.library.handouts);
   $("course-title").textContent = state.library.course.title;
   $("library-summary").textContent = `${handouts.length} handout · xếp theo thứ tự Writing buổi 1 → ${handouts.length}.`;
@@ -146,6 +158,7 @@ function showLibrary() {
 }
 
 function hideLibrary() {
+  clearCopyNotice();
   $("auth-title").textContent = "Đăng nhập để mở thư viện";
   $("library-content").hidden = true;
   $("logout-button").hidden = true;
@@ -241,7 +254,6 @@ async function init() {
       showAuthStatus("Đã đăng xuất. Hãy đăng nhập Google để mở lại thư viện.");
     });
     $("class-select").addEventListener("change", () => {
-      showNotice("");
       renderLibrary();
     });
     const restored = await state.sessionClient.restore();
