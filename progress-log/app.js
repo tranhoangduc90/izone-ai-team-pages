@@ -1710,7 +1710,7 @@ function renderCheckpoint() {
     elements.questionList.classList.remove('referenceRegion','student-review-compact');
     worksheetQuestionViews.renderThuyLearner({state,elements,blocks:allBlocks(),buildQuestions:buildCheckpointQuestions,
       canSubmit:!state.dashboardDenied&&!state.thuyReadOnly&&windowCanSubmit(observedWindow,performance.now()),releaseFor,onSubmit:index=>{if(!state.dashboardDenied)void submitThuyPart(index);},
-      onRetry:()=>void completeThuyForm(),onRefresh:renderCheckpoint});
+      onJourney:()=>void openIntegratedJourney('formView'),onRetry:()=>void completeThuyForm(),onRefresh:renderCheckpoint});
     const comments=document.createElement('div');comments.id='thuyComments';const comment=commentPanel(state.thuyComments?.find(n=>n.sessionNumber===state.assignment.sessionNumber));if(comment)comments.append(comment);elements.questionList.append(comments);
     refreshConditionalQuestions();renderSubmissionWindow();
     window.requestAnimationFrame(()=>{for(const control of elements.questionList.querySelectorAll('.sentence-blank'))resizeSentenceBlank(control);});return;
@@ -1810,15 +1810,27 @@ async function refreshBlockReleases({background=false,source='navigation',trace}
 async function submitThuyPart(index){
   if(state.submitting||state.statusDenied||state.dashboardDenied||!state.attempt||state.submissionPayload)return;
   if (focusInvalidScore(allBlocks()[index])) return;
+  const attempt=state.attempt,block=allBlocks()[index];
+  let received=false;
   state.checkpointIndex=index;state.submitting=true;renderCheckpoint();
   try{
     await refreshBlockReleases();
     if(state.statusDenied||state.dashboardDenied)throw Error('Cần xác minh lại quyền xem phiếu.');
     await submitCurrentCheckpoint();
+    received=true;
     setNotice(participationNotice());
     if(allBlocks().every(b=>state.checkpointSubmissions.has(b.blockId)))await completeThuyForm();
   }catch(error){setNotice(error.message+' '+participationNotice(),'error');}
-  finally{state.submitting=false;renderCheckpoint();}
+  finally{
+    if(state.attempt===attempt){
+      state.submitting=false;renderCheckpoint();
+      if(received&&!elements.formView.hidden){
+        const part=[...elements.questionList.querySelectorAll('[data-part]')].find(el=>el.dataset.part===String(block.blockId));
+        const receipt=elements.questionList.querySelector('.thuy-inline-error')||part?.querySelector('.thuy-readonly');
+        receipt?.scrollIntoView({block:'center',behavior:'instant'});
+      }
+    }
+  }
 }
 async function completeThuyForm(){
   if(state.submissionPayload||!allBlocks().every(b=>state.checkpointSubmissions.has(b.blockId)))return;
@@ -2003,10 +2015,12 @@ function renderIntegratedJourney(journey) {
   if(elements.journeyAssignedCount) {
     const sheets=distinctWorksheets(journey.sessions||[]);
     elements.journeyAssignedCount.textContent=sheets.filter(s=>s.assignmentId).length;
-    elements.journeyPlanCount.textContent='Trong kế hoạch '+journey.summary.totalSessions+' buổi';
+    const total=Number(journey.summary.totalSessions);
+    const hasTotal=Number.isSafeInteger(total)&&total>0;
+    elements.journeyPlanCount.textContent=hasTotal?'Trong kế hoạch '+total+' buổi':'Lịch học của em';
     elements.journeyCorrectCount.textContent=sheets.reduce((n,s)=>n+(s.quizSummary?.correct||0),0);
     elements.journeyIncorrectCount.textContent=sheets.reduce((n,s)=>n+(s.quizSummary?.incorrect||0),0);
-    elements.journeyListTitle.textContent=THUY_UI?'Các buổi học':journey.summary.totalSessions+' buổi học, từng bước rõ ràng';
+    elements.journeyListTitle.textContent=THUY_UI?'Các buổi học':!hasTotal?'Lịch học của em':total+' buổi học, từng bước rõ ràng';
   }
   const owner=journey.class.classId+':'+journey.student.studentRef,keep=new Set();
   if(integratedSessionOwner!==owner){elements.journeySessions.replaceChildren();integratedSessionCards.clear();integratedSessionOwner=owner;}

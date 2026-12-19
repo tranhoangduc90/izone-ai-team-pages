@@ -1,7 +1,7 @@
 import runtime from './runtime-config.js?living=20261214-1&v=20261111-student-entry-r2&q51=1';
 import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?young=13&living=20261214-1&v=20261212-traffic-entry-title&q51=3&googlebudget=1&q51Results=1&q51Worksheet=20261210&picker=20261217c';
 import {setupRichReview} from './rich-review.js';
-import {mountIntegratedReview,equalReview} from './integrated-review.js?v=20261211-q51-review-parity';
+import {mountIntegratedReview,equalReview,locateRevision} from './integrated-review.js?space=5&v=20261211-q51-review-parity';
 import {basicSubmissionError} from './submission-check.js';
 import {vietnameseWritingError} from './submission-language.js';
 import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentViewHtml, teacherListHtml, teacherReviewHtml, operatorViewHtml, operatorLibraryHtml, operatorReviewHtml } from './views.js?space=4&young=13&v=20261211-traffic-labels&prior=20261208-feedback-notation&googlebudget=1&q51Review=20261211-parity';
@@ -783,7 +783,24 @@ function renderStudent() {
       result:state.publication.result,storageKey:feedbackKey,
       showStudentKeepBadge:lesson3Experience(a)||practice01Writing(a),guideStudent:lesson3Experience(a)||practiceFeedback,practiceFeedback,revisionTarget:model.kind==='revision'&&!locked()?$('#essay'):null
     });
-    else setupFeedbackCards($('#approved-feedback'), { storageKey: feedbackKey });
+    else {
+      const review=$('#approved-feedback');
+      setupFeedbackCards(review, { storageKey: feedbackKey });
+      if(model.kind==='revision'&&!locked()){
+        const jump=()=>{
+          const source=review.querySelector('[data-feedback-card]:not([hidden]) .original [lang=en]');
+          locateRevision($('#essay'),source?.offsetWidth?source.textContent.trim():'');
+        };
+        review.querySelector('.mobile-jump[href="#essay"]')?.addEventListener('click',event=>{
+          event.preventDefault();jump();
+        });
+        for(const source of review.querySelectorAll('[data-feedback-card] .original [lang=en]')){
+          const button=document.createElement('button');
+          button.type='button';button.className='quiet';button.textContent='Tìm câu này trong bản sửa';
+          button.addEventListener('click',jump);source.after(button);
+        }
+      }
+    }
     $('.study-context').tabIndex = 0;
     $('.editor-card').tabIndex = 0;
     $('.editor-card').setAttribute('aria-label', 'Đề bài và bài làm của em');

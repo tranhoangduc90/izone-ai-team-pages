@@ -72,10 +72,11 @@ export function mountIntegratedReview(root,{result,editable=false,storageKey,sho
     group.append(button);panel.append(group);
   }
   function goToRevision(){
-    revisionTarget.focus({preventScroll:true});
-    document.getElementById('revision-guide')?.scrollIntoView({block:'start'});
+    const card=cardList()[index];
+    const original=!sentences.hidden&&sources.get(card?.sourceId)?.original_text?.trim();
+    locateRevision(revisionTarget,original);
   }
-  if(revisionTarget)root.querySelector('[data-go-to-revision]')?.addEventListener('click',event=>{
+  if(revisionTarget)root.querySelector('[data-go-to-revision], .mobile-jump[href="#essay"]')?.addEventListener('click',event=>{
     event.preventDefault();
     goToRevision();
   });
@@ -124,6 +125,12 @@ export function mountIntegratedReview(root,{result,editable=false,storageKey,sho
       (teacherActions?'<header class="integrated-action-row" data-review-action-row><h4>Giải thích</h4></header>':'<h4>'+(editable?'Giải thích':'Nhận xét')+'</h4>')+
       '<div class="integrated-editor-shell"><div data-rich-explanation></div></div></section>'+
       (editable?'':pager);
+    if(revisionTarget&&!editable){
+      const jump=document.createElement('button');
+      jump.type='button';jump.className='quiet';jump.textContent='Tìm câu này trong bản sửa';
+      jump.addEventListener('click',goToRevision);
+      sentences.querySelector('[data-rich-source]').after(jump);
+    }
     placeActions();
     const update=(field,editor)=>{
       if(!overlay.cards)overlay.cards=structuredClone(defaults);
@@ -215,4 +222,31 @@ export function mountIntegratedReview(root,{result,editable=false,storageKey,sho
     },
     destroy
   };
+}
+
+
+export function locateRevision(revisionTarget,original){
+    document.querySelector('[data-revision-location]')?.remove();
+    const fields=[...document.querySelectorAll('textarea.writing-area')].filter(field=>!field.readOnly&&!field.disabled);
+    if(!fields.length)fields.push(revisionTarget);
+    const matches=original?fields.filter(field=>field.value.includes(original)):[];
+    const field=matches[0];
+    if(matches.length===1&&field.value.indexOf(original)===field.value.lastIndexOf(original)){
+      const at=field.value.indexOf(original);
+      field.focus({preventScroll:true});
+      // A caret instead of a selection avoids replacing an entire sentence on the next keystroke.
+      field.setSelectionRange(at,at);
+      field.scrollIntoView({block:'center',behavior:'instant'});
+      return;
+    }
+    revisionTarget.focus({preventScroll:true});
+    revisionTarget.scrollIntoView({block:'center',behavior:'instant'});
+    if(original){
+      let note=document.querySelector('[data-revision-location]');
+      if(!note){
+        note=document.createElement('p');note.dataset.revisionLocation='';
+        note.setAttribute('role','status');revisionTarget.before(note);
+      }
+      note.textContent=matches.length?'Câu này xuất hiện nhiều lần. Em hãy đối chiếu với bài gốc.':'Câu này đã thay đổi. Em hãy đối chiếu với bài gốc.';
+    }
 }

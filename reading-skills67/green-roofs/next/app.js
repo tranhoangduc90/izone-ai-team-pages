@@ -907,7 +907,11 @@
     const letter = control.dataset.option;
     if (openGroup !== id || !state.compression(draft().notes[id]).second || (control.checked && selected.length >= 2)) {
       control.checked = false;
-      find('#selection-status').textContent = 'Đã chọn 2/2. Bỏ một phương án trước khi chọn phương án khác.';
+      const note = find('#selection-status');
+      note.textContent = selected.length >= 2
+        ? 'Đã chọn 2/2. Bỏ một phương án trước khi chọn phương án khác.'
+        : 'Hoàn thành hai ô nén trước khi chọn.';
+      note.scrollIntoView({block:'nearest',behavior:'instant'});
       return;
     }
     draft().picks[id] = control.checked ? [...selected, letter] : selected.filter(value => value !== letter);
