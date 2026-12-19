@@ -616,9 +616,24 @@
     return { picked, correct, matches, outcome };
   }
 
+  document.addEventListener('click',event=>{
+    const details=event.target.closest?.('[data-return-to-answer]')?.closest('[data-review-source]');
+    if(!details)return;
+    details.open=false;
+    const summary=details.querySelector('summary');
+    summary.focus({preventScroll:true});
+    summary.scrollIntoView({block:'center',behavior:'instant'});
+  });
   function choiceFeedback(attempt, group, editable) {
     const id = group.paragraph;
     const { picked, correct, matches, outcome } = choiceResult(attempt, group);
+    // Only reuse the passage already shown to this learner, beside released answers.
+    const passage=!attempt.partial&&correct.length===2&&lesson.paragraphs.find(entry=>entry.id===id);
+    const source=passage?.text ? `<details class="submitted-annotations" data-review-source>
+      <summary>Đối chiếu đoạn ${escape(id)} trong bài đọc</summary>
+      <p lang="en">${escape(passage.text)}</p>
+      <button type="button" class="quiet" data-return-to-answer>Về phần giải thích</button>
+    </details>` : '';
     const outcomeLabel = { incorrect: 'Sai', partial: 'Đúng một phần', correct: 'Đúng', blank: 'Bỏ trống' }[outcome];
     const letters = choices => choices.map(letter => `<span class="feedback-letter" data-match="${correct.includes(letter)}">${escape(letter)}</span>`).join('');
     const explanationFor = option => {
@@ -644,6 +659,7 @@
           <div><dt>Đáp án đã chọn</dt><dd>${letters(picked) || '<span class="muted">Bỏ trống</span>'}</dd></div>
           <div><dt>Đáp án đúng</dt><dd>${letters(correct)}</dd></div>
         </dl>
+        ${source}
         <div class="feedback-explanation"><h4>Đáp án chi tiết</h4><ul class="feedback-reasons">${explanations}</ul></div>
         ${choices}`,
     };
