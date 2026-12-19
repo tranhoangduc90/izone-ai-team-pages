@@ -53,12 +53,17 @@ function aliases(identity) {
 }
 
 async function setup(options = {}) {
-  const context = await browser.newContext({ viewport: { width: options.mobile ? 390 : 1280, height: 900 } });
+  const context = await browser.newContext({ viewport: { width: options.width || (options.mobile ? 390 : 1280), height: options.width ? (options.width === 360 ? 740 : 768) : 900 } });
   const requests = [], errors = [], unexpected = [], blocked = [];
   context.on('page', page => {
     page.setDefaultTimeout(7000);
     page.on('pageerror', error => errors.push(error.message));
     page.on('dialog', dialog => dialog.type() === 'beforeunload' ? dialog.accept() : dialog.dismiss());
+  });
+  // Speed up only the first 30-second network retry for this fixture.
+  if (options.switchFailure) await context.addInitScript(() => {
+    const later = window.setTimeout;
+    window.setTimeout = (fn, delay, ...args) => later(fn, delay === 30000 ? 2400 : delay, ...args);
   });
   if (options.identity) await context.addInitScript(({ key, identity, origin }) => {
     // Không gieo localStorage trong about:blank hoặc frame ngoài origin của bản thử.
@@ -119,6 +124,17 @@ async function setup(options = {}) {
         ...(body.documentId ? { documentId: body.documentId } : {}), intakeMode: 'independent' }
         : { documentId: body.documentId || 'fixture-doc-' + body.studentRef, intakeMode: 'legacy' }),
     } });
+    if (endpoint === '/open' && options.switchFailure) {
+      if (body.studentRef === refB) {
+        if (!options.reconnected) return send({ ok: false, error: 'UNAVAILABLE' }, 503);
+        return send({ status: 'draft', links: [{ part: firstPart, share_url: 'https://chatgpt.com/share/' + refB,
+          check_status: 'accepted', question_count: 30 }], practiceLinks: [] });
+      }
+      assert.equal(body.studentRef, refA);
+      return send({ status: 'submitted', receipt: { id: 'receipt-A' }, links: lessonParts.map(([part]) => ({
+        part, share_url: 'https://chatgpt.com/share/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', check_status: 'accepted', question_count: 30
+      })), practiceLinks: [] });
+    }
     if (endpoint === '/open') return send({ status: 'draft', links: options.serverLink ? [{ part: firstPart,
       share_url: 'https://chatgpt.com/share/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', check_status: 'accepted', question_count: 30 }] : [], practiceLinks: [] });
     if (endpoint === '/doctor/list') return send({ needed: [], allNeeded: [], practiced: [], sharedCatalog: [], neededCount: 0, personalCount: 0 });
@@ -157,6 +173,28 @@ async function scenario(name, options, run) {
   } finally { await fixture.context.close(); }
 }
 try {
+  for (const width of [360, 1366]) await scenario(
+    `Đổi người ở ${width}px khi tiến trình mới chưa tải được không giữ kết quả cũ`,
+    { identity: a, independent: true, switchFailure: true, width }, async f => {
+      const { page } = f;
+      await page.locator('#completion-card').waitFor({ state: 'visible' });
+      await page.locator('#change-student').click();
+      await choose(page, 'IC2305', refB);
+      await page.waitForFunction(() => document.querySelector('#draft-status').textContent.includes('chưa tải được tiến trình'));
+      await page.screenshot({ path: path.join(out, 'switch-failure-' + width + '.png') });
+      assert.equal(await page.locator('#active-student').innerText(), 'Học viên thử B');
+      assert.equal(await page.locator('#completion-card').isVisible(), false);
+      assert.equal(await page.locator('#progress-bar').getAttribute('aria-valuenow'), null);
+      assert.doesNotMatch(await page.locator('#homework-content').innerText(), /Đạt yêu cầu|Nộp bài thành công|Đã xác nhận [1-9]/);
+      assert.equal(await page.locator(`#${firstPart}-link`).inputValue(), '');
+      assert.ok(!await page.locator(`#${firstPart}-link`).isDisabled());
+      f.options.reconnected = true;
+      await page.waitForFunction(() => document.querySelector('#progress-count').innerText.includes('1/'));
+      assert.equal(await page.locator(`#${firstPart}-link`).inputValue(), 'https://chatgpt.com/share/' + refB);
+      assert.doesNotMatch(await page.locator('#draft-status').innerText(), /chưa tải được tiến trình/);
+      assert.equal(await page.locator('#completion-card').isVisible(), false);
+      await page.screenshot({ path: path.join(out, 'switch-recovered-' + width + '.png') });
+    });
   for (const savedDocSelection of ['', refA]) for (const identity of [null, a]) await scenario(
     `Docs chưa khớp luôn chờ chọn tên (nháp: ${Boolean(savedDocSelection)}, thiết bị: ${Boolean(identity)})`,
     { identity, savedDocSelection, unmatched: true, independent: true, query: '?documentId=fixture-unmatched-doc&class=IC2304' }, async f => {

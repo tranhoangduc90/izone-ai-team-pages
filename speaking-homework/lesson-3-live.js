@@ -153,6 +153,8 @@ function renderLinks() {
 
 function applySnapshot(data,{preserveDocs=false}={}) {
   speakingJournal.observe({open:data});
+  if (state.progressWarning && $('draft-status').textContent === state.progressWarning) $('draft-status').textContent = '';
+  state.progressWarning = '';
   state.links = new Map((data.links || []).map(link => [link.part, link]));
   state.submitted = state.submitted || (data.status === 'submitted' && Boolean(data.receipt?.id));
   if(!preserveDocs&&poller.acceptDocs(data.docsProgress||null,data.documentId||data.assignment?.documentId||documentId||null)){
@@ -256,7 +258,7 @@ const poller = createPendingPoller({
   onDocs:value=>{speakingJournal.observe({unitId:value.unitId,docs:value.docsProgress});state.docsProgress=value.docsProgress;renderDocsProgress(state.docsProgress);},
   hasSession: () => Boolean(state.accessToken),
   isPending: () => docsProgressPending(state.docsProgress)||[...state.links.values()].some(link => link.check_status === 'pending' || ['pending', 'queued', 'running', 'processing'].includes(link.analysis_status)),
-  onError: error => { speakingJournal.observe({unitId:workUnitId,error});$('draft-status').textContent = 'Tạm mất kết nối; các link đã gửi vẫn được giữ. Trang sẽ tự thử lại.'; },
+  onError: error => { speakingJournal.observe({unitId:workUnitId,error});$('draft-status').textContent = state.progressWarning = 'Tạm mất kết nối; các link đã gửi vẫn được giữ. Trang sẽ tự thử lại.'; },
 });
 
 // Nhận lớp/tên đã xác nhận và phiên máy chủ; giữ đích Docs trong suốt lượt làm.
@@ -281,7 +283,7 @@ const identityController = createSpeakingIdentity({
     if(documentId) $('return-homework').href = `https://docs.google.com/document/d/${encodeURIComponent(documentId)}/edit?tab=${encodeURIComponent(context.tabId || 't.0')}`;
     try { await refresh(); }
     catch (error) {
-      $('draft-status').textContent = `Đã mở phiên, nhưng chưa tải được tiến trình: ${error.message} Trang sẽ tự thử lại.`;
+      $('draft-status').textContent = state.progressWarning = `Đã mở phiên, nhưng chưa tải được tiến trình: ${error.message} Trang sẽ tự thử lại.`;
       poller.retry();
     }
     focusSpeakingStart(state.submitted);
@@ -293,13 +295,21 @@ const identityController = createSpeakingIdentity({
     autoSubmit.reset();
     state.studentRef = ''; state.accessToken = ''; state.links.clear(); state.submitted = false;state.docsProgress=null;renderDocsProgress(null);
     state.localFeedback.clear();
-    draftFields.clear();
     $('completion-card').hidden = true;
     for (const part of parts) { $(`${part.key}-link`).value = ''; $(`${part.key}-result`).hidden = true; setStatus(part.key, 'Chưa kiểm tra'); }
     state.pending.clear(); state.finishing = false;
     if ('extraPending' in state) state.extraPending = false;
     documentId = ''; classCode = '';
     $('draft-status').textContent = '';
+    // A new learner may open while the first progress read is unavailable.
+    state.submitPhase = ''; state.submitError = ''; state.doctorAnalysis = null;
+    $('return-homework').removeAttribute('href');
+    renderLinks();
+    // Rendering the empty state also marks inputs as hydrated. Let the new owner's first read fill them.
+    draftFields.clear();
+    state.progressWarning = '';
+    $('progress-count').textContent = 'Đang tải tiến trình…';
+    $('progress-bar').removeAttribute('aria-valuenow');
   },
 });
 window.addEventListener('beforeunload', event => {
