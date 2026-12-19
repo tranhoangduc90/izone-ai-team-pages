@@ -1,9 +1,10 @@
 export const lesson7Experience = assignment => assignment?.experience==='lesson7-information-writing-v1';
 export const lesson9Experience = assignment => assignment?.experience==='lesson9-fashion-writing-v1';
-export const trafficExperience = assignment => assignment?.experience==='lesson11-traffic-writing-v1';
+export const youngExperience = a => a?.experience==='lesson13-young-leaders-writing-v1';
+export const trafficExperience = assignment => youngExperience(assignment)|| assignment?.experience==='lesson11-traffic-writing-v1';
 export const guidedWritingExperience = assignment => assignment?.experience==='lesson5-consumerism-body-v1'||lesson7Experience(assignment)||lesson9Experience(assignment)||trafficExperience(assignment);
 
-export const guidedWritingLessonNumber = assignment => trafficExperience(assignment) ? 11 : lesson9Experience(assignment) ? 9 : lesson7Experience(assignment) ? 7 : 5;
+export const guidedWritingLessonNumber = assignment => youngExperience(assignment) ? 13 : trafficExperience(assignment) ? 11 : lesson9Experience(assignment) ? 9 : lesson7Experience(assignment) ? 7 : 5;
 
 export const wordCount=text=>text.trim()?text.trim().split(/\s+/u).length:0;
 

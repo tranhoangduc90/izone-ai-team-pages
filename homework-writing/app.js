@@ -1,10 +1,10 @@
 import runtime from './runtime-config.js?living=20261214-1&v=20261111-student-entry-r2&q51=1';
-import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?living=20261214-1&v=20261212-traffic-entry-title&q51=3&googlebudget=1&q51Results=1&q51Worksheet=20261210&picker=20261217c';
+import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?young=13&living=20261214-1&v=20261212-traffic-entry-title&q51=3&googlebudget=1&q51Results=1&q51Worksheet=20261210&picker=20261217c';
 import {setupRichReview} from './rich-review.js';
 import {mountIntegratedReview,equalReview} from './integrated-review.js?v=20261211-q51-review-parity';
 import {basicSubmissionError} from './submission-check.js';
 import {vietnameseWritingError} from './submission-language.js';
-import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentViewHtml, teacherListHtml, teacherReviewHtml, operatorViewHtml, operatorLibraryHtml, operatorReviewHtml } from './views.js?v=20261211-traffic-labels&prior=20261208-feedback-notation&googlebudget=1&q51Review=20261211-parity';
+import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentViewHtml, teacherListHtml, teacherReviewHtml, operatorViewHtml, operatorLibraryHtml, operatorReviewHtml } from './views.js?young=13&v=20261211-traffic-labels&prior=20261208-feedback-notation&googlebudget=1&q51Review=20261211-parity';
 import { setupLoginForm } from './login-form.js';
 import { draftKey, loadBackup, saveBackup, flushBackups, listBackups } from './drafts.js';
 import { setupFeedbackCards } from './feedback-cards.js?v=20261208-feedback-notation';
@@ -29,15 +29,17 @@ import {highlightHtml} from './text-highlights.js';
 const $ = selector => document.querySelector(selector);
 const personalAssignment=new URLSearchParams(location.search).get('assignment');
 const initialPageTitle = document.title;
+import {mountCheck} from './young-check.js?v=1';
+const youngTitle='Lãnh đạo trẻ hay lớn tuổi? · Homework Writing Lesson 13 · IZONE';
 const trafficPageTitle = 'Giảm ùn tắc giao thông · Homework Writing Lesson 11 · IZONE';
 const q51AssignmentPattern=/^hw-classroom-writing-practice0[12]-[0-9]+-[0-9]+$/;
 const livingId=id=>/^hw-classroom-writing-practice02-[1-9][0-9]*-[1-9][0-9]*$/.test(id??'');
 if(runtime.q51TermOrigin&&q51AssignmentPattern.test(personalAssignment??''))
   document.title=livingId(personalAssignment)?'Writing thực chiến 02 · Living Alone · IZONE':'Writing thực chiến 01 · IZONE';
-else if(/^hw-classroom-writing-lesson11-[0-9]+-[0-9]+$/.test(personalAssignment??''))
-  document.title=trafficPageTitle;
+else if(/^hw-classroom-writing-lesson(?:11|13)-[0-9]+-[0-9]+$/.test(personalAssignment??''))
+  document.title=personalAssignment?.includes('lesson13-')?youngTitle:trafficPageTitle;
 
-import {guidedWritingExperience,trafficExperience,splitWritingParts,splitFashionParts,splitTrafficParts,joinWritingParts,wordCount} from './guided-writing.js?v=20261211-traffic-labels';
+import {guidedWritingExperience,trafficExperience,splitWritingParts,splitFashionParts,splitTrafficParts,joinWritingParts,wordCount} from './guided-writing.js?young=13&v=20261211-traffic-labels';
 const lesson3Experience = assignment => assignment?.experience==='fast-food-introduction-v1'||guidedWritingExperience(assignment);
 const practice01Writing = assignment => ['writing-practice-q51','writing-practice-q25'].includes(assignment?.experience);
 const integratedTeacherExperience = assignment => lesson3Experience(assignment)||practice01Writing(assignment);
@@ -435,7 +437,8 @@ function openTrafficPreparation(id, documentId, gen) {
   const ref = access.verifiedDocsOwner();
   if (!ref || !documentId) throw Error('Em hãy mở bài từ Docs cá nhân.');
   const frame = document.createElement('iframe');
-  frame.title = 'Chuẩn bị bài Writing · Giảm ùn tắc giao thông';
+  const young=id.includes('lesson13-');
+  frame.title = young?youngTitle:'Chuẩn bị bài Writing · Giảm ùn tắc giao thông';
   frame.className = 'traffic-handout-frame';
   const apiBase = frontend.apiBase + '/student/assignments/' + encodeURIComponent(id) + '/handout-editor';
   const writingUrl = new URL('.',location.href);
@@ -459,7 +462,7 @@ function openTrafficPreparation(id, documentId, gen) {
       if (isCurrent() && url===writingUrl.href) void openStudent(id,{fromDocs:true}).catch(showPageError);
     },
   });
-  const frameUrl=new URL('../writing-handouts/lesson11/',import.meta.url);
+  const frameUrl=new URL(young?'../writing-handouts/lesson13/':'../writing-handouts/lesson11/',import.meta.url);
   frameUrl.searchParams.set('embedded','traffic');
   frame.addEventListener('load',()=>{
     const body=frame.contentDocument?.body;
@@ -667,8 +670,8 @@ async function refreshQ51RoundOneStatus(){
 
 function renderStudent() {
   const { state, text } = model, a = state.assignment;
-  if(trafficExperience(a))document.title=trafficPageTitle;
-  else if(document.title===trafficPageTitle)document.title=initialPageTitle;
+  if(trafficExperience(a))document.title=a.id.includes('lesson13-')?youngTitle:trafficPageTitle;
+  else if(document.title===trafficPageTitle||document.title===youngTitle)document.title=initialPageTitle;
   const practiceFeedback=practice01Writing(a)&&!!state.publication;
   $('#app').innerHTML = studentViewHtml({ me, model, assignments, isLocked: locked(), feedback: state.publication ? resultHtml(state.publication.result, true, practiceFeedback) : '', compactStatus: lesson3Experience(a)||practiceFeedback, practiceFeedback, delivery: state.submission && !practice01Writing(a) && !lesson3Experience(a) && !runtime.richReviewDemo ? deliveryHtml(state.deliveries) : '' });
   if(practice01Writing(a)){
@@ -788,7 +791,9 @@ function renderStudent() {
   $('#refresh').onclick = () => openStudent(model.id, { resultSubmissionId: model.resultSubmissionId }).catch(showPageError);
   if ($('#student-home')) $('#student-home').onclick = () => studentWorkspace().catch(editorError);
   if (!locked()) {
-    const edit = () => { const current = model;const body2=$('#essay-body2');const conclusion=$('#essay-conclusion');const body1=$('#essay-body1');current.text=body1?joinWritingParts($('#essay').value,body1.value,body2.value,conclusion.value):body2?joinWritingParts($('#essay').value,body2.value,...(conclusion?[conclusion.value]:[])):$('#essay').value;body1?.removeAttribute('aria-invalid');conclusion?.removeAttribute('aria-invalid');studentAlignment?.draw(null);$('#essay').removeAttribute('aria-invalid');body2?.removeAttribute('aria-invalid'); if($('#editor-error').dataset.errorCode==='SUBMISSION_INVALID')$('#editor-error').replaceChildren(); updateWordCounts(current.text); persist().then(() => { if (model === current && !current.backupError) setSaveStatus('Đã lưu trên thiết bị này · chờ đồng bộ'); }); clearTimeout(saveTimer); saveTimer = setTimeout(() => saveDraft().catch(editorError), 1500); };
+    const activeModel=model;
+    mountCheck(model,{api,saveDraft,current:()=>model===activeModel,busy:()=>working});
+    const edit = () => { const current = model;const body2=$('#essay-body2');const conclusion=$('#essay-conclusion');const body1=$('#essay-body1');current.text=body1?joinWritingParts($('#essay').value,body1.value,body2.value,conclusion.value):body2?joinWritingParts($('#essay').value,body2.value,...(conclusion?[conclusion.value]:[])):$('#essay').value;body1?.removeAttribute('aria-invalid');conclusion?.removeAttribute('aria-invalid');studentAlignment?.draw(null);$('#essay').removeAttribute('aria-invalid');body2?.removeAttribute('aria-invalid'); if($('#editor-error').dataset.errorCode==='SUBMISSION_INVALID')$('#editor-error').replaceChildren(); updateWordCounts(current.text); current.checkChanged?.();persist().then(() => { if (model === current && !current.backupError) setSaveStatus('Đã lưu trên thiết bị này · chờ đồng bộ'); }); clearTimeout(saveTimer); saveTimer = setTimeout(() => saveDraft().catch(editorError), 1500); };
     for(const field of document.querySelectorAll('#essay,#essay-body1,#essay-body2,#essay-conclusion'))field.oninput=edit;
     $('#save').onclick = () => saveDraft().catch(editorError);
     $('#submit').onclick = () => submitDraft().catch(editorError);
@@ -803,7 +808,7 @@ function renderStudent() {
     $('.editor-card').append(panel);
     panel.querySelectorAll('[data-restore-backup]').forEach(b => b.onclick = async () => {
       model.history.push({ text: model.text, at: Date.now() }); model.text = backups[Number(b.dataset.restoreBackup)].text;
-      setEssayText(model.text); await persist(); setSaveStatus('Đã khôi phục bản dự phòng · chưa lưu lên hệ thống');
+      setEssayText(model.text);model.checkChanged?.(); await persist(); setSaveStatus('Đã khôi phục bản dự phòng · chưa lưu lên hệ thống');
     });
   }
 }
@@ -877,7 +882,7 @@ async function saveDraft() {
     try {
       const r = await api('/student/assignments/' + encodeURIComponent(m.id) + '/draft', payload, 'PUT');
       if (gen !== generation) return;
-      m.baseRevision = r.revision; m.lastSavedText = payload.text; m.pendingSave = null; await persist();
+      m.baseRevision = r.revision; m.lastSavedText = payload.text; m.pendingSave = null;m.checkSaved?.(); await persist();
       setSaveStatus(m.text === payload.text ? 'Đã lưu nháp trên hệ thống · bản ' + r.revision : 'Đã lưu bản trước · đang giữ thay đổi mới trên thiết bị');
     } catch (e) {
       if (gen !== generation) return;
@@ -905,11 +910,11 @@ async function submitDraft() {
     await handoutEditor?.flush();await saveDraft(); if (gen !== generation || !model) return; const m = model;
     phase = 'prepare';
     const conclusion=$('#essay-conclusion');
-    const missing=conclusion&&[$('#essay'),$('#essay-body2'),conclusion].find(field=>!field.value.trim());
+    const missing=conclusion&&[$('#essay'),$('#essay-body1'),$('#essay-body2'),conclusion].filter(Boolean).find(field=>!field.value.trim());
     if(missing){
       missing.setAttribute('aria-invalid','true');
       missing.focus();
-      throw Error('Em hãy điền đủ Mở bài, Thân bài 1 và Kết bài.');
+      throw Error($('#essay-body1')?'Em hãy viết đủ bốn đoạn.':'Em hãy điền đủ Mở bài, Thân bài 1 và Kết bài.');
     }
     const directError=vietnameseWritingError(m.text)||basicSubmissionError(m.text);
     if(directError)throw Object.assign(Error('Bài chưa được nhận.'),{code:'SUBMISSION_INVALID',details:{errors:[directError]}});
@@ -943,8 +948,8 @@ async function submitDraft() {
     if (!compact) notice(m.kind === 'revision' ? 'Đã nhận bản sửa của em.' : 'Đã nhận bài hợp lệ và xếp hàng chấm.');
     await openStudent(m.id);
   } catch (e) {
-    if(['PRACTICE_OUTLINE_STALE','SUBMISSION_INVALID','HANDOUT_CHECK_REQUIRED','HANDOUT_CHECK_STALE','LESSON3_OUTLINE_NOT_CONFIRMED','LESSON5_OUTLINE_NOT_CONFIRMED','LESSON7_OUTLINE_NOT_CONFIRMED','LESSON9_OUTLINE_NOT_CONFIRMED','LESSON11_OUTLINE_NOT_CONFIRMED'].includes(e.code)&&gen===generation&&model){model.pendingSubmit=null;await persist();}
-    if((e.code==='LESSON3_OUTLINE_NOT_CONFIRMED'&&onlineAccess?.personal||['LESSON7_OUTLINE_NOT_CONFIRMED','LESSON9_OUTLINE_NOT_CONFIRMED','LESSON11_OUTLINE_NOT_CONFIRMED'].includes(e.code)&&onlineAccess)&&gen===generation&&model){
+    if(['PRACTICE_OUTLINE_STALE','SUBMISSION_INVALID','HANDOUT_CHECK_REQUIRED','HANDOUT_CHECK_STALE','LESSON3_OUTLINE_NOT_CONFIRMED','LESSON5_OUTLINE_NOT_CONFIRMED','LESSON7_OUTLINE_NOT_CONFIRMED','LESSON9_OUTLINE_NOT_CONFIRMED','LESSON13_OUTLINE_NOT_CONFIRMED','LESSON11_OUTLINE_NOT_CONFIRMED'].includes(e.code)&&gen===generation&&model){model.pendingSubmit=null;await persist();}
+    if((e.code==='LESSON3_OUTLINE_NOT_CONFIRMED'&&onlineAccess?.personal||['LESSON7_OUTLINE_NOT_CONFIRMED','LESSON9_OUTLINE_NOT_CONFIRMED','LESSON13_OUTLINE_NOT_CONFIRMED','LESSON11_OUTLINE_NOT_CONFIRMED'].includes(e.code)&&onlineAccess)&&gen===generation&&model){
       await persist();
       const documentId=new URLSearchParams(location.search).get('documentId');
       if(trafficExperience(model.state.assignment))return openTrafficPreparation(model.id,documentId,++generation);
@@ -954,7 +959,7 @@ async function submitDraft() {
     if (e.network && phase === 'save') e.message = 'Bài chưa được gửi. Chưa xác nhận lưu nháp. Em giữ nguyên nội dung, thử lưu lại rồi mới nộp.';
     if (e.network && phase === 'submit') e.message = 'Chưa xác nhận được kết quả nộp. Em giữ nguyên nội dung và dùng Cập nhật trạng thái để kiểm tra.';
     throw e;
-  } finally { working = false; if (document.contains(button)) button.disabled = false; }
+  } finally { working = false; if (document.contains(button)){button.disabled = false;model?.checkRefresh?.();} }
 }
 
 async function docsView() {
@@ -1010,8 +1015,8 @@ async function openReview(id,{editPublished=false}={}) {
     delay=>notice('Đang chờ lượt mở bài. Hệ thống sẽ thử lại sau '+Math.ceil(delay/1000)+' giây.'));
   if (gen !== generation) return;
   setWriting67Scope([data.assignment.classId]);
-  if(trafficExperience(data.assignment))document.title=trafficPageTitle;
-  else if(document.title===trafficPageTitle)document.title=initialPageTitle;
+  if(trafficExperience(data.assignment))document.title=data.assignment.id.includes('lesson13-')?youngTitle:trafficPageTitle;
+  else if(document.title===trafficPageTitle||document.title===youngTitle)document.title=initialPageTitle;
   const directReview = integratedTeacherExperience(data.assignment);
   setLesson3Chrome(directReview||!!runtime.richReviewDemo);
   const editing=!!data.review&&(directReview||!data.publication||editPublished);data.editingReview=editing;
