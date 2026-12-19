@@ -25,3 +25,10 @@
  .review-form{padding:20px}.review-toolbar .section-heading{margin-bottom:8px}.review-toolbar h2{font-size:20px}.review-submit{gap:8px}.review-submit .section-note{font-size:14px;margin:4px 0}
 }
 @media(max-width:600px){.handout-keyword-edit{grid-template-columns:1fr}.editor-bottom .actions{width:100%}.editor-bottom .actions button{flex:1}.rich-review-toolbar button{flex:1}}
+/* The sticky submission row must not cover the last line of a draft. */
+@media(max-width:800px){
+  .editor-card:has(.writing-area:focus) .editor-bottom{position:static}
+  .editor-card textarea.writing-area:focus{
+    min-height:8rem!important;height:clamp(8rem,var(--writing-window,65dvh),30rem)!important;scroll-margin-block:12px;
+  }
+}
