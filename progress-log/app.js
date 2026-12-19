@@ -121,15 +121,31 @@ async function applyCommonStudentMemory(){
     }
   }else await startAttempt({selection,pinned:Boolean(own)});
 }
+function explainStudentExit(text){
+  setNotice(text,'error');
+  const button=document.getElementById('progressLogChangeStudent');
+  if(!button)return;
+  let note=document.getElementById('studentExitReason');
+  if(!note){
+    note=document.createElement('span');
+    note.id='studentExitReason';
+    note.setAttribute('role','alert');
+    button.before(note);
+    button.setAttribute('aria-describedby',note.id);
+  }
+  note.textContent=text;
+}
 async function changeProgressStudent(){
+  document.getElementById('studentExitReason')?.remove();
+  document.getElementById('progressLogChangeStudent')?.removeAttribute('aria-describedby');
   if(!courseIdentity)return clearRememberedSelection();
   if(state.startingAttempt||state.submitting){setNotice('Hãy chờ mở hoặc nộp phiếu xong trước khi đổi người.');return;}
   if(state.attempt&&!state.submissionPayload){
-    if(storeLocalDraft()===false)return;
+    if(storeLocalDraft()===false){explainStudentExit('Chưa thoát. Hãy sao chép phần vừa viết vì thiết bị chưa lưu được nháp.');return;}
     await flushDraft();
-    if(state.savedVersion!==state.changeVersion){setNotice('Chưa lưu xong nháp. Phiếu vẫn giữ nguyên người.','error');return;}
+    if(state.savedVersion!==state.changeVersion){explainStudentExit('Chưa thoát vì nháp chưa lưu xong. Kiểm tra mạng rồi bấm Đăng xuất lại.');return;}
   }
-  if((await courseIdentity.forget()).status!=='empty'){setNotice('Chưa bỏ được ghi nhớ. Phiếu và nháp vẫn được giữ.','error');return;}
+  if((await courseIdentity.forget()).status!=='empty'){explainStudentExit('Chưa đăng xuất được. Phiếu và nháp vẫn được giữ.');return;}
   markProgressLogout();clearSaveTimers();state.journeyGeneration=(state.journeyGeneration||0)+1;state.journeyController?.abort();
   state.journeyDetailGeneration=(state.journeyDetailGeneration||0)+1;state.journeyDetailController?.abort();
   state.dashboardGeneration=(state.dashboardGeneration||0)+1;state.dashboardController?.abort();studentDashboard?.clear();state.dashboardKey='';

@@ -12,9 +12,26 @@ export function createDocsBatchImporter({apiRequest,getContext,refreshDraft,onAp
  const current=token=>token===epoch&&getContext()?.contextKey===context?.contextKey;
  const message=(text,error=false)=>{if(status){status.textContent=text;status.className='notice'+(error?' error':'');status.setAttribute('role',error?'alert':'status');}};
  const button=(text,action,disabled=false)=>{const b=el('button',text,{type:'button',className:'button',disabled});b.addEventListener('click',()=>void act(action));return b;};
- async function act(action){if(busy)return;const token=epoch;busy=true;paint();
+ async function act(action){
+  if(busy)return;
+  const trigger=document.activeElement;
+  const initiated=body.contains(trigger)&&trigger.matches('button');
+  const source=trigger.closest('.docs-batch-source')?.dataset.sourceKey;const token=epoch;busy=true;paint();
   try{await action(token);}catch(error){if(current(token))message(error.message||'Chưa hoàn tất thao tác. Nháp cũ được giữ.',true);}
-  finally{if(current(token)){busy=false;paint();}}
+  finally{if(current(token)){
+    busy=false;paint();
+    if(initiated&&dialog.open){
+      const cards=[...body.querySelectorAll('.docs-batch-source')];
+      const failed=cards.find(card=>card.dataset.readError==='true');
+      const target=source?cards.find(card=>card.dataset.sourceKey===source):
+        (plan?body.querySelector('[data-docs-plan]'):failed||cards[0]);
+      if(target){
+        const heading=target.querySelector('h3')||target;
+        heading.tabIndex=-1;heading.focus({preventScroll:true});
+        heading.scrollIntoView({block:'center',behavior:'instant'});
+      }
+    }
+  }}
  }
  function reconcile(value){
   if(session&&value.id===session.id&&value.catalogRevision<session.catalogRevision)return;
@@ -71,6 +88,8 @@ export function createDocsBatchImporter({apiRequest,getContext,refreshDraft,onAp
   const sources=el('div','',{className:'docs-batch-sources'});
   for(const [index,doc]of session.documents.entries()){
    const card=el('section','',{className:'docs-batch-source'}),title=doc.catalog?.source.title||'Tài liệu '+(index+1);card.append(el('h3',title+' · '+caption[doc.status]));
+   card.dataset.sourceKey=doc.documentKey;
+   card.dataset.readError=String(doc.status==='error'||readErrors.has(doc.documentKey));
    const link=el('a','Mở Docs nguồn',{href:'https://docs.google.com/document/d/'+encodeURIComponent(doc.documentId)+'/edit'+(doc.tabId?'?tab='+encodeURIComponent(doc.tabId):''),target:'_blank',rel:'noopener noreferrer'});card.append(link);
    const error=readErrors.get(doc.documentKey)||doc.error?.message;if(error)card.append(el('p',error,{className:'notice error',role:'alert'}));
    card.append(button(doc.status==='ready'?'Đọc lại riêng tài liệu này':'Thử đọc tài liệu này',async token=>{plan=null;await readOne(doc.documentKey,token);},busy||!doc.canRead||Boolean(pendingApply)));
@@ -82,7 +101,12 @@ export function createDocsBatchImporter({apiRequest,getContext,refreshDraft,onAp
      check.dataset.docsUnitId=unit.unitId;check.addEventListener('change',()=>{if(check.checked)selectedUnits.add(unit.unitId);else selectedUnits.delete(unit.unitId);plan=null;
       body.querySelector('[data-docs-plan]')?.replaceChildren();const preview=body.querySelector('[data-docs-preview]');if(preview)preview.disabled=!selectedUnits.size;message('Đã đổi lựa chọn; xem trước lại trước khi thêm.');});
      label.append(check,el('span',unit.label+` · ${unit.questionCount} câu`));card.append(label);}
-   }sources.append(card);
+   }
+   if(card.dataset.readError==='true'){
+     const retry=card.querySelector('button');
+     retry.setAttribute('aria-description','Đọc lại riêng '+title);
+   }
+   sources.append(card);
   }body.append(sources);
   const previewButton=button(pendingApply?'Đọc lại nháp và xem trước lại':'Xem trước các buổi/phần đã chọn',async token=>{
    if(!selectedUnits.size)throw Error('Chọn ít nhất một buổi/phần đã đọc.');

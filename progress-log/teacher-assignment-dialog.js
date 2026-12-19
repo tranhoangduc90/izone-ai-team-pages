@@ -35,29 +35,52 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
       body.append(summary,classNotice,targets,add);
       footer.append(status,receipts,back,submit);dialog.append(head,body,footer);bindDialogDismiss(dialog);
       const rows=[],reads=new Map(),operationId=crypto.randomUUID();let busy=false,opener=null,sourceUnavailable=false,answerBlocked=false;
-      let scheduleTimer;
+      let scheduleTimer, unconfirmed=false;
+      const destination=row=>row.classes.selectedOptions[0].dataset.className+' · Buổi '+row.sessions.value;
+      function pointTo(row){
+        row.message.tabIndex=-1;
+        row.message.focus({preventScroll:true});
+        const line=row.message.parentElement;
+        line.scrollIntoView({block:'center',behavior:'instant'});
+        const low=footer.getBoundingClientRect().top-12;
+        const high=head.getBoundingClientRect().bottom+12;
+        const rect=line.getBoundingClientRect();
+        const delta=rect.bottom>low?rect.bottom-low:Math.min(0,rect.top-high);
+        if(delta)dialog.scrollBy({top:delta,behavior:'instant'});
+      }
+      function showFailures(failed){
+        body.append(receipts);
+        status.textContent='Đã giao '+rows.filter(row=>row.done).length+'/'+rows.length+'. Chưa giao được ';
+        for(const row of failed){
+          const target=button(destination(row),()=>pointTo(row));
+          status.append(target);
+        }
+        status.append('. Kiểm tra dòng lỗi trước khi thử lại.');
+        pointTo(failed[0]);
+      }
       function schedulePoll(){
         clearTimeout(scheduleTimer);
-        if(!dialog.open||document.hidden||busy)return;
+        if(!dialog.open||document.hidden||busy||unconfirmed)return;
         const due=rows.filter(row=>!row.done&&row.classes.value&&!row.loading&&Number.isFinite(row.nextCheckAt));
         if(!due.length)return;
         const delay=Math.max(50,Math.min(...due.map(row=>row.nextCheckAt))-Date.now());
         scheduleTimer=setTimeout(()=>{
-          if(document.hidden||!dialog.open||busy)return;
+          if(document.hidden||!dialog.open||busy||unconfirmed)return;
           for(const row of due)if(row.nextCheckAt<=Date.now())void row.refresh(row.sessions.value,true);
           schedulePoll();
         },delay);
       }
       function resumeSchedule(){
-        if(!dialog.open||document.hidden||busy)return;
+        if(!dialog.open||document.hidden||busy||unconfirmed)return;
         for(const row of rows)if(row.classes.value&&!row.loading&&!row.done)void row.refresh(row.sessions.value,true);
         schedulePoll();
       }
       const canSend=row=>Boolean(row.classes.value&&row.sessions.value&&!row.loading&&!row.sessions.disabled&&!row.sessions.selectedOptions[0]?.disabled);
       function syncSubmit(){
         const active=rows.filter(row=>!row.done);
-        submit.disabled=sourceUnavailable||answerBlocked||busy||!active.length||active.some(row=>!canSend(row));
-        submit.textContent=busy?'Đang giao…':!active.length?'Đã giao':'Giao bài';
+        submit.disabled=unconfirmed||sourceUnavailable||answerBlocked||busy||!active.length||active.some(row=>!canSend(row));
+        submit.textContent=unconfirmed?'Chờ đối soát':busy?'Đang giao…':!active.length?'Đã giao':
+          active.every(row=>row.failed)?'Thử lại '+active.length+' lớp':'Giao bài';
       }
       function getAvailability(classId){
         if(!reads.has(classId)){
@@ -160,8 +183,13 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
             if(current()){state.loading=false;syncSubmit();schedulePoll();}
           }
         }
-        classes.addEventListener('change',()=>{message.textContent='';void readPlan();});
-        sessions.addEventListener('change',syncSubmit);
+        function resetFailure(){
+          if(!state.failed&&!message.textContent)return;
+          state.failed=false;message.textContent='';status.textContent='';
+          classes.removeAttribute('aria-invalid');sessions.removeAttribute('aria-invalid');
+        }
+        classes.addEventListener('change',()=>{resetFailure();void readPlan();});
+        sessions.addEventListener('change',()=>{resetFailure();syncSubmit();});
         await readPlan(String(entry.sessionNumber||''));
       }
       function addReceipt(row,delivery){
@@ -184,7 +212,7 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
         receipt.append(info,copy,feedback);receipts.append(receipt);
       }
       async function assign(){
-        if(busy||answerBlocked)return;
+        if(busy||answerBlocked||unconfirmed||sourceUnavailable)return;
         const active=rows.filter(row=>!row.done),choices=active.map(row=>({classId:row.classes.value,
           sessionNumber:Number(row.sessions.value),portalTarget:row.portalTargets.get(row.sessions.value),
           ...(row.rosterRevision?{rosterRevision:row.rosterRevision}:{})}));
@@ -193,7 +221,19 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
         for(const row of active){row.classes.removeAttribute('aria-invalid');row.sessions.removeAttribute('aria-invalid');}
         const missing=active.find(row=>!canSend(row));
         if(missing){const control=missing.classes.value?missing.sessions:missing.classes;control.setAttribute('aria-invalid','true');missing.message.textContent='Chọn đủ lớp và buổi học.';status.textContent='Chọn đủ lớp và buổi học cho từng dòng.';control.focus();return;}
-        if(new Set(rows.map(row=>row.classes.value+':'+row.sessions.value)).size!==rows.length){status.textContent='Một lớp và buổi chỉ xuất hiện một lần.';return;}
+        const seen=new Map();
+        for(const row of rows){
+          const key=row.classes.value+':'+row.sessions.value;
+          if(seen.has(key)){
+            const other=seen.get(key);
+            status.textContent=destination(row)+' bị trùng ở dòng '+(rows.indexOf(other)+1)+' và '+(rows.indexOf(row)+1)+'. Mỗi lớp và buổi chỉ chọn một lần.';
+            const editable=row.done?other:row;
+            editable.sessions.setAttribute('aria-invalid','true');
+            editable.message.textContent='Đổi lớp hoặc buổi trùng.';
+            pointTo(editable);return;
+          }
+          seen.set(key,row);
+        }
         busy=true;submit.disabled=add.disabled=close.disabled=back.disabled=true;
         for(const row of rows){row.classes.disabled=true;row.sessions.disabled=true;row.retry.disabled=true;}
         syncSubmit();dialog.setAttribute('aria-busy','true');
@@ -225,6 +265,7 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
             const row=active[index],result=byTarget.get(key(expected));
             if(result.ok){row.done=true;row.retry.hidden=true;row.message.textContent='Đã giao · '+result.delivery.rosterCount+' học viên';addReceipt(row,result.delivery);onAssigned({...result.delivery,title:entry.title});}
             else {
+              row.failed=true;
               row.message.textContent=result.message||'Chưa giao được. Thử lại đích này.';
               if(ownDraft&&Array.isArray(result.issues)){
                 answerIssue??=result.issues.find(issue=>['answer','importReview'].includes(issue.field)&&
@@ -234,10 +275,14 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
               if(refreshErrors.has(result.error))void row.refresh(row.sessions.value);
             }
           }
+          if(rows.every(row=>row.done))back.before(receipts);
           status.textContent=rows.every(row=>row.done)?'Đã giao và đối chiếu tất cả các lớp.':sourceUnavailable
             ?'Hãy quay lại Kho chung và mở bài hiện hành cho các đích còn lại. Biên nhận của các đích đã giao vẫn ở bên dưới.'
             :'Một số đích chưa giao được. Các lớp đã giao được giữ nguyên. Bấm Giao bài để thử lại đích còn lại.';
           status.classList.add(rows.every(row=>row.done)?'success':'error');
+          if(!answerIssue&&!sourceUnavailable&&active.some(row=>!row.done)){
+            showFailures(active.filter(row=>!row.done));
+          }
           if(answerIssue){
             answerBlocked=true;
             const block=entry.definition.blocks.find(block=>block.items.some(item=>item.itemVersionId===answerIssue.itemVersionId));
@@ -249,12 +294,22 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
             }));
           }
           if(sourceUnavailable)void onSourceUnavailable();
-        }catch(error){status.classList.add('error');status.textContent='Chưa xác nhận đủ kết quả: '+error.message;}
+        }catch(error){
+          if(run!==lifecycle)return;
+          status.classList.add('error');
+          // Only an explicit, complete per-target response can authorize a retry.
+          // Schedule reads cannot establish whether a write succeeded.
+          unconfirmed=true;body.append(receipts);
+          status.textContent='Chưa xác nhận kết quả. Kiểm tra bài đã giao theo lớp và buổi trước khi thao tác tiếp. '+error.message;
+          for(const row of active)if(!row.done)row.message.textContent='Chưa rõ kết quả · Kiểm tra trong danh sách bài đã giao.';
+          const first=active.find(row=>!row.done);
+          if(first)pointTo(first);
+        }
         finally{
-          busy=false;dialog.setAttribute('aria-busy','false');add.disabled=close.disabled=back.disabled=false;
+          busy=false;dialog.setAttribute('aria-busy','false');add.disabled=unconfirmed;close.disabled=back.disabled=false;
           for(const row of rows){
-            row.classes.disabled=row.done;row.sessions.disabled=row.done||row.loading||row.sessions.options.length<=1;
-            row.retry.disabled=row.done;
+            row.classes.disabled=unconfirmed||row.done;row.sessions.disabled=unconfirmed||row.done||row.loading||row.sessions.options.length<=1;
+            row.retry.disabled=unconfirmed||row.done;
           }
           syncSubmit();schedulePoll();
         }
@@ -265,7 +320,7 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
         dialog.remove();if(opener?.isConnected)opener.focus({preventScroll:true});});
       view={dialog,show(){if(dialog.open)return;opener=document.activeElement;document.body.append(dialog);dialog.showModal();
         document.addEventListener('visibilitychange',resumeSchedule);window.addEventListener('focus',resumeSchedule);schedulePoll();},
-        refresh(){if(!busy)for(const row of rows)if(!row.done){
+        refresh(){if(!busy&&!unconfirmed)for(const row of rows)if(!row.done){
           const previous=row.classes.value;
           fillClassChoices(row.classes,previous);
           void row.refresh(row.classes.value===previous?row.sessions.value:'');

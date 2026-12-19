@@ -860,13 +860,36 @@ function editorError(e) {
   if(e.code==='SUBMISSION_INVALID'){panel.tabIndex=-1;panel.focus({preventScroll:true});panel.scrollIntoView({block:'nearest'});for(const field of document.querySelectorAll('#essay,#essay-body1,#essay-body2,#essay-conclusion'))field.setAttribute('aria-invalid','true');}
 }
 function showConflict() {
-  const current = model.conflict;
+  const owner = model, current = owner.conflict;
+  const panel = $('#conflict');
+  const existing = $('#compare-draft');
+  if (existing && panel.dataset.revision === String(current.revision)) return;
+  existing?.remove();
+  panel.dataset.revision = String(current.revision);
+  const compare = document.createElement('button');
+  compare.id = 'compare-draft';
+  compare.type = 'button';
+  compare.className = 'button';
+  compare.textContent = 'Có bản mới · So sánh';
+  compare.setAttribute('aria-controls','conflict');
+  compare.onclick = () => {
+    const heading = panel.querySelector('h3');
+    heading.tabIndex = -1;
+    heading.focus({preventScroll:true});
+    panel.scrollIntoView({block:'center',behavior:'instant'});
+  };
+  $('#save-status').after(compare);
   $('#conflict').innerHTML = `<section class="conflict"><h3>Có bản lưu từ tab khác</h3><p>Bản đang gõ vẫn ở ô viết. Bản trên hệ thống (phiên bản ${current.revision}) ở dưới để em đối chiếu.</p><pre>${esc(current.text)}</pre><div class="actions"><button id="use-server">Dùng bản trên hệ thống</button><button id="keep-local">Giữ bản đang gõ và lưu</button></div><small>Cả hai nội dung được giữ trong lịch sử dự phòng trên thiết bị.</small></section>`;
   const resolve = async keepLocal => {
+    if (model !== owner || model.conflict !== current) return;
     model.history.push({ text: model.text, serverText: current.text, at: Date.now() });
     model.baseRevision = current.revision; model.lastSavedText = current.text; model.pendingSave = null; model.conflict = null;
     if (!keepLocal) { model.text = current.text; setEssayText(current.text); }
-    await persist(); $('#conflict').innerHTML = ''; if (keepLocal) await saveDraft(); else setSaveStatus('Đã dùng bản trên hệ thống · bản ' + current.revision);
+    await persist();
+    if (model !== owner || model.conflict || !panel.isConnected) return;
+    panel.replaceChildren();
+    compare.remove();
+    if (keepLocal) await saveDraft(); else setSaveStatus('Đã dùng bản trên hệ thống · bản ' + current.revision);
   };
   $('#use-server').onclick = () => resolve(false).catch(editorError); $('#keep-local').onclick = () => resolve(true).catch(editorError);
 }
@@ -887,7 +910,9 @@ async function saveDraft() {
     } catch (e) {
       if (gen !== generation) return;
       if (e.code === 'DRAFT_CONFLICT') { m.conflict = e.details.current; m.pendingSave = null; showConflict(); }
-      setSaveStatus('Chưa xác nhận lưu máy chủ. Nội dung đang gõ vẫn được giữ.', true); throw e;
+      setSaveStatus(m.conflict ? 'Nháp khác phiên bản. Bản đang gõ vẫn được giữ.' :
+        'Chưa xác nhận lưu máy chủ. Nội dung đang gõ vẫn được giữ.', true);
+      throw e;
     } finally { m.saving = null; }
   })();
   await m.saving;
