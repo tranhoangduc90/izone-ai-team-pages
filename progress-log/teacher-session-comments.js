@@ -495,7 +495,11 @@ export function journeyLinkManager({request,target,studentName,current,host,open
   rotate.addEventListener('click',()=>{if(window.confirm('Thay link của '+studentName+'? Link đã gửi sẽ mất hiệu lực; cần gửi lại link mới.'))void resolve('rotate');});
   revoke.addEventListener('click',()=>{if(window.confirm('Thu hồi link của '+studentName+'? Học viên sẽ không mở được bằng link cũ.'))void resolve('revoke');});
   retry.addEventListener('click',()=>void resolve(operation?.action||'resolve'));
-  actions.append(copy,open,rotate,revoke,retry);dialog.append(status,input,actions);
+  const manage=node('details'),changes=node('div','','comment-actions');
+  changes.append(rotate,revoke);
+  manage.append(node('summary','Thay hoặc thu hồi link'),changes);
+  actions.append(copy,open,retry);
+  dialog.append(status,input,actions,manage);
   showCommentDialog(dialog,{title,host,opener,current,onClose:()=>{controller?.abort();input.value='';link=null;}});
   void resolve();
 }
