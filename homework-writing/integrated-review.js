@@ -225,6 +225,27 @@ export function mountIntegratedReview(root,{result,editable=false,storageKey,sho
 }
 
 
+// Measure the first word with the same wrapping as the live textarea.
+// A collapsed caret alone does not scroll an already focused editor in Chrome.
+function revealSentence(field,at){
+    if(!field.clientHeight||field.scrollHeight<=field.clientHeight)return;
+    const sample=field.cloneNode(false);
+    sample.removeAttribute('id');
+    sample.removeAttribute('name');
+    sample.setAttribute('aria-hidden','true');
+    sample.tabIndex=-1;
+    const style=getComputedStyle(field);
+    const padding=parseFloat(style.paddingLeft)+parseFloat(style.paddingRight);
+    sample.style.cssText='position:absolute!important;visibility:hidden!important;pointer-events:none;overflow:hidden!important;box-sizing:content-box!important;min-height:0!important;height:0!important;max-height:none!important;max-width:none!important;width:'+(field.clientWidth-padding)+'px!important';
+    const word=field.value.slice(at).match(/^\S+/)?.[0]||'x';
+    sample.value=field.value.slice(0,at)+word;
+    field.after(sample);
+    try{
+        const line=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*1.5;
+        field.scrollTop=Math.max(0,sample.scrollHeight-parseFloat(style.paddingBottom)-line-field.clientHeight*0.22);
+    }finally{sample.remove();}
+}
+
 export function locateRevision(revisionTarget,original){
     document.querySelector('[data-revision-location]')?.remove();
     const fields=[...document.querySelectorAll('textarea.writing-area')].filter(field=>!field.readOnly&&!field.disabled);
@@ -236,6 +257,9 @@ export function locateRevision(revisionTarget,original){
       field.focus({preventScroll:true});
       // A caret instead of a selection avoids replacing an entire sentence on the next keystroke.
       field.setSelectionRange(at,at);
+        requestAnimationFrame(()=>{
+          if(document.activeElement===field&&field.selectionStart===at&&field.selectionEnd===at)revealSentence(field,at);
+        });
       field.scrollIntoView({block:'center',behavior:'instant'});
       return;
     }

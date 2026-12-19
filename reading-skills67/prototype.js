@@ -318,6 +318,17 @@ function historyModal(){
   showModal('Lịch sử trên thiết bị',`<p>Chỉ có dữ liệu của bản xem giao diện trên trình duyệt này.</p><div class="history-list">${items.length?items.map((s,i)=>`<div class="history-row"><div><strong>${e(s.title||'Lần làm '+(i+1))}</strong><small>${e(timeLabel(s.createdAt))} · ${s.feedback?'Có phản hồi mô phỏng':'Nháp lưu trên thiết bị'}</small></div><button class="secondary" data-history="${i}">Xem lại</button></div>`).join(''):'<p>Chưa có lượt lưu trong lịch sử. Bài đang làm vẫn được giữ riêng.</p>'}</div><div class="dialog-actions"><button class="secondary" data-close-modal>Đóng</button>${teacher?'':'<button class="primary" data-action="reset">Làm lại từ đầu</button>'}</div>`);
   modal._historyItems=items;
 }
+function closeNotesAndReturn(){
+  generalNotesOpen=false;
+  document.querySelector('#notes-panel').hidden=true;
+  document.querySelector('[data-action="notes"]')?.focus({preventScroll:true});
+}
+document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||event.isComposing||event.defaultPrevented||!generalNotesOpen||
+     !event.target.closest?.('#notes-panel')||document.querySelector('dialog[open]'))return;
+  event.preventDefault();
+  closeNotesAndReturn();
+});
 function toggleNotes(){generalNotesOpen=!generalNotesOpen;document.querySelector('#notes-panel').hidden=!generalNotesOpen;window.ReadingAnnotations?.refreshNotes();if(generalNotesOpen)document.querySelector('#general-note')?.focus();}
 async function action(name){
   if(name==='tfng-help'&&tfng()){if(butterflies()?.guide())return;showModal('Cách làm T/F/NG',window.ReadingTfngRenderer.method());return;}
@@ -333,7 +344,7 @@ async function action(name){
   if(name==='simulate'){closeModal();await changeScenario('waiting');}
   if(name==='show-result')await changeScenario('review');
   if(name==='notes')toggleNotes();
-  if(name==='close-notes'){generalNotesOpen=false;document.querySelector('#notes-panel').hidden=true;}
+  if(name==='close-notes')closeNotesAndReturn();
   if(name==='history')historyModal();
   if(name==='start'){scenario='current';state=structuredClone(originalDraft);render();}
   if(name==='identity')showModal('Danh tính minh họa','<p>Chặng 1 dùng một học viên mẫu để duyệt giao diện. Nhận diện và đổi người thật sẽ được nối ở chặng tích hợp.</p>','<button class="primary" data-close-modal>Quay lại bài</button>');

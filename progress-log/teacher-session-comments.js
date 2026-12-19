@@ -72,6 +72,13 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
   }
   const persist=()=>{const ok=store(key,{noteText:input.value,...(form?{speaking:form.payload(false),unclassified:form.unclassified()}:{}),expectedRevision:revision,expectedDraftRevision:draftRevision,pending});if(!ok)status.textContent='Chưa giữ được bộ đệm trên trình duyệt. Giữ trang đang mở hoặc sao chép nội dung trước khi chuyển người.';return ok;};
   const recount=()=>{const n=[...input.value.trim()].length;count.textContent=n>1000?'Cần rút gọn '+(n-1000)+' ký tự':n+' / 1.000 ký tự';};recount();
+  if(compact&&onConfirmed)input.addEventListener('focus',()=>{
+    if(form||!active()||innerWidth<1000)return;
+    const rect=section.getBoundingClientRect();
+    if(rect.height<=innerHeight-60&&actions.getBoundingClientRect().bottom>innerHeight-12){
+      section.scrollIntoView({block:'center',behavior:'instant'});
+    }
+  });
   const focusInput=()=>form?form.focus():input.focus();
   function buttons(){
     save.disabled=send.disabled=!ready||busy||!editing||comparison;resolve.disabled=busy;more.disabled=!compact&&(!ready||busy);more.hidden=!compact&&!visible();
@@ -227,6 +234,7 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
       }
       lastEditor=data;
       if(allowSpeaking&&data.speakingEnabled){
+        if(compact)section.querySelector('h3').textContent='Nhận xét Speaking';
         form??=speakingForm({section,input,studentName,displaySessionNumber,target,request:editorRequest,active,
           actions,save,send,more,menu,count,hint,status,resolve,comparison:review,historyBox});
         if(!preserve)form.restore(data,local||(data.draft?.noteText!=null?data.draft:visible()?saved:null));

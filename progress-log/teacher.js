@@ -695,7 +695,7 @@ function mountCommentEditor(root,dialog,target,studentName,comment,focus=false,d
         host:dialog,opener:links,className:classOption.class_name});
     });
     root.prepend(editor.element);
-    editor.element.querySelector('h3').textContent='Nhận xét Speaking';
+    if(inline)editor.element.querySelector('h3').textContent='Nhận xét Speaking';
     if(inline){
       const actions=editor.element.querySelector('.comment-menu');
       actions.prepend(links);
