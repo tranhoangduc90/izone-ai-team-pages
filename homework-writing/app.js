@@ -590,6 +590,8 @@ async function openStudent(id, { resultSubmissionId = null, fromDocs = false } =
     : fromDocs&&compact&&onlineAccess?.personal&&state.publication ? state.submission.id : null;
   const showResult = resultRoute && state.publication;
   const practiceFeedback=practice01Writing(state.assignment)&&!!state.publication;
+  const reviewFirst=state.publication&&!compact&&!practiceFeedback&&!state.assignment.handoutRequired&&!runtime.richReviewDemo;
+  const keepPane=model?.id===id&&(!reviewFirst||model.state.publication?.id===state.publication.id);
   setLesson3Chrome(compact||practiceFeedback||!!runtime.richReviewDemo,{keepBrand:practiceFeedback});
   const directSubmission = runtime.richReviewDemo && state.assignment.writingPart==='introduction' ? state.submission?.id : null;
   const submission = directSubmission || resultRoute;
@@ -605,7 +607,7 @@ async function openStudent(id, { resultSubmissionId = null, fromDocs = false } =
     confirmedOutline,
     resultSubmissionId: resultRoute,
     showContentOnEntry:fromDocs&&compact&&showResult?.result.languageOutcome==='no_sentence_changes',
-    handoutMode:showResult?'feedback':model?.id===id?model.handoutMode:'handout',
+    handoutMode:showResult?'feedback':keepPane?model.handoutMode:reviewFirst?'feedback':'handout',
     lastSavedText: server.text, history: [], pendingSave: null, pendingSubmit: null, conflict: null, saving: null, backupError, otherBackups };
   if (backup) {
     model.history = backup.history || [];

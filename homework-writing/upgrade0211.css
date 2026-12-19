@@ -25,6 +25,10 @@
  .review-form{padding:20px}.review-toolbar .section-heading{margin-bottom:8px}.review-toolbar h2{font-size:20px}.review-submit{gap:8px}.review-submit .section-note{font-size:14px;margin:4px 0}
 }
 @media(max-width:600px){.handout-keyword-edit{grid-template-columns:1fr}.editor-bottom .actions{width:100%}.editor-bottom .actions button{flex:1}.rich-review-toolbar button{flex:1}}
+/* In a returned essay, let the learner read the revision before reaching its actions. */
+@media(min-width:1001px){
+  .student-layout.has-feedback:not(.lesson3-student-layout) .editor-bottom{position:static}
+}
 /* The sticky submission row must not cover the last line of a draft. */
 @media(max-width:800px){
   .editor-card:has(.writing-area:focus) .editor-bottom{position:static}
