@@ -15,7 +15,7 @@ const refreshErrors=new Set(['ERP_SESSION_NOT_CONFIRMED','ERP_SCHEDULE_UNAVAILAB
   'CLASS_STATUS_UNAVAILABLE','CLASS_NOT_ONGOING']);
 const displayDate=date=>date?' · '+date.split('-').reverse().join('/'):'';
 const icClassNumber=name=>Number(String(name??'').trim().match(/^IC\s*(\d+)\b/i)?.[1]??-1);
-export function createAssignmentDialog({request,getClasses,getPreferredClass,getClassStatus=()=> 'ready',onAssigned=()=>{},onSourceUnavailable=()=>{},onAnswerIssue=()=>{}}){
+export function createAssignmentDialog({request,readDelivered,getClasses,getPreferredClass,getClassStatus=()=> 'ready',onAssigned=()=>{},onSourceUnavailable=()=>{},onAnswerIssue=()=>{}}){
   const pending=new Map();let lifecycle=0;
   return {open(entry){
     if(!entry.publication?.id&&!entry.draft?.id)throw Error('Chưa xác định được phiếu cần giao.');
@@ -340,6 +340,47 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
           for(const row of active)if(!row.done)row.message.textContent='Chưa rõ kết quả · Kiểm tra trong danh sách bài đã giao.';
           const first=active.find(row=>!row.done);
           if(first)pointTo(first);
+          if(readDelivered){
+            // A matching class and session is evidence for inspection, never a receipt for this operation.
+            const note=node('span',''),check=button('Đọc lại phiếu đã giao',inspect);
+            let missing=[],next=0;
+            const jump=button('Xem lớp',()=>{
+              if(!missing.length)return;
+              pointTo(missing[next]);
+              next=(next+1)%missing.length;
+              labelJump();
+            });
+            function labelJump(){
+              jump.hidden=!missing.length;
+              if(missing.length)jump.textContent='Xem '+destination(missing[next])+(missing.length>1?' ('+(next+1)+'/'+missing.length+')':'');
+            }
+            status.replaceChildren(note,' ',jump,' ',check);
+            async function inspect(){
+              if(check.disabled||run!==lifecycle)return;
+              check.disabled=true;
+              missing=[];next=0;labelJump();
+              for(const row of active)if(!row.done)row.message.textContent='Chưa xác nhận kết quả.';
+              note.textContent='Chưa xác nhận kết quả. Đang đọc phiếu đã giao…';
+              try{
+                const records=await readDelivered();
+                if(run!==lifecycle)return;
+                for(const [i,row] of active.entries()){
+                  if(row.done)continue;
+                  const target=choices[i];
+                  const same=records.filter(a=>String(a.class_id)===String(target.classId)&&Number(a.session_number)===target.sessionNumber);
+                  if(!same.length)missing.push(row);
+                  row.message.textContent=same.length
+                    ? 'Cùng lớp và buổi: '+same.length+' phiếu · '+same[0].title+(same.length>1?'…':'')
+                    : 'Chưa thấy phiếu trong danh sách hiện tại. Không giao lại.';
+                }
+                labelJump();
+                note.textContent='Chưa xác nhận lần giao này. '+(missing.length?'Chưa thấy phiếu ở '+missing.length+' dòng. ':'')+'Đối chiếu trong “Phiếu đã giao”.';
+              }catch{
+                if(run===lifecycle)note.textContent='Chưa đọc được phiếu đã giao. Hãy thử đọc lại, không giao lại.';
+              }finally{check.disabled=false;}
+            }
+            void inspect();
+          }
         }
         finally{
           busy=false;dialog.setAttribute('aria-busy','false');add.disabled=unconfirmed;close.disabled=back.disabled=false;

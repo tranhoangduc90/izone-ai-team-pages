@@ -341,6 +341,17 @@ const editorModule=()=>import('./teacher-form-editor.js?rev=20261130-answer-revi
 function mountFormEditor(createFormDraftEditor){
   return createFormDraftEditor({host:editorHost,apiRequest,libraryEnabled:THUY_UI,
   onManagementChanged:async()=>{await loadWorkspace();await loadDashboard();},
+  readDelivered:async request=>{
+    const workspace=editorWorkspace,generation=state.authGeneration,email=state.reviewer?.email;
+    const previous=workspace?.assignments,ids=previous?.map(a=>a.assignment_id).join(',');
+    const options=await request('/teacher/options?includeOrigins=1');
+    if(!email||!state.authenticated||generation!==state.authGeneration||workspace!==editorWorkspace||
+       !previous||previous!==workspace.assignments||previous.map(a=>a.assignment_id).join(',')!==ids||
+       options.reviewer?.email!==email||!Array.isArray(options.assignments))throw Error('Danh sách đã thay đổi.');
+    const current=options.assignments.map(withRosterUpdateCapability);
+    previous.splice(0,previous.length,...current);
+    return previous;
+  },
   onPublished:published=>{
     if(!state.assignments.some(row=>row.assignment_id===published.assignmentId))state.assignments.unshift(withRosterUpdateCapability({
       assignment_id:published.assignmentId,public_token:published.publicToken,

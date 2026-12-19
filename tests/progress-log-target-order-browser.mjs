@@ -40,7 +40,14 @@ test('Giao bài · bỏ dòng, sửa đích lỗi và chờ đối soát',{timeo
       ?{...t,ok:false,error:'TEST',message:'Chưa nhận bài'}
       :{...t,ok:true,delivery:{...t,rosterCount:12,formVersionId:'v1',publicToken:'22222222-2222-4222-8222-22222222'+t.classId}}).reverse()}};
     };
-    createAssignmentDialog({request,getClasses:()=>classes,getPreferredClass:()=>''}).open({source:'library',id:'fixture',title:'Bài thử',publication:{id:'trial',formVersionId:'v1'}});
+    window.reads=0;
+    const readDelivered=async()=>{
+      window.reads++;
+      if(window.reads===2)throw Error('Không đọc được');
+      return [...classes.slice(0,5).map(c=>({class_id:c.class_id,session_number:1,title:'Bài cũ'})),
+        {class_id:'7005',session_number:2,title:'Buổi khác'}];
+    };
+    createAssignmentDialog({request,readDelivered,getClasses:()=>classes,getPreferredClass:()=>''}).open({source:'library',id:'fixture',title:'Bài thử',publication:{id:'trial',formVersionId:'v1'}});
    },mode);
    const rows=page.locator('.thuy-assignment-target'),send=page.locator('.thuy-assignment-footer .primary');
    const add=()=>page.getByText('+ Thêm lớp nhận bài tập',{exact:true}).click();
@@ -69,6 +76,21 @@ test('Giao bài · bỏ dòng, sửa đích lỗi và chờ đối soát',{timeo
    if(mode==='lost'){
     assert.ok(await send.isDisabled());assert.ok(await remove(0).isDisabled());
     assert.match(await send.innerText(),/đối soát/);
+    const inspect=page.getByRole('button',{name:'Đọc lại phiếu đã giao'});
+    const jump=page.getByRole('button',{name:/^Xem IC/});
+    assert.equal(await rows.filter({hasText:'Cùng lớp và buổi'}).count(),5);
+    assert.equal(await page.locator('.thuy-delivery-row').count(),0);
+    for(const index of [5,6,5]){
+      await jump.click();
+      assert.ok(await rows.nth(index).evaluate(el=>el.contains(document.activeElement)));
+    }
+    await inspect.click();
+    assert.ok(await jump.isHidden());
+    assert.equal(await rows.filter({hasText:'Cùng lớp và buổi'}).count(),0);
+    await inspect.click();
+    assert.ok(await jump.isVisible());
+    assert.equal(await page.evaluate(()=>window.reads),3);
+    assert.ok(await send.isDisabled());
     assert.equal((await calls()).length,1);continue;
    }
    if(mode==='multi'){

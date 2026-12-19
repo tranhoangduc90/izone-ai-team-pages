@@ -75,7 +75,7 @@ export function newEditorPayload(title='Phiếu học tập mới') {
     gradingKey:{schemaVersion:'FormGradingKeyV1',formVersionId:version,graderVersion:1,items:{},groups:{}}};
 }
 
-export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onManagementChanged=()=>{},libraryEnabled=false}) {
+export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished=()=>{},onManagementChanged=()=>{},libraryEnabled=false}) {
   let classes=[],assignmentClasses=[],assignmentClassStatus='ready',assignments=[],draft=null,dirty=false,busy=false,backgroundBusy=false,generation=0,reviewMode=false,
     publishOperationId=null,conflict=null,importPreview=null,importText='',docsUrl='',importOpen=false,aiPopupOpen=false,importTargetBlockId=null,list=[];
   const lockedControls=new Map(),librarySaves=new Map(),publishedByDraft=new Map();let library,authoring=!libraryEnabled,autosaveTimer,saveFailed=false,docsBatch;
@@ -124,6 +124,12 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
   }
   reviewNotice.append(reviewSummary,jumpToReview,moreReviews);
   const assignmentDialog=createAssignmentDialog({request,getClasses:()=>assignmentClasses,getPreferredClass:()=>classSelect.value,
+    readDelivered:readDelivered&& (async()=>{
+      const current=await readDelivered(request);
+      if(current!==assignments)throw Error('Danh sách đã thay đổi.');
+      library?.setUsed(current);
+      return current;
+    }),
     getClassStatus:()=>assignmentClassStatus,onAssigned:value=>{onPublished(value);library?.setUsed(assignments);},
     onSourceUnavailable:()=>library?.refresh(),onAnswerIssue:(entry,answerIssue)=>library?.openDraftIssue(entry,answerIssue)});
   const notice=message=>{status.textContent=message;status.hidden=libraryEnabled&&!saveFailed&&/^(Đã lưu nháp · bản|Có thay đổi chưa lưu|Chọn lớp để soạn)/u.test(message);if(saveFailed&&libraryEnabled){status.append(' ',button('Thử lưu lại',()=>{clearTimeout(autosaveTimer);void run(save);}));}if(libraryEnabled){paintSaveState();paintReviewNotice();}};
