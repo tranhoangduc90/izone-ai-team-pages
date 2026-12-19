@@ -229,7 +229,7 @@ function setMobilePane(pane){
   if(mobile){
     // On the first switch begin at the work tabs. Preserve even a saved zero.
     const tabs=app.querySelector('.mobile-tabs');
-    const start=!teacher&&document.body.hasAttribute('data-reading-space')&&tabs
+    const start=!teacher&&(homeworkDemo||document.body.hasAttribute('data-reading-space'))&&tabs
       ? tabs.getBoundingClientRect().top+scrollY : 0;
     scrollTo({top:panePositions[pane]??start,behavior:'instant'});
   }
