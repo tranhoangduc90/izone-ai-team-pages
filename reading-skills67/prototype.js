@@ -34,13 +34,25 @@ let content, fixture, state, history = [], scenario = query.get('scenario') || '
 let mobilePane = 'passage', activeQuestion = 1, lastTrigger = null, explanationIndex = 0;
 let scale = 100, generalNotesOpen = false, toastTimer, storageAvailable = true;
 let latestServerAttempt=null;
+let historyChoice=0;
+// Chỉ lượt được chọn cuối cùng được phép thay nội dung và chuyển tiêu điểm.
+async function openHistoryAttempt(id,focus=false){
+  const choice=++historyChoice;
+  closeModal();
+  let attempt;
+  try{attempt=await serverClient.getAttempt(id);}
+  catch(error){if(choice===historyChoice)throw error;return;}
+  if(choice!==historyChoice)return;
+  trackServerAttempt(attempt);
+  if(focus)focusHistoryDestination();
+}
 const materialsV2=()=>content?.version==='materials-mi-nen-l1-20261209-v2';
 const tfng=()=>content?.type==='tfng';
 const headings=()=>content?.type==='matching_headings';
 const lessonRenderer=()=>content?.type==='sentence_completion'?window.ReadingSentenceRenderer:content?.type==='matching_people'?window.ReadingPeopleRenderer:content?.type==='green-roofs'?window.ReadingGreenRoofsRenderer:tfng()?window.ReadingTfngRenderer:null;
 const totalTargets=()=>content?.targets?.length||20;
 const minimumRequired=()=>content?.minimumRequired||16;
-const panePositions = {passage: 0, questions: 0};
+const panePositions = {passage: 0, questions: null};
 const statusNames = {correct: localDemo ? 'Đã ghi nhận' : 'Đúng', partial: localDemo ? 'Thử sửa' : 'Đúng một phần', incorrect: 'Cần sửa', blank: 'Bỏ trống'};
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const e = escapeHtml;
@@ -167,13 +179,60 @@ function updateProgress(){
   if(serverMode)adaptServerSave();
   butterflies()?.refresh();
 }
+// A shortcut comes only from the current draft. Never reuse a browser-wide
+// position when the learner, assignment or run changes on a shared device.
+function offerGreenFlag(){
+  if(content.type!=='green-roofs'||!writable())return;
+  const n=state.flags?.findLast(value=>Number.isInteger(value)&&content.questions.some(q=>q.number===value));
+  if(!n)return;
+  const tab=app.querySelector('#tab-questions'),mobile=tab?.offsetWidth>0;
+  const button=mobile?tab:document.createElement('button');
+  const original=button.textContent;
+  if(!mobile){
+    button.type='button';button.className='quiet';
+    app.querySelector('#pane-questions .pane-heading h2').after(button);
+  }
+  button.dataset.resumeQuestion=String(n);
+  button.textContent='⚑ Tiếp tục câu '+n;
+  function clear(){
+    app.removeEventListener('click',onClick,true);
+    delete button.dataset.resumeQuestion;
+    if(mobile)button.textContent=original;else button.remove();
+  }
+  function onClick(event){
+    if(!button.isConnected){clear();return;}
+    if(button.contains(event.target)){
+      clear();
+      if(!writable()||!state.flags.includes(n))return;
+      jumpTo('question',n);
+      requestAnimationFrame(()=>{
+        const flag=app.querySelector('[data-flag="'+n+'"]');
+        const group=flag?.closest('.green-question');
+        const stem=group?.querySelector('.question-text');
+        const heading=group?.closest('.study-pane')?.querySelector('.pane-heading');
+        if(stem&&heading){
+          const delta=stem.getBoundingClientRect().top-heading.getBoundingClientRect().bottom-12;
+          if(delta<0)(mobile?window:group.closest('.pane-scroll'))?.scrollBy({top:delta,behavior:'instant'});
+        }
+        group?.querySelector('[data-choice-slot="'+n+'"]')?.focus({preventScroll:true});
+      });
+    }else if(event.target.closest('[data-flag],[data-question],[data-pane]'))clear();
+  }
+  app.addEventListener('click',onClick,true);
+}
 function setMobilePane(pane){
   butterflies()?.pane(pane);
   const mobile=matchMedia('(max-width:800px), (max-width:1000px) and (max-height:500px)').matches;
   if(mobile&&mobilePane!==pane){panePositions[mobilePane]=scrollY;mobilePane=pane;}
   document.querySelectorAll('[data-pane]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.pane===pane)));
   document.querySelectorAll('.study-pane').forEach(p=>p.classList.toggle('active',p.id==='pane-'+pane));
-  if(mobile)scrollTo({top:panePositions[pane]||0,behavior:'instant'});
+  if(mobile){
+    // On the first switch begin at the work tabs. Preserve even a saved zero.
+    const tabs=app.querySelector('.mobile-tabs');
+    const start=!teacher&&(homeworkDemo||document.body.hasAttribute('data-reading-space'))&&tabs
+      ? tabs.getBoundingClientRect().top+scrollY : 0;
+    scrollTo({top:panePositions[pane]??start,behavior:'instant'});
+  }
 }
 function jumpTo(kind,value){
   const pane=kind==='paragraph'?'passage':'questions';
@@ -262,7 +321,7 @@ async function changeScenario(next){
     if(next==='waiting')state.status='waiting';
     if(next==='review'){state.status='review';state.feedback=structuredClone(f.feedback);}
   }
-  panePositions.passage=0;panePositions.questions=0;render();scrollTo(0,0);
+  panePositions.passage=0;panePositions.questions=null;render();scrollTo(0,0);
 }
 function renderEntry(){
   app.innerHTML=`<section class="entry"><div><p class="eyebrow">READING 67 · LUYỆN KỸ NĂNG</p><h1>${e(content.title)}</h1><p>Đọc để hiểu ý. Nén để giữ điều cốt lõi.</p><small>Matching Information · Câu 1–4<br>8 đoạn đọc · 20 phần trả lời</small></div><div class="entry-card"><h2>Bài luyện của bạn</h2><p>Học viên minh họa · Lớp 6.0–7.0</p><ol><li>Nén cấp 1 các đoạn A–H.</li><li>Nén thông tin của từng câu hỏi.</li><li>Tìm và nén câu chứa thông tin.</li><li>Chọn đoạn A–H cho câu 1–4.</li></ol><p class="minimum-note">Đổi qua lại tự do. Đủ 16/20 phần để chấm. Bài luyện không có đồng hồ đếm ngược.</p><button class="primary" data-action="start">Bắt đầu làm bài</button><button class="quiet" data-action="history">Xem lịch sử minh họa</button></div></section>`;app.removeAttribute('aria-busy');
@@ -312,6 +371,17 @@ function historyModal(){
   showModal('Lịch sử trên thiết bị',`<p>Chỉ có dữ liệu của bản xem giao diện trên trình duyệt này.</p><div class="history-list">${items.length?items.map((s,i)=>`<div class="history-row"><div><strong>${e(s.title||'Lần làm '+(i+1))}</strong><small>${e(timeLabel(s.createdAt))} · ${s.feedback?'Có phản hồi mô phỏng':'Nháp lưu trên thiết bị'}</small></div><button class="secondary" data-history="${i}">Xem lại</button></div>`).join(''):'<p>Chưa có lượt lưu trong lịch sử. Bài đang làm vẫn được giữ riêng.</p>'}</div><div class="dialog-actions"><button class="secondary" data-close-modal>Đóng</button>${teacher?'':'<button class="primary" data-action="reset">Làm lại từ đầu</button>'}</div>`);
   modal._historyItems=items;
 }
+function closeNotesAndReturn(){
+  generalNotesOpen=false;
+  document.querySelector('#notes-panel').hidden=true;
+  document.querySelector('[data-action="notes"]')?.focus({preventScroll:true});
+}
+document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||event.isComposing||event.defaultPrevented||!generalNotesOpen||
+     !event.target.closest?.('#notes-panel')||document.querySelector('dialog[open]'))return;
+  event.preventDefault();
+  closeNotesAndReturn();
+});
 function toggleNotes(){generalNotesOpen=!generalNotesOpen;document.querySelector('#notes-panel').hidden=!generalNotesOpen;window.ReadingAnnotations?.refreshNotes();if(generalNotesOpen)document.querySelector('#general-note')?.focus();}
 async function action(name){
   if(name==='tfng-help'&&tfng()){if(butterflies()?.guide())return;showModal('Cách làm T/F/NG',window.ReadingTfngRenderer.method());return;}
@@ -327,7 +397,7 @@ async function action(name){
   if(name==='simulate'){closeModal();await changeScenario('waiting');}
   if(name==='show-result')await changeScenario('review');
   if(name==='notes')toggleNotes();
-  if(name==='close-notes'){generalNotesOpen=false;document.querySelector('#notes-panel').hidden=true;}
+  if(name==='close-notes')closeNotesAndReturn();
   if(name==='history')historyModal();
   if(name==='start'){scenario='current';state=structuredClone(originalDraft);render();}
   if(name==='identity')showModal('Danh tính minh họa','<p>Chặng 1 dùng một học viên mẫu để duyệt giao diện. Nhận diện và đổi người thật sẽ được nối ở chặng tích hợp.</p>','<button class="primary" data-close-modal>Quay lại bài</button>');
@@ -361,8 +431,8 @@ document.addEventListener('click',async event=>{
     if(button.dataset.explain)explanationFor(button.dataset.explain,button);
     if(button.dataset.explainOffset){explanationIndex+=Number(button.dataset.explainOffset);explanationFor(content.targets[explanationIndex].id);}
     if(button.dataset.history){const snapshot=modal._historyItems[Number(button.dataset.history)];closeModal();state={...newState(),isSample:!!snapshot.feedback,answers:structuredClone(snapshot.answers),feedback:snapshot.feedback,status:snapshot.feedback?'review':'history',savedAt:snapshot.createdAt};render();focusHistoryDestination();}
-    if(button.dataset.serverAttempt){closeModal();const attempt=await serverClient.getAttempt(button.dataset.serverAttempt);trackServerAttempt(attempt);focusHistoryDestination();}
-    if(button.dataset.serverArchive){const archived=modal._serverArchives[Number(button.dataset.serverArchive)];closeModal();serverClient.stopPoll();content=serverClient.contentFor?.(archived.contentVersion)??content;state={...newState(),...structuredClone(archived.body),status:'history',savedAt:archived.savedAt,archived};render();focusHistoryDestination();}
+    if(button.dataset.serverAttempt){await openHistoryAttempt(button.dataset.serverAttempt,true);}
+    if(button.dataset.serverArchive){historyChoice++;const archived=modal._serverArchives[Number(button.dataset.serverArchive)];closeModal();serverClient.stopPoll();content=serverClient.contentFor?.(archived.contentVersion)??content;state={...newState(),...structuredClone(archived.body),status:'history',savedAt:archived.savedAt,archived};render();focusHistoryDestination();}
     if(button.dataset.previewPerson)await serverClient.changePerson(button.dataset.previewPerson);
     if(button.id==='teacher'){
       if(window.ReadingMaterialsExperience){await window.ReadingMaterialsExperience.menu();return;}
@@ -398,7 +468,7 @@ async function bootstrap(){
       if (window.ReadingNativeUi && await window.ReadingNativeUi.mount(loaded)) return;
       window.ReadingMaterialsExperience?.bind({localDemo,current:()=>({state,content,teacher}),history:()=>serverClient.initialHistory?.attempts||serverClient.initialHistory||[],
         draftRevision:()=>serverClient.revision,runNo:()=>serverClient.runNo,fetchAttempt:id=>serverClient.getAttempt(id),identity:()=>serverClient.identity,
-        openAttempt:async id=>{closeModal();trackServerAttempt(await serverClient.getAttempt(id));},edit:()=>serverAction('repair-edit'),
+        openAttempt:id=>openHistoryAttempt(id),edit:()=>serverAction('repair-edit'),
         explain:(id,attempt)=>{state.feedback=attempt.result.feedback;fixture={answers:Object.fromEntries(content.targets.map(t=>[t.id,attempt.result.feedback[t.id]?.modelAnswer||'']))};explanationFor(id);},
         modal:showModal,close:closeModal,jump:jumpRepairField,flush:()=>serverClient.flush(),toast});
       const support=materialsSupport();
@@ -410,8 +480,8 @@ async function bootstrap(){
       const matchingLink=teacher||(!query.get('studentRef')||query.get('studentRef')===loaded.identity.ownerId)&&(!query.get('classId')||query.get('classId')===loaded.identity.courseId);
       const requested=matchingLink&&(query.get('attemptId')||query.get('attempt'))||(loaded.config?.demo&&query.get('demoReview')==='1'&&query.get('view')!=='draft'?loaded.history.find(a=>a.status==='done')?.attemptId:null);
       const pending=loaded.history.find(a=>['queued','processing'].includes(a.status));
-      if(requested||(!teacher&&pending&&!loaded.restored))trackServerAttempt(await serverClient.getAttempt(requested||pending.attemptId));
-      else if(!teacher)await window.ReadingMaterialsExperience?.restore(loaded.history);
+      if(requested||(!teacher&&pending&&!loaded.restored))await openHistoryAttempt(requested||pending.attemptId);
+      else if(!teacher){await window.ReadingMaterialsExperience?.restore(loaded.history);offerGreenFlag();}
       return;
     }
     if(homeworkDemo){content=homeworkDemo.content;scenario='current';state=structuredClone(originalDraft);render();return;}
@@ -471,6 +541,10 @@ function adaptServerScreen(){
   }
   if(state.status==='waiting')document.querySelector('.footer-tools [data-action="show-result"]')?.setAttribute('hidden','');
   if(teacher){document.querySelector('.footer-tools [data-action="edit"]')?.remove();document.querySelector('#grade-button')?.remove();}
+  else if(content.type==='green-roofs'&&state.status==='history'){
+    const b=app.querySelector('#grade-button');
+    if(b){b.removeAttribute('id');b.dataset.action='server-return-draft';b.textContent='Về nháp hiện tại';}
+  }
   else if(state.status==='draft'){const b=document.querySelector('#grade-button');if(b)b.textContent=serverClient.initialHistory?.attempts?.some(a=>a.status==='done')?'Chấm lại bản sửa':'Nộp bài để chấm';}
   if(state.status==='grading-error'){
     const notice=document.createElement('div');notice.className='notice server-error';notice.textContent=state.serverAttempt?.status==='needs_review' && ['67-reading-green-roofs','67-reading-the-desolenator'].includes(content.code)
@@ -558,20 +632,34 @@ async function serverHistoryModal(){
   try{const data=await serverClient.historyDetail(),attempts=data.attempts,archives=data.archives||[];
     const rows=attempts.map(a=>'<div class="history-row"><div><strong>Lượt '+(a.runNo||1)+' · Bản gửi #'+a.draftRevision+e(butterflies()?.versionLabel(a.contentVersion)||'')+'</strong><small>'+new Date(a.createdAt).toLocaleString('vi-VN')+' · '+e(({done:'Đã có phản hồi',queued:'Đang chờ chấm',processing:'Đang chấm',failed:'Chấm lỗi',needs_review:'Cần đối chiếu'})[a.status]||a.status)+'</small></div><button class="secondary" data-server-attempt="'+a.attemptId+'">Xem</button></div>').join('');
     const drafts=archives.map((a,i)=>'<div class="history-row"><div><strong>Nháp trước khi làm lại · Lượt '+a.runNo+e(butterflies()?.versionLabel(a.contentVersion)||'')+'</strong><small>'+new Date(a.savedAt).toLocaleString('vi-VN')+' · Chỉ xem</small></div><button class="secondary" data-server-archive="'+i+'">Xem nháp</button></div>').join('');
-    showModal(localDemo?'Lịch sử trên trình duyệt':'Lịch sử đã lưu trên máy chủ',(data.firstCompleted?'<p>Lần hoàn thành đầu: lượt '+data.firstCompleted.runNo+' · '+new Date(data.firstCompleted.finishedAt).toLocaleString('vi-VN')+'</p>':'<p>Chưa có lần hoàn thành. Nháp hiện tại vẫn được lưu riêng.</p>')+'<div class="history-list">'+rows+drafts+'</div>','<button class="secondary" data-close-modal>Đóng</button><button class="primary" data-action="server-return-draft">Về nháp hiện tại</button>'+(!teacher?'<button class="secondary" data-action="reset">Làm lại từ đầu</button>':''));modal._serverArchives=archives;
+    const green=content.type==='green-roofs'&&!teacher;
+    const reset='<button class="secondary" data-action="reset">Làm lại từ đầu</button>';
+    showModal(localDemo?'Lịch sử trên trình duyệt':'Lịch sử đã lưu trên máy chủ',(data.firstCompleted?'<p>Lần hoàn thành đầu: lượt '+data.firstCompleted.runNo+' · '+new Date(data.firstCompleted.finishedAt).toLocaleString('vi-VN')+'</p>':'<p>Chưa có lần hoàn thành. Nháp hiện tại vẫn được lưu riêng.</p>')+'<div class="history-list">'+rows+drafts+'</div>'+(green?'<details><summary style="padding:12px 0;cursor:pointer">Tạo nháp mới</summary>'+reset+'</details>':''),'<button class="secondary" data-close-modal>Đóng</button><button class="primary" data-action="server-return-draft">Về nháp hiện tại</button>'+(!teacher&&!green?reset:''));modal._serverArchives=archives;
   }catch(error){toast(error.message);}
 }
 async function serverAction(name){
   if(teacher&&name!=='server-return-draft')return;
+  historyChoice++;
   if(name==='identity'&&serverClient.access?.config){await serverClient.changeIdentity();return;}
   if(name==='identity'){showModal('Chọn học viên thử','<p>Đây là hai tài khoản thử cục bộ để kiểm nháp và phản hồi riêng. Chưa dùng đăng nhập hoặc roster production.</p>','<button class="secondary" data-preview-person="A">Học viên thử A</button><button class="primary" data-preview-person="B">Học viên thử B</button>');return;}
-  if(name==='reset'){closeModal();showModal('Mở nháp trống mới?','<p>'+(localDemo?'Lịch sử demo vẫn được giữ trên trình duyệt. Nháp hiện tại được cất vào lịch sử.':'Giữ toàn bộ lượt đã gửi và phản hồi trên máy chủ. Nháp hiện tại sẽ được thay bằng bản trống sau khi lưu.')+'</p>','<button class="secondary" data-close-modal>Giữ nháp</button><button class="primary" data-action="confirm-reset">Mở nháp trống</button>');return;}
+  if(name==='reset'){closeModal();
+    if(content.type==='green-roofs'&&Number.isSafeInteger(serverClient.runNo)&&serverClient.runNo>0){
+      showModal('Làm lại từ đầu?', '<p>Nháp lượt '+serverClient.runNo+' sẽ được lưu vào Lịch sử. Bạn sẽ bắt đầu với một nháp trống. Các bản đã gửi và phản hồi vẫn được giữ.</p>', '<button class="secondary" data-close-modal>Giữ nháp</button><button class="primary" data-action="confirm-reset">Mở nháp trống</button>');
+      return;
+    }
+    showModal('Mở nháp trống mới?','<p>'+(localDemo?'Lịch sử demo vẫn được giữ trên trình duyệt. Nháp hiện tại được cất vào lịch sử.':'Giữ toàn bộ lượt đã gửi và phản hồi trên máy chủ. Nháp hiện tại sẽ được thay bằng bản trống sau khi lưu.')+'</p>','<button class="secondary" data-close-modal>Giữ nháp</button><button class="primary" data-action="confirm-reset">Mở nháp trống</button>');return;}
   closeModal();
   if(name==='confirm-reset'){await serverClient.reset();window.ReadingMaterialsExperience?.clear();
     if(butterflies()){location.reload();return;}
   }
   else await serverClient.flush();
   const draft=await serverClient.getDraft();content=serverClient.contentFor?.(draft.contentVersion)??content;scenario='current';state={...newState(),...draft.body,id:'draft-'+serverClient.identity.ownerId,status:'draft',savedAt:draft.savedAt};render();
+  if(content.type==='green-roofs'&&['server-return-draft','confirm-reset'].includes(name)){
+    const url=new URL(location.href);
+    url.searchParams.delete('attemptId');url.searchParams.delete('attempt');
+    if(url.href!==location.href)window.history.replaceState(window.history.state,'',url);
+    offerGreenFlag();
+  }
   if(name==='repair-edit'||name==='edit'){
     const url=new URL(location.href);url.searchParams.delete('attemptId');url.searchParams.delete('attempt');try{window.history.replaceState(null,'',url);}catch{/* URL không được chặn xử lý bài hoặc màn đang xem. */}
     const history=await serverClient.getHistory();await window.ReadingMaterialsExperience?.restore(history);window.ReadingMaterialsExperience?.focusCurrent();

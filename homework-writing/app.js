@@ -1,10 +1,10 @@
 import runtime from './runtime-config.js?living=20261214-1&v=20261111-student-entry-r2&q51=1';
 import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?young=13&living=20261214-1&v=20261212-traffic-entry-title&q51=3&googlebudget=1&q51Results=1&q51Worksheet=20261210&picker=20261217c';
 import {setupRichReview} from './rich-review.js';
-import {mountIntegratedReview,equalReview} from './integrated-review.js?v=20261211-q51-review-parity';
+import {mountIntegratedReview,equalReview,locateRevision} from './integrated-review.js?space=5&v=20261211-q51-review-parity';
 import {basicSubmissionError} from './submission-check.js';
 import {vietnameseWritingError} from './submission-language.js';
-import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentViewHtml, teacherListHtml, teacherReviewHtml, operatorViewHtml, operatorLibraryHtml, operatorReviewHtml } from './views.js?young=13&v=20261211-traffic-labels&prior=20261208-feedback-notation&googlebudget=1&q51Review=20261211-parity';
+import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentViewHtml, teacherListHtml, teacherReviewHtml, operatorViewHtml, operatorLibraryHtml, operatorReviewHtml } from './views.js?space=4&young=13&v=20261211-traffic-labels&prior=20261208-feedback-notation&googlebudget=1&q51Review=20261211-parity';
 import { setupLoginForm } from './login-form.js';
 import { draftKey, loadBackup, saveBackup, flushBackups, listBackups } from './drafts.js';
 import { setupFeedbackCards } from './feedback-cards.js?v=20261208-feedback-notation';
@@ -14,7 +14,7 @@ import {setupSourceVersions} from './source-versions.js';
 import { setupTeacherComments } from './teacher-comments.js';
 import { setupTeacherFilters } from './teacher-filters.js';
 import {lesson3Status} from './assignment-status.js';
-import { setupStudentFilters } from './student-filters.js';
+import { setupStudentFilters } from './student-filters.js?space=4';
 import { setupHandoutPreview } from './handout-preview.js?living=20261214-1&v=20261211-traffic-labels&prior=20261119-lesson5-full-outline&ideas=20261215-ideas';
 import {handoutReadOnlyHtml,setupReadOnlyHandout} from './handout-view.js?ideas=20261215-ideas';
 import {setupStudentAlignment,alignmentTeacherQueueHtml,alignmentTeacherViewHtml} from './handout-alignment.js';
@@ -590,6 +590,8 @@ async function openStudent(id, { resultSubmissionId = null, fromDocs = false } =
     : fromDocs&&compact&&onlineAccess?.personal&&state.publication ? state.submission.id : null;
   const showResult = resultRoute && state.publication;
   const practiceFeedback=practice01Writing(state.assignment)&&!!state.publication;
+  const reviewFirst=state.publication&&!compact&&!practiceFeedback&&!state.assignment.handoutRequired&&!runtime.richReviewDemo;
+  const keepPane=model?.id===id&&(!reviewFirst||model.state.publication?.id===state.publication.id);
   setLesson3Chrome(compact||practiceFeedback||!!runtime.richReviewDemo,{keepBrand:practiceFeedback});
   const directSubmission = runtime.richReviewDemo && state.assignment.writingPart==='introduction' ? state.submission?.id : null;
   const submission = directSubmission || resultRoute;
@@ -605,7 +607,7 @@ async function openStudent(id, { resultSubmissionId = null, fromDocs = false } =
     confirmedOutline,
     resultSubmissionId: resultRoute,
     showContentOnEntry:fromDocs&&compact&&showResult?.result.languageOutcome==='no_sentence_changes',
-    handoutMode:showResult?'feedback':model?.id===id?model.handoutMode:'handout',
+    handoutMode:showResult?'feedback':keepPane?model.handoutMode:reviewFirst?'feedback':'handout',
     lastSavedText: server.text, history: [], pendingSave: null, pendingSubmit: null, conflict: null, saving: null, backupError, otherBackups };
   if (backup) {
     model.history = backup.history || [];
@@ -783,7 +785,24 @@ function renderStudent() {
       result:state.publication.result,storageKey:feedbackKey,
       showStudentKeepBadge:lesson3Experience(a)||practice01Writing(a),guideStudent:lesson3Experience(a)||practiceFeedback,practiceFeedback,revisionTarget:model.kind==='revision'&&!locked()?$('#essay'):null
     });
-    else setupFeedbackCards($('#approved-feedback'), { storageKey: feedbackKey });
+    else {
+      const review=$('#approved-feedback');
+      setupFeedbackCards(review, { storageKey: feedbackKey });
+      if(model.kind==='revision'&&!locked()){
+        const jump=()=>{
+          const source=review.querySelector('[data-feedback-card]:not([hidden]) .original [lang=en]');
+          locateRevision($('#essay'),source?.offsetWidth?source.textContent.trim():'');
+        };
+        review.querySelector('.mobile-jump[href="#essay"]')?.addEventListener('click',event=>{
+          event.preventDefault();jump();
+        });
+        for(const source of review.querySelectorAll('[data-feedback-card] .original [lang=en]')){
+          const button=document.createElement('button');
+          button.type='button';button.className='quiet';button.textContent='Tìm câu này trong bản sửa';
+          button.addEventListener('click',jump);source.after(button);
+        }
+      }
+    }
     $('.study-context').tabIndex = 0;
     $('.editor-card').tabIndex = 0;
     $('.editor-card').setAttribute('aria-label', 'Đề bài và bài làm của em');
@@ -860,13 +879,36 @@ function editorError(e) {
   if(e.code==='SUBMISSION_INVALID'){panel.tabIndex=-1;panel.focus({preventScroll:true});panel.scrollIntoView({block:'nearest'});for(const field of document.querySelectorAll('#essay,#essay-body1,#essay-body2,#essay-conclusion'))field.setAttribute('aria-invalid','true');}
 }
 function showConflict() {
-  const current = model.conflict;
+  const owner = model, current = owner.conflict;
+  const panel = $('#conflict');
+  const existing = $('#compare-draft');
+  if (existing && panel.dataset.revision === String(current.revision)) return;
+  existing?.remove();
+  panel.dataset.revision = String(current.revision);
+  const compare = document.createElement('button');
+  compare.id = 'compare-draft';
+  compare.type = 'button';
+  compare.className = 'button';
+  compare.textContent = 'Có bản mới · So sánh';
+  compare.setAttribute('aria-controls','conflict');
+  compare.onclick = () => {
+    const heading = panel.querySelector('h3');
+    heading.tabIndex = -1;
+    heading.focus({preventScroll:true});
+    panel.scrollIntoView({block:'center',behavior:'instant'});
+  };
+  $('#save-status').after(compare);
   $('#conflict').innerHTML = `<section class="conflict"><h3>Có bản lưu từ tab khác</h3><p>Bản đang gõ vẫn ở ô viết. Bản trên hệ thống (phiên bản ${current.revision}) ở dưới để em đối chiếu.</p><pre>${esc(current.text)}</pre><div class="actions"><button id="use-server">Dùng bản trên hệ thống</button><button id="keep-local">Giữ bản đang gõ và lưu</button></div><small>Cả hai nội dung được giữ trong lịch sử dự phòng trên thiết bị.</small></section>`;
   const resolve = async keepLocal => {
+    if (model !== owner || model.conflict !== current) return;
     model.history.push({ text: model.text, serverText: current.text, at: Date.now() });
     model.baseRevision = current.revision; model.lastSavedText = current.text; model.pendingSave = null; model.conflict = null;
     if (!keepLocal) { model.text = current.text; setEssayText(current.text); }
-    await persist(); $('#conflict').innerHTML = ''; if (keepLocal) await saveDraft(); else setSaveStatus('Đã dùng bản trên hệ thống · bản ' + current.revision);
+    await persist();
+    if (model !== owner || model.conflict || !panel.isConnected) return;
+    panel.replaceChildren();
+    compare.remove();
+    if (keepLocal) await saveDraft(); else setSaveStatus('Đã dùng bản trên hệ thống · bản ' + current.revision);
   };
   $('#use-server').onclick = () => resolve(false).catch(editorError); $('#keep-local').onclick = () => resolve(true).catch(editorError);
 }
@@ -887,7 +929,9 @@ async function saveDraft() {
     } catch (e) {
       if (gen !== generation) return;
       if (e.code === 'DRAFT_CONFLICT') { m.conflict = e.details.current; m.pendingSave = null; showConflict(); }
-      setSaveStatus('Chưa xác nhận lưu máy chủ. Nội dung đang gõ vẫn được giữ.', true); throw e;
+      setSaveStatus(m.conflict ? 'Nháp khác phiên bản. Bản đang gõ vẫn được giữ.' :
+        'Chưa xác nhận lưu máy chủ. Nội dung đang gõ vẫn được giữ.', true);
+      throw e;
     } finally { m.saving = null; }
   })();
   await m.saving;
@@ -984,7 +1028,12 @@ async function teacherList() {
   document.querySelectorAll('[data-alignment-review]').forEach(b=>b.onclick=()=>openAlignmentReview(b.dataset.alignmentReview).catch(showPageError));
   if (!teacherFilterStates.has(me.id)) teacherFilterStates.set(me.id, {});
   const filters = teacherFilterStates.get(me.id);
-  const onOpen = id => { filters.scrollY = scrollY; filters.selectedId = id; openReview(id).catch(showPageError); };
+  const onOpen = id => {
+    filters.scrollY = scrollY;
+    filters.selectedId = id;
+    const row = rows.find(item => String(item.id) === id);
+    openReview(id, { fromList: true, studentLabel: row?.label }).catch(showPageError);
+  };
   setupTeacherFilters($('#app'), { rows, assignments: scopes, state: filters, onOpen });
   $('#refresh-teacher').onclick = () => teacherList().catch(showPageError);
   requestAnimationFrame(() => {
@@ -1007,12 +1056,14 @@ async function openAlignmentReview(id){
   catch(e){if(gen===generation){$('#alignment-teacher-error').textContent=e.message;$('#alignment-allow').disabled=false;$('#alignment-revise').disabled=false;}}
  };
 }
-async function openReview(id,{editPublished=false}={}) {
+async function openReview(id,{editPublished=false,fromList=false,studentLabel}={}) {
   clearTeacherComments();
   const gen=++generation,actor=me?.id,stamp=onlineAccess?.stamp(),route=location.href;
   const data=await retryHomeworkRead(()=>api('/teacher/submissions/'+encodeURIComponent(id)),
     ()=>generation===gen&&me?.id===actor&&route===location.href&&(!onlineAccess||onlineAccess.isCurrent(stamp)),
-    delay=>notice('Đang chờ lượt mở bài. Hệ thống sẽ thử lại sau '+Math.ceil(delay/1000)+' giây.'));
+    delay=>notice('Đang chờ lượt mở bài. Hệ thống sẽ thử lại sau '+Math.ceil(delay/1000)+' giây.')).catch(error=>{
+      if (gen === generation) throw error;
+    });
   if (gen !== generation) return;
   setWriting67Scope([data.assignment.classId]);
   if(trafficExperience(data.assignment))document.title=data.assignment.id.includes('lesson13-')?youngTitle:trafficPageTitle;
@@ -1024,6 +1075,18 @@ async function openReview(id,{editPublished=false}={}) {
   if(editing){const backup=await loadBackup(draftKey(me.id,id,'teacher-review')).catch(()=>null);if(gen!==generation)return;if(backup?.version===data.review.version&&backup.result)data.review.result=backup.result;}
   setRoute({submission:id});
   $('#app').innerHTML = teacherReviewHtml(data, data.publication ? resultHtml(data.publication.result, true) : '', editing ? feedbackTabsHtml(data.review.result, { esc, marked, editable: true }) : '', { directEdit: directReview });
+  if (fromList) {
+    const heading = $('#app h1');
+    if (heading) {
+      if (studentLabel) {
+        heading.classList.add('review-student-title');
+        heading.prepend(studentLabel + ' · ');
+      }
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
   setupSplitPanes($('#app'));
   const reviewRoot = $('.review-column'), reviewKey = 'hw5667:teacher-view:' + JSON.stringify([me.id, id]);
   let selectedRevisionId=data.revision?.id;let handoutKind='original';try{handoutKind=sessionStorage.getItem(reviewKey+':handout-kind')||'original';}catch{}

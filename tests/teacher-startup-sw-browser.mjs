@@ -18,9 +18,13 @@ try{
  for(const width of process.env.STARTUP_WIDTH?[Number(process.env.STARTUP_WIDTH)]:[1440,390])for(const [engine,task,scenario] of [
   ...tasks.map(t=>['sw-task2-writing',t,'active']),
   ...['missing','forbidden','offline','api-denied','expired-product','data-mismatch'].map(s=>['sw-task2-writing',tasks[0],s]),
+  ['sw-task2-writing',tasks[0],'change-class'],['shops-writing',tasks[0],'change-class'],
   ['shops-writing',tasks[0],'active']
  ]){
   if(process.env.STARTUP_SCENARIO&&scenario!==process.env.STARTUP_SCENARIO)continue;
+  const other={classRef:'second-class',className:'CS-SECOND',students:[{studentRef:'second-student',displayName:'Học viên thứ hai'}]};
+  const roster=scenario==='change-class'?[...classes,other]:classes;
+  let resume,hold=false;
   let mode=scenario;const calls=[],errors=[],escaped=[];
   const context=await browser.newContext({viewport:{width,height:900}});
   await context.addInitScript(()=>{
@@ -44,12 +48,17 @@ try{
    if(p.endsWith('/admin/me'))return route.fulfill({status:mode==='api-denied'?403:200,json:{reviewer:{role:'admin'},classes:[{classCode:'CS-FIXTURE'}]}});
    if(p.includes('/admin/lesson9/sessions/'))return route.fulfill({json:{session:{activitySlug:task,studentRef:'different-student',classRef:'fixture-class'}}});
    if(p.endsWith('/teacher-comments'))return route.fulfill({json:{threads:[]}});
+   if(scenario==='change-class'&&(p.includes('/admin/sw/lesson9/overview/')||p.includes('/admin/live/activities/'))){
+    const group=roster.find(item=>item.classRef===u.searchParams.get('classRef'));
+    if(hold)await new Promise(resolve=>{resume=resolve;});
+    return route.fulfill({json:{activitySlug:task,classRef:group.classRef,students:p.includes('/overview/')?[]:group.students}});
+   }
    if(p.includes('/admin/sw/lesson9/overview/')){
     if(mode==='data-mismatch')return route.fulfill({status:404,json:{error:'NOT_FOUND'}});
     return route.fulfill({json:{activitySlug:p.split('/').at(-1),classRef:u.searchParams.get('classRef'),students:[]}});
    }
    if(p.includes('/admin/live/activities/'))return route.fulfill({json:{students:[{studentRef:'fixture-student',classRef:'fixture-class',...(mode==='data-mismatch'?{sessionRef:'mismatched-session'}:{})}]}});
-   if(p.endsWith('/roster'))return route.fulfill({json:{classes}});
+   if(p.endsWith('/roster'))return route.fulfill({json:{classes:roster}});
    if(p.endsWith('/sw/status')||p.endsWith('/shops/status'))return route.fulfill({json:{ok:true}});
    errors.push('Unexpected fixture '+req.method()+' '+p);return route.fulfill({status:500,json:{error:'UNEXPECTED_FIXTURE'}});
   });
@@ -57,9 +66,27 @@ try{
   const entry=engine==='sw-task2-writing'?'/sw-task2-writing/teacher.html?task='+task:'/shops-writing/writing-handouts/shops-review/connected-teacher.html';
   await page.goto(origin+prefix+entry);
   try{
-   if(scenario==='data-mismatch'){
+   if(scenario==='change-class'){
+    const selector=page.locator('#teacher-class'),cards=page.locator('.teacher-student-card');
+    await cards.first().waitFor();
+    const previous=await selector.inputValue(),next=roster.find(row=>row.className!==previous);
+    hold=true;
+    try{
+     await selector.selectOption(next.className);
+     await page.screenshot({path:resolve(out,engine+'-switch-'+width+'.png')});
+     assert.equal(await cards.count(),0);
+     assert.equal(await page.locator('#dashboard').getAttribute('aria-busy'),'true');
+     assert.ok((await page.locator('#notice').innerText()).includes(next.className));
+     assert.equal(await page.locator('[data-action="refresh"]:enabled,[data-export-csv]:enabled').count(),0);
+     for(let tick=0;!resume&&tick<100;tick++)await page.waitForTimeout(20);
+     assert.ok(resume);
+    }finally{hold=false;resume?.();}
+    await cards.first().waitFor();
+    assert.ok((await cards.first().innerText()).includes(next.students[0].displayName));
+    assert.equal(await selector.inputValue(),next.className);
+   }else if(scenario==='data-mismatch'){
     await page.locator('.teacher-heading').waitFor({state:'visible',timeout:12000});
-    await page.locator('#notice').filter({hasText:'SESSION_OWNER_MISMATCH'}).waitFor();
+    await page.locator('#notice').filter({hasText:'Kiểm tra lớp đang chọn'}).waitFor();
     assert.equal(await page.locator('.teacher-student-card').count(),0,'Mismatched record must not render');
     assert.equal(await page.getByRole('button',{name:'Cập nhật',exact:true}).isVisible(),true);
    }

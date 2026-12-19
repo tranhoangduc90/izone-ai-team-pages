@@ -279,6 +279,41 @@ function renderTeacherResponseField(responseColumn, student, definition, field) 
   layout.append(response, threads); fieldRoot.append(label, layout); responseColumn.append(fieldRoot);
 }
 
+// Query the live dialog on each jump. Background updates may replace a section.
+function addDiscussionLinks(root, controls, dialog) {
+  const selector='.teacher-comment-thread[data-status="open"]';
+  const cards=[...root.querySelectorAll(selector)];
+  if(!cards.length)return;
+  function jump(target){
+    if(!target||!dialog.open)return;
+    if(target.matches(selector))target.tabIndex=-1;
+    target.focus({preventScroll:true});
+    const bar=dialog.querySelector('.detail-actions');
+    const top=dialog.getBoundingClientRect().top+(bar?.offsetHeight||0)+14;
+    dialog.scrollBy({top:target.getBoundingClientRect().top-top,behavior:'instant'});
+  }
+  function action(parent,label,run){
+    const button=document.createElement('button');
+    button.type='button';button.className='secondary';button.textContent=label;
+    button.onclick=run;parent.append(button);
+  }
+  action(controls,'Trao đổi đang mở ('+cards.length+')',()=>{
+    const live=[...dialog.querySelectorAll(selector)];
+    jump(live.find(card=>card.querySelector('.teacher-comment-messages li:last-child[data-author-role="student"]'))||live[0]);
+  });
+  for(const card of cards){
+    const nav=document.createElement('div');nav.className='actions thread-navigation';
+    if(root.querySelector('[data-reading-key="chart"]')){
+      action(nav,'Về biểu đồ',()=>jump(dialog.querySelector('[data-reading-key="chart"]')));
+    }
+    action(nav,'Trao đổi tiếp theo',()=>{
+      const live=[...dialog.querySelectorAll(selector)];
+      jump(live[(live.indexOf(card)+1)%live.length]);
+    });
+    card.prepend(nav);
+  }
+}
+
 function renderStudentDetail(student, { loading = false, error = "", force = false } = {}) {
   const dialog = $("teacher-detail");
   dialog.dataset.commentContext = commentContext(student);
@@ -393,7 +428,10 @@ function renderStudentDetail(student, { loading = false, error = "", force = fal
     const message = document.createElement("p"); message.className = "notice";message.dataset.readingKey='error'; message.textContent = error; root.prepend(message);
   }
   if(student.readOnly)root.querySelectorAll('.teacher-comment-reply button,.teacher-comment-reply textarea,.teacher-comment-status-button').forEach(el=>el.disabled=true);
+  addDiscussionLinks(root,controls,dialog);
   updateReadingRoot(actualRoot,root,JSON.stringify([state.loginGeneration,state.activitySlug,commentContext(student)]),{force});restore();
+  const openThreads=actualRoot.querySelectorAll('.teacher-comment-thread[data-status="open"]');
+  for(const card of openThreads)card.querySelector('.thread-navigation button:last-child').hidden=openThreads.length<2;
   const focusSection=state.focusSection;state.focusSection='';
   if(focusSection)requestAnimationFrame(()=>actualRoot.querySelector(`[data-section-key="${CSS.escape(focusSection)}"]`)?.scrollIntoView({block:'center'}));
 }
@@ -662,6 +700,7 @@ async function init() {
     });
     const detail = $("teacher-detail");
     const nativeClose=detail.close.bind(detail);detail.close=(...args)=>{if(hasTeacherCommentDraft()&&!confirm('Lời góp ý chưa gửi. Đóng và bỏ phần đang soạn?'))return;nativeClose(...args);};
+    detail.querySelector('form[method="dialog"]').hidden=true;
     detail.addEventListener('cancel',event=>{event.preventDefault();detail.close();});
 
     let detailPressedOutside = false;

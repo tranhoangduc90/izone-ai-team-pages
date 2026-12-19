@@ -105,6 +105,7 @@ export function createTeacherPeerLibrary({request,getCourse,onRevoked,openDraft,
   const status=node('p','','thuy-peer-status');
   status.setAttribute('role','status');
   const rows=node('div'),dialogs=new Set(),operations=new Map(),filters=new Map();
+  let lastViewed=null;
   let course=null,visible=false,sequence=0,session=0,timer,offset=0;
   const courses=[['','Tất cả'],['56','Khóa 56'],['67','Khóa 67']];
   for(const [code,title] of courses){
@@ -159,7 +160,19 @@ export function createTeacherPeerLibrary({request,getCourse,onRevoked,openDraft,
       head.append(headers);table.append(head,body);wrap.append(table);rows.append(wrap);
       for(const entry of data.entries){
         const row=node('tr'),name=node('td'),action=node('td');
-        const open=button('Xem trước',()=>void preview(entry,open));
+        const open=button('Xem trước',()=>{
+          lastViewed={id:entry.id,filters:qs.toString()};
+          void preview(entry,open);
+        });
+        // Resolve the row again from the latest authorized response. A tab change
+        // should not scroll while a teacher is typing in the search box.
+        if(lastViewed?.id===entry.id&&lastViewed.filters===qs.toString()){
+          const resume=button('Về bài vừa xem · '+titleFor(entry),()=>{
+            open.focus({preventScroll:true});
+            open.scrollIntoView({block:'center',behavior:'instant'});
+          });
+          rows.insertBefore(resume,wrap);
+        }
         open.setAttribute('aria-label','Xem trước '+titleFor(entry));
         name.append(node('strong',titleFor(entry)),node('small',
           [scopeTitle(entry),statusLabels[entry.status]||entry.status,entry.itemCount+' câu'].join(' · ')));
@@ -280,7 +293,7 @@ export function createTeacherPeerLibrary({request,getCourse,onRevoked,openDraft,
     }
   }
   return {host,show,reset(){
-    session++;show(false);clearTimeout(timer);
+    session++;lastViewed=null;show(false);clearTimeout(timer);
     for(const modal of dialogs)modal.close();
     operations.clear();rows.replaceChildren();status.textContent='';onCount(null);
     for(const [code,title] of courses)filters.get(code).textContent=title;

@@ -57,6 +57,8 @@
    if(!active||!Number.isInteger(q)||q<1||q>6)return;
    const previous=view.page;
    view.page=q;
+   const label=one('#app .bf-location');
+   if(label)label.textContent='Câu '+q+'/6';
    all('#app .tfng-question').forEach((el,i)=>{el.hidden=i+1!==q});
    all('#app [data-question]').forEach(b=>{
      if(+b.dataset.question===q)b.setAttribute('aria-current','step');
@@ -84,6 +86,21 @@
  function help(i) {
    const {content,state}=engine.current(),q=content.questions[Math.floor(i/3)],m=q.chunks[i%3];
    const input=one('[data-target="'+m.labelTarget+'"]');
+   // Dismissing help returns to the same fragment. A deliberate switch to the
+   // passage or the evidence workflow has its own destination.
+   const origin=lastControl;
+   const dialog=one('#pop');
+   let navigating=false;
+   if(dialog&&canSaveView()&&origin?.isConnected&&
+       [m.labelTarget,m.evidenceTarget].includes(origin.dataset.target)){
+     dialog.addEventListener('close',()=>{
+       if(navigating||dialog.open||!origin.isConnected||!origin.offsetWidth||
+          !canSaveView()||engine.current().state!==state)return;
+       if(document.activeElement===document.body||document.activeElement.matches('.assist')){
+         origin.focus({preventScroll:true});
+       }
+     },{once:true});
+   }
    tree.show({fragment:m.text,title:'Câu '+q.number+' · Mảnh '+m.number,
      need:m.informationNeed,stop:content.questions[q.number]?.leader,
      path:state.status==='draft'?view.paths[i]||'':'',locked:!engine.writable(),
@@ -98,8 +115,8 @@
        }
        saveView();
      },
-     back:()=>engine.locate(m.evidenceTarget),
-     read:()=>{engine.pane('passage');const passage=one('#scroll-passage');passage.tabIndex=-1;passage.focus({preventScroll:true});engine.toast('Dò tiếp rồi mở lại sơ đồ ở mảnh đang làm.')}
+     back:()=>{navigating=true;engine.locate(m.evidenceTarget)},
+     read:()=>{navigating=true;engine.pane('passage');const passage=one('#scroll-passage');passage.tabIndex=-1;passage.focus({preventScroll:true});engine.toast('Dò tiếp rồi mở lại sơ đồ ở mảnh đang làm.')}
    });
  }
  function warning(q,state){
@@ -221,6 +238,16 @@
    all('#app .tfng-conclusion').forEach(box=>{const hint=make('div','logic hint warn');hint.hidden=true;box.append(hint)});
    const meta=one('#app .lesson-meta');
    meta?.append(make('span','bf-criteria',v2?'Tiêu chí mới · So chức năng và nội dung':'Lượt cũ · Giữ tiêu chí chấm trước đây'));
+   if(!engine.teacher&&state.status==='draft'&&meta){
+     const details=make('details','bf-info');
+     const title=one('#app .lesson-head h1');
+     const toggle=make('summary',null,'Bài '+content.lesson+' · Butterflies · Thông tin');
+     title.before(details);
+     details.append(toggle,title,meta);
+     const label=one('#pane-questions .pane-heading h2');
+     label.classList.add('bf-location');
+     label.textContent='Câu '+view.page+'/6';
+   }
    if(flow?.pre&&!engine.teacher){
      const review=action('Ôn lại Pre-homework',async()=>{
        lastControl=lastControl?.isConnected?lastControl:null;
@@ -275,8 +302,28 @@
  }
  document.addEventListener('change',e=>{if(active&&e.target.matches('[data-target]'))refresh()});
  document.addEventListener('input',e=>{if(active&&e.target.matches('[data-target]'))queueMicrotask(refresh)});
+ // Scroll only a newly focused field, after the browser's own Tab handling.
+ function showField(field){
+   if(!field||!one('#app .bf-info'))return;
+   const part=field.closest('.tfng-chunk');
+   const label=one('#app .bf-location');
+   const parts=all('#question-'+view.page+' .tfng-chunk');
+   if(label)label.textContent='Câu '+view.page+'/6'+(parts.includes(part)?' · Mảnh '+(parts.indexOf(part)+1)+'/3':'');
+   requestAnimationFrame(()=>{
+     if(document.activeElement!==field||!field.offsetWidth)return;
+     const area=one('#scroll-questions');
+     const top=one('#pane-questions .pane-heading').getBoundingClientRect().bottom+8;
+     const bottom=Math.min(innerHeight,one('.study-footer').getBoundingClientRect().top,
+       area.getBoundingClientRect().bottom)-8;
+     if(bottom<=top)return;
+     const rect=field.getBoundingClientRect();
+     const dy=rect.top<top||rect.height>bottom-top?rect.top-top:Math.max(0,rect.bottom-bottom);
+     if(Math.abs(dy)>0.5)(mobile()?window:area).scrollBy({top:dy,behavior:'instant'});
+   });
+ }
  document.addEventListener('focusin',e=>{
    if(!canSaveView()||!e.target.matches('[data-target]'))return;
+   showField(e.target);
    view.focus=e.target.dataset.target;lastControl=e.target;saveView();
  });
  document.addEventListener('keydown',e=>{if(e.key==='Escape')dismissTip()});

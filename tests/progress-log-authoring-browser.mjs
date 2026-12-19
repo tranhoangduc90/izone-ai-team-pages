@@ -65,6 +65,10 @@ test('D01–D05/P02: đủ 8 dạng, sáu phiếu/14 ô, lưu/conflict/reload/im
     await page.evaluate(()=>{window.failSave=false;window.nextConflict=true;});await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();
     await page.getByText('Đối chiếu bản mới trên máy chủ',{exact:true}).waitFor();
     assert.equal(await page.getByLabel('Tên phiếu',{exact:true}).inputValue(),'Tên đang soạn có dấu');
+    const comparison=await page.locator('.editor-conflict').innerText();
+    assert.match(comparison,/Buổi 3/);
+    assert.match(comparison,/Tên trên máy chủ: Bản mới trên máy chủ/);
+    assert.doesNotMatch(comparison,/null|undefined|Invalid Date/);
     await page.getByRole('button',{name:'Giữ phần đang soạn và lưu trên bản mới',exact:true}).click();
     await page.getByRole('status').filter({hasText:'Đã lưu nháp'}).waitFor();
     assert.equal(await page.evaluate(()=>window.serverDraft.revision),3);

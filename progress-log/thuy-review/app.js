@@ -14,6 +14,7 @@ window.ProgressLogSessionDrafts=sessionDrafts;
 
 const app=document.querySelector('#app'), dialog=document.querySelector('#dialog');
 const q=new URLSearchParams(location.hash.includes('view=')?location.hash.slice(1):location.search), isStudent=q.get('view')==='student';
+if(isStudent)void import('../../shared/learner-field-view.js?v=1');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const date=v=>v?new Date(`${String(v).slice(0,10)}T12:00:00+07:00`).toLocaleDateString('vi-VN',{day:'2-digit',month:'2-digit'}):'—';
 const time=v=>v?new Date(v).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'}):'—';

@@ -28,13 +28,15 @@ export function studentHomeHtml(rows, me, {compactStatus=false} = {}) {
   return `<div class="page-heading"><div><h1>Homework Writing</h1></div><button id="refresh-home" class="quiet">Cập nhật</button></div>
   <section class="student-home-controls" aria-label="Tìm và lọc bài của em">
     <label class="field"><span>Tìm bài</span><input id="student-search" type="search" placeholder="Nhập tên bài hoặc chủ đề…"></label>
+    <details id="student-filters"><summary>Lọc theo ngày, bài học và trạng thái</summary>
     <div class="teacher-filter-grid student-filter-grid">
       <label class="field"><span>Giao từ ngày</span><input id="student-date-from" type="date"></label>
-      <label class="field"><span>Đến ngày</span><input id="student-date-to" type="date"></label>
+      <label class="field"><span>Đến ngày</span><input id="student-date-to" type="date" aria-describedby="student-filter-error"></label>
+    <p id="student-filter-error" class="error-text" role="alert"></p>
       <label class="field"><span>Bài học</span><select id="student-lesson"><option value="">Tất cả bài</option>${rows.map(row=>`<option value="${esc(row.id)}">${esc(row.title)}</option>`).join('')}</select></label>
       <label class="field"><span>Trạng thái</span><select id="student-status"><option value="">Tất cả trạng thái</option>${Object.entries(compactStatus?lesson3StatusNames:statusNames).map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label>
     </div>
-    <p id="student-filter-error" class="error-text" role="alert"></p>
+    </details>
     <div class="teacher-filter-footer"><p id="student-filter-result" role="status"></p><button id="student-clear" class="text-button">Xóa bộ lọc</button></div>
   </section>
   <section class="card student-lessons"><h2>Bài được giao</h2><div id="student-lesson-list">${studentLessonsHtml(rows,{compactStatus})}</div></section>`;
@@ -105,7 +107,7 @@ export function studentViewHtml({ me, model, assignments, isLocked, feedback, de
 }
 
 export function teacherQueueHtml(rows, { filtered = false } = {}) {
-  return `<section class="card queue-card"><div class="section-heading"><h2>Danh sách được phân công</h2><span class="muted">${rows.length} bài</span></div>${rows.length ? `<p class="table-hint">Cuộn ngang bảng để xem trạng thái và thao tác →</p><div class="table-scroll" tabindex="0" role="region" aria-label="Bảng dữ liệu, cuộn ngang để xem đủ cột"><table><thead><tr><th>Học viên / bài</th><th>Trạng thái</th><th>Nhận lúc</th><th class="action-cell">Thao tác</th></tr></thead><tbody>${rows.map(r => `<tr data-review-row="${esc(r.id || JSON.stringify([r.class_id,r.assignment_id,r.student_id]))}"><td class="table-link">${esc(r.label)}<small>${esc(className(r.class_id))} · ${esc(r.title)}</small></td><td><span class="badge ${statusColor(r)}">${statusLabel(r)}</span>${statusDetail(r) ? `<small class="status-detail">${esc(statusDetail(r))}</small>` : ''}</td><td class="date-cell">${date(r.created_ms)}</td><td class="action-cell">${r.id ? `<button data-review="${esc(r.id)}">${r.revised ? 'Xem bản sửa' : 'Mở bài'}</button>` : '<span class="muted">Chưa có bài nộp</span>'}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty-state"><strong>${filtered ? 'Không có bài khớp bộ lọc' : 'Chưa có bài được giao'}</strong><p>${filtered ? 'Đổi từ tìm kiếm hoặc xóa bộ lọc để xem lại danh sách.' : 'Chỉ những bài được phân công cho tài khoản này mới hiện ở đây.'}</p></div>`}</section>`;
+  return `<section class="card queue-card"><div class="section-heading"><h2>Danh sách được phân công</h2><span class="muted">${rows.length} bài</span></div>${rows.length ? `<p class="table-hint">Cuộn ngang bảng để xem trạng thái và thao tác →</p><div class="table-scroll" tabindex="0" role="region" aria-label="Bài được phân công theo học viên"><table><thead><tr><th>Học viên / bài</th><th>Trạng thái</th><th>Nhận lúc</th><th class="action-cell">Thao tác</th></tr></thead><tbody>${rows.map(r => `<tr data-review-row="${esc(r.id || JSON.stringify([r.class_id,r.assignment_id,r.student_id]))}"><td class="table-link">${esc(r.label)}<small>${esc(className(r.class_id))} · ${esc(r.title)}</small></td><td><span class="badge ${statusColor(r)}">${statusLabel(r)}</span>${statusDetail(r) ? `<small class="status-detail">${esc(statusDetail(r))}</small>` : ''}</td><td class="date-cell">${date(r.created_ms)}</td><td class="action-cell">${r.id ? `<button data-review="${esc(r.id)}">${r.revised ? 'Xem bản sửa' : 'Mở bài'}</button>` : '<span class="muted">Chưa có bài nộp</span>'}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty-state"><strong>${filtered ? 'Không có bài khớp bộ lọc' : 'Chưa có bài được giao'}</strong><p>${filtered ? 'Đổi từ tìm kiếm hoặc xóa bộ lọc để xem lại danh sách.' : 'Chỉ những bài được phân công cho tài khoản này mới hiện ở đây.'}</p></div>`}</section>`;
 }
 
 export function teacherListHtml(rows, me, assignments = []) {
@@ -170,7 +172,7 @@ export function operatorViewHtml(data, events) {
 }
 
 function reviewFiltersHtml() {
-  return `<section class="teacher-controls" aria-label="Tìm và lọc bài học viên"><label class="field teacher-search-field"><span>Tìm học viên hoặc bài</span><input id="teacher-search" type="search" placeholder="Nhập tên, mã học viên hoặc tên bài…"></label><div class="teacher-filter-grid"><label class="field"><span>Lớp</span><select id="teacher-class"></select></label><label class="field"><span>Học viên</span><select id="teacher-student"></select></label><label class="field"><span>Bài</span><select id="teacher-lesson"></select></label><label class="field"><span>Trạng thái</span><select id="teacher-status"><option value="">Tất cả trạng thái</option>${Object.entries(statusNames).map(([value,label]) => `<option value="${value}">${label}</option>`).join('')}</select></label></div><div class="teacher-filter-footer"><p id="teacher-filter-result" role="status"></p><button id="teacher-clear" class="text-button">Xóa bộ lọc</button></div></section>
+  return `<section class="teacher-controls" aria-label="Tìm và lọc bài học viên"><label class="field teacher-search-field"><span>Tìm học viên hoặc bài</span><input id="teacher-search" type="search" placeholder="Nhập tên, mã học viên hoặc tên bài…"></label><div class="teacher-filter-footer"><p id="teacher-filter-result" role="status"></p><button id="teacher-clear" class="text-button">Xóa bộ lọc</button></div><div class="teacher-filter-grid"><label class="field"><span>Lớp</span><select id="teacher-class"></select></label><label class="field"><span>Học viên</span><select id="teacher-student"></select></label><label class="field"><span>Bài</span><select id="teacher-lesson"></select></label><label class="field"><span>Trạng thái</span><select id="teacher-status"><option value="">Tất cả trạng thái</option>${Object.entries(statusNames).map(([value,label]) => `<option value="${value}">${label}</option>`).join('')}</select></label></div></section>
     <div class="queue-summary">${Object.entries(statusNames).map(([key,label]) => `<span><strong data-teacher-metric="${key}">0</strong> ${label.toLowerCase()}</span>`).join('')}</div>`;
 }
 

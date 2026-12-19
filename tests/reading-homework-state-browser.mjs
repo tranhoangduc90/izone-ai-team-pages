@@ -28,6 +28,12 @@ for(const name of selected)for(const width of widths)for(const role of roles)tes
  const entry=lessons.find(([known])=>known===name)[1],url=f.origin+'/reading-skills67/'+entry+'/?server=1&attemptId='+f.initial.attemptId+(role==='teacher'?'&teacher=1&classId=1124&studentRef='+f.scope.ownerId:'');
  await page.goto(url);
  if(role==='student'){await page.locator('#entry-class').selectOption('1124');await page.locator('#entry-student').selectOption(f.scope.ownerId);await page.getByRole('button',{name:'Vào bài',exact:true}).click();}
+ // Chạy riêng khi dịch vụ chỉ hỗ trợ HTTP, không tính thay cho bộ kiểm luồng sự kiện.
+ if(process.env.HOMEWORK_HISTORY_ONLY==='1'){
+  records.push(await checkHistoryChoice(page,f,{name,width,role}));
+  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+  return;
+ }
  await page.locator('.result-note').waitFor();await until(()=>attemptReads(f)>=2);if(role==='student')await page.waitForFunction(()=>window.ReadingServerClient.state.homework?.status==='verified');await page.evaluate(()=>document.fonts.ready);
  const baseline=await page.evaluate(()=>{
   const passages=[...document.querySelectorAll('.passage-text')],source=passages[Math.min(2,passages.length-1)];source.scrollIntoView({block:'center',behavior:'instant'});
@@ -85,3 +91,38 @@ for(const name of selected)for(const width of widths)for(const role of roles)tes
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  records.push({name,width,role,scans:3,unchanged,compactSave:role==='student',nativeRevision:(await f.store.draft(f.scope)).revision,outcome:'passed'});
 });
+
+async function checkHistoryChoice(page,f,{name,width,role}){
+ await page.locator('.result-note').waitFor();
+ const shot=label=>page.screenshot({path:path.join(out,`${name}-${width}-${role}-${label}.png`)});
+ const current=()=>page.evaluate(()=>window.ReadingInteractionBridge.current().serverAttempt?.attemptId);
+ const first=f.initial.attemptId;
+ assert.equal(await current(),first);
+ await shot('initial');
+ await f.store.save(f.scope,{baseRevision:1,mutationId:randomUUID(),body:structuredClone(f.initialBody)});
+ const second=await f.store.submit(f.scope,{revision:2,requestId:randomUUID()});
+ await f.completePending(false);
+ async function pick(selector){
+  await page.locator('.history-button').first().click();
+  await page.locator(selector).first().click();
+ }
+ for(const draft of [false,true]){
+  let release;
+  f.controls.holding=0;
+  f.controls.holdAttempt={id:first,wait:new Promise(resolve=>{release=resolve;})};
+  try{
+   await pick('[data-server-attempt="'+first+'"]');
+   await until(()=>f.controls.holding>0);
+   await pick(draft?'dialog [data-action="server-return-draft"]':'[data-server-attempt="'+second.attemptId+'"]');
+   const selected=async()=>draft?await page.evaluate(()=>window.ReadingInteractionBridge.current().status==='draft'):await current()===second.attemptId;
+   await until(selected);
+   const reads=attemptReads(f);
+   release();
+   await until(()=>attemptReads(f)>reads);
+   await page.waitForTimeout(250);
+   await shot(draft?'draft-late':'selection-late');
+   assert.ok(await selected(),'Phản hồi cũ đã thay lựa chọn sau');
+  }finally{release();f.controls.holdAttempt=null;}
+ }
+ return {name,width,role,mode:'history-only',kept:true,draftKept:true};
+}

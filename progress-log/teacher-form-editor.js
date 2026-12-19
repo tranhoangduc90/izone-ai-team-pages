@@ -75,7 +75,7 @@ export function newEditorPayload(title='Phiếu học tập mới') {
     gradingKey:{schemaVersion:'FormGradingKeyV1',formVersionId:version,graderVersion:1,items:{},groups:{}}};
 }
 
-export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onManagementChanged=()=>{},libraryEnabled=false}) {
+export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished=()=>{},onManagementChanged=()=>{},libraryEnabled=false}) {
   let classes=[],assignmentClasses=[],assignmentClassStatus='ready',assignments=[],draft=null,dirty=false,busy=false,backgroundBusy=false,generation=0,reviewMode=false,
     publishOperationId=null,conflict=null,importPreview=null,importText='',docsUrl='',importOpen=false,aiPopupOpen=false,importTargetBlockId=null,list=[];
   const lockedControls=new Map(),librarySaves=new Map(),publishedByDraft=new Map();let library,authoring=!libraryEnabled,autosaveTimer,saveFailed=false,docsBatch;
@@ -124,6 +124,12 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
   }
   reviewNotice.append(reviewSummary,jumpToReview,moreReviews);
   const assignmentDialog=createAssignmentDialog({request,getClasses:()=>assignmentClasses,getPreferredClass:()=>classSelect.value,
+    readDelivered:readDelivered&& (async()=>{
+      const current=await readDelivered(request);
+      if(current!==assignments)throw Error('Danh sách đã thay đổi.');
+      library?.setUsed(current);
+      return current;
+    }),
     getClassStatus:()=>assignmentClassStatus,onAssigned:value=>{onPublished(value);library?.setUsed(assignments);},
     onSourceUnavailable:()=>library?.refresh(),onAnswerIssue:(entry,answerIssue)=>library?.openDraftIssue(entry,answerIssue)});
   const notice=message=>{status.textContent=message;status.hidden=libraryEnabled&&!saveFailed&&/^(Đã lưu nháp · bản|Có thay đổi chưa lưu|Chọn lớp để soạn)/u.test(message);if(saveFailed&&libraryEnabled){status.append(' ',button('Thử lưu lại',()=>{clearTimeout(autosaveTimer);void run(save);}));}if(libraryEnabled){paintSaveState();paintReviewNotice();}};
@@ -833,7 +839,13 @@ export function createFormDraftEditor({host,apiRequest,onPublished=()=>{},onMana
     const readonly=reviewMode||draft.status==='published';session.disabled=readonly;
     if(!libraryEnabled)editor.append(el('h3',`${statusLabel(draft.status)} · bản ${draft.revision}${dirty?' · chưa lưu':''}`));
     if(conflict){const compare=el('section',undefined,{className:'editor-conflict'});
-      compare.append(el('h4','Đối chiếu bản mới trên máy chủ'),el('p',`Bản máy chủ ${conflict.revision}: ${conflict.definition.title} · buổi ${conflict.sessionNumber}`));
+      const scopeLabel=conflict.scope==='personal'?'Kho cá nhân':conflict.scope==='izone'?'Kho chung':
+        Number.isInteger(conflict.sessionNumber)&&conflict.sessionNumber>0?'Buổi '+conflict.sessionNumber:'';
+      const updated=conflict.updatedAt?new Date(conflict.updatedAt):null;
+      const when=updated&&Number.isFinite(updated.getTime())
+        ?'Cập nhật '+updated.toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',dateStyle:'short',timeStyle:'short'})+' (giờ Việt Nam)':'';
+      const version=['Bản máy chủ '+conflict.revision,scopeLabel,when].filter(Boolean).join(' · ');
+      compare.append(el('h4','Đối chiếu bản mới trên máy chủ'),el('p',version),el('p','Tên trên máy chủ: '+conflict.definition.title));
       const details=el('details');details.append(el('summary','Xem nội dung bản mới'));
       for(const block of conflict.definition.blocks){details.append(el('h4',block.title));for(const item of block.items)details.append(el('p',`${item.position}. ${item.prompt} · ${item.options.map(o=>o.label).join(' / ')}`));}compare.append(details);
       compare.append(button('Dùng bản mới từ máy chủ',()=>{if(window.confirm('Bỏ phần đang soạn để dùng bản máy chủ?'))adopt(conflict);}),

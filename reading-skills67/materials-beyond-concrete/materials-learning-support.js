@@ -155,6 +155,28 @@
     });
   }
 
+  // Keep the lesson script, progress channel and sandbox unchanged. Scope the layout
+  // to the single-card template only, including the copy used in the demo.
+  function preDocument(html, setup) {
+    if (html.includes('class="single-card"') && html.includes('id="card-count"')) {
+      html = html.replace('</head>', `<style>
+        @media(max-width:740px) {
+          main:has(> #vocab:not([hidden]) .single-card) {width:100%;padding:8px}
+          main:has(> #vocab:not([hidden]) .single-card) > .intro {margin:0}
+          main:has(> #vocab:not([hidden]) .single-card) > .intro h1 {font-size:1.15rem;margin:0}
+          main:has(> #vocab:not([hidden]) .single-card) > .intro p {display:none}
+          main:has(> #vocab:not([hidden]) .single-card) > .track {margin:6px 0}
+          #vocab:has(.single-card) {padding:10px;margin:0}
+          #vocab #vocab-title {font-size:1rem;margin:0}
+          #vocab #vocab-title + p {margin:4px 0;line-height:1.35}
+          #vocab .single-card, #vocab .cards, #vocab .actions, #card-count {margin:6px 0}
+          #vocab .card-face {gap:6px;padding:12px;line-height:1.4}
+        }
+      </style></head>`);
+    }
+    return html.replace(marker, () => setup);
+  }
+
   function openPre(button) {
     if (!support || dialog?.open) return;
     closeGloss();
@@ -166,7 +188,7 @@
     frame.title = 'Ôn từ vựng và luyện cách cô đọng thông tin';
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.setAttribute('referrerpolicy', 'no-referrer');
-    frame.srcdoc = support.bundle.preHomework.document.replace(marker, () => setup);
+    frame.srcdoc = preDocument(support.bundle.preHomework.document, setup);
     dialog.append(frame);
     try {
       dialog.showModal();
@@ -314,5 +336,5 @@
   document.addEventListener('scroll', () => { if (activeGloss) placeGloss(); }, {capture: true, passive: true});
   window.addEventListener('resize', () => { if (activeGloss) placeGloss(); });
 
-  window.MaterialsLearningSupport = {configure, clear, sourceHtml, showEntry, decorate};
+  window.MaterialsLearningSupport = {configure, clear, sourceHtml, showEntry, decorate, preDocument};
 })();

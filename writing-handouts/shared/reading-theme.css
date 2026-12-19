@@ -117,3 +117,24 @@ html[data-izone-theme="master170"] body[data-m170-product="handout"][data-view="
 @media(max-width:760px){
 html[data-izone-theme="master170"] body[data-m170-product="handout"][data-view="student"][data-handout-theme="reading"]:not([data-kind="test"]) .topbar:has(>.teacher-entry-link){height:auto;min-height:68px;padding-block:12px}
 }
+#workspace #learner-label{overflow-wrap:anywhere}
+#workspace .context>div:first-child{min-width:0}
+@media(max-width:680px){
+  #workspace .context{padding-block:6px;gap:6px}
+  #workspace .work-content .page-title{margin-block:6px;padding-block:0}
+  #workspace .page-title h1{font-size:21px;line-height:1.3;margin-block:4px}
+  #workspace .page-title .kicker[data-lesson-text="writingLesson"]{display:none}
+  #workspace .journey{margin-block:6px;padding-block:4px}
+  #workspace .work-content #prompt{margin-block:8px;padding:10px}
+  #workspace .work-content .prompt-heading{padding-block:4px}
+}
+
+#position-limit > summary:not([hidden]){
+ box-sizing:border-box;
+ min-height:44px;
+ padding:10px 0;
+ line-height:1.5;
+ font-weight:600;
+ color:#174265;
+ cursor:pointer;
+}

@@ -31,7 +31,7 @@ function message(text){notice=text;const node=$('#notice');if(node){node.textCon
 function cache(){if(!current)return;try{localStorage.setItem(namespace+current.sessionRef,JSON.stringify({studentRef:person.id,classRef:person.classRef,responses,baseVersion:current.draftVersion,dirty}));}catch{message('Chưa lưu được bản dự phòng trên thiết bị; hãy giữ tab và lưu máy chủ.');}}
 function state(raw=current,p=person,t=threads){return connectedState({...raw,responses:raw===current?responses:raw.responses},p,t);}
 function banner(){return '';}
-function top(){return '<header class="topbar"><a class="brand" href="./index.html" aria-label="IZONE Writing"><img class="m170-logo handout-brand-mark" src="./shared/master170/assets/izone-logo-color.png" alt="IZONE — IELTS chiến lược" width="145" height="48"><span class="brand-divider"></span><span class="brand-product">Writing<span>Handout trên lớp</span></span></a><span>Speaking Writing chuyên sâu · Đề Shops</span></header>';}
+function top(){return '<header class="topbar"><a class="brand" href="#main" aria-label="IZONE Writing · Đến nội dung chính"><img class="m170-logo handout-brand-mark" src="../../shared/master170/assets/izone-logo-color.png" alt="IZONE — IELTS chiến lược" width="145" height="48"><span class="brand-divider"></span><span class="brand-product">Writing<span>Handout trên lớp</span></span></a><span>Speaking Writing chuyên sâu · Đề Shops</span></header>';}
 function fallbackPerson(){return person||PEOPLE[0];}
 function working(raw){return Object.fromEntries([...new Set(raw.sectionDefinitions.flatMap(d=>d.inputFields))].map(key=>[key,raw.responses[key]??(key==='body_choice'?'body1':'')]));}
 function detailsKey(el,scope=root){const group=el.closest('.teacher-detail-section'),index=group?[...scope.querySelectorAll('.teacher-detail-section')].indexOf(group):'';return el.id||(el.dataset.history?'history:'+el.dataset.history:el.className+':'+index+':'+el.querySelector(':scope>summary')?.textContent.trim().split('·')[0]);}
@@ -158,23 +158,54 @@ async function check(key){
  }catch(error){if(epoch===generation&&ref===current?.sessionRef)checkFeedback.error(error,button);}
  finally{checkingRef=null;if(epoch===generation&&ref===current?.sessionRef)checkFeedback.pending(false,responses,ref);}
 }
+let pendingClass=null;
+async function switchTeacherClass(next){
+ const previous=pendingClass?.previous??person;
+ const epoch=++generation;
+ pendingClass={epoch,previous};
+ person=next;detailOpen=false;current=null;threads=[];
+ // Chỉ giữ hàng chọn lớp và đăng xuất. Không để thẻ hay thao tác lớp cũ cạnh tên lớp mới.
+ const dashboard=$('#dashboard'),heading=dashboard.querySelector('.teacher-heading');
+ dashboard.replaceChildren(heading);
+ dashboard.setAttribute('aria-busy','true');
+ for(const b of heading.querySelectorAll('button:not([data-action="teacher-logout"])'))b.disabled=true;
+ message('Đang tải danh sách lớp '+next.classCode+'…');
+ try{
+  await loadTeacher();
+  if(epoch!==generation)return;
+  message('Đã mở lớp '+next.classCode+'.');
+ }catch(error){
+  if(epoch!==generation)return;
+  if([401,403].includes(error.status)){invalidateTeacher(authMessage(error));return;}
+  person=previous;draw();
+  message('Chưa mở được lớp '+next.classCode+'. Đang hiển thị lớp '+previous.classCode+'. Chọn lại lớp cần xem để thử lại.');
+ }finally{
+  if(pendingClass?.epoch===epoch)pendingClass=null;
+  if(epoch===generation&&document.activeElement===document.body)$('#teacher-class')?.focus({preventScroll:true});
+ }
+}
 async function loadTeacher(render=true){
+ if(!render&&pendingClass)return;
  const epoch=generation;
  const classRef=person?.classRef||classes[0]?.classRef;
  const data=await api('admin/live/activities/'+ACTIVITY+'?classRef='+encodeURIComponent(classRef));
  if(epoch!==generation||!loggedIn)return;
- rows=[];
+ if(data.classRef&&data.classRef!==classRef)throw Error('OVERVIEW_CLASS_MISMATCH');
+ const nextRows=[];
  for(const row of data.students||[]){
-  const p=PEOPLE.find(p=>p.id===row.studentRef);if(!p)continue;
+  const p=PEOPLE.find(p=>p.id===row.studentRef&&p.classRef===classRef);if(!p)continue;
   if(row.sessionRef){
    // Cùng phiên bài, đọc cả trao đổi để danh sách không bỏ sót người cần hỗ trợ.
    const [sessionData,threadData]=await Promise.all([api('admin/lesson9/sessions/'+row.sessionRef),api('admin/live/sessions/'+row.sessionRef+'/teacher-comments')]);
    if(epoch!==generation||!loggedIn)return;
-   const raw=sessionData.session;rows.push(connectedState(raw,p,threadData.threads));
+   const raw=sessionData.session;
+   if(raw.sessionRef!==row.sessionRef||raw.studentRef!==p.id||raw.classRef!==classRef||raw.activitySlug!==ACTIVITY)throw Error('SESSION_OWNER_MISMATCH');
+   nextRows.push(connectedState(raw,p,threadData.threads));
    if((current?.sessionRef===raw.sessionRef||detailOpen&&!current&&person?.id===p.id)&&!editor){current=raw;responses=working(raw);}
   }
-  else rows.push({...fixture(p,'fresh'),connected:true});
+  else nextRows.push({...fixture(p,'fresh'),connected:true});
  }
+ rows=nextRows;
  if(render)draw();else if(detailOpen)await refresh({background:true});else if(!document.activeElement?.matches('input,textarea,select'))draw({background:true});
 }
 // Lượt chấm là ranh giới của trạng thái đọc; cùng phiên có thể có nhiều lượt.
@@ -228,7 +259,10 @@ root.addEventListener('change',e=>{
   responses.body_choice=el.value;dirty=true;cache();draw();
  }
  if(el.id==='status-filter'){filter=el.value;draw();}if(el.id==='order'){order=el.value;draw();}
- if(el.id==='teacher-class'){const p=PEOPLE.find(p=>p.classCode===el.value);if(p){const previous=person;person=p;detailOpen=false;current=null;void loadTeacher().catch(e=>{person=previous;draw();message(e.message);});}}
+ if(el.id==='teacher-class'){
+  const group=classes.find(c=>c.className===el.value);
+  if(group){const next=PEOPLE.find(p=>p.classRef===group.classRef);if(next)void switchTeacherClass(next);
+ } }
  if(el.id==='comment-field')composer={personId:person.id,field:el.value,quote:''};
  if(el.id==='teacher-permission')$('#attest-submit').disabled=!el.checked;
 });
@@ -316,7 +350,7 @@ async function restoreTeacher(){
   if(epoch!==generation)return;
   // Native session, account and class checks already passed. A failed data read
   // keeps the verified workspace; the owner guard still excludes mismatched work.
-  if(loggedIn&&![401,403].includes(error.status)){notice='Chưa tải đủ tiến độ: '+error.message+'. Nhấn Cập nhật để thử lại.';draw();return;}
+  if(loggedIn&&![401,403].includes(error.status)){notice='Chưa tải đủ tiến độ. Kiểm tra lớp đang chọn rồi nhấn Cập nhật để thử lại.';draw();return;}
   loggedIn=false;teacherAuth=error.status===401?'signedOut':'failed';notice=error.status===401?'':authMessage(error);draw();
  }
 }
@@ -342,6 +376,6 @@ async function setupTeacher(){
  if(linked||entry.has('student')){const row=rows.find(r=>r.id===person.id);current=linked||(row?.sessionRef?(await api('admin/lesson9/sessions/'+row.sessionRef)).session:null);responses=current?working(current):{};threads=current?(await api('admin/live/sessions/'+current.sessionRef+'/teacher-comments')).threads:[];detailOpen=true;draw();}
  startPoll();
 }
-function invalidateTeacher(text){teacherAuth='signedOut';if(composer&&person)composers.set(person.id,composer);loggedIn=false;detailOpen=false;current=null;threads=[];generation++;clearTimeout(pollTimer);draw();message(text);}
+function invalidateTeacher(text){pendingClass=null;teacherAuth='signedOut';if(composer&&person)composers.set(person.id,composer);loggedIn=false;detailOpen=false;current=null;threads=[];generation++;clearTimeout(pollTimer);draw();message(text);}
 window.addEventListener('storage',event=>{if(teacher&&['izone:teacher-sso-logout'].includes(event.key))invalidateTeacher('Phiên đã đăng xuất ở tab khác. Lời đang soạn được giữ.');});
 boot().catch(error=>{root.innerHTML=top()+banner()+'<main><h1>Chưa mở được handout</h1><p role="alert">'+esc(error.message)+'</p><button data-action="reload">Thử lại</button></main>';});

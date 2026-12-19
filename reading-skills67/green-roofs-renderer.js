@@ -34,6 +34,16 @@
  function bind(root,{content,writable,onAnswers}){
   if(!writable)return;
   const targets=new Map(content.questions.map(q=>[q.number,q.targets.answer]));let pending={},scheduled=false;
+  for(const group of root.querySelectorAll('.authored-choice-group')){
+   const status=group.querySelector('[data-choice-status]');
+   if(!status||group.querySelector('[data-change-tip]'))continue;
+   const tip=document.createElement('small');tip.dataset.changeTip='';
+   tip.textContent='Muốn đổi đáp án, bỏ chọn một phương án trước.';
+   status.after(tip);
+   const updateTip=()=>{tip.hidden=group.querySelectorAll('input[type=checkbox]:checked').length<2;};
+   updateTip();
+   group.addEventListener('input',()=>queueMicrotask(updateTip),true);
+  }
   // Native Choose TWO validates unique choices before the Homework adapter saves both slots together.
   choices.bindMultiple(root,(number,value)=>{pending[targets.get(number)]=value;if(scheduled)return;scheduled=true;queueMicrotask(()=>{const patch=pending;pending={};scheduled=false;onAnswers(patch);});});
  }

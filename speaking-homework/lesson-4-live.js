@@ -350,6 +350,21 @@ function renderDoctor() {
   }
   updateExerciseLinks();
 }
+const historyJump = document.createElement('button');
+historyJump.type = 'button';
+historyJump.id = 'extra-history-jump';
+historyJump.className = 'text-button';
+historyJump.style.minHeight = '44px';
+historyJump.textContent = 'Xem lần luyện thêm gần nhất ↓';
+historyJump.hidden = true;
+if (practiceSlots.length) $('completion-message').after(historyJump);
+historyJump.addEventListener('click', () => {
+  const target = $('extra-history').lastElementChild;
+  if (!target) return;
+  target.tabIndex = -1;
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:'center'});
+});
 function renderPractice() {
   if (!practiceSlots.length) return;
   for (const slot of practiceSlots) {
@@ -395,6 +410,7 @@ function renderPractice() {
   const extra = [...state.practice.values()].filter(row => Number(row.slot) >= 3)
     .sort((a, b) => Number(a.slot) - Number(b.slot));
   const history=$('extra-history');
+  historyJump.hidden = !state.submitted || !extra.length;
   const historyNodes=new Map([...history.children].map(node=>[node.dataset.slot,node]));
   for (const [index,row] of extra.entries()) {
     const key=String(row.slot);
@@ -404,7 +420,22 @@ function renderPractice() {
     const text = `${exercise?.title || 'Bài bổ trợ'} · ${row.status === 'accepted'
       ? analysisStatus(row.analysis_status).label
       : technicalCheckFeedback(row) ? 'Chờ kiểm tra lại' : row.status === 'pending' ? 'Đang kiểm' : 'Chưa đạt'}`;
-    if(li.textContent!==text)li.textContent=text;
+    const info = row.status === 'accepted' ? analysisStatus(row.analysis_status) : null;
+    const hint = !info ? '' : info.tone === 'warning'
+      ? '. Không cần nộp lại. Khi cần hỗ trợ, gửi tên bài và mã biên nhận cho giảng viên.'
+      : info.tone === 'pass' ? '. Bác sĩ AI đã cập nhật danh sách bài cần luyện.'
+      : '. Bác sĩ AI đang xử lý. Bạn không cần nộp lại.';
+    const details = text + hint;
+    if (li.dataset.details !== details) {
+      li.dataset.details = details;
+      li.textContent = details;
+    }
+    if (info?.tone === 'pass' && !$('doctor-section').hidden && !li.querySelector('a')) {
+      const link = document.createElement('a');
+      link.href = '#doctor-section';
+      link.textContent = 'Xem danh sách bài cần luyện';
+      li.append(' ',link);
+    }
     if(history.children[index]!==li)history.insertBefore(li,history.children[index]||null);
   }
   for(const node of historyNodes.values())node.remove();
@@ -441,6 +472,8 @@ function render() {
 }
 function applySnapshot(data,doctor,{preserveDocs=false}={}) {
   speakingJournal.observe({open:data});
+  if (state.progressWarning && $('draft-status').textContent === state.progressWarning) $('draft-status').textContent = '';
+  state.progressWarning = '';
   state.links = new Map((data.links || []).map(link => [link.part, link]));
   state.practice = new Map((data.practiceLinks || []).map(link => [Number(link.slot), link]));
   if (doctor) {
@@ -647,10 +680,11 @@ const poller = createPendingPoller({
   isPending: () => docsProgressPending(state.docsProgress) || (state.submitted && analysisPending(state.doctorAnalysis))
     || [...state.links.values()].some(link => link.check_status === 'pending' || analysisPending(link.analysis_status))
     || [...state.practice.values()].some(link => link.status === 'pending' || analysisPending(link.analysis_status)),
-  onError: error => { speakingJournal.observe({unitId:workUnitId,error});$('draft-status').textContent = 'Tạm mất kết nối; các link đã gửi vẫn được giữ. Trang sẽ tự thử lại.'; },
+  onError: error => { speakingJournal.observe({unitId:workUnitId,error});$('draft-status').textContent = state.progressWarning = 'Tạm mất kết nối; các link đã gửi vẫn được giữ. Trang sẽ tự thử lại.'; },
 });
 
 // Nhận lớp/tên đã xác nhận và phiên máy chủ; giữ đích Docs trong suốt lượt làm.
+const defaultReceiptMessage = $('completion-message').textContent;
 const identityController = createSpeakingIdentity({
   sharedIdentityEnabled: true,
   apiBase: identityApi, identityBase, assignmentCode, lessonNumber, originalDocumentId, classHint, allowWebReceipt: independentRequested,
@@ -688,7 +722,7 @@ const identityController = createSpeakingIdentity({
     if (independent && !documentId) $('completion-message').textContent = `Biên nhận đã được lưu. Bạn có thể đóng trang và quay lại để xem bài${practiceSlots.length ? ' hoặc luyện thêm' : ''}.`;
     try { await refresh(); }
     catch (error) {
-      $('draft-status').textContent = `Đã mở phiên, nhưng chưa tải được tiến trình: ${error.message} Trang sẽ tự thử lại.`;
+      $('draft-status').textContent = state.progressWarning = `Đã mở phiên, nhưng chưa tải được tiến trình: ${error.message} Trang sẽ tự thử lại.`;
       poller.retry();
     }
     focusSpeakingStart(state.submitted);
@@ -709,7 +743,6 @@ const identityController = createSpeakingIdentity({
     $('doctor-expand').hidden = true;
     $('doctor-fallback').hidden = true;
     state.localFeedback.clear();
-    draftFields.clear();
     editedDraftFields.clear();
     for (const part of parts) $(`${part.key}-link`).value = '';
     for (const slot of practiceSlots) {
@@ -728,6 +761,18 @@ const identityController = createSpeakingIdentity({
     if ('extraPending' in state) state.extraPending = false;
     documentId = ''; workUnitId = ''; classCode = '';state.docsProgress=null;renderDocsProgress(null);
     $('draft-status').textContent = '';
+    // A new learner may open while the first progress read is unavailable.
+    state.submitPhase = ''; state.submitError = ''; state.doctorAnalysis = null;
+    $('return-homework').removeAttribute('href');
+    historyJump.hidden = true;
+    $('completion-message').textContent = defaultReceiptMessage;
+    $('extra-result').hidden = true;
+    render();
+    // Rendering the empty state also marks inputs as hydrated. Let the new owner's first read fill them.
+    draftFields.clear();
+    state.progressWarning = '';
+    $('progress-count').textContent = 'Đang tải tiến trình…';
+    $('progress-bar').removeAttribute('aria-valuenow');
   },
 });
 window.addEventListener('beforeunload', event => {

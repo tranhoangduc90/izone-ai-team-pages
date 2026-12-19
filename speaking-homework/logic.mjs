@@ -7,7 +7,11 @@ export function parseShareUrl(value) {
   const invalid=links.find(link=>!link.ok);
   if(invalid)return invalid;
   const urls=links.map(link=>link.url);
-  if(new Set(urls).size!==urls.length)return {ok:false,reason:'Bạn đã dán trùng link. Mỗi hội thoại chỉ cần một link.'};
+  const duplicate=urls.findIndex((url,index)=>urls.indexOf(url)!==index);
+  if(duplicate!==-1){
+    const original=urls.indexOf(urls[duplicate]);
+    return {ok:false,reason:`Link thứ ${duplicate+1} trùng link thứ ${original+1}. Xóa bản trùng hoặc thay bằng link hội thoại tiếp theo.`};
+  }
   return {ok:true,url:urls.join(' ')};
 }
 function parseOne(value) {

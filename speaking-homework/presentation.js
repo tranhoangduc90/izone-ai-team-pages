@@ -154,3 +154,43 @@ function installContinuation(input,hint){
   new MutationObserver(()=>render(!panel.hidden)).observe(input,{attributes:true,attributeFilter:['disabled']});
   render(values().length>1);
 }
+
+// Only a learner's own confirmation may bring feedback into view. Polls stay quiet.
+const invalidAttempts = new WeakMap();
+document.addEventListener('click', event => {
+  const $=id=>document.getElementById(id);
+  const button = event.target.closest('button[id$="-confirm"]');
+  if(!button)return;
+  const key = button.id.slice(0,-8);
+  const result = $(key+'-result'), input = $(key+'-link');
+  if(!input||!result||result.hidden)return;
+  // Reserve space for the result and next action while the request is starting.
+  // Never scroll on completion, when the learner may be editing another part.
+  if(!result.textContent.includes('Link chưa đúng')){
+    const height=window.visualViewport?.height||innerHeight;
+    const edge=(window.visualViewport?.offsetTop||0)+height;
+    const room=Math.min(height/2,Math.max(result.offsetHeight+24,228));
+    const bounds=button.getBoundingClientRect();
+    if(bounds.bottom+room>edge)
+      button.scrollIntoView({block:'center',behavior:'instant'});
+    return;
+  }
+  const editor = $(input.id+'-links');
+  const active = editor?.offsetWidth ? editor : input;
+  const previous = invalidAttempts.get(input);
+  const repeated = previous === active.value;
+  invalidAttempts.set(input,active.value);
+  if(repeated&&!result.querySelector('[data-replace-link]')){
+    const guide = $(input.id+'-share-guide') || $('open-share-guide');
+    if(guide){
+      const help = document.createElement('button');
+      help.type='button';help.className='text-button';help.textContent='Cách chia sẻ cả hội thoại';
+      help.onclick=()=>guide.click();result.append(help);
+    }
+    const edit = document.createElement('button');
+    edit.type='button';edit.className='text-button';edit.dataset.replaceLink='';
+    edit.textContent='Sửa liên kết';edit.onclick=()=>active.focus();
+    result.append(edit);
+  }
+  result.scrollIntoView({block:'nearest',behavior:'instant'});
+});

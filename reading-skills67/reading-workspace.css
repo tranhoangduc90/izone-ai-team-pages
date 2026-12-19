@@ -113,3 +113,16 @@ dialog.workspace-menu button {min-height:42px}
   #app[data-working=true] #study .pane-header {padding:6px}
   #app[data-working=true] #study .step-tab {padding-inline:4px}
 }
+
+/* In the embedded phone view, the selected tab already names the pane.
+   Keep its heading available to screen readers and to keyboard navigation. */
+@media(max-width:800px){
+  #app[data-working=true] #study #work-header:has(.question-nav) #work-heading:not(:focus),
+  body.headings-homework #app:has(.share-practice[hidden]) #pane-questions .pane-heading h2:not(:focus){
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0;padding:0;
+  }
+  #app[data-working=true] #study #work-header:has(.question-nav){padding-block:2px}
+  #app[data-working=true] .work-card{padding:10px}
+  #app[data-working=true] .work-card .stem{margin-block:6px;padding-block:8px}
+  body.headings-homework #app:has(.share-practice[hidden]) #pane-questions .pane-heading{gap:3px;padding-block:3px}
+}
