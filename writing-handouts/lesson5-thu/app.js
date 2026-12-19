@@ -732,6 +732,7 @@ function displayHandout(result){
  if(lesson8){fashionTargetCheckedAt=0;fashionTargetReady=false;fashionTargetRead=null;fashionTransferRegion?.(null,false);}
  pendingJump=null;
  api.setToken(result.token);pollEtag=undefined;docsProgress=null;docsRead=null;dirty={};conflict=false;busy=false;saveInFlight=false;editingLocked=false;serial=Promise.resolve();state=result.session;
+ $('learner-memory-note')?.remove();
  $('learner-label').textContent=names[student];show('workspace');render();note('');$('read-latest').hidden=true;
  if(sharePractice){
   const ref=state.ref,epoch=generation;
@@ -770,12 +771,20 @@ async function enter({selection=null,pinned=false,transfer=null}={}){
   const result=await openHandout(classRef,selectedStudent,isCurrent,transfer?.ticket);
   if(!result)return;
   if(selection&&!courseIdentity.isCurrent(selection))throw new Error('IDENTITY_CHANGED');
+  let memoryUnavailable=false;
   if(!pinned)await courseIdentity.commit(context,{automatic:Boolean(selection),remember:$('remember').checked}).then(value=>{
-   if(!['ok','empty'].includes(value.status))message('Bài đã mở đúng người; trình duyệt chưa nhớ được cho bài khác.');
-  }).catch(()=>message('Bài đã mở đúng người; trình duyệt chưa nhớ được cho bài khác.'));
+   memoryUnavailable=!['ok','empty'].includes(value.status);
+  }).catch(()=>{memoryUnavailable=true;});
   if(epoch!==generation||student!==selectedStudent)return;
   courseIdentity.pin(selectedStudent,{classRef});
   displayHandout(result);
+  if(memoryUnavailable){
+   const notice=document.createElement('small');
+   notice.id='learner-memory-note';
+   notice.setAttribute('role','status');
+   notice.textContent='Đã mở đúng người. Trình duyệt chưa nhớ tên cho bài khác.';
+   $('learner-label').parentElement.append(notice);
+  }
   if(lesson5&&result.session.lesson5IdeaSource){
    try{sessionStorage.setItem(homeworkResumeKey,JSON.stringify({classRef,studentRef:selectedStudent,token:result.token}));}catch{}
   }
