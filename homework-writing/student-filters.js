@@ -37,6 +37,15 @@ export function setupStudentFilters(root,{rows,state,onOpen,compactStatus=false}
     field.addEventListener(field.tagName === 'SELECT' ? 'change' : 'input',update);
   }
   root.querySelector('#student-clear').onclick=()=>{for(const [key,selector] of Object.entries(fields)){state[key]='';root.querySelector(selector).value='';}apply();};
-  list.onclick=e=>{const button=e.target.closest('[data-open-lesson]');if(button)onOpen(button.dataset.openLesson);};
+  list.onclick=e=>{const button=e.target.closest('[data-open-lesson]');if(button){state.lastOpened=button.dataset.openLesson;onOpen(state.lastOpened);}};
   apply();
+  if(state.lastOpened){
+    const previous=state.lastOpened;
+    delete state.lastOpened;
+    const resume=Array.from(list.querySelectorAll('[data-open-lesson]')).find(button=>button.dataset.openLesson===previous);
+    if(resume){
+      resume.focus({preventScroll:true});
+      resume.scrollIntoView({block:'center',behavior:'instant'});
+    }
+  }
 }
