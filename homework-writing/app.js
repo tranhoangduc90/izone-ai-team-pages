@@ -1026,7 +1026,12 @@ async function teacherList() {
   document.querySelectorAll('[data-alignment-review]').forEach(b=>b.onclick=()=>openAlignmentReview(b.dataset.alignmentReview).catch(showPageError));
   if (!teacherFilterStates.has(me.id)) teacherFilterStates.set(me.id, {});
   const filters = teacherFilterStates.get(me.id);
-  const onOpen = id => { filters.scrollY = scrollY; filters.selectedId = id; openReview(id).catch(showPageError); };
+  const onOpen = id => {
+    filters.scrollY = scrollY;
+    filters.selectedId = id;
+    const row = rows.find(item => String(item.id) === id);
+    openReview(id, { fromList: true, studentLabel: row?.label }).catch(showPageError);
+  };
   setupTeacherFilters($('#app'), { rows, assignments: scopes, state: filters, onOpen });
   $('#refresh-teacher').onclick = () => teacherList().catch(showPageError);
   requestAnimationFrame(() => {
@@ -1049,12 +1054,14 @@ async function openAlignmentReview(id){
   catch(e){if(gen===generation){$('#alignment-teacher-error').textContent=e.message;$('#alignment-allow').disabled=false;$('#alignment-revise').disabled=false;}}
  };
 }
-async function openReview(id,{editPublished=false}={}) {
+async function openReview(id,{editPublished=false,fromList=false,studentLabel}={}) {
   clearTeacherComments();
   const gen=++generation,actor=me?.id,stamp=onlineAccess?.stamp(),route=location.href;
   const data=await retryHomeworkRead(()=>api('/teacher/submissions/'+encodeURIComponent(id)),
     ()=>generation===gen&&me?.id===actor&&route===location.href&&(!onlineAccess||onlineAccess.isCurrent(stamp)),
-    delay=>notice('Đang chờ lượt mở bài. Hệ thống sẽ thử lại sau '+Math.ceil(delay/1000)+' giây.'));
+    delay=>notice('Đang chờ lượt mở bài. Hệ thống sẽ thử lại sau '+Math.ceil(delay/1000)+' giây.')).catch(error=>{
+      if (gen === generation) throw error;
+    });
   if (gen !== generation) return;
   setWriting67Scope([data.assignment.classId]);
   if(trafficExperience(data.assignment))document.title=data.assignment.id.includes('lesson13-')?youngTitle:trafficPageTitle;
@@ -1066,6 +1073,18 @@ async function openReview(id,{editPublished=false}={}) {
   if(editing){const backup=await loadBackup(draftKey(me.id,id,'teacher-review')).catch(()=>null);if(gen!==generation)return;if(backup?.version===data.review.version&&backup.result)data.review.result=backup.result;}
   setRoute({submission:id});
   $('#app').innerHTML = teacherReviewHtml(data, data.publication ? resultHtml(data.publication.result, true) : '', editing ? feedbackTabsHtml(data.review.result, { esc, marked, editable: true }) : '', { directEdit: directReview });
+  if (fromList) {
+    const heading = $('#app h1');
+    if (heading) {
+      if (studentLabel) {
+        heading.classList.add('review-student-title');
+        heading.prepend(studentLabel + ' · ');
+      }
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
   setupSplitPanes($('#app'));
   const reviewRoot = $('.review-column'), reviewKey = 'hw5667:teacher-view:' + JSON.stringify([me.id, id]);
   let selectedRevisionId=data.revision?.id;let handoutKind='original';try{handoutKind=sessionStorage.getItem(reviewKey+':handout-kind')||'original';}catch{}

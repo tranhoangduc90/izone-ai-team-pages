@@ -74,3 +74,4 @@
 @media (max-width: 359px) {
   .teacher-controls .teacher-filter-grid { grid-template-columns: minmax(0, 1fr); }
 }
+.page-heading .review-student-title { overflow-wrap: anywhere; }
