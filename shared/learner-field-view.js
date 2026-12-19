@@ -12,11 +12,12 @@
     }
     const height = viewport?.height ?? innerHeight;
     const top = viewport?.offsetTop ?? 0;
-    const edge = document.querySelector('.study-footer, .lesson-footer, .editor-bottom');
+    if (field.closest('.student-screen dialog')) return;
+    const edge = document.querySelector('.study-footer, .lesson-footer, .editor-bottom, .student-screen .studentNav');
     const footer = edge?.getBoundingClientRect();
     let low = top + height;
     if (footer?.height && footer.top > top && footer.bottom >= low - 2) low = Math.min(low, footer.top);
-    const tabs = document.querySelectorAll('.mobile-tabs, .study-pane.active .pane-heading');
+    const tabs = document.querySelectorAll('.mobile-tabs, .study-pane.active .pane-heading, .student-screen .studentHeader');
     let high = top;
     for (const bar of tabs) {
       if (bar.offsetWidth && getComputedStyle(bar).position === 'sticky') {
