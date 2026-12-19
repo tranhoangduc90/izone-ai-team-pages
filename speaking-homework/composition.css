@@ -1,7 +1,7 @@
 @import url('./fonts/nunito.css');
 /* Bố cục học tập cho Speaking; màu IZONE giữ từ source, các lớp cũ chỉ làm điểm nối. */
 :root{--navy:#152b4e;--red:#db0829;--ink:#202b3b;--muted:#586477;--line:#dce1e7;--paper:#fff;--canvas:#f5f6f8}
-html{scroll-behavior:smooth;scroll-padding-top:24px}
+html{scroll-padding-top:24px}
 body.speaking-design{margin:0;background:var(--canvas);color:var(--ink);font-family:'Segoe UI',sans-serif;font-size:16px;line-height:1.6}
 .speaking-design *{box-sizing:border-box}
 .speaking-design button,.speaking-design input,.speaking-design select{font:inherit}

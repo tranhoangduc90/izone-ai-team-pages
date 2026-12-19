@@ -46,6 +46,8 @@ export function technicalCheckFeedback(link) {
 
 // Chỉ đổi vùng thông báo khi nội dung đổi, giữ node/focus/bôi chọn qua polling.
 export function renderCheckResult(element, kind, title, message) {
+  const heading=kind==='pass'&&element.closest?.('.task-card')?.querySelector('.task-header h2');
+  if(heading)message=heading.textContent.trim()+' · '+message;
   const signature = JSON.stringify([kind, title, message]);
   if (element.dataset.checkSignature !== signature) {
     const strong = document.createElement('strong');

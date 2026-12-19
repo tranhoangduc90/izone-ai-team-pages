@@ -155,7 +155,7 @@ function installContinuation(input,hint){
   render(values().length>1);
 }
 
-// Only a learner's own confirmation may bring an error into view. Polls stay quiet.
+// Only a learner's own confirmation may bring feedback into view. Polls stay quiet.
 const invalidAttempts = new WeakMap();
 document.addEventListener('click', event => {
   const $=id=>document.getElementById(id);
@@ -163,7 +163,18 @@ document.addEventListener('click', event => {
   if(!button)return;
   const key = button.id.slice(0,-8);
   const result = $(key+'-result'), input = $(key+'-link');
-  if(!input||!result||result.hidden||!result.textContent.includes('Link chưa đúng'))return;
+  if(!input||!result||result.hidden)return;
+  // Reserve space for the result and next action while the request is starting.
+  // Never scroll on completion, when the learner may be editing another part.
+  if(!result.textContent.includes('Link chưa đúng')){
+    const height=window.visualViewport?.height||innerHeight;
+    const edge=(window.visualViewport?.offsetTop||0)+height;
+    const room=Math.min(height/2,Math.max(result.offsetHeight+24,228));
+    const bounds=button.getBoundingClientRect();
+    if(bounds.bottom+room>edge)
+      button.scrollIntoView({block:'center',behavior:'instant'});
+    return;
+  }
   const editor = $(input.id+'-links');
   const active = editor?.offsetWidth ? editor : input;
   const previous = invalidAttempts.get(input);
