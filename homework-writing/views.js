@@ -28,13 +28,15 @@ export function studentHomeHtml(rows, me, {compactStatus=false} = {}) {
   return `<div class="page-heading"><div><h1>Homework Writing</h1></div><button id="refresh-home" class="quiet">Cập nhật</button></div>
   <section class="student-home-controls" aria-label="Tìm và lọc bài của em">
     <label class="field"><span>Tìm bài</span><input id="student-search" type="search" placeholder="Nhập tên bài hoặc chủ đề…"></label>
+    <details id="student-filters"><summary>Lọc theo ngày, bài học và trạng thái</summary>
     <div class="teacher-filter-grid student-filter-grid">
       <label class="field"><span>Giao từ ngày</span><input id="student-date-from" type="date"></label>
-      <label class="field"><span>Đến ngày</span><input id="student-date-to" type="date"></label>
+      <label class="field"><span>Đến ngày</span><input id="student-date-to" type="date" aria-describedby="student-filter-error"></label>
+    <p id="student-filter-error" class="error-text" role="alert"></p>
       <label class="field"><span>Bài học</span><select id="student-lesson"><option value="">Tất cả bài</option>${rows.map(row=>`<option value="${esc(row.id)}">${esc(row.title)}</option>`).join('')}</select></label>
       <label class="field"><span>Trạng thái</span><select id="student-status"><option value="">Tất cả trạng thái</option>${Object.entries(compactStatus?lesson3StatusNames:statusNames).map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label>
     </div>
-    <p id="student-filter-error" class="error-text" role="alert"></p>
+    </details>
     <div class="teacher-filter-footer"><p id="student-filter-result" role="status"></p><button id="student-clear" class="text-button">Xóa bộ lọc</button></div>
   </section>
   <section class="card student-lessons"><h2>Bài được giao</h2><div id="student-lesson-list">${studentLessonsHtml(rows,{compactStatus})}</div></section>`;

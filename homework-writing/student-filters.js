@@ -11,10 +11,17 @@ export function assignedDay(value) {
 export function setupStudentFilters(root,{rows,state,onOpen,compactStatus=false}) {
   const fields = {search:'#student-search',from:'#student-date-from',to:'#student-date-to',assignmentId:'#student-lesson',status:'#student-status'};
   const list = root.querySelector('#student-lesson-list');
+  const filters = root.querySelector('#student-filters');
+  if (filters) filters.open = !matchMedia('(max-width:800px)').matches || Boolean(state.from||state.to||state.assignmentId||state.status);
   const apply = () => {
     const query = normalized(state.search).trim();
     const invalid = state.from && state.to && state.from > state.to;
     root.querySelector('#student-filter-error').textContent = invalid ? 'Ngày kết thúc cần bằng hoặc sau ngày bắt đầu.' : '';
+    root.querySelector(fields.to).setAttribute('aria-invalid', String(Boolean(invalid)));
+    if(filters){
+      const count=[state.from,state.to,state.assignmentId,state.status].filter(Boolean).length;
+      filters.querySelector('summary').textContent=invalid?'Kiểm tra khoảng ngày':count?'Đang lọc theo '+count+' điều kiện':'Lọc theo ngày, bài học và trạng thái';
+    }
     const visible = rows.filter(row => {
       const day=assignedDay(row.assignedAt);
       return !invalid && (!query || normalized(row.title).includes(query)) && (!state.assignmentId || row.id === state.assignmentId) &&

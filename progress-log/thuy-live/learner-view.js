@@ -45,7 +45,14 @@ export function renderThuyLearner({state,elements,blocks,buildQuestions,canSubmi
     } else if(submitted||open) {
       const start=node('button',submitted?'Xem bài đã nộp':canSubmit?'Tiếp tục làm':'Xem nháp đã giữ',submitted?'button':'button primary');start.type='button';
       if(!submitted&&!Object.keys(state.responses).some(id=>block.items.some(i=>i.itemVersionId===id)))start.textContent=canSubmit?'Bắt đầu làm':'Xem phần này';
-      start.addEventListener('click',()=>{expanded.add(block.blockId);onRefresh();});part.append(start);
+      start.addEventListener('click',()=>{expanded.add(block.blockId);onRefresh();
+          const opened=[...root.querySelectorAll('[data-part]')].find(item=>item.dataset.part===String(block.blockId));
+          if(opened){
+            const title=opened.querySelector('h2');
+            title.tabIndex=-1;
+            title.focus({preventScroll:true});
+            opened.scrollIntoView({block:'start',behavior:'instant'});
+          }});part.append(start);
     } else part.append(node('p','Chờ giảng viên mở phần này.','muted'));
     root.append(part);
   }

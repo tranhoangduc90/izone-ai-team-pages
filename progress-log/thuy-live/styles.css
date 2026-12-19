@@ -225,3 +225,8 @@
 @media(max-width:700px){
   .student-account #studentExitReason{position:absolute;top:100%;left:8px;right:8px;z-index:4}
 }
+#questionList .thuy-part{scroll-margin-top:76px}
+@media(max-width:700px){
+  #questionList .thuy-part:has(.thuy-part-body) .thuy-part-head{padding-block:8px}
+  #questionList .thuy-part-head h2{font-size:17px;line-height:1.4}
+}

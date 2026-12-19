@@ -40,3 +40,11 @@
   .editor-status #compare-draft{order:-1}
   .editor-card:has(#conflict .conflict) .editor-bottom{position:static}
 }
+#student-filters summary{color:#174265;font-weight:600;cursor:pointer;padding:12px 0;min-height:44px}
+#student-filter-error:empty{display:none}
+#student-date-to[aria-invalid=true]{border-color:#b01a31}
+@media(max-width:800px){
+  .page-heading:has(#refresh-home){display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:10px}
+  .page-heading:has(#refresh-home) h1{font-size:20px;margin:0}
+  .student-home-controls .teacher-filter-footer{margin-block:4px}
+}
