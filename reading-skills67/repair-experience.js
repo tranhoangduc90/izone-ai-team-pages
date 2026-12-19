@@ -74,11 +74,20 @@
   role.hidden=!teacher&&document.body.classList.contains('homework-concise');
   const grade=document.querySelector('#grade-button');if(grade&&state.status==='draft')grade.textContent=repair?'Nộp lại bài':'Nộp bài';
   const edit=document.querySelector('[data-action="edit"]');if(edit)edit.textContent=editLabel();
+  const smallGreen=!teacher&&document.body.hasAttribute('data-reading-space')&&document.querySelector('.green-method')&&matchMedia('(max-width:680px)').matches;
+  if(smallGreen){
+   for(const [selector,label,cls] of [['.lesson-head .lesson-meta','Thông tin bài','lesson-info'],['.result-note > span','Số phần','attempt-counts']]){
+    const node=document.querySelector(selector);
+    if(!node||node.parentElement.classList.contains(cls))continue;
+    const info=document.createElement('details'),title=document.createElement('summary');
+    info.className=cls;title.textContent=label;node.before(info);info.append(title,node);
+   }
+  }
   const selected=state.serverAttempt;
   if(selected){
    const notice=document.createElement('div');notice.className='notice attempt-context';
    const history=bridge.history()||[],latest=history[0];
-   notice.append(document.createTextNode('Đang xem bản nộp lúc '+new Date(selected.createdAt).toLocaleString('vi-VN')+' · Lượt '+(selected.runNo||1)+'. '));
+   notice.append(document.createTextNode((smallGreen&&selected.draftRevision?'Bản #'+selected.draftRevision+' · ':'Đang xem bản nộp lúc ')+new Date(selected.createdAt).toLocaleString('vi-VN')+' · Lượt '+(selected.runNo||1)+'. '));
    if(latest&&latest.attemptId!==selected.attemptId&&(latest.runNo>selected.runNo||latest.draftRevision>selected.draftRevision)){const b=document.createElement('button');b.className='quiet';b.textContent='Xem bản mới nhất';b.onclick=()=>bridge.openAttempt(latest.attemptId);notice.append('Đã có bản nộp mới hơn. ',b);}
    const lastSubmitted=Math.max(selected.draftRevision,...history.map(a=>a.draftRevision||0));
    if(bridge.draftRevision()>lastSubmitted)notice.append(' Nháp hiện tại có thay đổi đã lưu, chưa nộp lại.');
@@ -93,7 +102,7 @@
   const trigger=document.querySelector('[data-action="repair-start"]');if(trigger)trigger.hidden=cursor>=0;
   const p=current.progress,banner=document.createElement('div');banner.className='notice repair-banner';banner.dataset.state=p.allCorrect?'success':'attention';banner.setAttribute('role','status');
   if(edit&&p.allCorrect)edit.textContent='Sửa bài';
-  const headline=p.allCorrect?(bridge?.localDemo?'Đã hoàn tất lượt demo. ':'Đã đạt toàn bộ bài. '):`Còn ${p.remainingCount} phần cần sửa theo lần chấm gần nhất. `;
+  const headline=p.allCorrect?(bridge?.localDemo?'Đã hoàn tất lượt demo. ':'Đã đạt toàn bộ bài. '):`Còn ${p.remainingCount} phần cần sửa${selected?' trong bản này':' theo lần chấm gần nhất'}. `;
   banner.append(document.createTextNode(headline+(document.body.classList.contains('homework-concise')?'':description(p))));
   if(document.body.classList.contains('homework-concise')){
    const detail=document.createElement('details');detail.className='repair-summary-detail';

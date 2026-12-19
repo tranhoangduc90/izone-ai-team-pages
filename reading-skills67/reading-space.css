@@ -24,3 +24,22 @@ body[data-reading-space] #app .study-pane .pane-heading{padding:5px 10px;gap:5px
   body[data-reading-space] .materials-intro-step h2{margin-bottom:5px}
   body[data-reading-space] .materials-intro .materials-intro-reminder{margin:10px 0;padding:7px 10px}
 }
+@media(max-width:680px){
+  body[data-reading-space] #app:has(.green-method):not(:has(.teacher-notice)) {
+    .lesson-head{margin:0!important;padding-block:2px!important;gap:2px!important}
+    .lesson-head>div:first-child{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+    .lesson-head .learner{margin:0!important;padding:0!important;gap:5px!important}
+    .lesson-head .learner button{min-height:44px!important;padding:3px 6px!important}
+    .notice:is(.repair-banner,.attempt-context,.result-note){margin:2px 0!important;padding:3px 8px!important;display:flex!important;align-items:center!important;gap:4px!important;flex-wrap:wrap!important;line-height:1.35!important}
+    .notice .repair-summary-detail,.notice .attempt-counts{margin:0!important}
+    .notice summary,.lesson-head summary{min-height:44px;line-height:44px;cursor:pointer}
+    .notice button:not([hidden]){width:auto!important;min-height:44px!important;padding:4px 7px!important;margin:0!important}
+    .notice.repair-banner:has(~ .result-note):has(~ .study-footer [data-action="edit"])>.secondary{display:none!important}
+    .notice.result-note .attempt-counts[open]{flex-basis:100%}
+    .notice.result-note .attempt-counts span{display:block}
+    .mobile-tabs{padding-block:2px!important;margin:0!important}
+    #pane-passage .pane-heading>div:first-child{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+    .pane-heading .pane-jumps{flex-wrap:wrap!important}
+    .source-intro{margin:0!important;padding:0!important}
+  }
+}

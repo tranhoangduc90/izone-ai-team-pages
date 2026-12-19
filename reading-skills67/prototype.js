@@ -34,6 +34,18 @@ let content, fixture, state, history = [], scenario = query.get('scenario') || '
 let mobilePane = 'passage', activeQuestion = 1, lastTrigger = null, explanationIndex = 0;
 let scale = 100, generalNotesOpen = false, toastTimer, storageAvailable = true;
 let latestServerAttempt=null;
+let historyChoice=0;
+// Chỉ lượt được chọn cuối cùng được phép thay nội dung và chuyển tiêu điểm.
+async function openHistoryAttempt(id,focus=false){
+  const choice=++historyChoice;
+  closeModal();
+  let attempt;
+  try{attempt=await serverClient.getAttempt(id);}
+  catch(error){if(choice===historyChoice)throw error;return;}
+  if(choice!==historyChoice)return;
+  trackServerAttempt(attempt);
+  if(focus)focusHistoryDestination();
+}
 const materialsV2=()=>content?.version==='materials-mi-nen-l1-20261209-v2';
 const tfng=()=>content?.type==='tfng';
 const headings=()=>content?.type==='matching_headings';
@@ -419,8 +431,8 @@ document.addEventListener('click',async event=>{
     if(button.dataset.explain)explanationFor(button.dataset.explain,button);
     if(button.dataset.explainOffset){explanationIndex+=Number(button.dataset.explainOffset);explanationFor(content.targets[explanationIndex].id);}
     if(button.dataset.history){const snapshot=modal._historyItems[Number(button.dataset.history)];closeModal();state={...newState(),isSample:!!snapshot.feedback,answers:structuredClone(snapshot.answers),feedback:snapshot.feedback,status:snapshot.feedback?'review':'history',savedAt:snapshot.createdAt};render();focusHistoryDestination();}
-    if(button.dataset.serverAttempt){closeModal();const attempt=await serverClient.getAttempt(button.dataset.serverAttempt);trackServerAttempt(attempt);focusHistoryDestination();}
-    if(button.dataset.serverArchive){const archived=modal._serverArchives[Number(button.dataset.serverArchive)];closeModal();serverClient.stopPoll();content=serverClient.contentFor?.(archived.contentVersion)??content;state={...newState(),...structuredClone(archived.body),status:'history',savedAt:archived.savedAt,archived};render();focusHistoryDestination();}
+    if(button.dataset.serverAttempt){await openHistoryAttempt(button.dataset.serverAttempt,true);}
+    if(button.dataset.serverArchive){historyChoice++;const archived=modal._serverArchives[Number(button.dataset.serverArchive)];closeModal();serverClient.stopPoll();content=serverClient.contentFor?.(archived.contentVersion)??content;state={...newState(),...structuredClone(archived.body),status:'history',savedAt:archived.savedAt,archived};render();focusHistoryDestination();}
     if(button.dataset.previewPerson)await serverClient.changePerson(button.dataset.previewPerson);
     if(button.id==='teacher'){
       if(window.ReadingMaterialsExperience){await window.ReadingMaterialsExperience.menu();return;}
@@ -456,7 +468,7 @@ async function bootstrap(){
       if (window.ReadingNativeUi && await window.ReadingNativeUi.mount(loaded)) return;
       window.ReadingMaterialsExperience?.bind({localDemo,current:()=>({state,content,teacher}),history:()=>serverClient.initialHistory?.attempts||serverClient.initialHistory||[],
         draftRevision:()=>serverClient.revision,runNo:()=>serverClient.runNo,fetchAttempt:id=>serverClient.getAttempt(id),identity:()=>serverClient.identity,
-        openAttempt:async id=>{closeModal();trackServerAttempt(await serverClient.getAttempt(id));},edit:()=>serverAction('repair-edit'),
+        openAttempt:id=>openHistoryAttempt(id),edit:()=>serverAction('repair-edit'),
         explain:(id,attempt)=>{state.feedback=attempt.result.feedback;fixture={answers:Object.fromEntries(content.targets.map(t=>[t.id,attempt.result.feedback[t.id]?.modelAnswer||'']))};explanationFor(id);},
         modal:showModal,close:closeModal,jump:jumpRepairField,flush:()=>serverClient.flush(),toast});
       const support=materialsSupport();
@@ -468,7 +480,7 @@ async function bootstrap(){
       const matchingLink=teacher||(!query.get('studentRef')||query.get('studentRef')===loaded.identity.ownerId)&&(!query.get('classId')||query.get('classId')===loaded.identity.courseId);
       const requested=matchingLink&&(query.get('attemptId')||query.get('attempt'))||(loaded.config?.demo&&query.get('demoReview')==='1'&&query.get('view')!=='draft'?loaded.history.find(a=>a.status==='done')?.attemptId:null);
       const pending=loaded.history.find(a=>['queued','processing'].includes(a.status));
-      if(requested||(!teacher&&pending&&!loaded.restored))trackServerAttempt(await serverClient.getAttempt(requested||pending.attemptId));
+      if(requested||(!teacher&&pending&&!loaded.restored))await openHistoryAttempt(requested||pending.attemptId);
       else if(!teacher){await window.ReadingMaterialsExperience?.restore(loaded.history);offerGreenFlag();}
       return;
     }
@@ -627,6 +639,7 @@ async function serverHistoryModal(){
 }
 async function serverAction(name){
   if(teacher&&name!=='server-return-draft')return;
+  historyChoice++;
   if(name==='identity'&&serverClient.access?.config){await serverClient.changeIdentity();return;}
   if(name==='identity'){showModal('Chọn học viên thử','<p>Đây là hai tài khoản thử cục bộ để kiểm nháp và phản hồi riêng. Chưa dùng đăng nhập hoặc roster production.</p>','<button class="secondary" data-preview-person="A">Học viên thử A</button><button class="primary" data-preview-person="B">Học viên thử B</button>');return;}
   if(name==='reset'){closeModal();
