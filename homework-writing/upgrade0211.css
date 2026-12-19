@@ -48,3 +48,29 @@
   .page-heading:has(#refresh-home) h1{font-size:20px;margin:0}
   .student-home-controls .teacher-filter-footer{margin-block:4px}
 }
+
+/* Keep the learner, status and review action together on narrow screens. */
+@media (max-width: 820px) {
+  #teacher-queue .table-hint { display: none; }
+  #teacher-queue thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #teacher-queue :is(table, tbody, tr, td) {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #teacher-queue tr { border-top: 1px solid var(--line); padding: 14px 16px; }
+  #teacher-queue td { padding: 3px 0; border: 0; }
+  #teacher-queue .badge { white-space: normal; }
+  #teacher-queue .date-cell::before { content: 'Nhận lúc · '; }
+  #teacher-queue .action-cell button { margin-top: 4px; width: 100%; min-height: 44px; }
+  .teacher-controls .teacher-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .teacher-controls select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+}
+.teacher-controls .teacher-search-field { margin-bottom: 0; }
+.teacher-controls .teacher-filter-footer { margin: 4px 0 12px; align-items: center; }
+.teacher-controls #teacher-clear { flex-shrink: 0; min-height: 44px; }
+@media (max-width: 359px) {
+  .teacher-controls .teacher-filter-grid { grid-template-columns: minmax(0, 1fr); }
+}
