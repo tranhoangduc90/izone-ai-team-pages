@@ -1,0 +1,11 @@
+#young-check [hidden]{display:none!important}
+#young-check {overflow-wrap:anywhere;text-align:left}
+#young-check .actions{justify-content:flex-start;flex-wrap:wrap;margin:12px 0}
+#young-check p{margin:8px 0;line-height:1.55}
+#young-check strong{display:block;margin:18px 0 6px}
+#young-check blockquote{background:white;border-inline-start:3px solid #17699b;margin:8px 0;padding:8px 12px;border-radius:4px}
+#young-check article button{margin:4px 0 12px}
+#young-check details{border-top:1px solid #b2c7d6;padding:12px 0}
+#young-results{scroll-margin-top:28px;outline-offset:5px}
+#young-status,#young-read{font-weight:650}
+#young-check:has(#young-read:not(:empty)) ~ .editor-bottom{position:static}
