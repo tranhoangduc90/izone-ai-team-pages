@@ -6,11 +6,9 @@
     const field = document.activeElement;
     if (!field?.matches('textarea, input:not([type]), input:is([type=text],[type=url],[type=number])') ||
         !field.offsetWidth || field.readOnly || field.disabled || innerWidth > 1000) return;
-    // Resizing a textarea can leave its caret below the last visible line.
-    // Only follow the end if there is no active range or earlier insertion point.
     if (field.matches('textarea.writing-area')) {
       field.style.setProperty('--writing-window', Math.floor((viewport?.height ?? innerHeight) * .65) + 'px');
-      if (field.selectionStart === field.value.length) field.scrollTop = field.scrollHeight;
+      revealWritingLine(field);
     }
     const height = viewport?.height ?? innerHeight;
     const top = viewport?.offsetTop ?? 0;
@@ -38,6 +36,38 @@
     if (low > high) {
       const dy = shift(field.getBoundingClientRect(),high,low);
       if (dy) window.scrollBy({top:dy,behavior:'instant'});
+    }
+  }
+  // A textarea has no DOM Range for its caret. Measure the active end without
+  // moving the selection, rewriting the draft or firing an input event.
+  function revealWritingLine(field) {
+    if (field.scrollHeight <= field.clientHeight || !field.value) return;
+    const at = field.selectionDirection === 'backward' ? field.selectionStart : field.selectionEnd;
+    if (at === field.value.length) {
+      field.scrollTop = field.scrollHeight;
+      return;
+    }
+    const css = getComputedStyle(field);
+    const mirror = document.createElement('div');
+    mirror.style.cssText = 'position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;box-sizing:border-box;margin:0;border:0;';
+    for (const prop of ['font','fontKerning','fontFeatureSettings','fontVariationSettings','lineHeight',
+      'letterSpacing','wordSpacing','whiteSpace','overflowWrap','wordBreak','tabSize','textIndent',
+      'textTransform','direction','padding']) mirror.style[prop] = css[prop];
+    mirror.style.width = field.clientWidth + 'px';
+    mirror.textContent = field.value.slice(0, at);
+    const rest = document.createElement('span');
+    rest.textContent = field.value.slice(at);
+    mirror.append(rest);
+    document.body.append(mirror);
+    try {
+      const line = parseFloat(css.lineHeight) || parseFloat(css.fontSize) * 1.2;
+      const y = rest.getClientRects()[0]?.top - mirror.getBoundingClientRect().top;
+      const visible = y - field.scrollTop;
+      if (visible < 0 || visible + line > field.clientHeight) {
+        field.scrollTop = y - Math.max(0, (field.clientHeight - line) / 2);
+      }
+    } finally {
+      mirror.remove();
     }
   }
   function shift(rect,top,bottom) {
