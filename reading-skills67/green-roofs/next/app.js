@@ -452,7 +452,10 @@
     applySplit();
   }
 
+  // A history read belongs to one choice in one dialog, including its error path.
+  let historyRead = 0;
   function showDialog(title, content, actions = '') {
+    historyRead++;
     if (!dialog.open) dialogOrigin = document.activeElement;
     delete dialog.dataset.attempt;
     delete dialog.dataset.feedbackCard;
@@ -548,6 +551,7 @@
     const status = find('#attempt-status');
     const complete = outcome === 'result';
     control.hidden = !complete && !latest.partial;
+    if (!control.hidden) control.textContent = latest.lazy || firstRepairCard(latest) < 0 ? 'Xem kết quả' : 'Xem phần cần sửa';
     control.dataset.value = String(latest.number);
     status.hidden = false;
     status.dataset.outcome = outcome;
@@ -721,11 +725,17 @@
     if (!attempt) return;
     if (attempt.lazy) {
       const current = connection;
+      const read = ++historyRead;
+      const active = () => historyRead === read && connection === current && dialog.open;
+      find('#dialog-title').textContent = 'Đang mở lượt ' + attempt.number + '…';
       current.readAttempt(attempt.id, attempt.number).then(item => {
-        if (connection !== current || !dialog.open) return;
+        if (!active()) return;
         Object.assign(attempt, item);
         showAttempt(number, card, repairsOnly);
-      }).catch(error => showDialog('Chưa tải được lượt này', escape(backend.message(error))));
+      }).catch(error => {
+        if (active()) showDialog('Chưa tải được lượt này', escape(backend.message(error)),
+          '<button class="secondary" data-action="history">Về lịch sử</button>');
+      });
       return;
     }
     const outcome = attemptOutcome(attempt);
@@ -774,12 +784,21 @@
     if (attempt && card >= 0 && card < cards.length) showAttempt(attempt.number, card, repairsOnly);
   }
 
+  function firstRepairCard(attempt) {
+    const needsAction = kind => ['blank', 'incorrect', 'partial'].includes(kind);
+    return repairCards.findIndex(({ group, paragraph }) =>
+      (group && needsAction(choiceResult(attempt, group).outcome)) ||
+      [0, 1].some(level => needsAction(noteResult(attempt, paragraph.id, level).kind)));
+  }
+
   function showRepairs(number) {
     const attempt = record.attempts.find(item => item.number === Number(number));
     if (!attempt) return;
-    const first = repairCards.findIndex(({ group, paragraph }) =>
-      (group && choiceResult(attempt, group).outcome !== 'correct') ||
-      [0, 1].some(level => noteResult(attempt, paragraph.id, level).kind !== 'correct'));
+    let first = firstRepairCard(attempt);
+    if (first < 0 && attempt.partial) {
+      first = repairCards.findIndex(({ paragraph }) =>
+        [0, 1].some(level => ['needs_review', 'processing'].includes(noteResult(attempt, paragraph.id, level).kind)));
+    }
     showAttempt(number, Math.max(0, first), true);
   }
 
