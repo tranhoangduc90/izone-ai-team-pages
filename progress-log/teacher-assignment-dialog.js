@@ -76,9 +76,52 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
         schedulePoll();
       }
       const canSend=row=>Boolean(row.classes.value&&row.sessions.value&&!row.loading&&!row.sessions.disabled&&!row.sessions.selectedOptions[0]?.disabled);
+      function syncTargets(){
+        const positions=new Map();
+        for(const [i,row] of rows.entries()){
+          const {classes,sessions,remove}=row;
+          classes.setAttribute('aria-label','Chọn lớp nhận bài '+(i+1));
+          sessions.setAttribute('aria-label','Chọn buổi học '+(i+1));
+          remove.setAttribute('aria-label','Bỏ dòng '+(i+1));
+          remove.hidden=rows.length===1||row.done;
+          remove.disabled=busy||unconfirmed||row.done||answerBlocked||sourceUnavailable;
+          if(classes.value&&sessions.value){
+            const key=classes.value+':'+sessions.value;
+            if(!positions.has(key))positions.set(key,[]);
+            positions.get(key).push(i+1);
+          }
+        }
+        let conflict=false;
+        for(const row of rows){
+          const group=positions.get(row.classes.value+':'+row.sessions.value);
+          const duplicate=group?.length>1&&!row.done;
+          const note=duplicate?'Trùng lớp và buổi ở dòng '+group.join(', ')+'. Đổi buổi hoặc bỏ dòng.':'';
+          if(row.warning.textContent!==note)row.warning.textContent=note;
+          if(duplicate){conflict=true;row.sessions.setAttribute('aria-invalid','true');}
+          else if(row.duplicate)row.sessions.removeAttribute('aria-invalid');
+          row.duplicate=duplicate;
+        }
+        return conflict;
+      }
+      function removeTarget(row){
+        const index=rows.indexOf(row);
+        if(index<0||rows.length===1||row.done||busy||unconfirmed||answerBlocked||sourceUnavailable)return;
+        row.generation++;
+        rows.splice(index,1);
+        row.element.remove();
+        const failed=rows.filter(item=>!item.done&&item.failed);
+        syncSubmit();schedulePoll();
+        if(failed.length){showFailures(failed);return;}
+        const complete=rows.every(item=>item.done);
+        status.classList.remove('error','success');
+        status.textContent='Đã bỏ dòng '+(index+1)+'. '+(complete?'Đã giao '+rows.length+' lớp.':'Còn '+rows.length+' dòng.');
+        if(complete){back.before(receipts);status.classList.add('success');back.focus();return;}
+        const next=rows.slice(index).find(item=>!item.done)||rows.findLast(item=>!item.done);
+        next.classes.focus();
+      }
       function syncSubmit(){
         const active=rows.filter(row=>!row.done);
-        submit.disabled=unconfirmed||sourceUnavailable||answerBlocked||busy||!active.length||active.some(row=>!canSend(row));
+        submit.disabled=syncTargets()||unconfirmed||sourceUnavailable||answerBlocked||busy||!active.length||active.some(row=>!canSend(row));
         submit.textContent=unconfirmed?'Chờ đối soát':busy?'Đang giao…':!active.length?'Đã giao':
           active.every(row=>row.failed)?'Thử lại '+active.length+' lớp':'Giao bài';
       }
@@ -108,21 +151,24 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
         add.hidden=!available.length;
       }
       async function addTarget(preferred=getPreferredClass()){
+        if(rows.length&&!status.classList.contains('error')&&!status.classList.contains('success'))status.textContent='';
         if(rows.length&&rows.every(row=>row.done)&&status.classList.contains('success')){
           status.firstChild.textContent='Các lượt giao đã xác nhận.';
         }
         const row=node('div','','thuy-assignment-target'),classLabel=node('label','Chọn lớp'),sessionLabel=node('label','Chọn buổi học'),classes=node('select'),sessions=node('select'),message=node('small');
         const controls=node('div','','thuy-assignment-schedule'),availabilityNote=node('small');availabilityNote.setAttribute('role','status');
         const retry=button('Đọc lại lịch và danh sách',()=>void readPlan(sessions.value));
-        retry.hidden=true;controls.append(availabilityNote,retry);
+        const remove=button('Bỏ dòng',()=>removeTarget(state)),warning=node('small');
+        warning.setAttribute('role','status');
+        retry.hidden=true;controls.append(availabilityNote,retry,remove,warning);
         classes.setAttribute('aria-label','Chọn lớp nhận bài '+(rows.length+1));sessions.setAttribute('aria-label','Chọn buổi học '+(rows.length+1));
         fillClassChoices(classes,String(preferred||''));
         classLabel.append(classes);sessionLabel.append(sessions);row.append(classLabel,sessionLabel,controls,message);targets.append(row);
-        const state={classes,sessions,message,retry,portalTargets:new Map(),generation:0,done:false,loading:false,refresh:readPlan,
+        const state={classes,sessions,message,retry,remove,warning,element:row,portalTargets:new Map(),generation:0,done:false,loading:false,refresh:readPlan,
           nextCheckAt:Infinity,renderKey:null,rosterRevision:null,rosterCount:null};rows.push(state);
         async function readPlan(preferredSession='',background=false){
           const generation=++state.generation,classId=classes.value;
-          const current=()=>run===lifecycle&&state.generation===generation&&classes.value===classId&&!state.done&&(!background||dialog.open);
+          const current=()=>run===lifecycle&&rows.includes(state)&&state.generation===generation&&classes.value===classId&&!state.done&&(!background||dialog.open);
           const prior=state.portalTargets.get(preferredSession);
           const previousRevision=state.rosterRevision,previousCount=state.rosterCount;
           if(!preferredSession&&!background){state.rosterRevision=null;state.rosterCount=null;}
@@ -162,13 +208,16 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
               notes.push(`Danh sách ${state.rosterCount} học viên đã xác minh lúc ${time}.`);
             }
             if(!selectable&&!notes.some(Boolean))notes.push('Lớp hiện không còn buổi đủ điều kiện giao.');
+            if(['unavailable','empty'].includes(availability.scheduleStatus)){
+              notes.push('Kiểm tra lịch trên Portal hoặc đổi lớp.');
+            }
             availabilityNote.textContent=notes.filter(Boolean).join(' ');
             const emptyLabel=availability.scheduleStatus==='ready'?'Không còn buổi để giao':'Chưa có buổi chọn được';
             sessions.replaceChildren(new Option(options.length?'Chọn buổi học':emptyLabel,''),...options);
             sessions.disabled=sessions.options.length<=1;
             const selection=currentTarget?[...state.portalTargets].find(([,target])=>currentTarget.id===target.id&&currentTarget.startsAt===target.startsAt)?.[0]:currentSelection;
             if(!rosterChanged&&state.portalTargets.has(selection))sessions.value=selection;
-            retry.hidden=availability.scheduleStatus!=='unavailable'&&!rosterLabels[availability.rosterStatus];
+            retry.hidden=!['unavailable','empty'].includes(availability.scheduleStatus)&&!rosterLabels[availability.rosterStatus];
           }catch(error){
             if(!current())return;
             state.nextCheckAt=Date.now()+30000;
@@ -212,7 +261,7 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
         receipt.append(info,copy,feedback);receipts.append(receipt);
       }
       async function assign(){
-        if(busy||answerBlocked||unconfirmed||sourceUnavailable)return;
+        if(busy||answerBlocked||unconfirmed||sourceUnavailable||syncTargets())return;
         const active=rows.filter(row=>!row.done),choices=active.map(row=>({classId:row.classes.value,
           sessionNumber:Number(row.sessions.value),portalTarget:row.portalTargets.get(row.sessions.value),
           ...(row.rosterRevision?{rosterRevision:row.rosterRevision}:{})}));
@@ -221,19 +270,6 @@ export function createAssignmentDialog({request,getClasses,getPreferredClass,get
         for(const row of active){row.classes.removeAttribute('aria-invalid');row.sessions.removeAttribute('aria-invalid');}
         const missing=active.find(row=>!canSend(row));
         if(missing){const control=missing.classes.value?missing.sessions:missing.classes;control.setAttribute('aria-invalid','true');missing.message.textContent='Chọn đủ lớp và buổi học.';status.textContent='Chọn đủ lớp và buổi học cho từng dòng.';control.focus();return;}
-        const seen=new Map();
-        for(const row of rows){
-          const key=row.classes.value+':'+row.sessions.value;
-          if(seen.has(key)){
-            const other=seen.get(key);
-            status.textContent=destination(row)+' bị trùng ở dòng '+(rows.indexOf(other)+1)+' và '+(rows.indexOf(row)+1)+'. Mỗi lớp và buổi chỉ chọn một lần.';
-            const editable=row.done?other:row;
-            editable.sessions.setAttribute('aria-invalid','true');
-            editable.message.textContent='Đổi lớp hoặc buổi trùng.';
-            pointTo(editable);return;
-          }
-          seen.set(key,row);
-        }
         busy=true;submit.disabled=add.disabled=close.disabled=back.disabled=true;
         for(const row of rows){row.classes.disabled=true;row.sessions.disabled=true;row.retry.disabled=true;}
         syncSubmit();dialog.setAttribute('aria-busy','true');

@@ -31,20 +31,45 @@ export function mountAssignmentManagement({host,getContext,request,onChanged,sho
      });
      form.append(timeLabel,preview);}
    form.append(label,notice);const submit=node('button',action==='extend'?'Gia hạn cho cả lớp':'Thu hồi và giữ lịch sử','button primary');submit.type='submit';form.append(submit);view.body.append(form);
-   let revision=null,operation=null;
-   async function read(){submit.disabled=true;try{const reply=await request('/teacher/assignments/'+context.assignmentId+'/management');if(run!==lifecycle)return;revision=reply.management.revision;
-     notice.textContent=reply.management.status==='retired'?'Phiếu đã thu hồi.':'Đang xem bản '+revision+'.';submit.disabled=reply.management.status==='retired';
-    }catch(error){if(run===lifecycle)notice.textContent=error.message;}}
-   form.append(button('Đọc lại trạng thái',()=>void read()));
+   let revision=null,operation=null,reading=0;
+   const reread=button('Đọc lại trạng thái',()=>void read());
+   form.append(reread);
+   async function read(){
+    if(busy)return;
+    const ticket=++reading;
+    submit.disabled=true;
+    notice.classList.remove('error');
+    notice.textContent='Đang đọc trạng thái…';
+    try{
+     const reply=await request('/teacher/assignments/'+context.assignmentId+'/management');
+     if(run!==lifecycle||ticket!==reading)return;
+     const current=reply.management;
+     if(current.assignmentId&&current.assignmentId!==context.assignmentId)throw Error('Phiếu chưa khớp. Hãy mở lại từ danh sách.');
+     if(revision!==current.revision)operation=null;
+     revision=current.revision;
+     const retired=current.status==='retired';
+     notice.textContent=retired?'Phiếu đã thu hồi.':action==='extend'
+       ?current.extensionClosesAt?'Đã gia hạn đến '+date(current.extensionClosesAt)+' (giờ Việt Nam).':'Phiếu chưa được gia hạn.'
+       :'Đang xem bản '+revision+'.';
+     submit.disabled=retired;
+    }catch(error){
+     if(run!==lifecycle||ticket!==reading)return;
+     notice.classList.add('error');notice.textContent=error.message;
+    }
+   }
    for(const input of [reason,time])input.addEventListener('input',()=>{operation=null;});
    form.addEventListener('submit',async event=>{
-    event.preventDefault();if(busy||revision===null)return;busy=true;submit.disabled=true;operation??=crypto.randomUUID();notice.textContent='Đang lưu…';
+    event.preventDefault();if(busy||submit.disabled||revision===null)return;busy=true;reread.disabled=submit.disabled=true;operation??=crypto.randomUUID();notice.textContent='Đang lưu…';
     try{const closesAt=action==='extend'?new Date(time.value+':00+07:00').toISOString():undefined;
      const reply=await request('/teacher/assignments/'+context.assignmentId+'/management',{method:'POST',body:{action,reason:reason.value.trim(),...(closesAt?{closesAt}:{}),expectedRevision:revision,operationId:operation}});
      if(run!==lifecycle)return;
      revision=reply.management.revision;notice.textContent='Đã lưu.';view.d.close();pending.delete(key);view.d.remove();await onChanged(context,action);
-    }catch(error){notice.textContent='Chưa xác nhận thay đổi: '+error.message;submit.disabled=false;}
-    finally{if(run===lifecycle)busy=false;}
+    }catch(error){
+     if(run!==lifecycle)return;
+     notice.classList.add('error');
+     notice.textContent='Chưa xác nhận thay đổi. '+error.message+' Bấm “Đọc lại trạng thái” để kiểm tra trước khi thử lại.';
+     reread.disabled=false;reread.focus();
+    }finally{if(run===lifecycle){busy=false;reread.disabled=false;}}
    });
    view.read=read;
   }
