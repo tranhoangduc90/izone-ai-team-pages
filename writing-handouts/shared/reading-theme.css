@@ -128,3 +128,13 @@ html[data-izone-theme="master170"] body[data-m170-product="handout"][data-view="
   #workspace .work-content #prompt{margin-block:8px;padding:10px}
   #workspace .work-content .prompt-heading{padding-block:4px}
 }
+
+#position-limit > summary:not([hidden]){
+ box-sizing:border-box;
+ min-height:44px;
+ padding:10px 0;
+ line-height:1.5;
+ font-weight:600;
+ color:#174265;
+ cursor:pointer;
+}
