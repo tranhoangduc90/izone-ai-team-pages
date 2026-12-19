@@ -127,7 +127,9 @@ async function setup(options = {}) {
     return send({ ok: false, message: 'Unexpected fixture API: ' + endpoint }, 503);
   });
   const page = await context.newPage();
-  await page.goto(`${origin}/speaking-homework/${pageFile}${options.query || ''}`);
+  const query=new URLSearchParams(options.query||'');
+  if(lesson>=5&&query.has('documentId')&&!query.has('assignmentCode'))query.set('assignmentCode',assignmentCode);
+  await page.goto(`${origin}/speaking-homework/${pageFile}${query.size?'?'+query:''}`);
   return { context, page, requests, errors, unexpected, blocked, options,
     memory: () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key),
     sessionRequests: () => requests.filter(item => item.path === '/session/start-selected') };
