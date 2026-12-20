@@ -1,3 +1,4 @@
+let resumeRevision=0;
 import { focusSpeakingStart } from './journey-focus.js';
 import {startSpeakingHomeworkJournal} from './journal/speaking-homework-journal.mjs?v=20261117-cloud-r1';
 const speakingJournal=startSpeakingHomeworkJournal();
@@ -273,6 +274,7 @@ const identityController = createSpeakingIdentity({
     workUnitId = context.session.workUnitId || '';
     state.studentRef = context.studentRef;
     if (state.accessToken !== context.session.accessToken) state.finishing = false;
+    if(state.accessToken!==context.session.accessToken)resetResume();
     state.accessToken = context.session.accessToken;
     try{speakingJournal.opened({apiBase,identity:identity(),unitId:workUnitId,independent:independent&&context.session.intakeMode!=='legacy'});}catch{}
     state.assignment = context.assignment;
@@ -293,7 +295,7 @@ const identityController = createSpeakingIdentity({
     speakingJournal.reset();
     poller.stop();
     autoSubmit.reset();
-    state.studentRef = ''; state.accessToken = ''; state.links.clear(); state.submitted = false;state.docsProgress=null;renderDocsProgress(null);
+    resetResume();state.studentRef = ''; state.accessToken = ''; state.links.clear(); state.submitted = false;state.docsProgress=null;renderDocsProgress(null);
     state.localFeedback.clear();
     $('completion-card').hidden = true;
     for (const part of parts) { $(`${part.key}-link`).value = ''; $(`${part.key}-result`).hidden = true; setStatus(part.key, 'Chưa kiểm tra'); }
@@ -318,3 +320,10 @@ window.addEventListener('beforeunload', event => {
 });
 identityController.start();
 import { acceptanceMessage, checkReason, updateSubmitControl, technicalCheckFeedback, renderCheckResult, updateCheckControl } from './check-feedback.js?chain=1&v=20261207-review-r1&gradeProgress=1';
+
+function resetResume(){
+  resumeRevision++;
+  window.dispatchEvent(new Event('speaking-session-change'));
+}
+export function version(){return resumeRevision;}
+export function prepare(url){return post('/resume',{...identity(),url},120000);}

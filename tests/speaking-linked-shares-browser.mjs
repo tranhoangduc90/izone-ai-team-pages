@@ -40,14 +40,27 @@ for(const lesson of lessons){
  }
  await more.click();
  if(lesson.number===6){
-  const hint=await p.locator('#benefit_harm-link-continuation p').innerText();
+  const hint=await p.locator('#benefit_harm-link-continuation p').first().innerText();
   assert.match(hint,/không yêu cầu số câu tối thiểu/);
-  assert.match(hint,/dán nguyên phản hồi cuối/);
+  assert.match(hint,/Tạo tin nối chat/);
  }
  console.log('guide passed',lesson.number);
  const box=p.locator('#'+id+'-links');
  assert.equal((await box.inputValue()).trim(),share(1));
+ const area=p.locator('#'+id+'-continuation .resume-area');
+ if(lesson.number===2){
+  assert.ok(await p.locator('#paraphrase-card .resume-note + a').first().isVisible());
+  await p.route('**/__api/resume',r=>r.fulfill({json:{ok:true,message:'Tin nối đầy đủ',recap:'Câu 2'}}));
+  await area.locator('button').first().click();
+  await area.locator('summary').waitFor();
+  await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw Error('blocked')}}}));
+  await area.locator('button').last().click();
+  assert.ok(await area.locator('a').isVisible());
+  assert.equal(await area.locator('textarea').evaluate(t=>t.value.slice(t.selectionStart,t.selectionEnd)),'Tin nối đầy đủ');
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ }
  await box.fill(share(1)+'\n'+share(2));
+ assert.equal(await area.locator('textarea').inputValue(),'');
  assert.equal(await main.inputValue(),share(1)+' '+share(2));
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await p.setViewportSize({width:1366,height:920});
