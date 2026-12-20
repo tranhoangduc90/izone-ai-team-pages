@@ -6,3 +6,28 @@
 .resume-area textarea{width:100%;box-sizing:border-box;font:inherit}
 .resume-summary{white-space:pre-line;overflow-wrap:anywhere}
 .resume-area [hidden],.resume-note[hidden]{display:none!important}
+
+.stage-start .task-body{display:block!important}
+.stage-start .submission-panel{display:none!important}
+.stage-actions,.stage-list,.stage-list>div{display:grid;gap:10px;margin:12px 0}
+.stage-list>div{background:white;border:1px solid #d3dee9;border-radius:12px;padding:14px;min-width:0}
+.stage-list input{min-width:0;width:100%}
+.stage-actions button{color:#184a73;background:none;border:0;font:inherit;text-align:left;padding:8px 0;cursor:pointer}
+.stage-actions.back button{border:1px solid #254764;border-radius:9px;padding:12px;text-align:center}
+.stage-actions.back button:last-child{order:-1;background:#172d4b;color:white}
+.task-card [hidden]{display:none!important}
+.stage-links a{color:#164977}
+
+.task-card .practice-button:not(.button-primary){background:transparent!important;color:#144d75!important;border:0!important;padding:5px 0!important;box-shadow:none;text-decoration:underline}
+.task-card.stage-active .instructions>ol,.task-card.stage-active .return-hint,.task-card.stage-active .instruction-lead{display:none}
+.stage-active .instructions{display:flex;flex-direction:column;align-items:stretch}
+.stage-active .stage-actions{order:-1}
+.stage-active .stage-actions:not(.back-main) button{background:transparent!important;color:#154672!important;text-decoration:underline;border:0}
+.stage-start .instructions{max-width:740px}
+.stage-start .instructions .return-hint:not(.resume-note){display:none}
+.stage-list input{font-size:16px!important}
+.stage-links,.stage-list,.resume-area{min-width:0;overflow-wrap:anywhere}
+.stage-links h3{scroll-margin-top:80px}
+
+.stage-actions[hidden],.stage-links[hidden],.stage-list[hidden],.stage-actions button[hidden],.stage-start input[hidden],.stage-links button[hidden],.stage-active input[hidden],.stage-start button[hidden],.stage-active button[hidden]{display:none!important}
+.extra-fields>.stage-actions,.extra-fields>.stage-links,.extra-fields>.resume-area,.practice-slot>.stage-actions,.practice-slot>.stage-links,.practice-slot>.resume-area{grid-column:1/-1;min-width:0}
