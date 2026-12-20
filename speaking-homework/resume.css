@@ -31,3 +31,13 @@
 
 .stage-actions[hidden],.stage-links[hidden],.stage-list[hidden],.stage-actions button[hidden],.stage-start input[hidden],.stage-links button[hidden],.stage-active input[hidden],.stage-start button[hidden],.stage-active button[hidden]{display:none!important}
 .extra-fields>.stage-actions,.extra-fields>.stage-links,.extra-fields>.resume-area,.practice-slot>.stage-actions,.practice-slot>.stage-links,.practice-slot>.resume-area{grid-column:1/-1;min-width:0}
+/* Practice start */
+.practice-steps{font-size:15px;line-height:1.5;margin:8px 0 0}
+.practice-steps summary{color:#174268;padding:10px 0;cursor:pointer}
+#identity-confirmed{scroll-margin-top:0}
+@media(max-width:760px){
+ .task-card.stage-start .task-header{padding-block:14px!important}
+ .task-card.stage-start .instructions{padding-block:14px!important}
+ .task-card.stage-start .instruction-lead{margin-block:0 8px!important}
+ .task-card.stage-start .resume-note{margin-block:8px!important}
+}
