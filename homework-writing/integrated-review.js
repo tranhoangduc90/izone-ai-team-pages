@@ -246,9 +246,9 @@ function revealSentence(field,at){
     }finally{sample.remove();}
 }
 
-export function locateRevision(revisionTarget,original){
+export function locateRevision(revisionTarget,original,{onlyTarget=false}={}){
     document.querySelector('[data-revision-location]')?.remove();
-    const fields=[...document.querySelectorAll('textarea.writing-area')].filter(field=>!field.readOnly&&!field.disabled);
+    const fields=onlyTarget?[revisionTarget]:[...document.querySelectorAll('textarea.writing-area')].filter(field=>!field.readOnly&&!field.disabled);
     if(!fields.length)fields.push(revisionTarget);
     const matches=original?fields.filter(field=>field.value.includes(original)):[];
     const field=matches[0];

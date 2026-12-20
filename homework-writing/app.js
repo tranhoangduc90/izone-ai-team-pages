@@ -1,7 +1,7 @@
 import runtime from './runtime-config.js?living=20261214-1&v=20261111-student-entry-r2&q51=1';
 import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?young=13&living=20261214-1&v=20261212-traffic-entry-title&q51=3&googlebudget=1&q51Results=1&q51Worksheet=20261210&picker=20261217c';
 import {setupRichReview} from './rich-review.js';
-import {mountIntegratedReview,equalReview,locateRevision} from './integrated-review.js?space=5&v=20261211-q51-review-parity';
+import {mountIntegratedReview,equalReview,locateRevision} from './integrated-review.js?space=6&v=20261211-q51-review-parity';
 import {basicSubmissionError} from './submission-check.js';
 import {vietnameseWritingError} from './submission-language.js';
 import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentViewHtml, teacherListHtml, teacherReviewHtml, operatorViewHtml, operatorLibraryHtml, operatorReviewHtml } from './views.js?space=4&young=13&v=20261211-traffic-labels&prior=20261208-feedback-notation&googlebudget=1&q51Review=20261211-parity';
@@ -29,7 +29,7 @@ import {highlightHtml} from './text-highlights.js';
 const $ = selector => document.querySelector(selector);
 const personalAssignment=new URLSearchParams(location.search).get('assignment');
 const initialPageTitle = document.title;
-import {mountCheck} from './young-check.js?v=1';
+import {mountCheck} from './young-check.js?v=2';
 const youngTitle='Lãnh đạo trẻ hay lớn tuổi? · Homework Writing Lesson 13 · IZONE';
 const trafficPageTitle = 'Giảm ùn tắc giao thông · Homework Writing Lesson 11 · IZONE';
 const q51AssignmentPattern=/^hw-classroom-writing-practice0[12]-[0-9]+-[0-9]+$/;
@@ -811,7 +811,7 @@ function renderStudent() {
   if ($('#student-home')) $('#student-home').onclick = () => studentWorkspace().catch(editorError);
   if (!locked()) {
     const activeModel=model;
-    mountCheck(model,{api,saveDraft,current:()=>model===activeModel,busy:()=>working});
+    mountCheck(model,{api,saveDraft,locateRevision,current:()=>model===activeModel,busy:()=>working});
     const edit = () => { const current = model;const body2=$('#essay-body2');const conclusion=$('#essay-conclusion');const body1=$('#essay-body1');current.text=body1?joinWritingParts($('#essay').value,body1.value,body2.value,conclusion.value):body2?joinWritingParts($('#essay').value,body2.value,...(conclusion?[conclusion.value]:[])):$('#essay').value;body1?.removeAttribute('aria-invalid');conclusion?.removeAttribute('aria-invalid');studentAlignment?.draw(null);$('#essay').removeAttribute('aria-invalid');body2?.removeAttribute('aria-invalid'); if($('#editor-error').dataset.errorCode==='SUBMISSION_INVALID')$('#editor-error').replaceChildren(); updateWordCounts(current.text); current.checkChanged?.();persist().then(() => { if (model === current && !current.backupError) setSaveStatus('Đã lưu trên thiết bị này · chờ đồng bộ'); }); clearTimeout(saveTimer); saveTimer = setTimeout(() => saveDraft().catch(editorError), 1500); };
     for(const field of document.querySelectorAll('#essay,#essay-body1,#essay-body2,#essay-conclusion'))field.oninput=edit;
     $('#save').onclick = () => saveDraft().catch(editorError);
