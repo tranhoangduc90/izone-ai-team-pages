@@ -107,14 +107,21 @@ function installContinuation(input,hint){
   panel.id=input.id+'-continuation';
   toggle.setAttribute('aria-controls',panel.id);
   const help=document.createElement('p');help.className='field-hint';
-  help.textContent=input.id==='benefit_harm-link'?'Dán mỗi link trên một dòng, theo thứ tự luyện.':
-    'Khi chat đầy, hãy mở chat mới, dán nguyên lời cuối của chatbot cũ và nhờ tiếp tục cùng bài. Chờ chatbot phản hồi rồi tự trả lời. Dán link gốc ở dòng đầu, mỗi link tiếp nối ở một dòng sau (tối đa 3). Nếu mất link gốc, báo giảng viên để xác minh phần còn thiếu.';
+  help.textContent=(input.id==='benefit_harm-link'?'Phần Lợi ích – Tác hại chỉ cần link, không yêu cầu số câu tối thiểu. ':'')+
+    'Giữ link gốc. Trong tin đầu của chat mới, dán nguyên phản hồi cuối của chatbot và nhờ tiếp tục đúng bài. Chờ phản hồi rồi tự làm tiếp. Dán mỗi link Share một dòng, cũ trước mới sau (tối đa 3). Mất link gốc? Báo giảng viên để xác minh.';
+  const guide=document.createElement('a');
+  guide.href='./noi-hoi-thoai.html';
+  guide.target='_blank';
+  guide.rel='noopener noreferrer';
+  guide.className='share-help-button';
+  guide.textContent='Chat đầy? Xem từng bước bằng ảnh ↗';
+  guide.setAttribute('aria-label','Chat đầy? Xem từng bước bằng ảnh (mở tab mới)');
   const editor=document.createElement('textarea');
   editor.id=input.id+'-links';editor.rows=5;editor.spellcheck=false;editor.autocomplete='off';
   editor.setAttribute('aria-label','Các link theo thứ tự luyện, mỗi dòng một link');
   editor.placeholder='Link hội thoại gốc\nLink tiếp nối';
   editor.style.cssText='display:block;width:100%;min-width:0;box-sizing:border-box;font:inherit;font-size:16px;padding:10px;border:1px solid #8292a6;border-radius:8px;resize:vertical;overflow-wrap:anywhere';
-  panel.append(help,editor);input.after(toggle,panel);
+  panel.append(help,editor);input.after(toggle,guide,panel);
   const descriptor=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
   const values=()=>input.value.trim().split(/\s+/);
   function render(open){
