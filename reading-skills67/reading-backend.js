@@ -249,9 +249,9 @@
           throw Object.assign(new Error(), {code: 'SUBMIT_ACK_UNKNOWN'});
         }
       },
-      async verifyShare(url) {
+      async verifyShare(url,parts) {
         if (url) {
-          await client.savePractice({ url, requestId: crypto.randomUUID() });
+          await client.savePractice({ ...(parts||{url}), requestId: crypto.randomUUID() });
           this.rememberLink('');
         }
         return await waitPractice(client);

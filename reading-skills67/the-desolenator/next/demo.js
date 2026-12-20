@@ -384,7 +384,14 @@
       : 'Lớp DEMO · ' + nameOf(id);
     document.body.dataset.demoView = 'lesson';
     entry.hidden = true;
+    shareInput.chain?.stop();
+    delete shareInput.chain;
     shareInput.value = record.link;
+    if(backend?.native&&connection?.client&&!connection.requested&&record.status!=='accepted'){
+      const current=connection;
+      window.mountPracticeChain?.({input:shareInput,open:practiceOpen,check:shareCheck,
+        request:body=>current.client.savePractice(body),active:()=>current===connection});
+    }
     if (connection?.client && ['queued','processing'].includes(connection.practice?.status)) verifyLink(null);
     open = null;
     q('#notes-panel').hidden = true;
@@ -406,7 +413,7 @@
     paint();
     if (connection?.requested) showAttempt(connection.requested, true);
     window.scrollTo({ top: 0, behavior: 'instant' });
-    if (record.status !== 'accepted') shareInput.focus({ preventScroll: true });
+    if (record.status !== 'accepted') practiceOpen.focus({ preventScroll: true });
     else {
       scrollReadingParagraph(active);
       focusStudy();
@@ -584,11 +591,13 @@
     if (event.target.closest('[data-question],[data-pane],.demo-actions .quiet,[data-action="return-question"]')) saveDraft();
   });
 
-  q('#practice-gate-jump').onclick = () => go(shareInput);
+  q('#practice-gate-jump').onclick = () => go(shareInput.hidden?practiceOpen:shareInput);
   shareInput.addEventListener('input', () => connection?.rememberLink?.(shareInput.value));
   shareCheck.onclick = () => {
     if (!owner || checking || record.status === 'accepted') return;
     const submittedLink = shareInput.value.trim();
+    const parts=shareInput.chain?.submission();
+    if(parts?.links.length>1){record.link=submittedLink;verifyLink(submittedLink,parts);return;}
     let link = '';
     try {
       const url = new URL(submittedLink);
@@ -607,14 +616,14 @@
     }
     verifyLink(link);
   };
-  function verifyLink(link) {
+  function verifyLink(link,parts) {
     const expectedOwner = owner;
     const run = ++shareRun;
     checking = true;
     paint();
     if (connection) {
       const current = connection;
-      void current.verifyShare(link).then(result => {
+      void current.verifyShare(link,parts).then(result => {
         if (current !== connection || run !== shareRun) return;
         checking = false;
         record.status = result.status === 'accepted' ? 'accepted' : 'rejected';

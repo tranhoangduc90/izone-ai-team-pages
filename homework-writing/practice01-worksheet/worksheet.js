@@ -369,6 +369,13 @@ function setContext(session) {
 function render() {
   if (page === 'outline') outlinePage();
   else ideasPage();
+  if(page==='ideas'&&ideas.session.practice.status!=='accepted'&&!sharePending(ideas.session.practice)){
+    const input=main.querySelector('#share-link'),ctx=requestState();
+    if(input)window.mountPracticeChain?.({input,open:input.closest('section').querySelector('a[target="_blank"]'),
+      check:main.querySelector('[data-action="check-share"]'),
+      active:()=>page==='ideas'&&ctx.ref===context().session.ref,
+      request:async body=>{const data=await api('ideas/share',{...ctx,...body});return data.practice||data;}});
+  }
   try {
     const stored = JSON.parse(sessionStorage.getItem(draftStorageKey()) || 'null');
     if(stored&&stored.version!==context().session.version&&Object.keys(stored.fields??{}).length){
@@ -585,8 +592,10 @@ async function checkShare(epoch) {
     if (ideas.session.practice.status==='accepted') await save();
     let practice;
     try {
-      practice = await api('ideas/share',{...requestState(),url,requestId:crypto.randomUUID()},
+      const parts=input.chain?.submission();
+      const result=await api('ideas/share',{...requestState(),...(parts?.links.length>1?parts:{url}),requestId:crypto.randomUUID()},
         {signal:AbortSignal.timeout(15_000)});
+      practice=result.practice||result;
     } catch (error) {
       if (!transient(error)) throw error;
       const result = await api('ideas/read',requestState(),{signal:AbortSignal.timeout(12_000)});

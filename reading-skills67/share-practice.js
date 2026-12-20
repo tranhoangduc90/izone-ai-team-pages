@@ -17,7 +17,14 @@
   }
   document.querySelectorAll('[data-action="notes"],[data-action="review"]').forEach(el=>el.disabled=locked);
   const jump=document.querySelector('#practice-gate-jump');if(jump)jump.onclick=()=>{card.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});document.querySelector('.practice-open')?.focus({preventScroll:true});};
-  if(wasLocked&&!locked&&!readonlyView)activeClient?.flush?.().catch(()=>{});
+  if(wasLocked&&!locked&&!readonlyView){
+    activeClient?.flush?.().catch(()=>{});
+    if(content&&card.contains(document.activeElement)&&card.getBoundingClientRect().bottom>0&&card.getBoundingClientRect().top<innerHeight)content.scrollIntoView({block:'start'});
+    else if(content&&!card.querySelector('.go-to-task')){
+     const jump=document.createElement('button');jump.type='button';jump.textContent='Tiếp tục làm bài ↓';jump.className='go-to-task';
+     jump.onclick=()=>content.scrollIntoView({block:'start'});card.append(jump);
+    }
+  }else if(locked)card.querySelector('.go-to-task')?.remove();
   if(gate&&wasLocked!==locked)gate.dispatchEvent(new Event('reading67:practice-lock',{bubbles:true}));
   wasLocked=locked;
  }
@@ -40,13 +47,19 @@
     for(const [file,caption] of steps){const figure=document.createElement('figure'),img=document.createElement('img'),label=document.createElement('figcaption');img.src='../../speaking-homework/assets/'+file;img.alt=title+' · '+caption;img.loading='lazy';label.textContent=caption;figure.append(img,label);section.append(figure);}gallery.append(section);
    }guide.append(gallery);
   }
+  if(input.chain&&!input.chain.alive()){input.chain.stop();delete input.chain;}
   input.readOnly=readonly;if(button)button.hidden=readonly;input.value=localUrl??value?.url??'';paint();
   input.oninput=()=>{localUrl=input.value;if(value?.url)paint();try{localStorage.setItem('reading-share-draft:'+scope,localUrl);}catch{}};
+  const bound=generation;
+  if(!readonly&&!teacher&&button&&!attemptId&&window.mountPracticeChain){
+   window.mountPracticeChain({input,check:button,open:document.querySelector('.share-practice .practice-open'),active:()=>generation===bound,
+    request:body=>client.savePractice(body)});
+  }
   if(button)button.onclick=async()=>{
     const current=generation,url=input.value.trim();
     button.disabled=true;
     try{
-      const next=await client.savePractice({url,requestId:crypto.randomUUID()});
+      const next=await client.savePractice({...((input.chain?.alive()&&input.chain?.submission?.().links.length>1)?input.chain.submission():{url}),requestId:crypto.randomUUID()});
       if(current!==generation)return;
       value=next;
       // A response belongs to the submitted URL, not later edits or a cleared field.

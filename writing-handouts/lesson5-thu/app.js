@@ -772,7 +772,7 @@ function displayHandout(result){
   mountLesson4Practice($('workspace'),{ref,flush,
    practice:()=>scoped(()=>api.practice(ref)),savePractice:body=>scoped(async()=>{
     const result=await api.savePractice(ref,body);
-    if(lesson8&&epoch===generation&&state.ref===ref&&result.status!=='accepted'){
+    if(!body.draftAction&&lesson8&&epoch===generation&&state.ref===ref&&result.status!=='accepted'){
      apply({...state,practice:result,completed:false,relation:'waiting'});
      schedulePoll();
     }
