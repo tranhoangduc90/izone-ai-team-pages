@@ -1,0 +1,8 @@
+.resume-note{padding:9px 12px;border-left:3px solid #c51c36;background:#fff3f4;color:#192f4a!important;margin:12px 0!important;line-height:1.4;grid-column:1/-1}
+.resume-area{display:grid;gap:8px;margin:12px 0;min-width:0}
+.resume-area .button{width:100%;white-space:normal;height:auto;min-height:44px}
+.resume-area details{margin:8px 0 14px}
+.resume-area summary{cursor:pointer;color:#174776;font-weight:650}
+.resume-area textarea{width:100%;box-sizing:border-box;font:inherit}
+.resume-summary{white-space:pre-line;overflow-wrap:anywhere}
+.resume-area [hidden],.resume-note[hidden]{display:none!important}
