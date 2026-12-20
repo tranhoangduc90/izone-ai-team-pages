@@ -60,3 +60,13 @@ for (const slug of slugs) {
     assert.equal(context.allowPause, true);
   });
 }
+
+for(const slug of slugs) for(const continuity of [false,true]) for(const retries of [0,1,4,12]){
+ test(slug+' receipts '+continuity+' after '+retries+' submits',()=>{
+  const {dispatch,effects}=prepare(listenerSource(slug),continuity);
+  for(let i=0;i<retries;i++)dispatch('submit');
+  assert.deepEqual(effects,[]);
+  dispatch(submitted);
+  assert.deepEqual(effects,continuity?[['watchdog',1]]:[['watchdog',1],'pause',['position',true]]);
+ });
+}
