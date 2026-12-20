@@ -1,14 +1,39 @@
 const labels={introduction:'Mở bài',body1:'Thân bài 1',body2:'Thân bài 2',conclusion:'Kết bài'};
 const fields=['essay','essay-body1','essay-body2','essay-conclusion'];
-export function mountCheck(m,{api,saveDraft,current,busy}){
+export function mountCheck(m,{api,saveDraft,locateRevision,current,busy}){
   const host=document.querySelector('#young-check');
   if(!host)return;
   const by=id=>document.getElementById(id);
   const active=()=>current()&&host.isConnected;
   const submit=by('submit');
   submit.disabled=true;
-  host.innerHTML='<h3>Tự kiểm trước khi nộp</h3><p>Cả lượt kiểm một phần cũng tính vào 3 lượt. Em cần kiểm đủ bốn đoạn ít nhất một lần. Sau khi xem, hãy sửa nội dung và lưu. Nếu đạt 7/7, em có thể nộp ngay sau khi xem.</p><div class="actions"><button id="young-start" type="button">Tự kiểm</button><button type="button" id="young-show" hidden>Xem kết quả</button></div><p role="status" id="young-status"></p><div id="young-results" tabindex="-1"></div><p id="young-read"></p>';
+  host.innerHTML='<h3>Tự kiểm trước khi nộp</h3><p>Cả lượt kiểm một phần cũng tính vào 3 lượt. Em cần kiểm đủ bốn đoạn ít nhất một lần. Sau khi xem, hãy sửa nội dung và lưu. Nếu đạt 7/7, em có thể nộp ngay sau khi xem.</p><div class="actions"><button id="young-start" type="button">Tự kiểm</button><button type="button" id="young-show" hidden>Xem kết quả</button></div><p role="status" id="young-status"></p><div class="actions"><button id="young-missing" type="button" hidden></button><button id="young-retry" type="button" hidden>Đọc lại trạng thái · Không dùng lượt</button></div><div id="young-results" tabindex="-1"></div><p id="young-read"></p>';
   const start=by('young-start'),show=by('young-show'),status=by('young-status'),panel=by('young-results'),read=by('young-read');
+  const jump=by('young-missing'),retry=by('young-retry');
+  const returnTo=document.createElement('button');
+  returnTo.type='button';
+  returnTo.className='quiet';
+  returnTo.textContent='Quay lại góp ý';
+  function moveTo(field,quote,source){
+    returnTo.remove();
+    if(source){
+      field.after(returnTo);
+      returnTo.onclick=()=>{
+        const target=source.isConnected?source:panel;
+        const context=target.closest('details');
+        if(context)context.open=true;
+        target.focus({preventScroll:true});
+        target.scrollIntoView({block:'center'});
+        returnTo.remove();
+      };
+    }
+    locateRevision(field,quote,{onlyTarget:true});
+  }
+  jump.onclick=()=>{
+    const index=missing();
+    if(index>=0)moveTo(by(fields[index]),'');
+  };
+  retry.onclick=()=>{requested=false;void run();};
   const call=(action,data={})=>api('/student/assignments/'+encodeURIComponent(m.id)+'/self-check/'+action,{revision:m.baseRevision,...data},'POST');
   let state,working=false,observer,rendered='',timer,requested=false,problem='',version=0;
   const missing=()=>fields.findIndex(id=>!by(id).value.trim());
@@ -29,8 +54,13 @@ export function mountCheck(m,{api,saveDraft,current,busy}){
   function refresh(){
     if(!active())return;
     const pending=working||state?.pending;
-    submit.disabled=!!(busy()||pending||!state?.ready||state.revision!==m.baseRevision||!saved()||missing()>=0);
-    start.disabled=!!(pending||state?.remaining===0||!m.text.trim()||state?.remaining===1&&!state.current&&missing()>=0);
+    submit.disabled=!!(busy()||problem||pending||!state?.ready||state.revision!==m.baseRevision||!saved()||missing()>=0);
+    const index=missing();
+    jump.hidden=index<0;
+    if(index>=0)jump.textContent='Đến '+Object.values(labels)[index];
+    retry.hidden=!problem&&(!state||state.revision===m.baseRevision);
+    retry.disabled=working;
+    start.disabled=!!(!state||problem||state.revision!==m.baseRevision||pending||state?.remaining===0||!m.text.trim()||state?.remaining===1&&!state.current&&missing()>=0);
     start.textContent=state?'Tự kiểm · Còn '+state.remaining+'/3 lượt':'Tự kiểm';
     status.textContent=(state?.failed?'Chưa có kết quả mới. Không trừ lượt. Nếu lỗi lặp lại, báo GV mã TK13. ':'')+tip();
   }
@@ -54,7 +84,7 @@ export function mountCheck(m,{api,saveDraft,current,busy}){
         if(f.question)nodes.push(line('p',f.question));
         if(!i&&r.id===state.current&&!r.seen)required.push(...nodes);
         const go=line('button','Về '+labels[f.section]);go.type='button';
-        go.onclick=()=>by(fields[Object.keys(labels).indexOf(f.section)]).focus();
+        go.onclick=()=>moveTo(by(fields[Object.keys(labels).indexOf(f.section)]),f.quote,go);
       }
     }
     if(!required.length)return;
@@ -121,12 +151,17 @@ export function mountCheck(m,{api,saveDraft,current,busy}){
         }
       }
     }catch(error){
+      requested=false;
       problem=(error.message||'Chưa xác nhận được kết quả.')+' Nếu vẫn gặp lỗi, em báo GV mã TK13.';
       if(action==='seen')rendered='';
       if(action!=='state'||state?.pending)timer=setTimeout(()=>run(),3500);
     }finally{working=false;refresh();}
   }
-  show.onclick=()=>{panel.focus();panel.scrollIntoView({block:'start'});};
+  show.onclick=()=>{
+    if(show.hidden)return;
+    panel.focus({preventScroll:true});
+    panel.scrollIntoView({block:'start'});
+  };
   start.onclick=()=>{requested=true;void run('start');};
   m.checkChanged=()=>{requested=false;refresh();};
   m.checkSaved=()=>{refresh();if(!working&&!state?.pending)void run();};
