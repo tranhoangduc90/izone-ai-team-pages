@@ -11,6 +11,14 @@ export function pilot(input,session){
  actions.className='stage-actions';wrap.className='stage-links';
  if(select){practice.after(actions,wrap);input.nextElementSibling.hidden=true;}else{practice.parentElement.append(actions);panel.prepend(wrap);}
  actions.innerHTML='<button type="button">Chat bị đầy? Xem cách xử lý</button><button type="button">Tôi đã luyện xong, muốn nộp bài</button>';
+ if(!select){
+  const steps=card.querySelector('.instructions > ol');
+  if(steps){
+   const more=document.createElement('details'),label=document.createElement('summary');
+   label.textContent='Các bước luyện và nộp bài';more.className='practice-steps';
+   more.append(label,steps);actions.after(more);
+  }
+ }
  const [resume,submit]=actions.children;
  wrap.innerHTML='<h3></h3><div class="stage-list"></div><p class="field-hint" role="status"></p><button type="button" class="share-help-button" hidden>Thử lại</button>';
  const [title,list,status,retry]=wrap.children;
