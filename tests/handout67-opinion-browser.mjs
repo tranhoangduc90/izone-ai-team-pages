@@ -84,3 +84,84 @@ test('Lesson13 · R3 năm trạng thái ở desktop và hai màn hẹp',async()=
   }finally{await context.close();}
  }}finally{await writeFile(resolve(output,'states.json'),JSON.stringify(records,null,2));await browser.close();await server.close();}
 });
+
+test('Lesson13 · tăng chữ sau khi đến ô thiếu giữ trọn ô chọn, không kéo lại khi cuộn đọc',async()=>{
+ const server=await serveDirectory(resolve(import.meta.dirname,'..'));
+ const browser=await chromium.launch({channel:'chrome',headless:true});
+ const context=await browser.newContext({viewport:{width:360,height:740}});
+ const page=await context.newPage(),h=fixture();
+ try{
+  await h.mount(context,server.origin);
+  await enter(page,server.origin);
+  await page.locator('[data-check="outline"]').click();
+  await page.getByRole('button',{name:'Đến ô cần bổ sung'}).click();
+  const current=page.locator('#field-agreementLevel');
+  await page.waitForFunction(()=>document.activeElement.id==='field-agreementLevel');
+  await page.setViewportSize({width:360,height:410});
+  await page.setViewportSize({width:320,height:390});
+  await page.waitForFunction(()=>{
+   const field=document.activeElement,rect=field.getBoundingClientRect();
+   return field.id==='field-agreementLevel' && rect.top>=7 && rect.bottom<=383;
+  });
+  await page.setViewportSize({width:360,height:740});
+  await page.evaluate(()=>{
+   const sizes=[...document.querySelectorAll('body,body *')].filter(e=>e.offsetWidth)
+     .map(e=>[e,parseFloat(getComputedStyle(e).fontSize)]);
+   for(const [el,size] of sizes)el.style.setProperty('font-size',size*1.5+'px','important');
+  });
+  const settled=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await settled();
+  const box=await current.boundingBox();
+  assert.ok(box.y>=7 && box.y+box.height<=733,JSON.stringify(box));
+  assert.equal(await current.evaluate(e=>document.activeElement===e),true);
+  await page.evaluate(()=>window.scrollBy({top:120,behavior:'instant'}));
+  const y=await page.evaluate(()=>scrollY);
+  await current.evaluate(e=>e.style.paddingBottom='18px');
+  await settled();
+  assert.equal(await page.evaluate(()=>scrollY),y);
+  assert.deepEqual(h.errors,[]);
+ }finally{await context.close();await browser.close();await server.close();}
+});
+
+test('Lesson13 · giữ giới hạn khi đổi lập trường hai chiều và mở lại',async()=>{
+ const server=await serveDirectory(resolve(import.meta.dirname,'..'));
+ const browser=await chromium.launch({channel:'chrome',headless:true});
+ try{
+  for(const width of [360,1366]){
+   const context=await browser.newContext({viewport:{width,height:width===360?740:768}});
+   const page=await context.newPage(),h=fixture();
+   page.setDefaultTimeout(5000);
+   await h.mount(context,server.origin);
+   await enter(page,server.origin);
+   const level=page.locator('#field-agreementLevel'),limit=page.locator('#field-positionLimit');
+   const summary=page.locator('#position-limit summary');
+   const text='Khi nguồn lực cho phép.';
+   assert.equal(await limit.isVisible(),false);
+   await level.selectOption(AGREEMENT_LEVELS[2]);
+   assert.equal(await limit.getAttribute('aria-required'),'true');
+   await limit.fill(text);
+   await level.selectOption(AGREEMENT_LEVELS[1]);
+   assert.equal(await limit.isVisible(),false);
+   assert.match(await summary.innerText(),/đã nhập/);
+   assert.ok((await summary.boundingBox()).height>=44);
+   await summary.click();
+   assert.equal(await limit.inputValue(),text);
+   await level.selectOption(AGREEMENT_LEVELS[0]);
+   assert.equal(await limit.isVisible(),false);
+   await level.selectOption(AGREEMENT_LEVELS[2]);
+   assert.equal(await limit.isVisible(),true);
+   assert.equal(await limit.inputValue(),text);
+   await page.waitForFunction(()=>document.querySelector('#save-state').innerText.includes('Đã lưu'));
+   assert.equal(h.raw.responses.positionLimit,text);
+   await context.close();
+   const reopened=await browser.newContext({viewport:{width,height:740}});
+   await h.mount(reopened,server.origin);
+   const again=await reopened.newPage();
+   await enter(again,server.origin);
+   assert.equal(await again.locator('#field-positionLimit').inputValue(),text);
+   assert.equal(await again.locator('#field-positionLimit').isVisible(),true);
+   assert.deepEqual(h.errors,[]);
+   await reopened.close();
+  }
+ }finally{await browser.close();await server.close();}
+});

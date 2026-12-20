@@ -14,7 +14,7 @@ export function setupSplitPanes(root){
     const handle=document.createElement('div');handle.className='split-divider';handle.hidden=true;handle.tabIndex=-1;
     handle.setAttribute('role','separator');handle.setAttribute('aria-orientation','vertical');handle.setAttribute('aria-label','Điều chỉnh độ rộng hai phần');
     handle.title='Kéo để chỉnh độ rộng · phím ← → · nhấp đúp hoặc Enter để về mặc định';
-    handle.innerHTML='<span aria-hidden="true">⋮⋮</span>';
+    handle.innerHTML='<span aria-hidden="true"><svg width="12" height="18" viewBox="0 0 12 18" fill="currentColor" focusable="false"><circle cx="3" cy="3" r="1.5"/><circle cx="9" cy="3" r="1.5"/><circle cx="3" cy="9" r="1.5"/><circle cx="9" cy="9" r="1.5"/><circle cx="3" cy="15" r="1.5"/><circle cx="9" cy="15" r="1.5"/></svg></span>';
     const id=++nextId;if(!left.id)left.id='writing-split-'+id+'-left';if(!right.id)right.id='writing-split-'+id+'-right';
     handle.setAttribute('aria-controls',left.id+' '+right.id);layout.insertBefore(handle,right);layout.classList.add('resizable-split');
     function bounds(){

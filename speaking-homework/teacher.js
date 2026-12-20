@@ -1,3 +1,4 @@
+import {analysisStatus} from './analysis-status.js';
 import {createTeacherAuthState} from '../shared/teacher-auth-state.js?v=20261026-startup2';
 import { createTeacherSessionClient } from '../shared/teacher-session-client.js?startup=20261026-v2';
 
@@ -50,6 +51,7 @@ function render(receipt) {
       clarify_3: 'Làm rõ · Cấp 3', freestyle: 'Full câu Speaking · Freestyle',
       insert_middle: 'Chèn điểm giữa trong Speaking', benefit_harm: 'Lợi ích – Tác hại',
       reason_action: 'Lý do làm một việc', how_to_do: 'Cách làm một việc',
+      person_intro: 'Tả người – Giới thiệu', person_traits: 'Tả người – Đặc điểm', person_ending: 'Tả người – Kết thúc',
       comparison_direct: 'So sánh trực tiếp', comparison_extended: 'So sánh mở rộng' };
     const heading = document.createElement('h3'); heading.textContent = labels[part] || part;
     const link=conversationLinks(details.url);
@@ -73,7 +75,7 @@ function render(receipt) {
     const link=conversationLinks(practice.url);
     const status = document.createElement('p');
     status.textContent = practice.status === 'accepted'
-      ? practice.analysisStatus === 'done' ? 'Đã nhận và phân tích lỗi.' : 'Đã nhận; đang phân tích lỗi.'
+      ? practice.analysisStatus === 'done' ? 'Đã nhận và phân tích lỗi.' : analysisStatus(practice.analysisStatus).label
       : 'Chưa đạt yêu cầu.';
     section.append(heading, link, status);
     if (practice.evidence?.acceptanceBasis === 'chatbot_completion') {

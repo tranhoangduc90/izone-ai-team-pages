@@ -136,3 +136,21 @@
 .thuy-teacher :is(#overviewStatus,#courseAnalyticsStatus,#journeyDetailStatus):empty{display:none}
 
 .thuy-roster tr.thuy-selected-student{background:#EDF4FA}.thuy-roster tr.thuy-selected-student td:first-child button{font-weight:600}
+
+/* These messages must also be visible to the teacher reading the dialog. */
+.thuy-management-dialog .thuy-management-body > form > .notice:not(.error),
+.thuy-assignment-dialog .thuy-assignment-footer > .notice:not(.error) {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+}
+.thuy-management-dialog .thuy-management-body > form > .notice:not(:empty) {
+  margin: 8px 0 12px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--navy);
+}
+.thuy-management-dialog .thuy-management-body > form > .button + .button { margin-left: 8px; }

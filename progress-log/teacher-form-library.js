@@ -96,6 +96,7 @@ export function createFormLibrary({host,request,onCopy,onCreate=()=>{},onOpenDra
       const missed=query&&(available.length||partial);
       const message=node('div','','thuy-library-empty');
       message.append(node('p',missed?'Không tìm thấy bài phù hợp.':partial?'Chưa có bài trong phần đã tải.':empty[scope]));
+      if(missed&&partial)message.prepend(node('p',moreError?'Chưa tải được trang tiếp theo. Kết quả dưới đây chỉ tính các bài đã tải.':'Mới tìm trong '+available.length+' bài đã tải. Tải thêm để mở rộng tìm kiếm.'));
       if(missed)message.append(button('Xóa tìm kiếm',()=>{
         search.value='';paint();search.focus({preventScroll:true});
       }));

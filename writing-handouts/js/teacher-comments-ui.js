@@ -46,17 +46,41 @@ export function createTeacherCommentThreadCard(thread, { allowReply = true, allo
   }
   card.append(messages);
   if (allowReply) {
+    const replyNotice = document.createElement("p");
+    replyNotice.className = "teacher-comment-feedback";
+    replyNotice.setAttribute("role", "status");
     const form = document.createElement("form"); form.className = "teacher-comment-reply";
     const input = document.createElement("textarea"); input.rows = 2; input.maxLength = 5000; input.placeholder = "Trả lời comment…"; input.setAttribute("aria-label", "Trả lời comment");
     const submit = document.createElement("button"); submit.type = "submit"; submit.className = "secondary compact"; submit.textContent = "Trả lời";
     form.append(input, submit);
     form.addEventListener("submit", async (event) => {
       event.preventDefault(); const body = input.value.trim(); if (!body) return;
-      submit.disabled = true; submit.textContent = "Đang gửi…"; feedback.dataset.state = "pending"; feedback.textContent = "Đang gửi trả lời…";
-      try { await onReply(thread, body); input.value = ""; }
-      catch (error) { submit.disabled = false; submit.textContent = "Trả lời"; feedback.dataset.state = "error"; feedback.textContent = error.message || "Chưa gửi được trả lời."; input.setCustomValidity(feedback.textContent); input.reportValidity(); input.setCustomValidity(""); }
+      if (submit.disabled) return;
+      const action = card.querySelector(".teacher-comment-status-action");
+      if (action?.disabled) return;
+      if (action) action.disabled = true;
+      submit.disabled = true;
+      input.readOnly = true;
+      submit.textContent = "Đang gửi…";
+      replyNotice.dataset.state = "pending";
+      replyNotice.textContent = "Đang gửi trả lời…";
+      try {
+        await onReply(thread, body);
+        input.value = "";
+        submit.textContent = "Trả lời";
+        replyNotice.dataset.state = "saved";
+        replyNotice.textContent = "Đã gửi trả lời.";
+      } catch (error) {
+        submit.textContent = "Thử gửi lại";
+        replyNotice.dataset.state = "error";
+        replyNotice.textContent = (error.message || "Chưa gửi được trả lời.") + " Nội dung vẫn ở ô trả lời.";
+      } finally {
+        input.readOnly = false;
+        submit.disabled = false;
+        if (action) action.disabled = false;
+      }
     });
-    card.append(form);
+    card.append(form, replyNotice);
   }
   if (allowStatus) {
     const action = document.createElement("button"); action.type = "button"; action.className = "link-button teacher-comment-status-action";

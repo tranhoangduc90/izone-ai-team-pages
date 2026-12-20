@@ -452,7 +452,10 @@
     applySplit();
   }
 
+  // A history read belongs to one choice in one dialog, including its error path.
+  let historyRead = 0;
   function showDialog(title, content, actions = '') {
+    historyRead++;
     if (!dialog.open) dialogOrigin = document.activeElement;
     delete dialog.dataset.attempt;
     delete dialog.dataset.feedbackCard;
@@ -548,6 +551,7 @@
     const status = find('#attempt-status');
     const complete = outcome === 'result';
     control.hidden = !complete && !latest.partial;
+    if (!control.hidden) control.textContent = latest.lazy || firstRepairCard(latest) < 0 ? 'Xem kết quả' : 'Xem phần cần sửa';
     control.dataset.value = String(latest.number);
     status.hidden = false;
     status.dataset.outcome = outcome;
@@ -616,9 +620,24 @@
     return { picked, correct, matches, outcome };
   }
 
+  document.addEventListener('click',event=>{
+    const details=event.target.closest?.('[data-return-to-answer]')?.closest('[data-review-source]');
+    if(!details)return;
+    details.open=false;
+    const summary=details.querySelector('summary');
+    summary.focus({preventScroll:true});
+    summary.scrollIntoView({block:'center',behavior:'instant'});
+  });
   function choiceFeedback(attempt, group, editable) {
     const id = group.paragraph;
     const { picked, correct, matches, outcome } = choiceResult(attempt, group);
+    // Only reuse the passage already shown to this learner, beside released answers.
+    const passage=!attempt.partial&&correct.length===2&&lesson.paragraphs.find(entry=>entry.id===id);
+    const source=passage?.text ? `<details class="submitted-annotations" data-review-source>
+      <summary>Đối chiếu đoạn ${escape(id)} trong bài đọc</summary>
+      <p lang="en">${escape(passage.text)}</p>
+      <button type="button" class="quiet" data-return-to-answer>Về phần giải thích</button>
+    </details>` : '';
     const outcomeLabel = { incorrect: 'Sai', partial: 'Đúng một phần', correct: 'Đúng', blank: 'Bỏ trống' }[outcome];
     const letters = choices => choices.map(letter => `<span class="feedback-letter" data-match="${correct.includes(letter)}">${escape(letter)}</span>`).join('');
     const explanationFor = option => {
@@ -644,6 +663,7 @@
           <div><dt>Đáp án đã chọn</dt><dd>${letters(picked) || '<span class="muted">Bỏ trống</span>'}</dd></div>
           <div><dt>Đáp án đúng</dt><dd>${letters(correct)}</dd></div>
         </dl>
+        ${source}
         <div class="feedback-explanation"><h4>Đáp án chi tiết</h4><ul class="feedback-reasons">${explanations}</ul></div>
         ${choices}`,
     };
@@ -705,11 +725,17 @@
     if (!attempt) return;
     if (attempt.lazy) {
       const current = connection;
+      const read = ++historyRead;
+      const active = () => historyRead === read && connection === current && dialog.open;
+      find('#dialog-title').textContent = 'Đang mở lượt ' + attempt.number + '…';
       current.readAttempt(attempt.id, attempt.number).then(item => {
-        if (connection !== current || !dialog.open) return;
+        if (!active()) return;
         Object.assign(attempt, item);
         showAttempt(number, card, repairsOnly);
-      }).catch(error => showDialog('Chưa tải được lượt này', escape(backend.message(error))));
+      }).catch(error => {
+        if (active()) showDialog('Chưa tải được lượt này', escape(backend.message(error)),
+          '<button class="secondary" data-action="history">Về lịch sử</button>');
+      });
       return;
     }
     const outcome = attemptOutcome(attempt);
@@ -758,12 +784,21 @@
     if (attempt && card >= 0 && card < cards.length) showAttempt(attempt.number, card, repairsOnly);
   }
 
+  function firstRepairCard(attempt) {
+    const needsAction = kind => ['blank', 'incorrect', 'partial'].includes(kind);
+    return repairCards.findIndex(({ group, paragraph }) =>
+      (group && needsAction(choiceResult(attempt, group).outcome)) ||
+      [0, 1].some(level => needsAction(noteResult(attempt, paragraph.id, level).kind)));
+  }
+
   function showRepairs(number) {
     const attempt = record.attempts.find(item => item.number === Number(number));
     if (!attempt) return;
-    const first = repairCards.findIndex(({ group, paragraph }) =>
-      (group && choiceResult(attempt, group).outcome !== 'correct') ||
-      [0, 1].some(level => noteResult(attempt, paragraph.id, level).kind !== 'correct'));
+    let first = firstRepairCard(attempt);
+    if (first < 0 && attempt.partial) {
+      first = repairCards.findIndex(({ paragraph }) =>
+        [0, 1].some(level => ['needs_review', 'processing'].includes(noteResult(attempt, paragraph.id, level).kind)));
+    }
     showAttempt(number, Math.max(0, first), true);
   }
 
@@ -907,7 +942,11 @@
     const letter = control.dataset.option;
     if (openGroup !== id || !state.compression(draft().notes[id]).second || (control.checked && selected.length >= 2)) {
       control.checked = false;
-      find('#selection-status').textContent = 'Đã chọn 2/2. Bỏ một phương án trước khi chọn phương án khác.';
+      const note = find('#selection-status');
+      note.textContent = selected.length >= 2
+        ? 'Đã chọn 2/2. Bỏ một phương án trước khi chọn phương án khác.'
+        : 'Hoàn thành hai ô nén trước khi chọn.';
+      note.scrollIntoView({block:'nearest',behavior:'instant'});
       return;
     }
     draft().picks[id] = control.checked ? [...selected, letter] : selected.filter(value => value !== letter);

@@ -14,6 +14,7 @@ window.ProgressLogSessionDrafts=sessionDrafts;
 
 const app=document.querySelector('#app'), dialog=document.querySelector('#dialog');
 const q=new URLSearchParams(location.hash.includes('view=')?location.hash.slice(1):location.search), isStudent=q.get('view')==='student';
+if(isStudent)void import('../../shared/learner-field-view.js?v=1');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const date=v=>v?new Date(`${String(v).slice(0,10)}T12:00:00+07:00`).toLocaleDateString('vi-VN',{day:'2-digit',month:'2-digit'}):'—';
 const time=v=>v?new Date(v).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'}):'—';
@@ -426,6 +427,15 @@ function renderStudent(){
   app.innerHTML=`<header class="studentHeader"><div class="brand"><div class="logo">IZONE</div><small>PROGRESS LOG</small></div><span class="caption">Lớp IC2305</span></header><nav class="studentNav" aria-label="Trang học viên"><button class="btn ${s.tab==='session'?'active':''}" data-student-tab="session" ${s.tab==='session'?'aria-current="page"':''}><span aria-hidden="true">▤</span>Buổi học</button><button class="btn ${s.tab==='journey'?'active':''}" data-student-tab="journey" ${s.tab==='journey'?'aria-current="page"':''}><span aria-hidden="true">▥</span>Kết quả học tập</button></nav><main class="studentMain"><div class="studentInner"><h1 class="studentGreeting">Xin chào, ${esc(d.person.name)}</h1><div class="studentDemoTools"><span>${d.isFake?'Bản thử · Danh tính mô phỏng, không ghi vào lớp thật':'Bản chụp thật · Chỉ xem lại, không sửa bài thật'}</span><div><button class="btn quiet small" data-student-action="identity">Đổi người học</button>${!d.isFake?`<a class="btn quiet small" target="_blank" rel="noopener" href="${studentURL('demo-a',s.number)}">Thử làm phiếu</a>`:''}<select class="select" aria-label="Chọn buổi học" data-student-session>${d.sessions.map(v=>`<option value="${v.number}" ${v.number===s.number?'selected':''} ${!v.available?'disabled':''}>Buổi ${v.number} · ${date(v.date)}</option>`).join('')}</select></div></div>${s.tab==='session'?studentSession():studentJourney()}<footer class="demoFooter">${sessionStorageNotice()}<span>Bản chụp · ${time(d.capturedAt)}</span><details><summary>Mô phỏng</summary><div><p>${localAPI?'Bản máy chủ local giữ trạng thái lớp trong RAM.':'Phiên demo được giữ trên trình duyệt này sau khi đóng tab. Xóa dữ liệu trang web hoặc dùng trình duyệt khác sẽ không có cùng phiên.'} Không đổi bài hay điểm danh thật.</p><a href="./?number=${s.number}">Về màn giảng viên</a>${d.isFake?'<button class="btn quiet small" data-student-action="fail">Thử lỗi lưu kế tiếp</button>':''}</div></details></footer></div></main>`;
   document.querySelector('[data-student-tab="session"]>span')?.replaceWith(document.createRange().createContextualFragment(lessonIcon));
   document.querySelector('[data-student-tab="journey"]>span')?.replaceWith(document.createRange().createContextualFragment(resultsIcon));
+  // The footer and each open part reflect the same learner/session draft.
+  // Keep retry controls near the questions and announce only once.
+  const labels=app.querySelectorAll('.partFoot [data-save-status]');
+  const fallback=app.querySelector('.bottomActions [data-save-status]');
+  if(labels.length && fallback){
+    fallback.closest('.bottomActions').remove();
+    labels[0].setAttribute('role','status');
+    labels[0].setAttribute('aria-live','polite');
+  }
   updateConditionals();
 }
 function studentSession(){

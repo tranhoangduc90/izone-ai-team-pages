@@ -243,7 +243,34 @@ async function openTeacherDetail(ref,{linked,onlyIfOpen=false}={}){
  current=raw;responses=raw?working(raw):{};threads=comments;dirty=false;detailOpen=true;
  return true;
 }
+let pendingClass=null;
+async function switchTeacherClass(next){
+ const previous=pendingClass?.previous??person;
+ const epoch=++generation;
+ pendingClass={epoch,previous};
+ person=next;detailOpen=false;current=null;threads=[];
+ // Chỉ giữ hàng chọn lớp và đăng xuất. Không để thẻ hay thao tác lớp cũ cạnh tên lớp mới.
+ const dashboard=$('#dashboard'),heading=dashboard.querySelector('.teacher-heading');
+ dashboard.replaceChildren(heading);
+ dashboard.setAttribute('aria-busy','true');
+ for(const b of heading.querySelectorAll('button:not([data-action="teacher-logout"])'))b.disabled=true;
+ message('Đang tải danh sách lớp '+next.classCode+'…');
+ try{
+  await loadTeacher();
+  if(epoch!==generation)return;
+  message('Đã mở lớp '+next.classCode+'.');
+ }catch(error){
+  if(epoch!==generation)return;
+  if([401,403].includes(error.status)){invalidateTeacher(authMessage(error));return;}
+  person=previous;draw();
+  message('Chưa mở được lớp '+next.classCode+'. Đang hiển thị lớp '+previous.classCode+'. Chọn lại lớp cần xem để thử lại.');
+ }finally{
+  if(pendingClass?.epoch===epoch)pendingClass=null;
+  if(epoch===generation&&document.activeElement===document.body)$('#teacher-class')?.focus({preventScroll:true});
+ }
+}
 async function loadTeacher(render=true){
+ if(!render&&pendingClass)return;
  const epoch=generation,classRef=person?.classRef||classes[0]?.classRef,request=++teacherOverviewRequest;
  const stillCurrent=()=>epoch===generation&&request===teacherOverviewRequest&&loggedIn&&person?.classRef===classRef;
  const query='?classRef='+encodeURIComponent(classRef),slug=encodeURIComponent(ACTIVITY);
@@ -332,7 +359,10 @@ root.addEventListener('change',e=>{
   responses.body_choice=el.value;dirty=true;cache();draw();
  }
  if(el.id==='status-filter'){filter=el.value;draw();}if(el.id==='order'){order=el.value;draw();}
- if(el.id==='teacher-class'){const group=classes.find(c=>c.className===el.value);if(group){rosterDialog?.close();const previous=person,epoch=++generation;person=personForClass(group);detailOpen=false;current=null;void loadTeacher().catch(e=>{if(epoch!==generation)return;if([401,403].includes(e.status)){invalidateTeacher(authMessage(e));return;}person=previous;draw();message(e.message);});}}
+ if(el.id==='teacher-class'){
+  const group=classes.find(c=>c.className===el.value);
+  if(group){rosterDialog?.close();void switchTeacherClass(personForClass(group));
+ } }
  if(el.id==='comment-field')composer={personId:person.id,field:el.value,quote:''};
  if(el.id==='teacher-permission')$('#attest-submit').disabled=!el.checked;
 });
@@ -439,7 +469,7 @@ async function restoreTeacher(){
   if(epoch!==generation)return;
   // Native session, account and class checks already passed. A failed data read
   // keeps the verified workspace; the owner guard still excludes mismatched work.
-  if(loggedIn&&![401,403].includes(error.status)){notice='Chưa tải đủ tiến độ: '+error.message+'. Nhấn Cập nhật để thử lại.';draw();return;}
+  if(loggedIn&&![401,403].includes(error.status)){notice='Chưa tải đủ tiến độ. Kiểm tra lớp đang chọn rồi nhấn Cập nhật để thử lại.';draw();return;}
   loggedIn=false;teacherAuth=error.status===401?'signedOut':'failed';notice=error.status===401?'':authMessage(error);draw();
  }
 }
@@ -475,6 +505,6 @@ async function setupTeacher(){
  }
  startPoll();
 }
-function invalidateTeacher(text){rosterDialog?.close();rosterPermissions={};teacherAuth='signedOut';if(composer&&person)composers.set(person.id,composer);loggedIn=false;detailOpen=false;current=null;threads=[];generation++;clearTimeout(pollTimer);draw();message(text);}
+function invalidateTeacher(text){pendingClass=null;rosterDialog?.close();rosterPermissions={};teacherAuth='signedOut';if(composer&&person)composers.set(person.id,composer);loggedIn=false;detailOpen=false;current=null;threads=[];generation++;clearTimeout(pollTimer);draw();message(text);}
 window.addEventListener('storage',event=>{if(teacher&&['izone:teacher-sso-logout'].includes(event.key))invalidateTeacher('Phiên đã đăng xuất ở tab khác. Lời đang soạn được giữ.');});
 boot().catch(error=>{root.innerHTML=top()+banner()+'<main><h1>Chưa mở được handout</h1><p role="alert">'+esc(error.message)+'</p><button data-action="reload">Thử lại</button></main>';});

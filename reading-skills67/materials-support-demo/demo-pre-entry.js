@@ -148,7 +148,7 @@
     frame.setAttribute('referrerpolicy', 'no-referrer');
     const stage = complete() ? {...progress, stage: 'review'} : progress;
     const setup = JSON.stringify({channel, progress: stage ?? null, reviewing: !entry}).replaceAll('<', '\u003c');
-    frame.srcdoc = support.bundle.preHomework.document.replace('__MATERIALS_PRE_SETUP__', () => setup);
+    frame.srcdoc = shared.preDocument(support.bundle.preHomework.document, setup);
     dialog.append(frame);
     dialog.showModal();
     if (entry) remember('pre');

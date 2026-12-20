@@ -341,6 +341,17 @@ const editorModule=()=>import('./teacher-form-editor.js?rev=20261130-answer-revi
 function mountFormEditor(createFormDraftEditor){
   return createFormDraftEditor({host:editorHost,apiRequest,libraryEnabled:THUY_UI,
   onManagementChanged:async()=>{await loadWorkspace();await loadDashboard();},
+  readDelivered:async request=>{
+    const workspace=editorWorkspace,generation=state.authGeneration,email=state.reviewer?.email;
+    const previous=workspace?.assignments,ids=previous?.map(a=>a.assignment_id).join(',');
+    const options=await request('/teacher/options?includeOrigins=1');
+    if(!email||!state.authenticated||generation!==state.authGeneration||workspace!==editorWorkspace||
+       !previous||previous!==workspace.assignments||previous.map(a=>a.assignment_id).join(',')!==ids||
+       options.reviewer?.email!==email||!Array.isArray(options.assignments))throw Error('Danh sách đã thay đổi.');
+    const current=options.assignments.map(withRosterUpdateCapability);
+    previous.splice(0,previous.length,...current);
+    return previous;
+  },
   onPublished:published=>{
     if(!state.assignments.some(row=>row.assignment_id===published.assignmentId))state.assignments.unshift(withRosterUpdateCapability({
       assignment_id:published.assignmentId,public_token:published.publicToken,
@@ -633,7 +644,42 @@ function mountCommentEditor(root,dialog,target,studentName,comment,focus=false,d
     (inline?root.isConnected&&state.dashboard?.assignmentId===dialog.dataset.assignment&&canManageClass(target.classId):dialog.open)&&
     (!THUY_UI||(dialog.dataset.thuyGeneration===detailGeneration&&root.contains(editor.element)));
   const actionRequest=(path,options)=>apiRequest(path,{...options,keepSessionOnClassDenied:true});
+  // Chỉ mời chuyển sau xác nhận thao tác chủ động trên bảng kết quả.
+  const assignment=state.dashboard?.assignmentId;
+  function candidates(action,confirmed=false){
+    const dashboard=state.dashboard;
+    if(!current()||!dashboard||dashboard.assignmentId!==assignment||!canManageClass(target.classId)||
+       String(dashboard.classId)!==String(target.classId)||dashboard.sessionNumber!==target.sessionNumber||
+       state.draftStudent?.studentRef!==target.studentRef)return null;
+    const people=new Map(dashboard.students.map(person=>[person.studentRef,person]));
+    const ordered=Array.from(elements.studentList.querySelectorAll('tr[data-student]'),row=>people.get(row.dataset.student)).filter(Boolean);
+    const i=ordered.findIndex(person=>person.studentRef===target.studentRef);
+    if(i<0)return null;
+    const overview=String(state.overview?.classId)===String(target.classId)?state.overview:null;
+    const cell=person=>(overview?.students.find(s=>s.studentRef===person.studentRef)?.cells||person.cells)
+      ?.find(c=>c.sessionNumber===target.sessionNumber&&(!c.assignmentId||c.assignmentId===assignment));
+    const hasDraft=person=>cell(person)?.hasOwnDraft||person.hasOwnDraft||
+      hasLocalCommentDraft({...target,studentRef:person.studentRef},state.reviewer.email);
+    if(confirmed&&action==='draft'&&cell(ordered[i]))cell(ordered[i]).hasOwnDraft=true;
+    const rows=ordered.slice(i+1).concat(ordered.slice(0,i)).filter(person=>
+      person.sessionComment?.visibility!=='visible'&&cell(person)?.sessionComment?.visibility!=='visible');
+    return action==='draft'?rows.filter(person=>!hasDraft(person)):rows;
+  }
+  function onConfirmed(action){
+    const rows=candidates(action,true);
+    if(!rows)return null;
+    const next=rows[0];
+    const message=action==='draft'?'Gợi ý theo danh sách chưa gửi, bỏ qua nháp đã biết.':`Còn ${rows.length} học viên chưa nhận được góp ý trong bộ lọc.`;
+    if(!next)return {message:action==='draft'?'Không còn gợi ý khác trong bộ lọc.':message};
+    return {message,label:'Tiếp theo · '+next.name+(next.discriminator?' · '+next.discriminator:''),open(){
+      const fresh=candidates(action)?.[0];
+      if(fresh?.studentRef!==next.studentRef)return false;
+      openDraft(fresh,true);
+      return true;
+    }};
+  }
   const editor=commentEditor({target,studentName,comment,displaySessionNumber,reviewerKey:state.reviewer.email,
+    onConfirmed:THUY_UI&&dialog===elements.draftDialog?onConfirmed:null,
     request:apiRequest,historyRequest:actionRequest,compact:THUY_UI,allowSpeaking:THUY_UI,host:dialog,className:classOption?.class_name,current,
     onSaved:note=>{
       const person=state.dashboard?.classId===target.classId&&state.dashboard?.sessionNumber===target.sessionNumber
@@ -660,7 +706,7 @@ function mountCommentEditor(root,dialog,target,studentName,comment,focus=false,d
         host:dialog,opener:links,className:classOption.class_name});
     });
     root.prepend(editor.element);
-    editor.element.querySelector('h3').textContent='Nhận xét Speaking';
+    if(inline)editor.element.querySelector('h3').textContent='Nhận xét Speaking';
     if(inline){
       const actions=editor.element.querySelector('.comment-menu');
       actions.prepend(links);

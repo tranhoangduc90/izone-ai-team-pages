@@ -247,7 +247,7 @@ for(const mobile of [true,false])test('Lesson 6 reuses the verified '+(mobile?'m
     await page.locator('#field-stance').selectOption('agree');
     await page.locator('#field-body1_topicSentence').fill('Nguồn tin sẵn có giúp gia đình chủ động hơn.');
     await page.locator('#field-body1_idea1').fill('Nhận kịp thông tin cảnh báo lũ.');
-    assert.match(await page.locator('label').filter({has:page.locator('#field-body1_idea2')}).innerText(),/không bắt buộc/);
+    assert.match(await page.locator('label').filter({has:page.locator('#field-body1_idea2')}).innerText(),/Idea 2\s*·\s*không bắt buộc/iu);
     if(artifacts)await page.screenshot({path:resolve(artifacts,'lesson6-'+size+'-outline.png'),fullPage:true});
     await Promise.all([
       page.waitForResponse(response=>response.url().includes(editorPath+'/sessions/fixture-session/checks')&&response.status()===202),

@@ -218,3 +218,15 @@
   .thuy-teacher .session-comment-editor :is(.comment-more,.comment-menu .mini-action),.thuy-teacher .thuy-person-link{min-height:44px}
   .thuy-teacher .thuy-comment-action-dialog .mini-action{min-height:44px}
 }
+.student-account #studentExitReason{
+  color:#8c1922;background:#fff3f3;border:1px solid #ebabb0;border-radius:6px;
+  padding:6px 10px;text-align:left;max-width:32rem;
+}
+@media(max-width:700px){
+  .student-account #studentExitReason{position:absolute;top:100%;left:8px;right:8px;z-index:4}
+}
+#questionList .thuy-part{scroll-margin-top:76px}
+@media(max-width:700px){
+  #questionList .thuy-part:has(.thuy-part-body) .thuy-part-head{padding-block:8px}
+  #questionList .thuy-part-head h2{font-size:17px;line-height:1.4}
+}

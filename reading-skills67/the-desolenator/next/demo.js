@@ -488,6 +488,10 @@
     stateCard.hidden = !attempt;
     const outcome = attempt && attemptStatus(attempt);
     repairButton.hidden = outcome !== 'result' && !attempt?.partial;
+    if (!repairButton.hidden) {
+      const hasErrors = !attempt.lazy && feedbackRows(attempt).some(row => ['incorrect', 'partial', 'blank'].includes(row.kind));
+      repairButton.textContent = hasErrors ? 'Xem phần cần sửa' : 'Xem kết quả';
+    }
     if(attempt?.partial && view==='draft')gradeButton.disabled=true;
     stateCard.dataset.kind = outcome || '';
     attemptStatusLabel.replaceChildren();
@@ -658,7 +662,10 @@
     confirmationOwner = '';
   });
 
+  // A history read belongs to one choice in one dialog, including its error path.
+  let historyRead = 0;
   function showDialog(title, content, actions = []) {
+    historyRead++;
     modalReceipt = '';
     delete modal.dataset.feedback;
     modalTitle.textContent = title;
@@ -764,11 +771,16 @@
   function showAttempt(attempt, fromHistory = false, repairsOnly = false) {
     if (attempt.lazy) {
       const current = connection;
+      const read = ++historyRead;
+      const active = () => historyRead === read && connection === current && modal.open;
+      modalTitle.textContent = 'Đang mở lượt ' + attempt.number + '…';
       current.readAttempt(attempt.id, attempt.number).then(item => {
-        if (connection !== current || !modal.open) return;
+        if (!active()) return;
         Object.assign(attempt, item);
         showAttempt(attempt, fromHistory, repairsOnly);
-      }).catch(error => showDialog('Chưa tải được lượt này', [textBlock(backend.message(error))], [makeButton('Về lịch sử', history)]));
+      }).catch(error => {
+        if (active()) showDialog('Chưa tải được lượt này', [textBlock(backend.message(error))], [makeButton('Về lịch sử', history)]);
+      });
       return;
     }
     const attemptView = attemptStatus(attempt);
@@ -977,7 +989,8 @@
     }, { passive: true });
     paint(0);
     if (repairsOnly) requestAnimationFrame(() => {
-      const first = cards.findIndex(card => card.dataset.result !== 'correct');
+      let first = cards.findIndex(card => card.querySelector('[data-repair-id]'));
+      if (first < 0) first = cards.findIndex(card => card.dataset.result !== 'correct');
       if (first > 0 && track.isConnected) move(first - index);
     });
     return navigation;

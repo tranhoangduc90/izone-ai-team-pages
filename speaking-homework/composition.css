@@ -1,7 +1,7 @@
 @import url('./fonts/nunito.css');
 /* Bố cục học tập cho Speaking; màu IZONE giữ từ source, các lớp cũ chỉ làm điểm nối. */
 :root{--navy:#152b4e;--red:#db0829;--ink:#202b3b;--muted:#586477;--line:#dce1e7;--paper:#fff;--canvas:#f5f6f8}
-html{scroll-behavior:smooth;scroll-padding-top:24px}
+html{scroll-padding-top:24px}
 body.speaking-design{margin:0;background:var(--canvas);color:var(--ink);font-family:'Segoe UI',sans-serif;font-size:16px;line-height:1.6}
 .speaking-design *{box-sizing:border-box}
 .speaking-design button,.speaking-design input,.speaking-design select{font:inherit}
@@ -155,3 +155,14 @@ body.speaking-design{font-family:'Nunito Sans','Segoe UI',sans-serif;font-weight
 @media(max-width:760px){.speaking-design .share-field-heading{display:block}.speaking-design .share-field-heading label{display:block}.speaking-design .share-help-button{min-height:40px}.speaking-design .journey-note{font-size:13px}}
 
 .speaking-design #parts{display:grid;gap:24px}.speaking-design .doctor-section.without-required{display:block;max-width:760px}.speaking-design .hero h1{max-width:900px}.speaking-design .next-step[hidden]{display:none}
+
+/* Ưu tiên phần tiếp theo khi phần hiện tại đã đạt và vẫn có thể sửa link. */
+.speaking-design #parts .task-card .next-step:not([hidden]){
+  display:flex;align-items:center;justify-content:center;min-height:44px;
+  padding:10px 14px;border-radius:8px;background:var(--navy);color:white;
+  font-size:16px;text-align:center;text-decoration:none;
+}
+.speaking-design #parts .task-card:has(.next-step:not([hidden])) button[id$="-confirm"]:enabled{
+  color:var(--navy);background:white;border:1px solid currentColor;
+}
+.speaking-design #parts .next-step:focus-visible{outline:3px solid #ad4b07;outline-offset:3px}

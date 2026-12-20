@@ -18,3 +18,13 @@
 .self-match-dialog h2{margin:0 0 12px;font-size:1.35rem}
 .self-match-dialog p{overflow-wrap:anywhere}
 .self-match-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:20px}
+@media(max-width:800px){
+  #login-screen .login-header{padding-block:6px;gap:6px;min-height:0}
+  #login-screen .login-layout{padding-block:12px;gap:12px}
+  #login-screen .login-intro h1{font-size:22px;line-height:1.25;margin:4px 0}
+  #login-screen .login-intro .login-copy{margin:4px 0;font-size:16px;line-height:1.45}
+  #login-screen .identity-card{padding:16px}
+  #login-screen .identity-card h2{font-size:21px}
+  #login-screen .identity-form select{margin-bottom:10px}
+  #login-screen .identity-form .memory-help{margin:4px 0 10px}
+}
