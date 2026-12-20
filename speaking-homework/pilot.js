@@ -161,7 +161,7 @@ export function pilot(input,session){
  copy.onclick=async()=>{
   const t=seq;
   try{await navigator.clipboard.writeText(text.value);if(t!==seq)return;
-   manual.hidden=false;details.open=true;text.focus();text.select();message('Kiểm tra đầu tin có chữ IZONE. Nếu dán nhầm, quay lại sao chép phần đã chọn. Dán và gửi trong chat trống. Khi xong, quay lại chọn Nộp bài.');
+   manual.hidden=false;details.open=true;text.focus();text.select();message('Nếu tin thành tệp, bấm “Hiện trong ô văn bản”. Kiểm tra đầu tin có chữ IZONE. Nếu dán nhầm, quay lại sao chép phần đã chọn. Dán và gửi trong chat trống. Khi xong, quay lại chọn Nộp bài.');
    window.open(manual.href,'_blank','noopener,noreferrer');
   }catch{if(t!==seq)return;manual.hidden=false;details.open=true;text.focus();text.select();message('Sao chép phần đã chọn rồi bấm Mở ChatGPT.');}
  };
