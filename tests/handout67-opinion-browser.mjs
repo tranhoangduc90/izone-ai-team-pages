@@ -97,6 +97,13 @@ test('Lesson13 · tăng chữ sau khi đến ô thiếu giữ trọn ô chọn, 
   await page.getByRole('button',{name:'Đến ô cần bổ sung'}).click();
   const current=page.locator('#field-agreementLevel');
   await page.waitForFunction(()=>document.activeElement.id==='field-agreementLevel');
+  await page.setViewportSize({width:360,height:410});
+  await page.setViewportSize({width:320,height:390});
+  await page.waitForFunction(()=>{
+   const field=document.activeElement,rect=field.getBoundingClientRect();
+   return field.id==='field-agreementLevel' && rect.top>=7 && rect.bottom<=383;
+  });
+  await page.setViewportSize({width:360,height:740});
   await page.evaluate(()=>{
    const sizes=[...document.querySelectorAll('body,body *')].filter(e=>e.offsetWidth)
      .map(e=>[e,parseFloat(getComputedStyle(e).fontSize)]);

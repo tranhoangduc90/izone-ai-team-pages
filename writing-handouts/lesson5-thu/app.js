@@ -909,23 +909,28 @@ async function bootstrap(){
 }
 $('class-select').addEventListener('change',()=>{generation++;courseIdentity.invalidate();students();void autoSelectStudent($('class-select').value).catch(()=>message('Chưa kiểm được người đã nhớ; bạn có thể chọn tên.'));});
 $('student-select').addEventListener('change',()=>{generation++;courseIdentity.invalidate();});
-// Only a font change on the focused choice may adjust reading position.
+// Keep a partially clipped choice visible after font or viewport resizing.
 // A saved draft, a background redraw or scrolling away must not recenter it.
 if (typeof ResizeObserver !== 'undefined') {
  const workspace = $('workspace');
  let fontSize;
+ function revealChoice(field){
+  if(!field?.matches('select[data-field]') || !workspace.contains(field))return;
+  const {top,bottom} = field.getBoundingClientRect();
+  const margin = 8;
+  if (bottom <= 0 || top >= innerHeight || bottom-top > innerHeight-2*margin) return;
+  const delta = top < margin ? top-margin : Math.max(0,bottom+margin-innerHeight);
+  if (delta) window.scrollBy({top:delta,behavior:'instant'});
+ }
  const resizeChoice = new ResizeObserver(([entry]) => {
   const field = entry?.target;
   if (!field || field !== document.activeElement) return;
   const size = getComputedStyle(field).fontSize;
   if (size === fontSize) return;
   fontSize = size;
-  const {top,bottom} = field.getBoundingClientRect();
-  const margin = 8;
-  if (bottom <= 0 || top >= innerHeight || bottom-top > innerHeight-2*margin) return;
-  const delta = top < margin ? top-margin : Math.max(0,bottom+margin-innerHeight);
-  if (delta) window.scrollBy({top:delta,behavior:'instant'});
+  revealChoice(field);
  });
+ window.addEventListener('resize',()=>requestAnimationFrame(()=>revealChoice(document.activeElement)));
  workspace.addEventListener('focusin',({target})=>{
   resizeChoice.disconnect();
   if (!target.matches('select[data-field]')) return;

@@ -456,6 +456,18 @@ for(const dialog of [modal,explanation]){
     lastTrigger?.focus({preventScroll:true});
   });
 }
+// Reflow can hide a focused Green Roofs choice under the fixed footer.
+// Move only the clipped document row. Leave typing and background updates alone.
+window.addEventListener('resize',()=>requestAnimationFrame(()=>{
+  const field=document.activeElement?.closest('.green-choice-section .selection-field');
+  if(!field||!document.body.classList.contains('homework-concise'))return;
+  const pane=field.closest('.pane-scroll');
+  if(!pane||getComputedStyle(pane).overflowY!=='visible')return;
+  const rect=field.getBoundingClientRect();
+  const edge=document.querySelector('.study-footer')?.getBoundingClientRect();
+  if(!edge?.height||rect.top>=innerHeight||rect.bottom<=edge.top-8||edge.top<rect.height+16)return;
+  window.scrollBy({top:rect.bottom-edge.top+8,behavior:'instant'});
+}));
 document.addEventListener('focusin',event=>{const q=event.target.closest('.question-block');if(q)activeQuestion=Number(q.dataset.questionNumber);});
 window.addEventListener('online',()=>{if(serverMode){serverClient.flush().catch(()=>{});toast(localDemo?'Đã có mạng. Bài demo vẫn lưu trên trình duyệt.':'Đã có mạng. Đang thử lưu phần chưa gửi lên máy chủ.');}else toast('Đã có mạng. Prototype vẫn lưu bài trên thiết bị.');});
 window.addEventListener('offline',()=>toast('Đang ngoại tuyến. Bản đang viết được giữ trên thiết bị.'));
