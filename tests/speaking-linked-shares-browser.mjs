@@ -22,7 +22,29 @@ for(const lesson of lessons){
  await p.selectOption('#student-select',learners[0]);
  await p.click('#open-homework');await p.locator('#homework-content').waitFor({state:'visible'});
  const id=lesson.parts[0]+'-link',main=p.locator('#'+id),more=p.locator('[aria-controls="'+id+'-continuation"]');
- await main.fill(share(1));await more.click();
+ const guide=p.locator('a[href="./noi-hoi-thoai.html"]');
+ assert.equal(await guide.count(),await p.locator('#homework-content input[type="url"]').count());
+ assert.ok(await guide.first().isVisible());
+ await main.fill(share(1));
+ if(lesson.number===2){
+  const [tab]=await Promise.all([p.waitForEvent('popup'),guide.first().click()]);
+  await tab.waitForURL('**/noi-hoi-thoai.html');
+  assert.ok(await tab.locator('article').count()>=10);
+  for(const image of await tab.locator('figure img').all()){
+   await image.scrollIntoViewIfNeeded();
+   await image.evaluate(e=>e.decode());
+  }
+  assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await tab.close();
+  assert.equal(await main.inputValue(),share(1));
+ }
+ await more.click();
+ if(lesson.number===6){
+  const hint=await p.locator('#benefit_harm-link-continuation p').innerText();
+  assert.match(hint,/không yêu cầu số câu tối thiểu/);
+  assert.match(hint,/dán nguyên phản hồi cuối/);
+ }
+ console.log('guide passed',lesson.number);
  const box=p.locator('#'+id+'-links');
  assert.equal((await box.inputValue()).trim(),share(1));
  await box.fill(share(1)+'\n'+share(2));
