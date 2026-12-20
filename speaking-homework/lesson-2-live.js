@@ -328,6 +328,7 @@ const identityController = createSpeakingIdentity({
       $('draft-status').textContent = state.progressWarning = `Đã mở phiên, nhưng chưa tải được tiến trình: ${error.message} Trang sẽ tự thử lại.`;
       poller.retry();
     }
+    window.dispatchEvent(new Event('draft-open'));
     focusSpeakingStart(state.submitted);
   },
   onReset() {
@@ -371,3 +372,5 @@ function resetResume(){
 }
 export function version(){return resumeRevision;}
 export function prepare(url){return post('/resume',{...identity(),url},120000);}
+
+export function drafts(body){return post('/drafts',{...identity(),...body},20000);}

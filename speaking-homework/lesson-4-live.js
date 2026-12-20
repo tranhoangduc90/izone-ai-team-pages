@@ -452,6 +452,7 @@ function renderPractice() {
   }
   if (currentExtra?.status === 'accepted') {
     $('extra-link').value = '';
+    $('extra-link').dispatchEvent(new Event('extra-completed'));
     saveDraft();
     const analysis = analysisStatus(currentExtra.analysis_status);
     showResult('extra-result', analysis.tone, 'Đã nhận bài luyện thêm', analysis.message);
@@ -727,6 +728,7 @@ const identityController = createSpeakingIdentity({
       $('draft-status').textContent = state.progressWarning = `Đã mở phiên, nhưng chưa tải được tiến trình: ${error.message} Trang sẽ tự thử lại.`;
       poller.retry();
     }
+    window.dispatchEvent(new Event('draft-open'));
     focusSpeakingStart(state.submitted);
   },
   onReset() {
@@ -790,3 +792,5 @@ function resetResume(){
 }
 export function version(){return resumeRevision;}
 export function prepare(url){return post('/resume',{...identity(),url},120000);}
+
+export function drafts(body){return post('/drafts',{...identity(),...body},20000);}

@@ -1,4 +1,5 @@
-import {installResume,remindBeforePractice} from './resume.js?v=20261220b';
+import {pilot} from './pilot.js?v=3';
+import {remindBeforePractice} from './resume.js?v=20261220b';
 let resumeSession;
 // Nhận các node của renderer thật; thay cách trình bày, giữ sự kiện và nghiệp vụ.
 // Không tạo kết quả, biên nhận hoặc dữ liệu học viên mẫu trên trang phát hành.
@@ -18,7 +19,7 @@ if (cta.status === 'invalid') {
 } else if (cta.status === 'valid' && cta.lesson !== lesson) {
   location.replace(`./lesson-${cta.lesson}.html${location.search}${location.hash}`);
 } else {
-resumeSession=await import(lesson===2?'./lesson-2-live.js?resume=2&v=20261214-speaking-match&tsto=20261103-1&docsSync=20261105-1&gradeProgress=1&journal=20261117-cloud-r1&picker=20261217c&chain=1':lesson===3?'./lesson-3-live.js?resume=2&v=20261214-speaking-match&tsto=20261103-1&docsSync=20261105-1&gradeProgress=1&journal=20261117-cloud-r1&picker=20261217c&chain=1':'./lesson-4-live.js?resume=2&v=20261214-speaking-match&tsto=20261103-1&docsSync=20261105-1&gradeProgress=1&journal=20261117-cloud-r1&cta=20261207-l15&doctor=20261130-r1&attachmentTitle=20261210&picker=20261217c&chain=1');
+resumeSession=await import(lesson===2?'./lesson-2-live.js?resume=3&v=20261214-speaking-match&tsto=20261103-1&docsSync=20261105-1&gradeProgress=1&journal=20261117-cloud-r1&picker=20261217c&chain=1':lesson===3?'./lesson-3-live.js?resume=3&v=20261214-speaking-match&tsto=20261103-1&docsSync=20261105-1&gradeProgress=1&journal=20261117-cloud-r1&picker=20261217c&chain=1':'./lesson-4-live.js?resume=3&v=20261214-speaking-match&tsto=20261103-1&docsSync=20261105-1&gradeProgress=1&journal=20261117-cloud-r1&cta=20261207-l15&doctor=20261130-r1&attachmentTitle=20261210&picker=20261217c&chain=1');
 const $=id=>document.getElementById(id);
 document.body.classList.add('speaking-design');
 const topics={2:'Diễn đạt theo cách của bạn',3:'Làm rõ điều muốn nói',4:'Nối ý, mở rộng câu trả lời',5:'Ôn tập Làm rõ và Chèn điểm giữa',6:'Lý do đằng sau hành động',7:'Cách làm một việc',8:'Ôn tập So sánh',9:'Full câu với ChatGPT · Freestyle',10:'Kể chuyện: Bối cảnh và Trình tự',11:'Kể chuyện: Diễn biến chi tiết',15:'Tả người: Giới thiệu, Đặc điểm và Kết thúc',12:'Kể chuyện: Kết cục và ý nghĩa',13:'Mở bài và miêu tả chi tiết một vật',14:'Tả vật: Miêu tả, Chức năng và What if'};
@@ -62,7 +63,7 @@ for(const input of document.querySelectorAll('#homework-content input[type="url"
   row.append(button);label.textContent=input.id==='extra-link'?'Link hội thoại mới':'Link chia sẻ toàn bộ hội thoại';
   let hint=input.nextElementSibling?.classList.contains('field-hint')?input.nextElementSibling:null;
   if(!hint){hint=document.createElement('p');hint.className='field-hint';input.after(hint);hint.textContent='Luyện đến bước áp dụng vào câu Speaking, rồi chia sẻ cả hội thoại.';}
-  installContinuation(input,hint);
+  pilot(input,resumeSession);
   hint.id=input.id+'-hint';input.setAttribute('aria-describedby',hint.id);
 }
 const doctor=$('doctor-section');
@@ -102,69 +103,6 @@ if(columns){const jumps=document.createElement('div');jumps.className='guide-pla
 }
 }
 
-// The existing field remains the single source for autosave, polling and submission.
-function installContinuation(input,hint){
-  const toggle=document.createElement('button');
-  toggle.type='button';toggle.className='share-help-button';
-  const panel=document.createElement('div');
-  panel.id=input.id+'-continuation';
-  toggle.setAttribute('aria-controls',panel.id);
-  const help=document.createElement('p');help.className='field-hint';
-  help.textContent=(input.id==='benefit_harm-link'?'Phần Lợi ích – Tác hại chỉ cần link, không yêu cầu số câu tối thiểu. ':'')+
-    'Dán link Share của cả chat cũ rồi bấm Tạo tin nối chat. Luyện xong, thêm link mới ở dòng tiếp theo rồi xác nhận. Tối đa 3 link, cũ trước mới sau. Mất link gốc? Báo giảng viên.';
-  const guide=document.createElement('a');
-  guide.href='./noi-hoi-thoai.html';
-  guide.target='_blank';
-  guide.rel='noopener noreferrer';
-  guide.className='share-help-button';
-  guide.textContent='Chat đầy? Xem từng bước bằng ảnh ↗';
-  guide.setAttribute('aria-label','Chat đầy? Xem từng bước bằng ảnh (mở tab mới)');
-  const editor=document.createElement('textarea');
-  editor.id=input.id+'-links';editor.rows=5;editor.spellcheck=false;editor.autocomplete='off';
-  editor.setAttribute('aria-label','Các link theo thứ tự luyện, mỗi dòng một link');
-  editor.placeholder='Link hội thoại gốc\nLink tiếp nối';
-  editor.style.cssText='display:block;width:100%;min-width:0;box-sizing:border-box;font:inherit;font-size:16px;padding:10px;border:1px solid #8292a6;border-radius:8px;resize:vertical;overflow-wrap:anywhere';
-  panel.append(help,editor);const updateResume=installResume(panel,input,editor,resumeSession);input.after(toggle,guide,panel);
-  const descriptor=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
-  const values=()=>input.value.trim().split(/\s+/);
-  function render(open){
-    panel.hidden=!open;
-    input.style.display=open?'none':'';
-    hint.hidden=open;
-    toggle.hidden=input.disabled&&values().length<2;
-    toggle.setAttribute('aria-expanded',String(open));
-    toggle.textContent=open?'Thu gọn danh sách link':values().length>1?'Xem '+values().length+' link đã nối':'+ Nối hội thoại khi chat đầy';
-    editor.disabled=input.disabled;updateResume();
-    if(open && editor.value.trim().split(/\s+/).join(' ')!==input.value.trim())editor.value=values().join('\n');
-    const label=document.querySelector('label[for="'+(open?input.id:editor.id)+'"]');
-    if(label)label.htmlFor=open?editor.id:input.id;
-  }
-  Object.defineProperty(input,'value',{configurable:true,get:descriptor.get,set(value){
-    descriptor.set.call(input,value);
-    if(!input.value)editor.value='';
-    render(values().length>1 || (!panel.hidden && !!input.value));
-  }});
-  toggle.addEventListener('click',()=>{
-    render(panel.hidden);
-    if(!panel.hidden&&!editor.disabled){
-      if(editor.value&&!editor.value.endsWith('\n'))editor.value+='\n';
-      editor.focus();editor.setSelectionRange(editor.value.length,editor.value.length);
-    }
-  });
-  editor.addEventListener('input',()=>{
-    descriptor.set.call(input,editor.value.trim().split(/\s+/).join(' '));
-    input.dispatchEvent(new Event('input',{bubbles:true}));
-  });
-  input.addEventListener('paste',event=>{
-    const pasted=event.clipboardData?.getData('text/plain')?.trim();
-    if(!pasted||!/\s+https:\/\//i.test(pasted))return;
-    event.preventDefault();input.value=pasted.split(/\s+/).join(' ');
-    input.dispatchEvent(new Event('input',{bubbles:true}));
-  });
-  new MutationObserver(()=>render(!panel.hidden)).observe(input,{attributes:true,attributeFilter:['disabled']});
-  render(values().length>1);
-}
-
 // Only a learner's own confirmation may bring feedback into view. Polls stay quiet.
 const invalidAttempts = new WeakMap();
 document.addEventListener('click', event => {
@@ -185,7 +123,7 @@ document.addEventListener('click', event => {
       button.scrollIntoView({block:'center',behavior:'instant'});
     return;
   }
-  const editor = $(input.id+'-links');
+  const editor = input.closest('.task-card,.practice-slot,.extra-fields')?.querySelector('.stage-list input');
   const active = editor?.offsetWidth ? editor : input;
   const previous = invalidAttempts.get(input);
   const repeated = previous === active.value;
