@@ -10,6 +10,7 @@ import { buildK56LandingClasses } from './landing-model.js?rev=20261020-demo-fir
 
 import {createTeacherAuthState} from '../../shared/teacher-auth-state.js?v=20261026-startup2';
 import { demoJournalPage } from '../demo/journal-entry-v4.mjs';
+import { demoJournalPage as currentDemoPage } from '../demo/journal-entry-v8.mjs';
 const appConfig = window.TERM_TEST_APP_CONFIG || {};
 const demoClassCode = 'CODEXDEMO56';
 const input = document.getElementById('classCode');
@@ -329,7 +330,9 @@ openExam.addEventListener('click', async () => {
     if (!response.ok || !payload.ok) throw new Error(payload.message || 'Lớp này chưa được mở bài test trên hệ thống K56.');
     if (!Array.isArray(payload.students) || !payload.students.length) throw new Error('Lớp chưa có danh sách học viên cho bài test này.');
     updateLandingUrl();
-    window.location.href = testLink(test, demoClassCode);
+    const demoPage = currentDemoPage(test, demoClassCode);
+    const params = new URLSearchParams({ class: demoClassCode, mode: request.mode });
+    window.location.href = 'https://ducizone.ddns.net/exam-demo/term-tests/' + demoPage + '?' + params;
   } catch (error) {
     if (opening === request) classHelp.textContent = `Không mở được bài test: ${error.message}`;
   } finally {
