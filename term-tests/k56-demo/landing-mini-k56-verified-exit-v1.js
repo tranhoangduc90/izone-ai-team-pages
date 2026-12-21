@@ -10,7 +10,7 @@ import { buildK56LandingClasses } from './landing-model.js?rev=20261020-demo-fir
 
 import {createTeacherAuthState} from '../../shared/teacher-auth-state.js?v=20261026-startup2';
 import { demoJournalPage } from '../demo/journal-entry-v4.mjs';
-import { demoJournalPage as currentDemoPage } from '../demo/journal-entry-v8.mjs';
+import { demoJournalPage as currentDemoPage } from '../demo/journal-entry-v9.mjs';
 const appConfig = window.TERM_TEST_APP_CONFIG || {};
 const demoClassCode = 'CODEXDEMO56';
 const input = document.getElementById('classCode');
