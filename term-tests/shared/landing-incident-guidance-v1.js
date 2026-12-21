@@ -10,6 +10,7 @@ import { createTeacherSessionClient, teacherSessionRequestOptions } from '../../
 import { sortClassesNewestFirst } from './landing-model.js?rev=20260904-landing-google-auth-v1';
 
 import {createTeacherAuthState} from '../../shared/teacher-auth-state.js?v=20261026-startup2';
+import { demoJournalPage as currentDemoPage } from '../demo/journal-entry-v8.mjs';
 const appConfig = window.TERM_TEST_APP_CONFIG || {};
 const input = document.getElementById('classCode');
 const classSelect = document.getElementById('classSelect');
@@ -187,7 +188,8 @@ function refreshLinks() {
   const valid = validClassCode(code);
   studentLink.value = valid ? testUrl(slug + '-computer-based/', code) : '';
   studentLink.title = studentLink.value;
-  openExam.href = testUrl(slug + '-computer-based/', 'CODEXDEMO806');
+  const demoPage = currentDemoPage(slug + '-computer-based', 'CODEXDEMO806');
+  openExam.href = testUrl('https://ducizone.ddns.net/exam-demo/term-tests/' + demoPage, 'CODEXDEMO806');
   paperAudio.href = audioRoutes[slug];
   if (valid) answerSheet.href = testUrl(slug + '/', code);
   else answerSheet.removeAttribute('href');
