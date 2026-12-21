@@ -114,6 +114,13 @@ function youtubeState(record) {
 function recordingSourceCell(record) {
   return '<div data-source-link-id="'+escapeHtml(record.id)+'">'+(typeof sourceLinkMarkup==='function'?sourceLinkMarkup(record):'<span class="subtext">Đang kiểm tra nguồn Zoom…</span>')+'</div>';
 }
+function canHandOff(r){
+  return !r.id?.startsWith('Zoom 33:')&&r.type==='MP4'&&r.status==='completed'&&Number.isSafeInteger(r.fileSize)&&r.fileSize>=12&&r.fileSize<=1024**3&&
+    Date.parse(r.recordingEnd)-Date.parse(r.recordingStart)>=600000&&
+    !r.videoId&&!r.youtubeUrl&&!r.excluded&&!r.observationStale&&!r.publishedConflict&&!r.destinationHold&&
+    !['download','downloading','upload','uploading','processing','postprocess_handoff','completed'].includes(r.stage)&&
+    !['uploading','uploaded','processing'].includes(r.youtubeStatus)&&r.errorCode!=='UPLOAD_OUTCOME_UNKNOWN';
+}
 function videoEditCell(r){
   const original=()=>standardEditCell(r);
   const date=r._snapshotDate||r.recordingDate;
@@ -121,13 +128,15 @@ function videoEditCell(r){
     r.retentionReason==='DELETED'?'Đã dọn bản VPS1':r.retentionReason?'Đang giữ · '+({NOT_READY:'Chờ đủ xác minh và duyệt',FILE_OPEN:'Tệp đang mở',TRANSFER_BUSY:'Đang truyền tệp',CHECK_UNAVAILABLE:'Chưa kiểm được tệp',VERIFY_UNAVAILABLE:'Chưa xác minh YouTube'}[r.retentionReason]||'Cần đối soát'):'';
   if(r.videoId)return original()+(storage?'<div class="subtext">'+escapeHtml(storage)+'</div>':'');
   if(!date||date<'2026-12-20'||r.type!=='MP4'||r.status!=='completed'||!r.id?.startsWith('Zoom ')||r.id.startsWith('Zoom 33:')||r.excluded||r.observationStale)return original();
+  if(!canHandOff(r))return original();
   const waiting=r.manualState==='needs_confirmation',paused=r.manualState==='paused';
   const button='<button type="button" class="filter-button" data-handoff="'+escapeHtml(r.id)+'">'+
     (waiting?'Xác nhận bản cắt':paused?'Nhập link YouTube':'Tạm dừng tự đăng')+'</button>';
-  return (waiting?'<div>Chờ Toản kiểm tra nội dung</div>':paused?'<div>Có thể đăng tay</div>':original())+button;
+  return (waiting?'<div>Chờ Toản kiểm tra nội dung</div>':paused?(r.manualPlaylistId||r.className&&r.lessonNumber?'<div>Có thể đăng tay</div>':'<div>Cần bổ sung lớp và buổi</div>'):original())+button;
 }
 function standardEditCell(record) {
   if(!record.videoId) {
+    if(['paused','needs_confirmation'].includes(record.manualState))return '';
     if(canRefreshRecordingFile(record))return '<select class="video-edit-select" data-edit-id="'+escapeHtml(record.id)+'" aria-label="Chỉnh sửa recording"><option value="">Chọn thao tác</option><option value="refresh_file">Kiểm tra lại tệp</option></select>';
     return typeof manualUploadCell==='function'?manualUploadCell(record):'<span class="subtext">Chưa đăng video</span>';
   }
@@ -414,6 +423,10 @@ document.addEventListener('click',async e=>{
   if(!r||!window.recordingAuth?.isAuthenticated())return toast('Đăng nhập và làm mới dữ liệu theo ngày trước khi thao tác.','error');
   const action=r.manualState==='needs_confirmation'?'manual_confirm':r.manualState==='paused'?'manual_link':'manual_pause';
   const command={id,action,date:r._snapshotDate||r.recordingDate,version:r.version};
+  if(!canHandOff(r))return toast('Tệp chưa đủ điều kiện hoặc đang được xử lý. Hãy làm mới.','error');
+  if((action==='manual_pause'||action==='manual_link')&&!r.manualPlaylistId&&(!r.className||!r.lessonNumber||!(r.proposedTitle||r.title))){
+    return openUploadForm(id,true);
+  }
   if(action==='manual_pause'){
     if(!confirm('Tạm dừng tự đăng riêng video '+(r.proposedTitle||id)+'? Chỉ đăng tay khi được xác nhận.'))return;
   }else{

@@ -93,7 +93,7 @@
       <p id="manualUploadSource" class="dialog-note"></p>
       <label>Tìm playlist<input id="manualUploadSearch" type="search" placeholder="Mã lớp hoặc tên playlist" autocomplete="off"></label>
       <label>Playlist đích<select id="manualUploadPlaylist" required></select></label>
-      <label>Lớp<input id="manualUploadClass" placeholder="Ví dụ IC2253" required pattern="[A-Za-z]{1,4}[0-9]{3,5}"></label>
+      <label>Lớp<input id="manualUploadClass" placeholder="IC2253, CS.181026, NT.131226" required pattern="(?:[A-Za-z]{1,4}[0-9]{3,5}|(?:[Cc][Ss]|[Nn][Tt])[.]?[0-9]{6})"></label>
       <label>Buổi<input id="manualUploadLesson" type="number" min="1" step="1" required></label>
       <label>Ngày recording<input id="manualUploadDate" type="date" required></label>
       <label>Tên video<input id="manualUploadTitle" maxlength="100" required readonly></label>
@@ -137,11 +137,11 @@
     <script src="auth.js?v=19" defer></script>
     <script src="../shared/master170/recording-dialog-feedback.js?v=20261024-master170-feedback1" defer></script>
     <script src="filters.js?v=20261029" defer></script>
-    <script src="app.js?v=20261220-ops1" defer></script>
+    <script src="app.js?v=20261221-manual" defer></script>
     <script src="nightly.js?v=20261029-filters" defer></script>
 <script src="source-links.js?v=20261029-filters"></script>
   <script src="action-receipts.js?v=20261018" defer></script>
-  <script src="manual-upload.js?v=20261029-filters" defer></script>
+  <script src="manual-upload.js?v=20261221-manual" defer></script>
   <script src="review.js?v=20261029-filters" defer></script>
   <script src="../shared/master170/recording-focus.js?v=20261024-master170-ui3" defer></script>
 </body>

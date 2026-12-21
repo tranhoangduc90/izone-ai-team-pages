@@ -31,12 +31,13 @@ function manualUploadSource(record) {
 function manualUploadUnavailable(record) {
   const source = manualUploadSource(record);
   if (!source || record.videoId || source.videoId || record.kind === 'session') return 'Không có video nguồn để đăng';
+  if (['paused','needs_confirmation'].includes(source.manualState))return 'Đã bàn giao đăng tay';
   if (source.excluded) return 'Recording đã bị loại khỏi luồng';
   if (typeof sourceLinks !== 'undefined' && sourceLinks.get(sourceLinkKey(record))?.result?.status === 'deleted') return 'Recording đã được xóa trong Zoom';
   if (source.status === 'processing') return 'Zoom còn processing — chọn Kiểm tra lại tệp';
   if (source.observationStale) return 'Metadata chưa được xác minh lại — chọn Kiểm tra lại tệp';
   if (source.type !== 'MP4' || source.status !== 'completed') return 'Chưa có MP4 hoàn chỉnh';
-  if (!(source.fileSize > 0)) return 'Dung lượng tệp không hợp lệ';
+  if (!Number.isSafeInteger(source.fileSize)||source.fileSize<12) return 'Dung lượng tệp không hợp lệ';
   const durationBlock=recordingPublication.durationBlock(source);
   if(durationBlock)return recordingPublication.messages[durationBlock];
   if (source.fileSize > 1024 * 1024 * 1024) return `Dung lượng ${(source.fileSize/1024/1024).toFixed(1)} MiB vượt giới hạn 1 GiB`;
@@ -79,20 +80,28 @@ function manualUploadCell(record) {
 document.addEventListener('click', event => {
   const button = event.target.closest('[data-action="manual-upload"]');
   if (!button) return;
+  openUploadForm(button.dataset.id,false);
+});
+function openUploadForm(id,handoff){
+
   if (!window.recordingAuth?.isAuthenticated()) { toast('Vui lòng đăng nhập để đăng video.', 'error'); return; }
-  const displayed = state.records.find(r => r.id === button.dataset.id);
+  const displayed = state.records.find(r => r.id === id);
   if (!displayed) return;
-  const reason = manualUploadUnavailable(displayed);
+  const reason = handoff?(canHandOff(manualUploadSource(displayed)||{})?'':'Tệp chưa đủ điều kiện'):manualUploadUnavailable(displayed);
   if (reason) { toast(reason, 'error'); return; }
   const record = manualUploadSource(displayed), dialog = document.getElementById('manualUploadDialog');
+  dialog.dataset.handoff=String(handoff);
+  dialog.querySelector('h2').textContent=handoff?'Xác nhận đích trước khi đăng tay':'Đăng video lên YouTube';
+  document.getElementById('manualUploadSubmit').textContent=handoff?'Lưu và tạm dừng tự đăng':'Đăng video';
+  document.getElementById('manualUploadDate').readOnly=handoff;
   dialog.dataset.id = record.id; dialog.dataset.version = record.version; dialog.dataset.date = record._snapshotDate||nightlyState.snapshot.date;
-  document.getElementById('manualUploadClass').value = /^[A-Z]{1,4}\d{3,5}$/i.test(record.className||'')?record.className:'';
+  document.getElementById('manualUploadClass').value = /^(?:[A-Z]{1,4}\d{3,5}|(?:NT|CS)\.?\d{6})$/i.test(record.className||'')?record.className:'';
   document.getElementById('manualUploadLesson').value = Number(record.lessonNumber)>0?record.lessonNumber:'';
   document.getElementById('manualUploadDate').value = record.recordingDate || recordingPublication.date(record.recordingStart);
   document.getElementById('manualUploadSource').textContent = `${record.source} · ${dateTime(record.recordingStart)} · ${record.recordingFileId}`;
   const select=document.getElementById('manualUploadPlaylist');
   const code=record.className||'';
-  const matches=state.playlists.filter(p=>(String(p.title||'').match(/\b[A-Z]{1,4}\d{3,5}\b/gi)||[]).some(c=>c.toUpperCase()===code));
+  const matches=state.playlists.filter(p=>(String(p.title||'').match(/\b(?:[A-Z]{1,4}\d{3,5}|(?:NT|CS)\.?\d{6})\b/gi)||[]).some(c=>c.toUpperCase()===code));
   const preferred=displayed.playlistId||(matches.length===1&&record.classSessionId?matches[0].id:'');
   select.value='';select.dataset.selected=preferred;
   document.getElementById('manualUploadSearch').value='';playlistOptions(select,'',preferred);
@@ -102,7 +111,7 @@ document.addEventListener('click', event => {
   document.getElementById('manualUploadStatus').textContent = state.playlists.length ? '' : 'Chưa lấy được danh sách playlist. Hãy đóng và làm mới dữ liệu.';
   document.getElementById('manualUploadSubmit').disabled = !state.playlists.length;
   updateManualUploadTitle();dialog.showModal(); document.getElementById('manualUploadPlaylist').focus();
-});
+}
 document.getElementById('manualUploadForm').addEventListener('submit', async event => {
   event.preventDefault();
   const dialog = document.getElementById('manualUploadDialog'), button = document.getElementById('manualUploadSubmit');
@@ -113,6 +122,30 @@ document.getElementById('manualUploadForm').addEventListener('submit', async eve
     className:document.getElementById('manualUploadClass').value.trim().toUpperCase(),lessonNumber:Number(document.getElementById('manualUploadLesson').value),recordingDate:document.getElementById('manualUploadDate').value,
     partsConfirmed:document.getElementById('manualUploadParts').checked,contentConfirmed:true };
   if (!document.getElementById('manualUploadTitle').value || !body.playlistId) return;
+  const status=document.getElementById('manualUploadStatus');
+  const chosen=state.playlists.find(x=>x.id===body.playlistId);
+  const codes=String(chosen?.title||'').toUpperCase().match(/\b(?:[A-Z]{1,4}\s*\d{3,5}|(?:NT|CS)\.?\s*\d{6})\b/g)||[];
+  const key=x=>x.replace(/[\s.]/g,'');
+  if(codes.some(x=>key(x)!==key(body.className))||(!codes.length&&dialog.dataset.handoff==='true')){
+    status.textContent='Playlist chưa khớp mã lớp. Kiểm tra lại trước khi tiếp tục.';return;
+  }
+  if(dialog.dataset.handoff==='true'){
+    const {action,date,expectedVersion,id:recordId,...destination}=body;
+    if(!confirm('Chỉ tạm dừng tự đăng cho '+body.className+' · '+document.getElementById('manualUploadTitle').value+'? Chưa đăng tay cho đến khi máy chủ xác nhận.'))return;
+    button.disabled=true;
+    try{
+      const response=await window.recordingAuth.request({action:'manual_pause',id:recordId,date,version:expectedVersion,destination});
+      const result=await response.json();
+      if(!response.ok||!result.ok||result.manualState!=='paused'||result.manualPlaylistId!==body.playlistId)throw Error(result.error);
+      await loadData(true);
+      const saved=nightlyState.snapshot?.records?.find(r=>r.id===recordId);
+      if(saved?.version!==expectedVersion||saved?.manualState!=='paused'||saved.manualPlaylistId!==body.playlistId||saved.className!==body.className||saved.lessonNumber!==body.lessonNumber)throw Error('READBACK_PENDING');
+      dialog.close();toast('Đã tạm dừng. Đăng tay đúng playlist với tên '+saved.proposedTitle+' rồi nhập link YouTube.');
+    }catch(e){
+      status.textContent=e.message==='PLAYLIST_CLASS_MISMATCH'?'Playlist không khớp lớp.':'Chưa xác nhận bàn giao. Không đăng thêm. Đóng và làm mới để kiểm tra.';
+    }finally{button.disabled=false}
+    return;
+  }
   button.disabled = true; manualUploadPending.add(id);
   document.getElementById('manualUploadStatus').textContent = 'Đang gửi yêu cầu đăng…';
   try {
@@ -140,8 +173,8 @@ document.getElementById('manualUploadForm').addEventListener('submit', async eve
 document.getElementById('manualUploadSearch').addEventListener('input',()=>playlistOptions(document.getElementById('manualUploadPlaylist'),document.getElementById('manualUploadSearch').value));
 document.getElementById('manualUploadPlaylist').addEventListener('change',event=>{
   const select=event.target;select.dataset.selected=select.value;
-  const code=(state.playlists.find(p=>p.id===select.value)?.title||'').match(/\b[A-Z]{1,4}\d{3,5}\b/i)?.[0]?.toUpperCase();
-  if(code&&code!==document.getElementById('manualUploadClass').value.trim().toUpperCase()){
+  const code=(state.playlists.find(p=>p.id===select.value)?.title||'').match(/\b(?:[A-Z]{1,4}\d{3,5}|(?:NT|CS)\.?\d{6})\b/i)?.[0]?.toUpperCase();
+  if(code&&!document.getElementById('manualUploadClass').value.trim()){
     document.getElementById('manualUploadClass').value=code;matchManualUploadClass();
   }else updateManualUploadTitle();
 });
