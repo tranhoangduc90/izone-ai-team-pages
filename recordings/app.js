@@ -74,26 +74,37 @@ function incompleteNightlyData() {
   return state.historyUnavailable || nightlyState.error || ['failed', 'partial'].includes(nightlyState.snapshot?.scanStatus);
 }
 function renderStats() {
-  if(state.rangeUnavailable){for(const id of ['yesterdayClassCount','totalCount','reviewCount','approvedCount'])$(id).textContent='—';return;}
+  const count=filteredSessions().length;
+  const partialSchedule=state.scheduleMode==='public'||(!state.scheduleMode&&incompleteNightlyData());
+  $('yesterdayClassCount').textContent=scheduleMessage()?'—':partialSchedule?(count?'≥ '+count:'—'):String(count);
+  if(state.rangeUnavailable){for(const id of ['totalCount','reviewCount','approvedCount'])$(id).textContent='—';return;}
   const records=filteredRecords(state.records), partial=incompleteNightlyData()?'≥ ':'';
-  $('yesterdayClassCount').textContent = partial&&!filteredSessions().length?'—':partial+filteredSessions().length;
   $('totalCount').textContent = partial+records.length;
   $('reviewCount').textContent = partial+records.filter(record=>!isApproved(record)).length;
   $('approvedCount').textContent = partial+records.filter(isApproved).length;
 }
 function renderFilteredView() { renderStats(); renderYesterday(); renderSections(); }
 
+function scheduleMessage() {
+  if(state.scheduleMode==='loading')return 'Đang tải lịch học…';
+  if(state.scheduleMode==='error')return 'Chưa tải được lịch ERP. Hãy bấm Làm mới.';
+  if(state.scheduleMode==='public'&&!filteredSessions().length)return 'Đăng nhập để xem lịch ERP đầy đủ.';
+  if(state.assignmentUnavailable&&($('accountFilter').value||($('searchFilter').value&&$('columnFilter').value==='source')))
+    return 'Chưa đọc được phân bổ Zoom. Hãy bỏ lọc Zoom hoặc bấm Làm mới.';
+  return '';
+}
 function renderYesterday() {
-  if(state.rangeUnavailable){$('yesterdayClasses').innerHTML='<div class="empty-inline">Chưa tải được lịch học của khoảng ngày đã chọn.</div>';return;}
+  const message=scheduleMessage();
+  if(message){$('yesterdayClasses').innerHTML='<div class="empty-inline">'+message+'</div>';return;}
   const cards = filteredSessions().map((item) => {
     const key = String(item.classSessionId || item.id || `${item.className}:${item.sessionStart}`);
     return `<button type="button" class="class-card${selectedSessions.has(key) ? ' is-selected' : ''}" data-session-key="${escapeHtml(key)}" aria-pressed="${selectedSessions.has(key)}" aria-label="${escapeHtml(`${item.className || 'Chưa rõ lớp'}, Buổi ${item.lessonNumber || '—'}`)}">
-    <div><span class="class-code">${escapeHtml(item.className || 'Chưa rõ lớp')}</span><span class="badge zoom">${escapeHtml(item.zoomAccount || 'Chưa phân bổ Zoom')}</span></div>
+    <div><span class="class-code">${escapeHtml(item.className || 'Chưa rõ lớp')}</span><span class="badge zoom">${escapeHtml(state.assignmentUnavailable?'Chưa đọc được phân bổ Zoom':item.zoomAccount || 'Chưa phân bổ Zoom')}</span></div>
     <strong>Buổi ${escapeHtml(item.lessonNumber || '—')}</strong>
     <span>${item.normalizedTime?dateTime(item.sessionStart):portalTime(item.sessionStart)+" · "+displayDate(item.sessionStart)}</span>
   </button>`;
   }).join('');
-  $('yesterdayClasses').innerHTML = cards || (nightlyState.error||['failed','partial'].includes(nightlyState.snapshot?.scanStatus)?'<div class="empty-inline">Chưa đọc đủ dữ liệu lịch học; chưa thể kết luận ngày này không có lớp.</div>':'<div class="empty-inline">Không có lớp dùng các tài khoản Zoom đang theo dõi trong ngày này.</div>');
+  $('yesterdayClasses').innerHTML = cards || '<div class="empty-inline">Không có buổi học phù hợp với bộ lọc.</div>';
 }
 $('yesterdayClasses').addEventListener('click', (event) => {
   const card = event.target.closest('.class-card');
@@ -239,6 +250,37 @@ async function postAction(url, payload) {
 
 let dataRequestId=0;
 let dashboardController;
+let scheduleGeneration=0;
+function setSchedule(mode,items=[],assignmentUnavailable=false) {
+  state.scheduleMode=mode;
+  state.assignmentUnavailable=assignmentUnavailable;
+  state.yesterdayClasses=items;
+  renderStats();renderYesterday();
+}
+document.addEventListener('recording-auth-changed',()=>{
+  if(!window.recordingAuth?.isAuthenticated()){
+    scheduleGeneration++;
+    setSchedule('public');
+  }
+});
+async function loadSchedule(from,to,signal) {
+  const generation=++scheduleGeneration;
+  const current=()=>generation===scheduleGeneration&&!signal.aborted&&window.recordingAuth?.isAuthenticated();
+  if(!current())return;
+  const range=from+':'+to;
+  if(state.scheduleRange!==range||state.scheduleMode!=='erp')setSchedule('loading');
+  state.scheduleRange=range;
+  $('yesterdayDate').textContent=from===to?displayDate(from):displayDate(from)+' – '+displayDate(to);
+  let timer;
+  try {
+    const response=await Promise.race([window.recordingAuth.request({action:'erp_schedule',from,to}),
+      new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('ERP_TIMEOUT')),32000);})]);
+    const data=await response.json();
+    if(!response.ok||!data.ok||data.from!==from||data.to!==to||!Array.isArray(data.sessions))throw Error('ERP_INVALID');
+    if(current())setSchedule('erp',data.sessions.map(item=>({...item,normalizedTime:true})),!!data.assignmentUnavailable);
+  } catch {if(current())setSchedule('error');}
+  finally {clearTimeout(timer);}
+}
 async function loadData(force = false) {
   if (state.loading && force !== true) return;
   const from=$('dateFilter').value,to=$('dateToFilter').value;
@@ -249,6 +291,9 @@ async function loadData(force = false) {
   dashboardController?.abort(); dashboardController=new AbortController();
   const signal=dashboardController.signal;
   state.loading=true;const requestId=++dataRequestId,loadVersion=state.version;
+  const loggedIn=window.recordingAuth?.isAuthenticated();
+  const defaultDay=localDate(Date.now()-86400000);
+  const schedule=loggedIn?loadSchedule(from||to||defaultDay,to||from||defaultDay,signal):null;
   setConnection(true,'Đang làm mới');
   try {
     const [history,night]=await Promise.allSettled([
@@ -267,11 +312,16 @@ async function loadData(force = false) {
     const records=payload&&Array.isArray(payload.records)?payload.records:state.records.filter(r=>!r.nightly);
     state.records=mergeNightlyRecords(records,snapshot);
     showOperations(payload?.automation);
-    state.yesterdayClasses=snapshot?(snapshot.records||[]).filter(r=>r.kind==='session').map(r=>({...r,zoomAccount:r.source,normalizedTime:true}))
+    if(!loggedIn&&!window.recordingAuth?.isAuthenticated()){
+      state.scheduleMode='public';state.assignmentUnavailable=false;
+      state.yesterdayClasses=snapshot?(snapshot.records||[]).filter(r=>r.kind==='session').map(r=>({...r,zoomAccount:r.source,normalizedTime:true}))
       :(Array.isArray(payload?.yesterdayClasses)?payload.yesterdayClasses:[]);
+    }
     if(Array.isArray(payload?.playlists))state.playlists=payload.playlists;
     const date=snapshot?.date||payload?.yesterdayDate;
     if(!from&&!to&&date){$('dateFilter').value=date;$('dateToFilter').value=date;}
+    if(loggedIn&&!from&&!to&&date&&date!==defaultDay&&window.recordingAuth?.isAuthenticated())await loadSchedule(date,date,signal);
+    if(signal.aborted||requestId!==dataRequestId||loadVersion!==state.version)return;
     const f=currentRecordingFilter();
     $('yesterdayDate').textContent=f.from===f.to?displayDate(f.from):displayDate(f.from)+' – '+displayDate(f.to);
     populateAccounts();renderFilteredView();
@@ -286,11 +336,15 @@ async function loadData(force = false) {
     setConnection(true,incompleteNightlyData()||!payload?'Dữ liệu đối soát chưa đầy đủ':'Dữ liệu trực tiếp');
   } catch(error) {
     if(signal.aborted||requestId!==dataRequestId)return;
+    if(!schedule)setSchedule('public');
     showOperations(null);state.rangeUnavailable=true;renderFilteredView();
     setConnection(false,'Mất kết nối');
     $('filterStatus').textContent='Chưa tải được dữ liệu. Hãy bấm Làm mới; dữ liệu đang hiển thị có thể là bản tải trước.';
     $('filterStatus').dataset.error='true';
-  } finally {if(requestId===dataRequestId)state.loading=false;}
+  } finally {
+    if(schedule)await schedule;
+    if(requestId===dataRequestId)state.loading=false;
+  }
 }
 controls.filter(c=>!['dateFilter','dateToFilter'].includes(c.id)).forEach(control=>control.addEventListener('input',renderFilteredView));
 for(const id of ['dateFilter','dateToFilter'])$(id).addEventListener('change',()=>{state.version++;loadData(true);});
