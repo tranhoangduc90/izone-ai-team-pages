@@ -929,8 +929,10 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
       const summary=el('strong'),list=el('div'),grid=el('div'),source=el('textarea',undefined,{value:input.value,readOnly:true,rows:12});
       source.setAttribute('aria-label','Đề gốc');
       grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px';
-      source.style.cssText='width:100%;position:sticky;top:0;max-height:30vh';
+      source.style.cssText='width:100%;max-height:22vh';
       grid.append(source,list);
+      const toggle=button('Xem đề gốc',()=>{source.hidden=!source.hidden;toggle.textContent=source.hidden?'Xem đề gốc':'Ẩn đề gốc';});
+      toggle.hidden=window.innerWidth>=640;source.hidden=!toggle.hidden;
       const excluded=new Set(),apply=button('',()=>finish(true)),back=button('Quay lại đề',()=>finish(false));
       const ack=el('input',undefined,{type:'checkbox'}),label=el('label');
       label.append(ack,document.createTextNode(' Tôi đã kiểm tra phần chưa chuyển và chủ động bỏ qua phần không cần.'));
@@ -960,7 +962,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
         const card=el('fieldset'),keep=el('input',undefined,{type:'checkbox',checked:true}),legend=el('legend');
         keep.onchange=()=>{if(keep.checked)excluded.delete(id);else excluded.add(id);update();};
         legend.append(keep,button('Câu '+(e?.label||i+1)+' · '+q.maxScore+' điểm',()=>{
-          if(e){source.focus();source.setSelectionRange(e.start,e.end);}
+          if(e){source.hidden=false;toggle.textContent='Ẩn đề gốc';source.focus();source.setSelectionRange(e.start,e.end);}
         }));
         const prompt=el('textarea',undefined,{rows:2,value:q.prompt});
         prompt.setAttribute('aria-label','Nội dung câu '+(i+1));prompt.oninput=()=>{q.prompt=prompt.value;};
@@ -984,7 +986,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
         list.append(card);
       }
       input.hidden=true;status.textContent='Đối chiếu câu, đáp án và điểm trước khi thêm. Có thể sửa tiếp trong nháp.';
-      details.replaceChildren(summary,el('p',(preview.warnings||[]).join(' ')),label,apply,back,grid);
+      details.replaceChildren(summary,el('p',(preview.warnings||[]).join(' ')),label,apply,back,toggle,grid);
       if(remaining)details.append(el('h3','Phần cần đối chiếu'),el('pre',remaining));
       update();summary.scrollIntoView({block:'nearest'});
     });
@@ -1042,7 +1044,8 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
           }
           throw error;
         }
-      }).finally(()=>{running=false;input.disabled=false;create.disabled=applied;});
+      }).finally(()=>{running=false;input.disabled=false;create.disabled=applied;
+        if(!dialog.open&&!aiView&&scope===inputScope&&document.activeElement===document.body)editor.querySelector('[data-ai-target-block="'+importTargetBlockId+'"]')?.focus({preventScroll:true});});
     });
     create.classList.add('primary');input.addEventListener('input',()=>{aiText=input.value;});
     const part=draft.definition.blocks.find(b=>b.blockId===importTargetBlockId);
