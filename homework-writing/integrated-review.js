@@ -10,7 +10,7 @@ const sorted=value=>Array.isArray(value)?value.map(sorted):value&&typeof value==
   ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,sorted(value[key])])) : value;
 export const equalReview=(a,b)=>JSON.stringify(sorted(a))===JSON.stringify(sorted(b));
 
-export function mountIntegratedReview(root,{result,editable=false,storageKey,showStudentKeepBadge=false,guideStudent=false,practiceFeedback=false,revisionTarget,onDirty=()=>{}}){
+export function mountIntegratedReview(root,{result,taskOne=false,editable=false,storageKey,showStudentKeepBadge=false,guideStudent=false,practiceFeedback=false,revisionTarget,onDirty=()=>{}}){
   const overall=root?.querySelector('[data-feedback-panel="overall"]');
   const sentences=root?.querySelector('[data-feedback-panel="sentences"]');
   if(!overall||!sentences)return;
@@ -32,8 +32,9 @@ export function mountIntegratedReview(root,{result,editable=false,storageKey,sho
   let index=0;
   if(storageKey)try{index=Number(sessionStorage.getItem(storageKey))||0;}catch{}
   root.classList.add('integrated-review');
+  const headingText=taskOne?'Nhận xét TA và CC':'Nhận xét TR và CC';
   overall.innerHTML='<div class="integrated-editor-shell integrated-trcc">'+
-    (teacherActions?'<header class="integrated-action-row" data-review-action-row><h3>Nhận xét TR và CC</h3></header>':'<h3>Nhận xét TR và CC</h3>')+
+    (teacherActions?'<header class="integrated-action-row" data-review-action-row><h3>'+headingText+'</h3></header>':'<h3>'+headingText+'</h3>')+
     '<div data-rich-trcc></div></div>';
   function placeActions(){
     if(!teacherActions)return;
@@ -95,7 +96,7 @@ export function mountIntegratedReview(root,{result,editable=false,storageKey,sho
       sentences.innerHTML='<section class="integrated-editor-shell"><h3>Chúc mừng em!</h3>'+
         '<div class="ProseMirror clean-language-summary"><p><strong>Phần diễn đạt của em rất ổn. Em không cần sửa câu nào.</strong></p>'+
         '<p>Hãy xem nhận xét của GV về cách trả lời đề và mạch ý '+(practiceFeedback?'của toàn bài.':'trong phần mở bài.')+'</p></div></section>';
-      appendNextStep(sentences.querySelector('.clean-language-summary'),'Xem nhận xét TR/CC',()=>{
+      appendNextStep(sentences.querySelector('.clean-language-summary'),taskOne?'Xem nhận xét TA/CC':'Xem nhận xét TR/CC',()=>{
         root.querySelector('[data-feedback-tab="overall"]').click();
         const heading=overall.querySelector('h3');
         heading.tabIndex=-1;

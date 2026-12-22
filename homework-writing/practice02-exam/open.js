@@ -1,10 +1,10 @@
 // The iframe contains the same two writing panes and style sheets as Term Test 1 K67.
 // Homework keeps the credentials and only exposes operations for this particular attempt.
-export async function openExam({root,name,resume,active,request,finish}){
+export async function openExam({root,name,subject=false,resume,active,request,finish}){
   const frame=document.createElement('iframe');
-  frame.title='Writing thực chiến 02 · Lượt 1';
+  frame.title=subject?'Subject Choices · Lượt 1':'Writing thực chiến 02 · Lượt 1';
   frame.setAttribute('style','position:fixed;inset:0;z-index:1000;width:100%;height:100dvh;border:0;background:white');
-  frame.src=new URL('./index.html?v=20261214-1',import.meta.url);
+  frame.src=new URL('./index.html?v=subject-1',import.meta.url);
   const ready=new Promise((resolve,reject)=>{
     const timeout=setTimeout(()=>reject(Error('Màn thi tải lâu. Hãy thử mở lại.')),18000);
     frame.onload=()=>{clearTimeout(timeout);resolve(frame.contentWindow);};
@@ -15,7 +15,7 @@ export async function openExam({root,name,resume,active,request,finish}){
     const view=await ready;
     if(!active()||!frame.isConnected){frame.remove();return;}
     if(typeof view.openWritingTask!=='function')throw Error('Chưa tải đủ màn thi. Em thử lại.');
-    view.openWritingTask({name,resume,request,finish:async()=>{
+    view.openWritingTask({name,subject,resume,request,finish:async()=>{
       if(!active())return;
       try{await finish();}
       catch{

@@ -7,7 +7,8 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;
 const date = value => value ? new Date(Number(value)).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '—';
 const className = id => ({ 'c-01': 'DEMO 1', 'c-02': 'DEMO 2', 'c-03': 'DEMO 3' })[id] || id || 'Chưa rõ lớp';
 export const accountIdentity = person => person.role === 'student' ? `${person.classLabel||className(person.classId)} - ${person.label}` : person.role === 'teacher' ? 'GV. ' + person.label.replace(/^(?:GV\.?|Giảng viên)\s+/i, '') : person.label;
-const prompt = a => `<div class="question-text" lang="en">${esc(a.question)}</div>${a.image ? `<img class="task-image" src="${esc(a.image.startsWith('/assets/')?new URL('.'+a.image,import.meta.url).href:a.image)}" alt="Dữ liệu của đề bài Task 1">` : ''}`;
+import {subjectPromptHtml} from './handout-tables.js?subject=2';
+const prompt = a => `<div class="question-text" lang="en">${esc(a.question)}</div>${subjectPromptHtml(a)}${a.image ? `<img class="task-image" src="${esc(a.image.startsWith('/assets/')?new URL('.'+a.image,import.meta.url).href:a.image)}" alt="Dữ liệu của đề bài Task 1">` : ''}`;
 const meta = text => `<p class="context-line">${text}</p>`;
 
 export function loginViewHtml() {

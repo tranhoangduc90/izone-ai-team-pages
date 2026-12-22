@@ -17302,7 +17302,11 @@ function Mu({ exam: e, writingText: t, review: n, hideWordCount: r, band: i, ban
 								className: "whitespace-pre-line font-assessment text-[17px] leading-[1.6] text-muted-foreground",
 								children: e.instructionText
 							}),
-							e.questionType === "essay" && /* @__PURE__ */ (0, E.jsx)("div", {
+							e.subject && (0, E.jsx)("div", {
+                                style: {color:"#182638", minWidth:0},
+                                dangerouslySetInnerHTML:{__html:subjectTableMarkup({experience:"writing-practice-subject-choices"})}
+                            }),
+                            e.questionType === "essay" && /* @__PURE__ */ (0, E.jsx)("div", {
 								className: "mt-1 border-t border-border pt-4",
 								children: /* @__PURE__ */ (0, E.jsx)(ju, {
 									group: e,
@@ -17379,7 +17383,7 @@ function Fu({ grade: e, scopeAspectAnchors: t = !1, criteriaOnly: n = !1 }) {
 				children: [/* @__PURE__ */ (0, E.jsx)("h2", {
 					id: r,
 					className: "text-lg font-semibold",
-					children: "Task 2"
+					children: e.taskOne ? "Task 1" : "Task 2"
 				}), o]
 			}),
 			!n && /* @__PURE__ */ (0, E.jsxs)("div", {
@@ -17412,6 +17416,7 @@ function Fu({ grade: e, scopeAspectAnchors: t = !1, criteriaOnly: n = !1 }) {
 					n && o,
 					n && s,
 					Pu.map((t) => {
+                        if(e.taskOne && t.key==="taskResponse") t={...t,label:"Task Achievement"};
 						let r = e.criterionFeedback?.[t.key], o = r ? Tu(r.feedback, new Set(r.aspects.map((e) => e.aspect)), n) : void 0, s = /* @__PURE__ */ (0, E.jsxs)(E.Fragment, { children: [/* @__PURE__ */ (0, E.jsxs)("span", {
 							className: "flex min-w-0 items-center gap-2",
 							children: [r && /* @__PURE__ */ (0, E.jsx)(T, {
@@ -17500,9 +17505,10 @@ function Iu({ markdown: e, anchors: t, anchorPrefix: n }) {
 	})] });
 }
 // view.tsx
-function Lu({ roundOne: e, prompt: t, learner: n, nextHref: r, switchAccount: i, practiceLabel }) {
+import {subjectPromptHtml as subjectTableMarkup} from "../handout-tables.js?subject=2";
+function Lu({ subject=false, roundOne: e, prompt: t, learner: n, nextHref: r, switchAccount: i, practiceLabel }) {
 	let [a, o] = (0, v.useState)(!0), [s, c] = (0, v.useState)(!1), l = e.score?.writingGrade, u = e.status === "too_short" ? "<2.5" : e.band === 0 ? "0" : e.band?.toFixed(1), d = { sectionParts: [{ questionGroups: [{
-		questionGroupId: "q51-prompt",
+		questionGroupId: "q51-prompt", subject,
 		instructionText: t,
 		questionType: "essay",
 		parts: [{

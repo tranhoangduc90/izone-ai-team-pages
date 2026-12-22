@@ -1,4 +1,4 @@
-import {handoutTablesHtml} from './handout-tables.js?ideas=20261215-ideas';
+import {subjectSectionsHtml,handoutTablesHtml} from './handout-tables.js?subject=2&ideas=20261215-ideas';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -26,7 +26,7 @@ export function setupReadOnlyHandout(root,{assignmentId,submissionId,loadHandout
       root.querySelector('.handout-owner').textContent=[result.studentLabel,result.assignmentTitle].filter(Boolean).join(' · ');
       const snapshot=result.readMode==='snapshot';button.textContent=snapshot?'Xem lại bản đã lấy':'Tải lại handout';
       status.textContent=result.readAt?(snapshot?'Bản đọc K67 lúc ':'Đã đọc lúc ')+new Date(result.readAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
-      content.innerHTML=`<p class="section-note">${esc(result.message||'')}</p>`+(result.tables.length?`<div class="handout-summary-title"><h3>Bảng tổng hợp trên lớp</h3><span class="badge neutral">${result.tables.length} bảng</span></div>${handoutTablesHtml(result.tables,esc)}`:'<p class="empty-inline">Chưa có bảng tổng hợp để xem. Có thể thử lại sau.</p>');
+      content.innerHTML=`<p class="section-note">${esc(result.message||'')}</p>`+(result.sections?.length?subjectSectionsHtml(result.sections,esc):result.tables.length?`<div class="handout-summary-title"><h3>Bảng tổng hợp trên lớp</h3><span class="badge neutral">${result.tables.length} bảng</span></div>${handoutTablesHtml(result.tables,esc)}`:'<p class="empty-inline">Chưa có bảng tổng hợp để xem. Có thể thử lại sau.</p>');
     }catch(e){if(current(id)){status.textContent='Chưa tải được handout';content.innerHTML=`<p class="error-panel" role="alert">${esc(e.message)}</p><p class="section-note">Bấm Tải lại handout để thử lại. Nội dung bài và nhận xét vẫn được giữ.</p>`;button.textContent='Tải lại handout';}}
     finally{if(current(id))root.removeAttribute('aria-busy');}
   }

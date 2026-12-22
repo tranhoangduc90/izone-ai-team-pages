@@ -45,6 +45,19 @@ function fullTableHtml(table,index,lesson5,esc) {
     ${lesson5&&rows.length?`<a class="handout-outline-end" href="#essay" data-handout-go-to-essay>Đến ô viết ↓</a>`:''}</section>`;
 }
 
+export function subjectSectionsHtml(parts,esc){
+ return parts.map(item=>`<section class="handout-body"><h3>${esc(item.title)}</h3>
+ <p style="white-space:pre-line;overflow-wrap:anywhere">${esc(item.content)}</p>
+ <ul>${item.vocabulary.map(w=>`<li><strong lang="en">${esc(w.en)}</strong> · ${esc(w.vi)}<br><small>${esc(w.note)}</small></li>`).join('')}</ul></section>`).join('');
+}
+export function subjectPromptHtml(a){
+ if(a.experience!=='writing-practice-subject-choices'&&!/^hw-classroom-writing-subject-choices-/.test(a.id||''))return '';
+ const rows=[['Subjects','2005','2010','2015','% Change 2005–2015'],['Information Technology (IT)',410,550,620,'+51%'],['Spanish',210,200,220,'+5%'],['History',90,70,70,'−22%'],['Fashion studies',90,100,120,'+33%'],['Business studies',110,210,225,'+105%']];
+ return `<div lang="en" style="overflow:auto;margin-block:12px"><table style="width:100%;border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums">${rows.map((r,i)=>'<tr>'+r.map((v,j)=>{
+  const tag=i&&j?'td':'th';
+  return '<'+tag+(tag==='td'?'':' scope="'+(i?'row':'col')+'"')+' style="border:1px solid #bdc9d7;padding:.4rem .2rem;text-align:'+(j?'center':'left')+';background:'+(tag==='td'?'white':'#edf4fa')+'">'+v+'</'+tag+'>';
+ }).join('')+'</tr>').join('')}</table><p>Summarise the information by selecting and reporting the main features, and make comparisons where relevant.</p><p>Write at least 150 words.</p></div>`;
+}
 export function handoutTablesHtml(tables,esc,{lesson5=false}={}) {
   if(!tables.length)return '<p class="empty-inline">Chưa có bảng tổng hợp để xem.</p>';
   const position=!lesson5&&tables[0].outlinePosition;

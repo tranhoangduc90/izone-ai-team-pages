@@ -29,3 +29,16 @@
  #app .writing-editor-meta{flex-wrap:wrap}
  #app .writing-task-footer{flex-wrap:wrap}
 }
+
+.subject-table{width:100%;border-collapse:collapse;font-size:clamp(.79rem,1.1vw,1rem);line-height:1.3;margin:1rem 0;font-variant-numeric:tabular-nums}
+.subject-table :is(th,td){border:1px solid #afbccb;text-align:center;padding:.45rem .22rem}
+.subject-table th{background:#eef4f9;color:#163451}
+.subject-table th:first-child{text-align:left;width:34%;overflow-wrap:anywhere}
+.subject-table th:last-child{width:20%}
+.subject-choices .writing-prompt-body{overflow:auto}
+@media(min-width:900px){
+ .subject-choices #app .writing-prompt-body{line-height:1.45;padding-block:12px}
+ .subject-choices #app .writing-prompt-body p{line-height:1.45;margin:0 0 .6rem}
+ .subject-choices .subject-table{margin:.5rem 0;font-size:.93rem}
+ .subject-choices .subject-table :is(th,td){padding:.32rem .2rem}
+}
