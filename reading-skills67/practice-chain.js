@@ -164,7 +164,7 @@
   copy.onclick=async()=>{
    const n=epoch;
    try{await navigator.clipboard.writeText(text.value);if(alive()&&n===epoch){steps?.copied();window.open(manual.href,'_blank','noopener,noreferrer');}}
-   catch{if(steps)manual.hidden=false;details.open=true;text.focus();text.select();message('Sao chép phần đã chọn rồi bấm Mở chat trống.');}
+   catch{if(steps?.selectMessage)steps.selectMessage();else{manual.hidden=false;details.open=true;text.focus();text.select();}message('Sao chép phần đã chọn rồi bấm Mở chat trống.');}
   };
   open.addEventListener('click',()=>{opening=true;},opts);
   const back=()=>{if(!alive()){ctl.abort();return;}if(opening&&!mode&&!document.hidden)show('back');opening=false;};

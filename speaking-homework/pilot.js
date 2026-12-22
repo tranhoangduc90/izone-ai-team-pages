@@ -35,6 +35,24 @@ export function pilot(input,session){
  const pictures=document.createElement('button');
  pictures.type='button';pictures.className='share-help-button';pictures.textContent='Xem cách dán tin nối';
  guide.remove();ready.append(details);copy.after(pictures);
+
+ const fallback=document.createElement('button');
+ fallback.type='button';fallback.className='share-help-button copy-help';
+ fallback.textContent='Không dán được? Mở tin để tự sao chép';
+ const hint=document.createElement('p');
+ hint.className='copy-instructions';
+ hint.textContent='Tin đã được chọn toàn bộ. Chọn Sao chép (Ctrl+C hoặc ⌘C), rồi dán vào chat mới và gửi.';
+ hint.hidden=true;
+ details.querySelector('textarea').before(hint);
+ copy.after(fallback);
+ function selectMessage(){
+  const field=details.querySelector('textarea');
+  details.open=true;hint.hidden=false;manual.hidden=false;
+  field.focus({preventScroll:true});field.select();field.setSelectionRange(0,field.value.length);
+  field.scrollTop=0;field.scrollIntoView({block:'center'});
+ }
+ fallback.onclick=selectMessage;
+ details.addEventListener('toggle',()=>{if(!details.open)hint.hidden=true;});
  pictures.onclick=()=>photoGuide(true);
  const shareHelp=heading.querySelector('button');
  shareHelp.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();photoGuide(false);},true);
@@ -77,7 +95,7 @@ export function pilot(input,session){
   confirmBtn.setAttribute('aria-disabled',String(bad||links.length===saved));
   make.setAttribute('aria-disabled',String(bad));
  }
- function message(s){status.textContent=s;syncButtons();}
+ function message(s){status.textContent=card.classList.contains('part-accepted')&&s.startsWith('Đã lưu nháp')?'':s;syncButtons();}
  function show(m,focus=false){
   undo.hidden=m!=='submit'||!saved||saved!==links.length;mode=m;actions.hidden=!!select&&!select.value;
   const start=!m||m==='back',cont=m==='resume';
@@ -95,7 +113,7 @@ export function pilot(input,session){
   list.hidden=cont&&(!ready.hidden||reuse);
   tip.hidden=!reuse||!ready.hidden;
   tip.textContent='Sau đó, chọn “Sao chép và mở ChatGPT”, dán tin vào chat mới rồi gửi.';
-  if(ready.hidden)tip.after(pictures);else copy.after(pictures);
+  if(ready.hidden)tip.after(pictures);else fallback.after(pictures);
   pictures.hidden=!reuse&&ready.hidden;
   make.textContent=reuse?'Lấy lại tin nối để luyện tiếp':'Tạo tin để luyện tiếp';
   wrap.hidden=start;area.hidden=!cont;confirmBtn.hidden=m!=='submit';
@@ -196,6 +214,35 @@ export function pilot(input,session){
    if(input.disabled)message('');else if(links.length>saved)message(version?'Đã lưu nháp · Chưa nộp bài':'');
   }catch{if(mine!==gen)return;show(mode||'submit');message('Chưa tải được nháp. Thử lại để tránh ghi đè.');retry.hidden=false;}
  }
+ // The server result remains the source of truth. Collapse only confirmed, unchanged parts.
+ const result=document.getElementById(base+'-result');
+ if(result && !card.matches('.extra-fields')){
+  const review=document.createElement('button');
+  review.type='button';review.className='share-help-button review-accepted';
+  review.hidden=true;result.after(review);
+  const refreshReview=()=>{
+   const accepted=!result.hidden&&result.classList.contains('is-pass');
+   if(!accepted)card.classList.remove('reviewing-link');
+   card.classList.toggle('part-accepted',accepted);
+   review.hidden=!accepted;
+   review.setAttribute('aria-expanded',String(card.classList.contains('reviewing-link')));
+   const label=card.classList.contains('reviewing-link')?'Thu gọn':input.disabled?'Xem lại link':'Xem lại hoặc thay đổi link';
+   if(review.textContent!==label)review.textContent=label;
+   if(accepted&&status.textContent.startsWith('Đã lưu nháp'))message('');
+  };
+  review.onclick=()=>{
+   card.classList.toggle('reviewing-link');refreshReview();
+   if(card.classList.contains('reviewing-link')){
+    show('submit');
+    wrap.scrollIntoView({block:'nearest'});
+   }
+  };
+  new MutationObserver(refreshReview).observe(result,{attributes:true,attributeFilter:['class','hidden']});
+  new MutationObserver(refreshReview).observe(input,{attributes:true,attributeFilter:['disabled']});
+  input.addEventListener('input',()=>{if(card.classList.contains('part-accepted'))card.classList.add('reviewing-link');});
+  window.addEventListener('speaking-session-change',()=>card.classList.remove('reviewing-link','part-accepted'));
+  refreshReview();
+ }
  const undo=document.createElement('button');
  undo.type='button';undo.className='share-help-button';undo.textContent='Tôi vẫn dùng chat cũ';
  wrap.append(undo);
@@ -235,7 +282,7 @@ export function pilot(input,session){
   try{await navigator.clipboard.writeText(text.value);if(t!==seq)return;
    manual.hidden=false;message('Đã sao chép. Dán tin vào ChatGPT rồi gửi. Nếu tab chưa mở, chọn “Mở ChatGPT”.');
    window.open(manual.href,'_blank','noopener,noreferrer');
-  }catch{if(t!==seq)return;manual.hidden=false;details.open=true;text.focus();text.select();message('Sao chép phần đã chọn rồi bấm Mở ChatGPT.');}
+  }catch{if(t!==seq)return;selectMessage();message('Chưa sao chép tự động. Hãy sao chép phần đã chọn.');}
  };
  new MutationObserver(()=>{if(select&&!select.value)return;if(input.disabled&&loaded){links=values();message('');draw();show('submit');}else if(loaded&&!list.querySelector('input')&&ready.hidden){draw();show(mode);}}).observe(input,{attributeFilter:['disabled']});
  show('');
