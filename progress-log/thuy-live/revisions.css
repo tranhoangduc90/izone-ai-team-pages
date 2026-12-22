@@ -154,3 +154,9 @@
   color: var(--navy);
 }
 .thuy-management-dialog .thuy-management-body > form > .button + .button { margin-left: 8px; }
+
+/* Keep import confirmation visible with the full teacher shell. */
+.thuy-teacher .thuy-assignment-summary .notice{position:static;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal}
+.thuy-assignment-summary input[type=checkbox]{width:auto;min-width:0}
+.thuy-assignment-summary label:has(input[type=checkbox]){display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+@media(max-width:1100px){.thuy-teacher .thuy-editor-titlebar>.editor-actions{min-width:0;flex-wrap:wrap}}

@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Hành trình học tập cá nhân của học viên IZONE">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ducizone.ddns.net; img-src 'self' data:; style-src 'self'; script-src 'self' 'sha256-Hb+SqUNhydtv4vTlsx0EBkXbedjOiPC1WdvU5+IWQ28='; base-uri 'none'; form-action 'none'">
+    <title>Hành trình học tập</title><script data-release-source="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/release-runtime.js">// Local preview and GitHub Pages intentionally use the same backend.
+// The browser never connects to PostgreSQL directly; the VPS API owns that connection.
+const productionApi = 'https://ducizone.ddns.net/mapping-api';
+
+window.PROGRESS_LOG_CONFIG = Object.freeze({
+  API_BASE_URL: productionApi,
+  THUY_PILOT_CLASS_IDS: Object.freeze(['1294']),
+  DEMO_API_BASE_URL: 'https://ducizone.ddns.net/mapping-api-progress-log-demo',
+  STUDENT_MEMORY: Object.freeze({ enabled: true, allClasses: true }),
+  GOOGLE_CLIENT_ID: '235597750133-urmb86ktf5recnvvtbghf13bktfv5rkj.apps.googleusercontent.com'
+});
+
+// Runs before application scripts in immutable release pages.
+const script=document.currentScript;
+const match=new URL(script.src||script.dataset.releaseSource,location.origin).pathname.match(/^(.*\/progress-log)\/releases\/([a-f0-9]{16})\/progress-log\//);
+if(match){
+ const canonical=match[1]+'/'+location.pathname.split('/').at(-1);
+ window.PROGRESS_LOG_RELEASE={version:match[2],root:match[1]+'/',entry:location.pathname.split('/').at(-1)};
+ const worksheet=['index.html','thuy.html'].includes(window.PROGRESS_LOG_RELEASE.entry);
+ if(worksheet){
+  const appPath=new URL('./app.js',new URL(script.src||script.dataset.releaseSource,location.origin)).pathname;
+  function reportStartupFailure(event){
+   const target=event.target;
+   if(target?.tagName!=='SCRIPT'||target.type!=='module'||new URL(target.src).pathname!==appPath)return;
+   window.removeEventListener('error',reportStartupFailure,true);
+   const showRetry=()=>{
+    const notice=document.getElementById('notice');
+    if(!notice||!document.body.classList.contains('progress-starting'))return;
+    const retry=document.createElement('a');
+    retry.textContent='Tải lại Phiếu';
+    retry.href=canonical+location.search+location.hash;
+    retry.addEventListener('click',event=>{
+     if(retry.href!==location.href)return;
+     event.preventDefault();
+     location.reload();
+    });
+    notice.textContent='Chưa tải được giao diện Phiếu. Kiểm tra kết nối rồi thử lại.';
+    notice.after(retry);
+   };
+   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',showRetry,{once:true});
+   else showRetry();
+  }
+  window.addEventListener('error',reportStartupFailure,true);
+ }
+ const params=new URLSearchParams(location.hash.slice(1));
+ const publicToken=params.get('assignment');
+ const api=window.PROGRESS_LOG_CONFIG?.API_BASE_URL;
+ if(location.origin==='https://tranhoangduc90.github.io'&&!window.PROGRESS_LOG_CONFIG?.DEMO_MODE&&
+    api==='https://ducizone.ddns.net/mapping-api')window.PROGRESS_LOG_RELEASE.measure=createProgressMeasurement;
+ function beginOpening(screen){
+  const meter=window.PROGRESS_LOG_RELEASE.measure?.(0);
+  if(!meter)return null;
+  window.PROGRESS_LOG_RELEASE.opening={meter,screen};
+  return meter.begin();
+ }
+ // POST responses carry Cache-Control: no-store. Default fetch mode reuses the browser preflight only.
+ if(api&&window.PROGRESS_LOG_RELEASE.entry==='journey.html'){
+  const accessToken=params.get('access');
+  if(/^[A-Za-z0-9_-]{32,200}$/.test(accessToken||'')){
+   const call=beginOpening('journey');
+   const request=(call?.send??fetch)(api+'/api/learning/student/course-journey',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({accessToken,includeSkills:true}),
+    cache:'default',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)
+   }).then(async response=>({ok:response.ok,status:response.status,headers:response.headers,payload:await (call?call.json(response):response.json())}))
+    .catch(()=>null);
+   window.progressLogJourneyRead=token=>token===accessToken?request:null;
+  }
+ }
+ if(api&&worksheet&&
+    /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(publicToken||'')){
+  const call=beginOpening('picker');
+  const request=(call?.send??fetch)(api+'/api/learning/assignments/open',{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({publicToken}),cache:'default',referrerPolicy:'no-referrer',
+   signal:AbortSignal.timeout(5000)
+  }).then(async response=>({status:response.status,ok:response.ok,headers:response.headers,payload:await (call?call.json(response):response.json())})).catch(()=>null);
+  window.progressLogOpeningRead={publicToken,request};
+ }
+ try{history.replaceState(history.state,'',canonical+location.search+location.hash);}catch{/* History failure must not stop the lesson. */}
+}
+
+// Start before the first speculative POST. Only random, per-action keys leave this page.
+// A timing read never replays an application request, even on an older browser.
+function createProgressMeasurement(started) {
+ const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');
+ let action;
+ try{action=token();}catch{return null;}
+ const clamp=ms=>Math.max(0,Math.min(86400000,Math.round(ms)));
+ const at=()=>clamp(performance.now()-started);
+ const steps=[];
+ function begin(){
+  let key;
+  try{key=token();}catch{return null;}
+  const sequence=steps.length+1;
+  if(sequence>999)return null;
+  const step={kind:'request',action,sequence,key,waitMs:at(),stage:'start',network:'unavailable',hidden:!!document.hidden};
+  steps.push(step);
+  let sent,headers,signal;
+  function failure(error){
+   step.problem=signal?.reason?.name==='TimeoutError'||error?.name==='TimeoutError'?'timeout':
+     signal?.aborted||error?.name==='AbortError'?'abort':globalThis.navigator?.onLine===false?'offline':
+     error?.name==='SyntaxError'?'invalid':'failed';
+   step.endMs=at();
+  }
+  async function send(input,options){
+   let init=options;
+   try{
+    signal=options?.signal;
+    const headers=new Headers(options?.headers);
+    // Safelisted media range, under 128 bytes. No extra header or URL parameter.
+    headers.set('Accept','application/json,application/x-pl-'+action+'.'+sequence+'.'+key);
+    init={...options,headers};
+   }catch{/* Keep the unmodified transport if header creation is unavailable. */}
+   sent=performance.now();
+   try{
+    const response=await fetch(input,init);
+    headers=performance.now();
+    step.status=response.status;
+    step.headerMs=clamp(headers-sent);
+    step.stage='headers';
+    try{
+     const value=response.headers?.get('server-timing')||'';
+     const id=/progress_request;desc="([a-f0-9-]{36})"/iu.exec(value)?.[1];
+     if(id){
+      step.correlation=id;
+      window.PROGRESS_LOG_RELEASE.metricsVersion=value.includes('progress_metrics_v2')?2:1;
+     }
+     const duration=/progress_log;dur=(\d+)/u.exec(value)?.[1];
+     if(duration)step.apiMs=clamp(Number(duration));
+    }catch{/* Opaque responses have no visible timing. */}
+    return response;
+   }catch(error){failure(error);throw error;}
+  }
+  async function json(response){
+   try{
+    const text=await response.text();
+    const received=performance.now();
+    step.bodyMs=clamp(received-headers);
+    step.stage='body';
+    const data=JSON.parse(text);
+    step.parseMs=clamp(performance.now()-received);
+    step.stage='parsed';
+    step.endMs=at();
+    return data;
+   }catch(error){failure(error);throw error;}
+   finally{
+    // Match by the opaque server identifier, never by pathname or another tab's wall time.
+    if(step.correlation)try{
+     const resource=performance.getEntriesByType('resource').find(item=>
+      item.serverTiming?.some(t=>t.name==='progress_request'&&t.description===step.correlation));
+     if(resource?.requestStart>0&&resource.responseStart>0){
+      step.network='observed';
+      step.preRequestMs=clamp(resource.requestStart-resource.startTime);
+      step.dnsMs=clamp(resource.domainLookupEnd-resource.domainLookupStart);
+      step.connectMs=clamp(resource.connectEnd-resource.connectStart);
+      step.ttfbMs=clamp(resource.responseStart-resource.requestStart);
+      step.downloadMs=clamp(resource.responseEnd-resource.responseStart);
+     }
+    }catch{/* A zero duration must not stand for missing cross-origin timing. */}
+   }
+  }
+  return {send,json};
+ }
+ return {action,steps,begin,at};
+}
+</script>
+    <link rel="icon" type="image/svg+xml" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/shared/izone-favicon.svg">
+    <link rel="stylesheet" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/entry-ae47455a1a73c4bf.css">
+    <link rel="stylesheet" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/journey.css">
+    <link rel="stylesheet" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/reference-components.css">
+      <link rel="stylesheet" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/entry-b0d533e287cef3d2.css">
+<script  defer src="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/shared/red-focus-glow.js"></script>
+
+<link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/journey.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/session-history.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/screen-timings.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/read-coordinator.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/session-presentation.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/portal-calendar.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/session-comments.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/shared/course-student-identity.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/shared/student-identity.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/shared/student-identity-client.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/shared/student-identity-migration.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/student-session-memory.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/student-session-dashboard.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/submission-window.js"><script type="module" src="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/release-updater.js"></script></head>
+  <body class="progress-starting">
+    <main class="shell journey-shell">
+      <header class="brand">
+        <span class="brand-mark" aria-hidden="true">I</span>
+        <div><b>IZONE</b><small>Hành trình học tập</small></div>
+        <div class="student-account"><span id="journeyAccountName"></span><button id="journeyLogout" class="button" type="button">Đăng xuất</button></div>
+      </header>
+
+      <p class="notice" id="journeyNotice" role="status">Đang mở hành trình của bạn…</p>
+
+      <section class="card journey-content referenceRegion" id="journeyView" hidden>
+        <p class="eyebrow">TÌNH HÌNH CỦA BẠN</p>
+        <h1>Progress log</h1><p id="journeyStudentName">—</p>
+        <p class="muted journey-class" id="journeyClassName">—</p>
+
+        <div class="journey-summary" aria-label="Tóm tắt hành trình">
+          <div><b id="attendedCount">0</b><span>buổi có mặt</span></div>
+          <div><b id="submittedCount">0</b><span>phiếu hoàn tất</span></div>
+          <div><b id="reportCount">0</b><span>lần tổng kết</span></div>
+        </div>
+
+        <section class="teacher-session-feedback" id="latestSpeakingFeedback" hidden>
+          <p class="eyebrow">NHẬN XÉT SPEAKING TỪ GIẢNG VIÊN</p>
+          <b id="latestSpeakingFeedbackScope"></b>
+          <p id="latestSpeakingFeedbackText"></p>
+        </section>
+
+        <section class="latest-report" id="latestReport">
+          <p class="eyebrow">TỔNG KẾT GẦN NHẤT</p>
+          <p class="muted" id="latestReportScope"></p>
+          <div class="report-block">
+            <h2>Điều đã tiến bộ</h2>
+            <div id="progressPoints"></div>
+          </div>
+          <div class="report-block">
+            <h2>Điều cần chú ý</h2>
+            <div id="recurringPoints"></div>
+          </div>
+          <div class="next-action journey-next-action">
+            <small>VIỆC TIẾP THEO</small>
+            <p id="journeyNextAction">—</p>
+          </div>
+          <div class="teacher-message" id="teacherMessage" hidden>
+            <small>LỜI NHẮN TỪ GIẢNG VIÊN</small>
+            <p id="teacherMessageText"></p>
+          </div>
+        </section>
+
+        <p class="empty-report" id="emptyReport" hidden>Chưa có bản tổng kết nào được công bố.</p>
+        <button class="button primary" id="timelineToggle" type="button" aria-expanded="false">Xem tình hình từng buổi</button>
+
+        <section class="timeline" id="timeline" hidden>
+          <div class="timeline-heading">
+            <p class="eyebrow">TỪNG BUỔI HỌC</p>
+            <span id="timelineCount"></span>
+          </div>
+          <div class="studentSessionGrid" id="sessionList"></div>
+          <section class="report-history" id="reportHistory" hidden>
+            <h2>Các lần tổng kết</h2>
+            <div id="reportList"></div>
+          </section>
+        </section>
+      </section>
+
+      <section class="card error-card" id="journeyError" hidden>
+        <p class="eyebrow">CHƯA MỞ ĐƯỢC HÀNH TRÌNH</p>
+        <h1>Hãy xin lại link từ giảng viên</h1>
+        <p class="muted" id="journeyErrorMessage"></p>
+      </section>
+    </main>
+
+    <script type="module" src="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/journey.js"></script>
+  <template id="worksheetResources"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/app.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/score-draft.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/draft-recovery.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/pilot-entry.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/dropdown-option-label.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/thuy-live/feedback-policy.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/student-test-results.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/shared/progress-log-test-slugs.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/student-instructions.js"><link rel="modulepreload" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/shared/student-memory.js"><link rel="preload" as="style" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/shared/teacher-entry.css"><link rel="preload" as="style" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/entry-ae47455a1a73c4bf.css"><link rel="preload" as="style" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/reference-components.css"><link rel="preload" as="style" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/thuy-live/styles.css"><link rel="preload" as="style" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/student-session-dashboard.css"><link rel="preload" as="style" href="/izone-ai-team-pages/progress-log/releases/e2b065f61673e4c3/progress-log/entry-b0d533e287cef3d2.css"></template></body>
+</html>

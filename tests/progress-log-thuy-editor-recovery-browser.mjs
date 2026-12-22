@@ -21,13 +21,17 @@ test('Thủy editor: nháp cá nhân chưa gắn lớp, tự lưu, mất phản 
    const {createFormDraftEditor}=await import('/progress-log/teacher-form-editor.js');window.savedDraft=null;window.lost=true;window.calls=[];
    const request=async(path,options={})=>{
     const body=structuredClone(options.body);window.calls.push({path,...options,body});
+    if(path==='/teacher/form-library')return {entry:{sourceDraftId:body.draftId,sourceRevision:body.expectedRevision,contentHash:body.expectedHash}};
+    if(path.startsWith('/teacher/form-ai-review?'))return {required:true,hash:window.savedDraft.contentHash,positions:[2]};
+    if(path==='/teacher/form-exchange')return {item:{id:body.id}};
+    if(path.startsWith('/teacher/assignment-sessions?'))return {sessions:[],scheduleStatus:'empty'};
     if(path.startsWith('/teacher/form-library?'))return {entries:[]};
     if(path==='/teacher/form-publications')return {publications:[]};
     if(path==='/teacher/form-drafts/draft-a/edit')return {draft:structuredClone(window.savedDraft)};
     if(path.startsWith('/teacher/form-drafts/review-queue'))return {drafts:[]};
     if(path.startsWith('/teacher/form-drafts?'))return {drafts:window.savedDraft?[{id:window.savedDraft.id,title:window.savedDraft.definition.title,sessionNumber:window.savedDraft.sessionNumber,revision:window.savedDraft.revision,status:window.savedDraft.status}]:[]};
     if(path==='/teacher/form-drafts'&&options.method==='POST'){
-     window.savedDraft??={...body,classId:null,sessionNumber:null,id:'draft-a',revision:1,status:'draft'};
+     window.savedDraft??={...body,classId:null,sessionNumber:null,id:'draft-a',contentHash:'a'.repeat(64),revision:1,status:'draft'};
      if(window.lost){window.lost=false;throw Error('Mất phản hồi sau khi máy chủ đã lưu');}return {draft:structuredClone(window.savedDraft)};
     }
     if(path==='/teacher/form-drafts/draft-a/ai-import-preview'){
@@ -75,15 +79,28 @@ test('Thủy editor: nháp cá nhân chưa gắn lớp, tự lưu, mất phản 
   await page.waitForFunction(()=>window.savedDraft.definition.blocks[0].items[0].prompt==='Tiếp tục gõ trong khi phản hồi cũ chưa tới');
   assert.equal(await page.getByLabel('Nội dung câu hỏi',{exact:true}).inputValue(),'Tiếp tục gõ trong khi phản hồi cũ chưa tới');
   assert.equal(await page.evaluate(()=>window.readingNode===document.querySelector('textarea[aria-label="Nội dung câu hỏi"]')),true);
-  await page.getByRole('button',{name:'Tạo bài tập bằng AI',exact:true}).click();
+  for(const name of ['Lưu nháp','Lưu vào Kho cá nhân','Giao bài','Đề xuất vào Kho chung'])assert.ok(await page.getByRole('button',{name,exact:true}).first().isVisible(),name);
+  await page.getByRole('button',{name:'Nhập đề có sẵn bằng AI',exact:true}).click();
   await page.getByRole('dialog').getByLabel('Nội dung câu hỏi có sẵn',{exact:true}).fill('Nội dung nguồn giữ khi đóng AI');
   await page.getByRole('button',{name:'Đóng AI',exact:true}).click();
-  await page.getByRole('button',{name:'Tạo bài tập bằng AI',exact:true}).click();
+  await page.getByRole('button',{name:'Nhập đề có sẵn bằng AI',exact:true}).click();
   assert.equal(await page.getByRole('dialog').getByLabel('Nội dung câu hỏi có sẵn',{exact:true}).inputValue(),'Nội dung nguồn giữ khi đóng AI');
-  await page.getByRole('dialog').getByRole('button',{name:'Tạo bài',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Nhập đề',exact:true}).click();
   await page.getByRole('status').filter({hasText:'Đã thêm và lưu 1 câu trong phiếu.'}).waitFor();
   assert.equal(await page.getByRole('dialog').count(),0);
   const final=await page.evaluate(()=>window.savedDraft);assert.equal(final.definition.blocks.length,1);assert.equal(final.definition.blocks[0].items.length,2);assert.equal(final.definition.blocks[0].items[1].prompt,'Câu AI có sẵn từ nguồn');
+  await page.getByLabel('Trình độ',{exact:true}).selectOption('56');
+  await page.getByRole('button',{name:'Lưu vào Kho cá nhân',exact:true}).click();
+  await page.getByText(/Đã lưu vào Kho cá nhân · bản/).first().waitFor();
+  assert.equal(await page.evaluate(()=>window.calls.some(c=>c.path.endsWith('/approve'))),false);
+  await page.getByRole('button',{name:'Đề xuất vào Kho chung',exact:true}).click();
+  await page.getByRole('button',{name:'Gửi đề xuất',exact:true}).click();
+  await page.getByText(/Đã gửi đề xuất/).waitFor();
+  await page.getByRole('dialog').getByRole('button',{name:'Đóng'}).click();
+  await page.getByRole('button',{name:'Giao bài',exact:true}).first().click();
+  const ack=page.getByRole('checkbox',{name:/Tôi đã kiểm tra/});
+  await ack.waitFor();assert.equal(await ack.isChecked(),false);
+  await ack.check();
   assert.deepEqual(errors,[]);
  }finally{await browser.close();await new Promise(done=>server.close(done));}
 });
