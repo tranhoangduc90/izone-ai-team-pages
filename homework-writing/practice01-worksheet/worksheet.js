@@ -297,7 +297,7 @@ function ideasPage() {
     (seed.stance==='positive'?'Tích cực':'Tiêu cực')+'</p>'+[1,2].map(n=>'<h3>'+livingTitle(n)+'</h3><p>'+escape(seed[bodyPath(n,'topicSentence')])+
     '</p><ol>'+[1,2].filter(i=>seed[bodyPath(n,'idea'+i)]?.trim()).map(i=>'<li>'+escape(seed[bodyPath(n,'idea'+i)])+'</li>').join('')+'</ol>').join('')+
     action('Dùng nội dung phiếu mới','apply-sheet')+'</details></section>':'';
-  shell('Chốt ý hai thân bài','Writing Homework',question+share+preview+(guided()?noteOnLanguage:'')+stance+bodies+'<div id="q51-progress">'+remaining(session)+'</div>'+comparison);
+  shell('Chốt ý hai thân bài','Writing Homework',question+'<details class="card"><summary>Đã xác nhận phần luyện · Xem hoặc đổi link</summary>'+share+'</details>'+preview+(guided()?noteOnLanguage:'')+stance+bodies+'<div id="q51-progress">'+remaining(session)+'</div>'+comparison);
 }
 
 function vocabulary(body, session) {

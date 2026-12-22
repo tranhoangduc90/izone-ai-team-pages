@@ -1,10 +1,10 @@
 /* The worksheet stays mounted, with its original server gate and input state. */
-body[data-activity=lesson4] .share-practice.l4-flow{
+body :is(.share-practice,.stage-note).l4-flow{
  max-width:740px;margin:18px auto 28px;display:flex;flex-direction:column;
  padding:clamp(16px,3vw,30px);gap:12px;color:#152b4e;line-height:1.5;
  width:calc(100% - 28px);box-sizing:border-box;overflow-wrap:anywhere
 }
-.l4-flow [hidden],.l4-flow>details,.l4-flow[data-step]:not([data-step=start])>div:first-child,
+.l4-flow [hidden],.share-practice.l4-flow>details,.l4-flow[data-step]:not([data-step=start])>div:first-child,
 .l4-flow[data-step=start] .headings-kicker~h2+p,.l4-flow .rows>button[hidden],
 .l4-flow.l4-complete:not(.l4-expanded)>:not(#practice-status,.l4-link,.go-to-task),
 .l4-flow+.reading-practice-gate[data-locked=true] .reading-practice-overlay{display:none!important}
@@ -76,3 +76,9 @@ body[data-activity=lesson4] .l4-flow #practice-check{width:100%}
  .l4-flow .rows .l4-saved a,.l4-flow .rows .l4-saved button{margin:0;font-size:15px}
  .l4-flow .rows .l4-saved label{flex-basis:100%}
 }
+
+.stage-note.l4-flow>p:has(.practice-open){display:contents}
+.stage-note.l4-flow:not([data-step=start])>p:not(:has(.practice-open),#share-status,.l4-foot),
+.stage-note.l4-flow:not([data-step=start])>details,.stage-note.l4-flow:not([data-step=start])>h2{display:none}
+.stage-note.l4-flow .practice-open:not(.primary){background:none;color:#164888;text-decoration:underline}
+.stage-note.l4-flow .chain-host>button{width:100%}

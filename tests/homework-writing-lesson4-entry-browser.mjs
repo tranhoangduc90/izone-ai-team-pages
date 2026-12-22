@@ -209,7 +209,7 @@ async function exercise(t, options, verify) {
         options.received.push(data);
         practice={status:'accepted',url:data.url||data.links.join(' '),message:'Đã xác nhận bài luyện.'};
       }
-      if(options.lesson6&&request.method()==='POST')practice={status:'accepted',url:request.postDataJSON().url};
+      if(options.lesson6&&!options.chain&&request.method()==='POST')practice={status:'accepted',url:request.postDataJSON().url};
       return send({ok:true,practice:options.transfer?{status:'accepted'}:practice});
     }
     if(options.lesson6&&path===editorPath+'/sessions/fixture-session/responses'){
@@ -588,5 +588,32 @@ for(const width of [390,1870])test('Lesson 4 guides one step at a time and resol
   assert.equal(await page.locator('.reading-practice-content').evaluate(x=>x.inert),false);
   await shot('accepted');
   assert.deepEqual(errors,[]);
+ });
+});
+
+for(const mobile of [true,false])test('Lesson 6 prioritises resume before the second URL on '+(mobile?'mobile':'desktop'),async t=>{
+ const received=[];
+ await exercise(t,{lesson6:true,mobile,chain:true,received},async({page})=>{
+  const button=name=>page.getByRole('button',{name});
+  const url=n=>'https://chatgpt.com/share/00000000-0000-4000-8000-00000000000'+n;
+  await button('Xác nhận và vào bài').click();
+  await button(/Chat bị đầy/).click();
+  await page.locator('#practice-share-part-0').fill(url(1));
+  await page.getByText(/Đã lưu nháp/).waitFor();
+  await button(/Tạo tin/).click();
+  await button(/Sao chép và mở/).waitFor();
+  await page.reload();
+  const recover=button(/Lấy lại tin/);
+  await recover.waitFor({timeout:8000});
+  assert.equal(await page.locator('#practice-share-part-1').isVisible(),false);
+  assert.ok(await recover.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+  await recover.click();
+  await button(/Sao chép và mở/).waitFor();
+  await button(/Tôi đã luyện xong/).click();
+  await page.locator('#practice-share-part-1').fill(url(2));
+  await page.getByText(/Đã lưu nháp/).waitFor();
+  await page.locator('#practice-check').click();
+  await page.locator('#field-stance').waitFor();
+  assert.deepEqual(received.map(item=>item.links),[[url(1),url(2)]]);
  });
 });

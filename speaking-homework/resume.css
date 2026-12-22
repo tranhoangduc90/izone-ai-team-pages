@@ -41,3 +41,25 @@
  .task-card.stage-start .instruction-lead{margin-block:0 8px!important}
  .task-card.stage-start .resume-note{margin-block:8px!important}
 }
+.stage-form.task-card .instructions,.stage-form .practice-steps,.stage-form .return-hint,.stage-resuming .resume-note,.stage-resuming .practice-button,.stage-resuming .share-field-heading,.stage-resuming .share-field-heading+p:not([role=status]){display:none!important}
+.stage-form.task-card .task-body{display:block!important}
+.stage-form .submission-panel{max-width:740px;margin:auto}
+.stage-form .stage-actions{order:5;border-top:1px solid #dbe2ec;margin-top:14px}
+.stage-form .stage-actions:empty,.stage-form [hidden],.resume-area[hidden],.lesson-guide [hidden]{display:none!important}
+.stage-form .stage-links h3{font-size:20px;line-height:1.35}
+.stage-form .button[aria-disabled=true]{background:#e4ebf3!important;color:#354d68!important;box-shadow:none!important}
+.stage-form input[aria-invalid=true]{border:2px solid #ad1735!important}
+.stage-form .stage-links [role=status]:empty{display:none}
+.stage-form .resume-area button,.stage-actions button,.lesson-guide button,.lesson-guide select{min-height:44px}
+.stage-form .resume-area .button,.stage-form .confirm-button{min-height:48px}
+.stage-form .resume-area a:not([hidden]){display:block;margin:8px 0;padding:10px 0;width:fit-content}
+.stage-form .continue-note{font-size:16px;margin:4px 0}
+.lesson-guide{width:min(500px,92vw);max-height:90dvh;padding:18px;box-sizing:border-box;border:none;border-radius:14px;color:#152b4e}
+.lesson-guide::backdrop{background:#152b4eaa}
+.lesson-guide header,.lesson-guide footer{display:flex;align-items:center;justify-content:space-between;gap:8px;background:white;padding:0;position:static}
+.lesson-guide footer{margin-top:12px;position:sticky;bottom:0}
+.lesson-guide img{display:block;max-width:100%;max-height:41dvh;margin:auto}
+.lesson-guide h3{font-size:18px;line-height:1.4;margin:14px 0}
+.lesson-guide button,.lesson-guide select{font:inherit;padding:6px 12px;border-radius:8px;background:white;border:1px solid #bbc6d3}
+.lesson-guide footer button:last-child{background:#152b4e;color:white}
+html:has(.lesson-guide[open]){overflow:hidden}
