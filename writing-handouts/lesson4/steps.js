@@ -40,13 +40,23 @@ window.lesson4Steps = function(view) {
  if(/Android/.test(navigator.userAgent))select.selectedIndex=2;
  let page=0;
  const pasteGuide=button('Xem cách dán tin nối',openGuide);
- ready.append(pasteGuide);
+ const tip=document.createElement('p');
+ tip.className='l4-next';
+ tip.textContent='Sau đó, chọn “Sao chép và mở ChatGPT”, dán tin vào chat mới rồi gửi.';
+ create.after(tip);
+ ready.append(ready.querySelector('details'));
+ manual.hidden=true;
+ function restoreMode(){
+  const {saved,links,valid}=state();
+  // A saved segment ends at the handoff. A newer link belongs to the review step.
+  if(saved>0&&saved<3&&saved===links.length&&valid&&!pending()&&card.dataset.state!=='accepted')return 'resume';
+ }
  const slides=()=>select.parentElement.hidden?
   [['Dán toàn bộ tin vào chat trống. Nếu thành tệp, chọn “Hiện trong ô văn bản” rồi gửi.','noi-chat/prepared.jpg']]:
   paths[select.selectedIndex];
  function step(){
   const list=slides(), [label,file]=list[page];
-  dialog.querySelector('p').textContent='Ảnh minh họa · Bước '+(page+1)+' / '+list.length;
+  dialog.querySelector('p').textContent=select.parentElement.hidden?'Ảnh minh họa cách dán. Tin của bạn sẽ theo đề Writing buổi 4.':'Ảnh minh họa · Bước '+(page+1)+' / '+list.length;
   dialog.querySelector('h2').textContent=label;
   pic.alt=label;pic.src='../../speaking-homework/assets/'+file;
   prev.disabled=!page;next.textContent=list.length===1?'Quay lại':page===list.length-1?'Quay lại dán link':'Tiếp →';
@@ -57,7 +67,7 @@ window.lesson4Steps = function(view) {
  prev.onclick=()=>{if(page){page--;step();}};
  next.onclick=()=>{
   if(page+1<slides().length){page++;step();}
-  else {dialog.close();if(select.parentElement.hidden)copy.focus();else rows.querySelector('input')?.focus();}
+  else {dialog.close();if(select.parentElement.hidden)(ready.hidden?create:copy).focus();else rows.querySelector('input')?.focus();}
  };
  const fields=()=>Array.from(rows.querySelectorAll('input'));
  function issue(){
@@ -95,7 +105,11 @@ window.lesson4Steps = function(view) {
   done.disabled=busy;resume.disabled=busy;
   const complete=card.dataset.state==='accepted',waiting=pending(),working=mode==='resume';
   const [field,error]=issue();
-  const reuse=working&&saved&&saved===links.length;
+  const reuse=working&&saved>0&&saved===links.length;
+  card.classList.toggle('l4-continuing',reuse);
+  tip.hidden=!reuse||!ready.hidden;
+  pasteGuide.hidden=!working||!reuse&&ready.hidden;
+  if(ready.hidden)manual.hidden=true;
   const showError=error&&!reuse&&!conflict&&!waiting;
   const invalid=!!field?.value&&!!showError;
   const hint=showError&&(invalid||fields().length>1||showMissing)?error:'';
@@ -109,19 +123,21 @@ window.lesson4Steps = function(view) {
   undo.disabled=busy||conflict||waiting;
   guide.hidden=reuse||!ready.hidden&&working;
   rows.hidden=working&&(!ready.hidden||!!reuse)&&!conflict;
-  status.hidden=!!hint||(!conflict&&!busy&&status.textContent.startsWith('Đã khôi phục'));
+  const acknowledged=status.textContent.startsWith('Đã khôi phục')||(reuse&&status.textContent==='Đã lưu link cũ.');
+  status.hidden=!!hint||(!conflict&&!busy&&acknowledged);
   check.setAttribute('aria-disabled',String(blocked()));
   create.setAttribute('aria-disabled',String(blocked(true)));
   check.textContent=waiting?'Đang kiểm tra…':busy?'Đang lưu…':'Kiểm tra link';
-  create.textContent=busy?'Đang xử lý…':reuse?'Lấy lại tin nối':'Tạo tin để luyện tiếp';
+  create.textContent=busy?'Đang xử lý…':reuse?'Lấy lại tin nối để luyện tiếp':'Tạo tin để luyện tiếp';
   if(complete&&dialog.open)dialog.close();
   card.classList.toggle('l4-complete',complete);
   again.hidden=!complete;
   if(!complete){card.classList.remove('l4-expanded');again.textContent='Xem lại link đã kiểm';}
   title.textContent=complete?'Đã xác nhận phần luyện ChatGPT':mode==='back'?'Bạn đã luyện xong chưa?':mode?'Luyện với ChatGPT':'Chốt ý cho hai thân bài';
-  footer.hidden=complete||waiting;
+  footer.hidden=complete||waiting||reuse;
   server.hidden=['not_started','loading'].includes(card.dataset.state)&&!conflict || !card.dataset.state || invalid;
   if(waiting||complete||server.textContent&&['retry','rejected','needs_review'].includes(card.dataset.state))status.hidden=!conflict;
+  help.hidden=working&&!ready.hidden&&!manual.hidden&&!status.hidden&&!!status.textContent;
   if(waiting){server.hidden=false;server.textContent=server.textContent||'Đang kiểm tra bài. Bạn không cần gửi lại.';}
  }
  function render(){
@@ -134,8 +150,16 @@ window.lesson4Steps = function(view) {
   else open.textContent='Mở lại bài luyện ↗';
   done.textContent=working||mode==='back'?'Tôi đã luyện xong – Dán link':'Đã luyện xong? Dán link';
   resume.textContent=saved&&saved===links.length?'Lấy lại tin nối để luyện tiếp':'Chat bị đầy? Luyện tiếp';
-  heading.textContent=working?(!ready.hidden?'Gửi tin nối trong chat mới':saved&&saved===links.length?'Lấy lại tin nối':'Chuyển sang chat mới'):saved?'Dán link đoạn '+(saved+1):'Dán link cuộc chat đã hoàn thành';
-  help.textContent=working?(!ready.hidden?'Sao chép tin bên dưới, dán vào chat trống rồi gửi. Nếu thành tệp, chọn “Hiện trong ô văn bản”.':saved&&saved===links.length?'Đã giữ link cũ. Dùng tin nối để tiếp tục từ chỗ đang dở.':'Dán link của chat bị đầy. Nếu tài khoản hết lượt gửi, hãy chờ đến khi dùng lại được.'):saved?'Đã giữ '+saved+' đoạn trước. Chỉ cần link của chat mới.':'Trong ChatGPT, chọn Chia sẻ rồi sao chép liên kết.';
+  if(ready.hidden)tip.after(pasteGuide);
+  else copy.after(pasteGuide);
+  if(working&&saved&&saved===links.length){
+   heading.textContent=ready.hidden?'Luyện tiếp ở đoạn chat '+(saved+1):'Gửi tin nối trong chat mới';
+   help.textContent=ready.hidden?(saved===1?'Đã lưu đoạn 1.':'Đã lưu đoạn 1 và 2.')+' Bạn không cần dán lại link.':'Bấm nút bên dưới, dán tin vào chat mới rồi gửi. Luyện xong, quay lại đây.';
+   done.textContent='Tôi đã luyện xong – Dán link đoạn '+(saved+1);
+  }else{
+   heading.textContent=working?'Chuyển sang chat mới':saved?'Dán link đoạn '+(saved+1):'Dán link cuộc chat đã hoàn thành';
+   help.textContent=working?'Dán link của chat bị đầy. Nếu tài khoản hết lượt gửi, hãy chờ đến khi dùng lại được.':saved?'Đã giữ '+saved+' đoạn trước. Chỉ cần link của chat mới.':'Trong ChatGPT, chọn Chia sẻ rồi sao chép liên kết.';
+  }
   if(review&&status.textContent==='Đã lưu link cũ.')status.textContent='';
   if(review&&status.textContent.startsWith('Đã sao chép.'))status.textContent='';
   if(review&&status.textContent.startsWith('Sao chép phần'))status.textContent='';
@@ -151,13 +175,14 @@ window.lesson4Steps = function(view) {
  }
  function copied(){
   manual.hidden=false;
+  help.hidden=true;
   status.hidden=false;
-  status.textContent='Đã sao chép. Nếu tab chưa mở, chọn Mở chat trống. Luyện xong, quay lại dán link mới.';
+  status.textContent='Đã sao chép. Dán tin vào ChatGPT rồi gửi. Nếu tab chưa mở, chọn “Mở chat trống”.';
  }
  const watch=new MutationObserver(refresh);
  watch.observe(card,{attributes:true,attributeFilter:['data-state']});
  check.addEventListener('click',()=>{if(!blocked())status.textContent='Đang gửi link kiểm tra…';},opts);
- return {render,refresh,blocked,explain,copied,dispose(){
-  watch.disconnect();dialog.remove();footer.remove();again.remove();card.classList.remove('l4-flow','l4-expanded','l4-complete');title.textContent=originalTitle;server.hidden=false;
+ return {render,restoreMode,refresh,blocked,explain,copied,dispose(){
+  watch.disconnect();dialog.remove();footer.remove();again.remove();card.classList.remove('l4-flow','l4-expanded','l4-complete','l4-continuing');title.textContent=originalTitle;server.hidden=false;
  }};
 };
