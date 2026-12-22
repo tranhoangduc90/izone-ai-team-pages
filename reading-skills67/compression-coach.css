@@ -1,0 +1,9 @@
+.compression-coach {padding:12px 14px;margin:8px 0 14px;background:#e9f8f1;color:#18334b;line-height:1.5;font-size:16px;border-radius:9px;overflow-wrap:anywhere;min-width:0}
+.compression-coach.some {background:#fff4df}
+.compression-coach.retry {background:#fff1f2}
+.compression-coach strong {display:block;color:#10284c;font-weight:700}
+.compression-coach p {margin:0;font-size:inherit;color:inherit}
+.compression-coach p+p {margin-top:9px}
+.compression-coach summary {width:fit-content;cursor:pointer;font-weight:700;color:#135345}
+.compression-coach details[open] summary {margin-bottom:6px}
+.compression-coach summary:focus-visible {outline:2px solid #225482;outline-offset:3px}

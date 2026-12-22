@@ -696,7 +696,7 @@
   function noteResult(attempt, id, level) {
     if (!connection) return state.assessNote(attempt.answers, id, level);
     const item = attempt.feedback?.[id + '.' + (level + 1)];
-    return { kind: item?.status ?? 'blank', reason: item?.reason ?? 'Chưa có nhận xét cho mục này.', modelAnswer: item?.modelAnswer };
+    return { kind: item?.status ?? 'blank', reason: item?.reason ?? 'Chưa có nhận xét cho mục này.', modelAnswer: item?.modelAnswer, coaching: item?.coaching };
   }
 
   function compressionFeedback(attempt, paragraph, editable, completed) {
@@ -704,18 +704,20 @@
     const answers = attempt.answers;
     const model = connection ? ['', ''] : state.modelCompression[id];
     const comparisons = model.map((sample, index) => {
-      const { kind, reason, modelAnswer } = noteResult(attempt, id, index);
+      const item = noteResult(attempt, id, index);
+      const { kind, reason, modelAnswer } = item;
       const reveal = connection ? Boolean(modelAnswer) : reviewModel.mayReveal(attempt, completed, entry => state.assessNote(entry.answers, id, index).kind);
       const waitingLabel = {processing:'◌ Đang kiểm tra',needs_review:'Cần đối chiếu'}[kind];
       const canEdit = editable && !waitingLabel && kind !== 'correct';
       const hintId = `repair-${id}-${index}-hint`;
       return `<div class="submitted-compression"><h4>Nén cấp ${index + 1} · ${waitingLabel || reviewModel.labels[kind]}</h4>
-        ${reveal || !canEdit ? `<dl class="feedback-comparison">
+        ${reveal || !canEdit || item.coaching ? `<dl class="feedback-comparison">
           <div><dt>Bài em đã nộp</dt><dd>${escape(answers.notes[id][index] || 'Bỏ trống')}</dd></div>
           ${reveal ? `<div class="feedback-model"><dt>Nén mẫu</dt><dd>${escape(connection ? modelAnswer : sample)}</dd></div>` : ''}
         </dl>` : ''}
-        ${canEdit ? `<label class="repair-note">Sửa nén cấp ${index + 1}<textarea rows="2" maxlength="12000" aria-invalid="true" aria-describedby="${hintId}" data-repair-note="${index}" data-paragraph="${id}">${escape(draft().notes[id][index])}</textarea></label>` : ''}
-        <p class="repair-hint" id="${hintId}">${escape(reason)}</p></div>`;
+        ${item.coaching && window.readingCompressionCoach ? window.readingCompressionCoach(item, hintId).outerHTML :
+          `<p class="repair-hint" id="${hintId}">${escape(reason)}</p>`}
+        ${canEdit ? `<label class="repair-note">Sửa nén cấp ${index + 1}<textarea rows="2" maxlength="12000" aria-invalid="true" aria-describedby="${hintId}" data-repair-note="${index}" data-paragraph="${id}">${escape(draft().notes[id][index])}</textarea></label>` : ''}</div>`;
     }).join('');
     return { title: `Nén đoạn ${paragraph.id}`, outcome: '', content: `${connection ? '' : '<p class="muted">Nhận xét nén mô phỏng</p>'}${comparisons}${submittedAnnotations(answers.annotations, paragraph)}` };
   }

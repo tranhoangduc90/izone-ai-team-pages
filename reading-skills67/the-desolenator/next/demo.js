@@ -851,7 +851,9 @@
       gate.hidden = true;
       const hint = textBlock(item.reason);
       hint.id = `${field.id}-hint`;
-      wrapper.append(fieldLabel, field, gate, hint);
+      if (item.coaching && window.readingCompressionCoach) {
+        wrapper.append(window.readingCompressionCoach(item, hint.id), fieldLabel, field, gate);
+      } else wrapper.append(fieldLabel, field, gate, hint);
       editors.push(field);
       field.addEventListener(field.tagName === 'SELECT' ? 'change' : 'input', () => {
         saveReviewEdit(item.id, field.value, saveMessage);
@@ -898,10 +900,11 @@
         const submitted = attempt.answers[item.id] || 'Bỏ trống';
         if (connection ? item.modelAnswer : reviewModel.mayReveal(attempt, completed, entry => assessItem(entry, item.id).kind)) {
           row.append(compare('Bài em đã nộp', submitted, 'Nén mẫu', connection ? item.modelAnswer : sample));
-        } else if (!editable || item.kind === 'correct') {
+        } else if (!editable || item.kind === 'correct' || item.coaching) {
           row.append(textBlock(submitted));
         }
-        row.append(editable && item.kind !== 'correct' ? repairField(item) : textBlock(item.reason));
+        row.append(editable && item.kind !== 'correct' ? repairField(item) :
+          item.coaching && window.readingCompressionCoach ? window.readingCompressionCoach(item) : textBlock(item.reason));
       }
       results.append(row);
     }
@@ -1036,7 +1039,7 @@
   function assessItem(attempt, id) {
     if (connection) {
       const item = attempt.feedback?.[id];
-      return { kind: item?.status ?? 'blank', reason: item?.reason ?? 'Chưa có nhận xét cho mục này.', modelAnswer: item?.modelAnswer };
+      return { kind: item?.status ?? 'blank', reason: item?.reason ?? 'Chưa có nhận xét cho mục này.', modelAnswer: item?.modelAnswer, coaching: item?.coaching };
     }
     const [letter, type] = id.split('.');
     const answer = attempt.answers[id]?.trim();
