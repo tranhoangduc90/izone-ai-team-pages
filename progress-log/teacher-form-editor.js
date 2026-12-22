@@ -855,6 +855,9 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
     if(!readonly){paintImport();editor.lastElementChild.classList.add('thuy-import');if(aiPopupOpen)paintImport({aiOnly:true});}
   }
   function paint() {
+    if(aiView&&(!draft||aiView.ownerDraft!==(draft.id||draft.definition.formVersionId)||aiView.ownerGeneration!==generation)){
+      const old=aiView;aiView=null;inputScope=null;aiPopupOpen=false;aiText='';aiApplied=null;old.close();old.remove();
+    }
     for(const widget of gapWidgets)widget.dispose();gapWidgets=[];
     editor.replaceChildren();paintActions();paintWorkspace();session.disabled=false;if(!draft)return;
     const readonly=reviewMode||draft.status==='published';session.disabled=readonly;
@@ -912,10 +915,12 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
     if(!readonly)paintImport();lockControls();
     if(publishAttempted)showAuthoringIssues(editor,collectPublishIssues(payload()),{getIssues:()=>collectPublishIssues(payload())});
   }
-  let inputScope=null,aiText='';
+  let inputScope=null,csvScope=null,aiText='';
   function scopeInput(mode){
     const key=[generation,draft.id||draft.definition.formVersionId,importTargetBlockId,mode].join('/');
-    if(key!==inputScope){if(mode==='ai')aiText='';else{importText='';importPreview=null;}inputScope=key;}
+    if(mode==='ai'){
+      if(key!==inputScope){aiText='';inputScope=key;}
+    }else if(key!==csvScope){importText='';importPreview=null;csvScope=key;}
     return key;
   }
   function compareSource(dialog,input,status,details,preview,next,added){
@@ -1048,8 +1053,15 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
       el('p','Nếu bạn chỉ có chủ đề như “Tạo 5 câu hỏi về động vật”, hãy chọn Thêm câu để tự soạn.'));
     body.append(el('p','Dán nguyên văn câu hỏi, phương án và quy tắc chọn nếu có. Ghi đáp án dưới từng câu hoặc đánh số ở cuối đề. Câu viết mở ghi “Đáp án tham khảo”. AI chỉ tách đề có sẵn, không soạn câu mới hay đoán đáp án.'),
       example,el('small','Phần này còn chỗ cho '+free+' câu.'),input,create,status,details);
-    dialog.append(head,body);document.body.append(dialog);aiView=dialog;bindDialogDismiss(dialog);
-    dialog.addEventListener('close',()=>{if(scope===inputScope&&aiView===dialog)aiText=applied?'':input.value;aiPopupOpen=false;if(aiView===dialog)aiView=null;dialog.remove();editor.querySelector('[data-ai-target-block="'+importTargetBlockId+'"]')?.focus({preventScroll:true});},{once:true});dialog.showModal();
+    dialog.append(head,body);document.body.append(dialog);aiView=dialog;dialog.ownerDraft=draft.id||draft.definition.formVersionId;dialog.ownerGeneration=generation;bindDialogDismiss(dialog);
+    dialog.addEventListener('close',()=>{
+      dialog.remove();
+      if(aiView!==dialog)return;
+      if(scope===inputScope)aiText=applied?'':input.value;
+      aiPopupOpen=false;aiView=null;
+      const target=importTargetBlockId;
+      requestAnimationFrame(()=>{if(!aiView&&scope===inputScope)editor.querySelector('[data-ai-target-block="'+target+'"]')?.focus({preventScroll:true});});
+    },{once:true});dialog.showModal();
   }
   async function requestAiImport(id,text,revision,operationId,targetBlockId){
     try{return await request('/teacher/form-drafts/'+id+'/ai-import-preview',{method:'POST',body:{text,expectedRevision:revision,operationId,selectionVersion:1,...(targetBlockId?{targetBlockId}:{})},timeoutMs:300000});}
@@ -1268,7 +1280,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
     },
     setContext({classId,sessionNumber}){if(draft||dirty||busy)return;classSelect.value=String(classId);if(sessionNumber)session.value=String(sessionNumber);library?.setUsed(assignments);void run(refreshList);},
     clear() {generation+=1;clearTimeout(autosaveTimer);docsBatch?.dispose();authoring=!libraryEnabled;draft=null;dirty=false;busy=false;backgroundBusy=false;queuedForeground=false;lockControls();conflict=null;importPreview=null;pendingCreate=null;pendingCopy=null;
-      inputScope=null;aiText='';aiView?.close();aiApplied=null;for(const preview of previews)preview.close();previews.clear();library?.clear();assignmentDialog.clear();
+      csvScope=null;inputScope=null;aiText='';aiView?.close();aiApplied=null;for(const preview of previews)preview.close();previews.clear();library?.clear();assignmentDialog.clear();
       importText='';importOpen=false;assignmentClasses=[];classSelect.replaceChildren();sourceSelect.replaceChildren();draftList.replaceChildren();paint();notice('Đăng nhập để soạn phiếu.');},
     // Dùng cùng đường render thật trong kiểm thử để đối chiếu definition/key trước và sau khi soạn.
     openDraft:value=>adopt(value),getPayload:()=>draft?payload():null,canUpdate:()=>!busy&&!dirty&&!saveFailed&&(!authoring||!draft),
