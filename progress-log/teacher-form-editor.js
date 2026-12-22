@@ -387,16 +387,34 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
       if(reviewMode){draft=null;authoring=false;paint();await library.refresh();notice('Đã duyệt bản này. Người soạn có thể xuất bản.');}
       else {adopt(result.draft);notice('Đã duyệt bản này. Bạn có thể xuất bản.');}
     },{reviewAction:'Chưa duyệt.'}));
-    const publish=button('Xuất bản',()=>void run(async current=>{
-      checkPublishFields();
-      checkAnswerRows();
-      checkSkills();
+    async function readyPersonal(current){
+      checkPublishFields();checkAnswerRows();checkSkills();
       if(dirty||!draft.id)await save();
-      if(draft.status!=='approved'){
-        if(draft.scope==='izone')throw Error('Bản này cần được duyệt trước khi xuất bản.');
-        const approved=await request('/teacher/form-drafts/'+draft.id+'/approve',{method:'POST',body:{expectedRevision:draft.revision,expectedHash:draft.contentHash,libraryOnly:true}});
-        if(current!==generation)return;draft=clone(approved.draft);
+      return current===generation&&draft?.scope==='personal'&&!dirty;
+    }
+    const propose=button('Đề xuất vào Kho chung',()=>void run(async current=>{
+      if(!await readyPersonal(current))return;
+      library.offer(clone(draft));
+    }));
+    const assignPersonal=button('Giao bài',()=>void run(async current=>{
+      if(!await readyPersonal(current))return;
+      await library.assignPersonal(clone(draft));
+    }));
+    const publish=button(draft.scope==='personal'?'Lưu vào Kho cá nhân':'Xuất bản',()=>void run(async current=>{
+      if(draft.scope==='personal'){
+        if(!await readyPersonal(current))return;
+        const {id,revision,contentHash}=draft;
+        const reply=await request('/teacher/form-library',{method:'POST',body:{scope:'personal',draftId:id,expectedRevision:revision,expectedHash:contentHash,operationId:uuid()}});
+        if(current!==generation)return;
+        if(reply.entry?.sourceDraftId!==id||reply.entry.sourceRevision!==revision||reply.entry.contentHash!==contentHash)
+          throw Error('Chưa xác nhận được bản đã lưu. Hãy kiểm tra Kho cá nhân.');
+        notice('Đã lưu vào Kho cá nhân · bản '+revision+'. Bạn có thể giao bài cho lớp.');
+        return;
       }
+      checkPublishFields();checkAnswerRows();checkSkills();
+      if(dirty||!draft.id)await save();
+      if(current!==generation)return;
+      if(draft.status!=='approved')throw Error('Bản này cần được duyệt trước khi xuất bản.');
       publishOperationId??=uuid();
       const reply=await request('/teacher/form-drafts/'+draft.id+'/publish-library',{method:'POST',body:{expectedRevision:draft.revision,operationId:publishOperationId}});
       if(current!==generation)return;
@@ -407,12 +425,15 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
       const reload=async()=>{await refreshList();const loaded=await library.refresh();if(loaded===false)throw Error('Danh sách kho chưa tải được.');if(current===generation&&!authoring)library.showPersonal(publishedId,{published:true,scope:targetScope});};
       try{await reload();}
       catch(error){if(current===generation&&!authoring)library.showPersonal(publishedId,{published:true,error:error.message,retry:reload,scope:targetScope});}
-    },{reviewAction:'Chưa xuất bản.'}));publish.classList.add('primary');thuyActionButtons={preview,saveButton,submitReview,approve,publish};}
-    const {preview,saveButton,submitReview,approve,publish}=thuyActionButtons;
+    },{reviewAction:'Chưa xuất bản.'}));publish.classList.add('primary');thuyActionButtons={preview,saveButton,submitReview,approve,publish,assignPersonal,propose};}
+    const {preview,saveButton,submitReview,approve,publish,assignPersonal,propose}=thuyActionButtons;
     const blocked=busy&&!backgroundBusy||queuedForeground;
     const shared=draft.scope==='izone',course=draft.definition.courseCode;
-    if(preview.parentElement!==actions||submitReview.isConnected!==shared)
-      actions.replaceChildren(preview,saveButton,...(shared?[submitReview,approve]:[]),publish);
+    publish.textContent=draft.scope==='personal'?'Lưu vào Kho cá nhân':'Xuất bản';
+    if(preview.parentElement!==actions||submitReview.isConnected!==shared||assignPersonal.isConnected!==(draft.scope==='personal'))
+      actions.replaceChildren(preview,saveButton,...(shared?[submitReview,approve]:[]),publish,...(draft.scope==='personal'?[assignPersonal,propose]:[]));
+    propose.disabled=assignPersonal.disabled=blocked||readonly;
+    propose.title=assignPersonal.title=readonly?'Tạo bản riêng để chỉnh sửa.':blocked?'Đang lưu bài, vui lòng chờ.':'';
     const scored=draft.definition.blocks.some(block=>block.items.some(item=>item.maxScore>0||item.graderType!=='none'));
     const selfApprover=!reviewMode&&library.sharedAccess().selfApproveCourses.includes(course);
     const canApproveDraft=selfApprover&&!readonly&&(draft.status==='draft'||dirty);
@@ -826,7 +847,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
     },{disabled:readonly,options:Array.from({length:9},(_,i)=>[String(i+2),String(i+2)])});}
     editor.append(division);
     for(const [index,block]of draft.definition.blocks.entries()){
-      const section=el('section',undefined,{className:'thuy-editor-section'}),top=el('header',undefined,{className:'thuy-editor-section-head'}),ai=button('Tạo bài tập bằng AI',()=>{importTargetBlockId=block.blockId;aiPopupOpen=true;paint();},readonly);section.dataset.block=block.blockId;section.dataset.validationField='items';ai.dataset.aiTargetBlock=block.blockId;top.append(el('h2',(draft.definition.blocks.length>1?'Phần '+(index+1)+' · ':'')+block.title),ai);section.append(top);
+      const section=el('section',undefined,{className:'thuy-editor-section'}),top=el('header',undefined,{className:'thuy-editor-section-head'}),ai=button('Nhập đề có sẵn bằng AI',()=>{importTargetBlockId=block.blockId;aiPopupOpen=true;paint();},readonly);section.dataset.block=block.blockId;section.dataset.validationField='items';ai.dataset.aiTargetBlock=block.blockId;top.append(el('h2',(draft.definition.blocks.length>1?'Phần '+(index+1)+' · ':'')+block.title),ai);section.append(top);
       if(draft.definition.blocks.length>1)field(section,'Tên phần '+(index+1),block.title,value=>{block.title=value;},{disabled:readonly});
       const add=el('div',undefined,{className:'thuy-editor-add'});for(const [type,label]of PART_TYPES.survey)add.append(addButton('+ '+label,()=>{const kind=['reflection','self_reported_score'].includes(type)?'survey':'exercise';block.items.push(preparePartItem(newEditorItem(type),kind));resequence();markDirty();paint();},readonly));section.append(add);
       for(const item of block.items)paintThuyItem(section,item,block,readonly);if(!block.items.length)section.append(el('p','Chưa có câu hỏi.'));editor.append(section);
@@ -894,11 +915,11 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
   function paintAiImport(){
     if(aiView?.open)return;
     const dialog=el('dialog',undefined,{className:'thuy-management-dialog thuy-editor-ai'}),head=el('header',undefined,{className:'thuy-management-head'}),body=el('div',undefined,{className:'thuy-management-body'});
-    const close=button('×',()=>dialog.close());close.setAttribute('aria-label','Đóng AI');head.append(el('h2','Tạo bài tập bằng AI'),close);
+    const close=button('×',()=>dialog.close());close.setAttribute('aria-label','Đóng AI');head.append(el('h2','Nhập đề có sẵn bằng AI'),close);
     const input=el('textarea',undefined,{rows:12,value:importText,placeholder:AI_IMPORT_EXAMPLE});input.setAttribute('aria-label','Nội dung câu hỏi có sẵn');
     const status=el('p','',{role:'status',className:'notice'}),details=el('div');let applied=false,running=false;
-    const create=button('Tạo bài',()=>{
-      if(running||applied)return;running=true;input.disabled=create.disabled=true;status.textContent=input.value.length>6000?'Nội dung dài: AI đang xử lý, có thể cần tới 4–5 phút kể cả một lần thử lại. Bạn có thể đóng cửa sổ để hủy nhận kết quả.':'AI đang tạo câu; hệ thống tự thử lại một lần nếu gặp lỗi. Nội dung của bạn đang được giữ nguyên…';
+    const create=button('Nhập đề',()=>{
+      if(running||applied)return;running=true;input.disabled=create.disabled=true;status.textContent=input.value.length>6000?'Nội dung dài: AI đang xử lý, có thể cần tới 4–5 phút kể cả một lần thử lại. Bạn có thể đóng cửa sổ để hủy nhận kết quả.':'AI đang tách câu hỏi từ đề của bạn; hệ thống tự thử lại một lần nếu gặp lỗi. Nội dung của bạn đang được giữ nguyên…';
       void run(async current=>{
         try{
           const raw=input.value;importText=raw;if(!raw.trim()||raw.length>60000)throw Error('Dán từ 1 đến 60.000 ký tự để AI nhận dạng; nội dung dài hơn hãy chia thành các lượt nhỏ.');
@@ -945,7 +966,12 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
     create.classList.add('primary');input.addEventListener('input',()=>{importText=input.value;});
     const part=draft.definition.blocks.find(b=>b.blockId===importTargetBlockId);
     const free=Math.min(100-draft.definition.blocks.flatMap(b=>b.items).length,40-(part?.items.length||0));
-    body.append(el('p','Dán câu hỏi, các phương án, quy tắc chọn và đáp án nếu có. Phần này còn chỗ cho '+free+' câu.'),input,create,status,details);
+    const example=el('details');
+    example.append(el('summary','Xem ví dụ đề có sẵn'),
+      el('p','A dolphin is a ___. · A. mammal · B. bird · C. reptile · Đáp án: A'),
+      el('p','Nếu bạn chỉ có chủ đề như “Tạo 5 câu hỏi về động vật”, hãy chọn Thêm câu để tự soạn.'));
+    body.append(el('p','Dán nguyên văn câu hỏi, phương án và quy tắc chọn nếu có. Với câu tự chấm, ghi rõ đáp án. AI chỉ tách đề có sẵn, không soạn câu mới hay đoán đáp án.'),
+      example,el('small','Phần này còn chỗ cho '+free+' câu.'),input,create,status,details);
     dialog.append(head,body);document.body.append(dialog);aiView=dialog;bindDialogDismiss(dialog);
     dialog.addEventListener('close',()=>{importText=input.value;aiPopupOpen=false;if(aiView===dialog)aiView=null;dialog.remove();editor.querySelector('[data-ai-target-block="'+importTargetBlockId+'"]')?.focus({preventScroll:true});},{once:true});dialog.showModal();
   }
@@ -998,7 +1024,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
       const raw=text.value;importText=raw;if(dirty)await save();
       const reply=await request('/teacher/form-drafts/'+draft.id+'/import-preview',{method:'POST',body:{text:raw,expectedRevision:draft.revision}});
       if(current!==generation)return;importPreview=reply.preview;importOpen=true;paint();
-    })),button('Tạo bài tập bằng AI',()=>void run(async current=>{
+    })),button('Nhập đề có sẵn bằng AI',()=>void run(async current=>{
       const raw=text.value;importText=raw;if(!raw.trim()||raw.length>60000)throw new Error('Dán từ 1 đến 60.000 ký tự để AI nhận dạng; nội dung dài hơn hãy chia thành các lượt nhỏ.');
       if(dirty)await save();notice('AI đang nhận dạng nội dung. Chưa thêm câu hoặc phát hành phiếu…');
       const before=draft,revision=draft.revision,operationId=uuid(),targetId=libraryEnabled?importTargetBlockId:undefined;
@@ -1008,7 +1034,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
       importPreview={...reply.preview,payload:next,operationId,summaries:added.map(i=>'Câu '+i.position+' · '+selectionSummary(i))};
       importOpen=true;paint();notice('AI đã tạo bản đề xuất. Đối chiếu nguồn, đáp án và phần chưa nhận dạng trước khi thêm.');
     })),el('p','Với AI: dán nguyên đề có sẵn, không cần chia cột. AI không tự soạn câu mới, đoán đáp án hoặc giao bài. Với CSV: dùng Xem trước lô câu hỏi.'),result);
-    if(libraryEnabled)for(const control of section.querySelectorAll('button'))if(control.textContent==='Tạo bài tập bằng AI')control.hidden=true;
+    if(libraryEnabled)for(const control of section.querySelectorAll('button'))if(control.textContent==='Nhập đề có sẵn bằng AI')control.hidden=true;
     if(importPreview){
       if(importPreview.source)result.append(el('p','Nguồn: '+importPreview.source.title+' · Đọc cấu trúc Docs, chưa gọi AI · Key chưa được tự động duyệt.'));
       if(importPreview.coverage){const c=importPreview.coverage;result.append(el('p',`Đã chuyển ${c.convertedQuestions}/${c.sourceQuestions} câu nguồn thành ${c.generatedControls} trường nhập. `+
@@ -1035,7 +1061,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
       section.open=true;section.querySelector('summary').hidden=true;file.hidden=true;
       for(const control of section.querySelectorAll('button'))if(control.textContent==='Xem trước lô câu hỏi')control.hidden=true;
       const dialog=el('dialog',undefined,{className:'thuy-management-dialog thuy-editor-ai'}),head=el('header',undefined,{className:'thuy-management-head'}),close=button('×',()=>dialog.close());close.setAttribute('aria-label','Đóng AI');
-      head.append(el('h2','Tạo bài tập bằng AI'),close);dialog.append(head,section);editor.append(dialog);bindDialogDismiss(dialog);
+      head.append(el('h2','Nhập đề có sẵn bằng AI'),close);dialog.append(head,section);editor.append(dialog);bindDialogDismiss(dialog);
       dialog.addEventListener('close',()=>{importText=text.value;aiPopupOpen=false;editor.querySelector('[data-ai-target-block="'+importTargetBlockId+'"]')?.focus({preventScroll:true});});dialog.showModal();
     }else editor.append(section);
   }

@@ -36,6 +36,34 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
       footer.append(status,receipts,back,submit);dialog.append(head,body,footer);bindDialogDismiss(dialog);
       const rows=[],reads=new Map(),operationId=crypto.randomUUID();let busy=false,opener=null,sourceUnavailable=false,answerBlocked=false;
       let scheduleTimer, unconfirmed=false;
+      const review=node('div','','notice');
+      summary.append(review);
+      let reviewReady=false,confirmedHash;
+      async function checkAi(){
+        reviewReady=false;confirmedHash=undefined;syncSubmit();
+        review.textContent='Đang kiểm tra phiên bản bài…';
+        try{
+          const id=ownDraft?entry.id:entry.publication.id;
+          const info=await request('/teacher/form-ai-review?kind='+(ownDraft?'draft':'publication')+'&id='+encodeURIComponent(id));
+          if(run!==lifecycle||!dialog.open)return;
+          if(!info?.hash||info.hash!==(ownDraft?entry.detail.contentHash:entry.publication.contentHash))
+            throw Error('Bản đang xem đã thay đổi. Mở lại bài để kiểm tra.');
+          review.replaceChildren();
+          if(info.required){
+            const label=node('label'),box=node('input');box.type='checkbox';
+            const guide=node('p','Xem lại câu nhập bằng AI: '+info.positions.join(', ')+'. Cần xác nhận để giao bản này.');
+            label.append(box,' Tôi đã kiểm tra câu hỏi, đáp án và cách chấm');
+            review.append(guide,label);
+            box.addEventListener('change',()=>{
+              confirmedHash=box.checked?info.hash:undefined;reviewReady=box.checked;
+              guide.hidden=box.checked;syncSubmit();
+            });
+          }else reviewReady=true;
+          syncSubmit();
+        }catch(e){
+          if(run===lifecycle&&dialog.open)review.replaceChildren(node('p','Chưa xác minh được bản bài. '+e.message),button('Kiểm tra lại',checkAi));
+        }
+      }
       const destination=row=>row.classes.selectedOptions[0].dataset.className+' · Buổi '+row.sessions.value;
       function pointTo(row){
         row.message.tabIndex=-1;
@@ -121,7 +149,7 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
       }
       function syncSubmit(){
         const active=rows.filter(row=>!row.done);
-        submit.disabled=syncTargets()||unconfirmed||sourceUnavailable||answerBlocked||busy||!active.length||active.some(row=>!canSend(row));
+        submit.disabled=syncTargets()||!reviewReady||unconfirmed||sourceUnavailable||answerBlocked||busy||!active.length||active.some(row=>!canSend(row));
         submit.textContent=unconfirmed?'Chờ đối soát':busy?'Đang giao…':!active.length?'Đã giao':
           active.every(row=>row.failed)?'Thử lại '+active.length+' lớp':'Giao bài';
       }
@@ -261,7 +289,7 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
         receipt.append(info,copy,feedback);receipts.append(receipt);
       }
       async function assign(){
-        if(busy||answerBlocked||unconfirmed||sourceUnavailable||syncTargets())return;
+        if(!reviewReady||busy||answerBlocked||unconfirmed||sourceUnavailable||syncTargets())return;
         const active=rows.filter(row=>!row.done),choices=active.map(row=>({classId:row.classes.value,
           sessionNumber:Number(row.sessions.value),portalTarget:row.portalTargets.get(row.sessions.value),
           ...(row.rosterRevision?{rosterRevision:row.rosterRevision}:{})}));
@@ -277,9 +305,9 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
         try{
           // Nút Giao bài xác nhận đúng bản nháp và các đích đang hiển thị.
           const reply=ownDraft
-            ?await request('/teacher/form-drafts/'+entry.id+'/assign-to-classes',{method:'POST',body:{operationId,targets:choices,
+            ?await request('/teacher/form-drafts/'+entry.id+'/assign-to-classes',{method:'POST',body:{operationId,targets:choices,...(confirmedHash?{confirmedHash}:{}),
               expectedRevision:entry.detail.revision,expectedHash:entry.detail.contentHash,confirmedAnswers:true}})
-            :await request('/teacher/form-publications/'+entry.publication.id+'/assign',{method:'POST',body:{operationId,targets:choices,origin:{source:entry.draft?'draft':'library',id:entry.id}}});
+            :await request('/teacher/form-publications/'+entry.publication.id+'/assign',{method:'POST',body:{operationId,targets:choices,...(confirmedHash?{confirmedHash}:{}),origin:{source:entry.draft?'draft':'library',id:entry.id}}});
           if(run!==lifecycle)return;
           if(ownDraft&&(reply.sourceRevision!==entry.detail.revision||reply.sourceHash!==entry.detail.contentHash))
             throw Error('Kết quả giao chưa khớp phiên bản bài đã xác nhận.');
@@ -395,7 +423,7 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
       dialog.addEventListener('close',()=>{if(dialog.open)return;clearTimeout(scheduleTimer);
         document.removeEventListener('visibilitychange',resumeSchedule);window.removeEventListener('focus',resumeSchedule);
         dialog.remove();if(opener?.isConnected)opener.focus({preventScroll:true});});
-      view={dialog,show(){if(dialog.open)return;opener=document.activeElement;document.body.append(dialog);dialog.showModal();
+      view={dialog,show(){if(dialog.open)return;opener=document.activeElement;document.body.append(dialog);dialog.showModal();void checkAi();
         document.addEventListener('visibilitychange',resumeSchedule);window.addEventListener('focus',resumeSchedule);schedulePoll();},
         refresh(){if(!busy&&!unconfirmed)for(const row of rows)if(!row.done){
           const previous=row.classes.value;

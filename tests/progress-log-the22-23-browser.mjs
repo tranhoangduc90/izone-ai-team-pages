@@ -97,7 +97,7 @@ test('Thẻ 22–23 Chrome: cùng phiếu, lỗi cạnh ô, Speaking đầy đ�
   const [errorBox,inputBox]=await Promise.all([optionError.boundingBox(),optionInput.boundingBox()]);assert.ok(errorBox.width>200);assert.ok(errorBox.y>=inputBox.y+inputBox.height);
   await page.screenshot({path:resolve(evidence,'inline-errors.png'),fullPage:true});
   await page.getByLabel('Tên bài tập',{exact:true}).fill('Phiếu thử lỗi đã sửa tên');assert.equal(await page.getByLabel('Tên bài tập',{exact:true}).getAttribute('aria-invalid'),null);
-  await page.getByRole('button',{name:'Tạo bài tập bằng AI',exact:true}).click();const input=page.getByLabel('Nội dung câu hỏi có sẵn',{exact:true});assert.equal(await input.inputValue(),'');assert.ok((await input.getAttribute('placeholder')).includes('Câu 3.'));
+  await page.getByRole('button',{name:'Nhập đề có sẵn bằng AI',exact:true}).click();const input=page.getByLabel('Nội dung câu hỏi có sẵn',{exact:true});assert.equal(await input.inputValue(),'');assert.ok((await input.getAttribute('placeholder')).includes('Câu 3.'));
   await page.screenshot({path:resolve(evidence,'ai-example.png'),fullPage:true});assert.deepEqual(errors,[]);
  }finally{await browser.close();await fixture.close();}
 });

@@ -288,10 +288,10 @@ test('T18 Tạo bài thêm một lần vào nháp giữ câu cũ; lưu lỗi th�
  const {page}=await editorFixture(t);
  const before=await page.evaluate(()=>window.editor.getPayload().definition.blocks[0].items[0].itemVersionId);
  await page.evaluate(()=>{window.failAiSave=true;});
- await page.getByRole('button',{name:'Tạo bài tập bằng AI',exact:true}).click();
+ await page.getByRole('button',{name:'Nhập đề có sẵn bằng AI',exact:true}).click();
  const ai=page.locator('.thuy-editor-ai');assert.equal(await ai.locator('input[type=file],input[type=url]').count(),0);
  await ai.getByLabel('Nội dung câu hỏi có sẵn',{exact:true}).fill('Question alpha\nAnswer: B\nQuestion beta');
- await ai.getByRole('button',{name:'Tạo bài',exact:true}).click();
+ await ai.getByRole('button',{name:'Nhập đề',exact:true}).click();
  await ai.getByRole('button',{name:'Thử lưu nháp',exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>window.editor.getPayload().definition.blocks[0].items.length),3);
  await ai.getByRole('button',{name:'Thử lưu nháp',exact:true}).click();await ai.getByText('Đã lưu các câu vừa tạo. Bạn có thể đóng để kiểm nội dung.',{exact:true}).waitFor();
@@ -312,40 +312,40 @@ test('AI lỗi cuối giữ nguồn/câu cũ, mở lại và thử lại thêm �
  const {page}=await editorFixture(t),source='Nội dung nguồn giữ nguyên khi AI đã thử hai lần';
  const before=await page.evaluate(()=>window.editor.getPayload());
  await page.evaluate(()=>{window.aiFailure='AI trả cấu trúc chưa hợp lệ. Đã thử 2 lần. Nội dung nguồn và bản nháp được giữ nguyên.';});
- await page.getByRole('button',{name:'Tạo bài tập bằng AI',exact:true}).click();let ai=page.locator('.thuy-editor-ai');
- await ai.getByLabel('Nội dung câu hỏi có sẵn').fill(source);await ai.getByRole('button',{name:'Tạo bài',exact:true}).click();
+ await page.getByRole('button',{name:'Nhập đề có sẵn bằng AI',exact:true}).click();let ai=page.locator('.thuy-editor-ai');
+ await ai.getByLabel('Nội dung câu hỏi có sẵn').fill(source);await ai.getByRole('button',{name:'Nhập đề',exact:true}).click();
  await ai.getByRole('status').getByText(/Đã thử 2 lần/).waitFor();
  assert.deepEqual(await page.evaluate(()=>window.editor.getPayload()),before);assert.equal(await ai.getByLabel('Nội dung câu hỏi có sẵn').inputValue(),source);
- await ai.getByRole('button',{name:'Đóng AI',exact:true}).click();await page.getByRole('button',{name:'Tạo bài tập bằng AI',exact:true}).click();ai=page.locator('.thuy-editor-ai');
+ await ai.getByRole('button',{name:'Đóng AI',exact:true}).click();await page.getByRole('button',{name:'Nhập đề có sẵn bằng AI',exact:true}).click();ai=page.locator('.thuy-editor-ai');
  assert.equal(await ai.getByLabel('Nội dung câu hỏi có sẵn').inputValue(),source);
- await page.evaluate(()=>{window.aiFailure='';});await ai.getByRole('button',{name:'Tạo bài',exact:true}).click();await ai.waitFor({state:'detached'});
+ await page.evaluate(()=>{window.aiFailure='';});await ai.getByRole('button',{name:'Nhập đề',exact:true}).click();await ai.waitFor({state:'detached'});
  assert.equal(await page.evaluate(()=>window.saved.definition.blocks[0].items.length),3);assert.deepEqual(await page.evaluate(()=>window.saved.definition.blocks[0].items.slice(1).map(i=>i.kind)),['exercise','survey']);
 });
 
 test('mất kết nối AI báo tiếng Việt, giữ nguồn và câu cũ để thử lại',{timeout:45000},async t=>{
  const {page}=await editorFixture(t);const before=await page.evaluate(()=>window.editor.getPayload());
- await page.evaluate(()=>{window.aiNetworkFailure=true;});await page.getByRole('button',{name:'Tạo bài tập bằng AI',exact:true}).click();const ai=page.locator('.thuy-editor-ai');
- await ai.getByLabel('Nội dung câu hỏi có sẵn').fill('Nguồn giữ lại khi mất mạng');await ai.getByRole('button',{name:'Tạo bài',exact:true}).click();
+ await page.evaluate(()=>{window.aiNetworkFailure=true;});await page.getByRole('button',{name:'Nhập đề có sẵn bằng AI',exact:true}).click();const ai=page.locator('.thuy-editor-ai');
+ await ai.getByLabel('Nội dung câu hỏi có sẵn').fill('Nguồn giữ lại khi mất mạng');await ai.getByRole('button',{name:'Nhập đề',exact:true}).click();
  await ai.getByRole('status').getByText(/Không kết nối được máy chủ/).waitFor();
  assert.doesNotMatch(await ai.getByRole('status').innerText(),/Failed to fetch/);assert.match(await ai.getByRole('status').innerText(),/giữ nguyên/);
- assert.equal(await ai.getByLabel('Nội dung câu hỏi có sẵn').inputValue(),'Nguồn giữ lại khi mất mạng');assert.deepEqual(await page.evaluate(()=>window.editor.getPayload()),before);assert.equal(await ai.getByRole('button',{name:'Tạo bài',exact:true}).isEnabled(),true);
+ assert.equal(await ai.getByLabel('Nội dung câu hỏi có sẵn').inputValue(),'Nguồn giữ lại khi mất mạng');assert.deepEqual(await page.evaluate(()=>window.editor.getPayload()),before);assert.equal(await ai.getByRole('button',{name:'Nhập đề',exact:true}).isEnabled(),true);
 });
 
 test('nguồn dài qua giới hạn cũ dùng đủ thời gian, quá 60000 bị chặn trước API',{timeout:45000},async t=>{
- const {page}=await editorFixture(t);await page.clock.install();await page.getByRole('button',{name:'Tạo bài tập bằng AI',exact:true}).click();const ai=page.locator('.thuy-editor-ai');
- await ai.getByLabel('Nội dung câu hỏi có sẵn').fill('x'.repeat(60001));await ai.getByRole('button',{name:'Tạo bài',exact:true}).click();
+ const {page}=await editorFixture(t);await page.clock.install();await page.getByRole('button',{name:'Nhập đề có sẵn bằng AI',exact:true}).click();const ai=page.locator('.thuy-editor-ai');
+ await ai.getByLabel('Nội dung câu hỏi có sẵn').fill('x'.repeat(60001));await ai.getByRole('button',{name:'Nhập đề',exact:true}).click();
  await ai.getByRole('status').getByText(/60.000 ký tự/).waitFor();assert.equal(await page.evaluate(()=>window.calls.filter(c=>c.path.endsWith('/ai-import-preview')).length),0);
- await page.evaluate(()=>{window.holdAi=true;});await ai.getByLabel('Nội dung câu hỏi có sẵn').fill('x'.repeat(20001));await ai.getByRole('button',{name:'Tạo bài',exact:true}).click();
+ await page.evaluate(()=>{window.holdAi=true;});await ai.getByLabel('Nội dung câu hỏi có sẵn').fill('x'.repeat(20001));await ai.getByRole('button',{name:'Nhập đề',exact:true}).click();
  await page.waitForFunction(()=>Boolean(window.releaseAi));assert.match(await ai.getByRole('status').innerText(),/4–5 phút/);
- await page.clock.runFor(140000);assert.equal(await ai.getByRole('button',{name:'Tạo bài',exact:true}).isDisabled(),true);assert.doesNotMatch(await ai.getByRole('status').innerText(),/hết thời gian|Chưa tạo được/);
+ await page.clock.runFor(140000);assert.equal(await ai.getByRole('button',{name:'Nhập đề',exact:true}).isDisabled(),true);assert.doesNotMatch(await ai.getByRole('status').innerText(),/hết thời gian|Chưa tạo được/);
  await ai.getByRole('button',{name:'Đóng AI',exact:true}).click();await page.evaluate(()=>window.releaseAi());
 });
 
 test('kết quả chưa phân mode từng câu bị chặn nguyên lô',{timeout:45000},async t=>{
  const {page}=await editorFixture(t);await page.evaluate(()=>{window.invalidAiKinds=true;});
  const before=await page.evaluate(()=>window.editor.getPayload());
- await page.getByRole('button',{name:'Tạo bài tập bằng AI',exact:true}).click();const ai=page.locator('.thuy-editor-ai');
- await ai.getByLabel('Nội dung câu hỏi có sẵn').fill('Câu nguồn');await ai.getByRole('button',{name:'Tạo bài',exact:true}).click();
+ await page.getByRole('button',{name:'Nhập đề có sẵn bằng AI',exact:true}).click();const ai=page.locator('.thuy-editor-ai');
+ await ai.getByLabel('Nội dung câu hỏi có sẵn').fill('Câu nguồn');await ai.getByRole('button',{name:'Nhập đề',exact:true}).click();
  await ai.getByRole('status').getByText(/Chưa xác định được cách chấm của từng câu/).waitFor();assert.deepEqual(await page.evaluate(()=>window.editor.getPayload()),before);
 });
 
@@ -379,8 +379,8 @@ test('T19 lỗi dịch vụ demo hiện trong iframe và thử lại tại chỗ
 
 test('T18 đóng AI khi đang chờ không áp phản hồi muộn vào phiếu',{timeout:30000},async t=>{
  const {page}=await editorFixture(t);await page.evaluate(()=>{window.holdAi=true;});
- await page.getByRole('button',{name:'Tạo bài tập bằng AI',exact:true}).click();const ai=page.locator('.thuy-editor-ai');
- await ai.getByLabel('Nội dung câu hỏi có sẵn').fill('Nội dung giữ khi đóng');await ai.getByRole('button',{name:'Tạo bài',exact:true}).click();
+ await page.getByRole('button',{name:'Nhập đề có sẵn bằng AI',exact:true}).click();const ai=page.locator('.thuy-editor-ai');
+ await ai.getByLabel('Nội dung câu hỏi có sẵn').fill('Nội dung giữ khi đóng');await ai.getByRole('button',{name:'Nhập đề',exact:true}).click();
  await page.waitForFunction(()=>Boolean(window.releaseAi));await ai.getByRole('button',{name:'Đóng AI',exact:true}).click();await page.evaluate(()=>window.releaseAi());
  await page.waitForFunction(()=>!document.querySelector('.editor-actions').getAttribute('aria-busy')||document.querySelector('.editor-actions').getAttribute('aria-busy')==='false');
  assert.equal(await page.evaluate(()=>window.editor.getPayload().definition.blocks[0].items.length),1);
