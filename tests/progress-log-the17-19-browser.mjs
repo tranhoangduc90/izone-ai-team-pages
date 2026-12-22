@@ -280,9 +280,14 @@ test('Kho cá nhân: phiên bản đổi hoặc máy chủ từ chối duyệt k
   window.dialog=createAssignmentDialog({getClasses:()=>[{class_id:'a',class_name:'Lớp giả'}],getPreferredClass:()=> 'a',request:async path=>{window.calls.push(path);if(path.startsWith('/teacher/form-ai-review?'))return {hash:'h4',required:false};if(path.startsWith('/teacher/assignment-sessions'))return {availability:{classId:'a',rosterStatus:'verified',scheduleStatus:'ready',sessions:[{sessionNumber:7,status:'available',portalTarget:{id:'8007',startsAt:'2026-11-04 18:30:00'}}]}};
    if(path.endsWith('/assign-to-classes'))throw Error(window.scenario==='stale'?'Phiếu đã được chỉnh sửa':'Không có quyền duyệt hoặc còn thiếu đáp án');
    throw Error('Tuyến ngoài fixture');}});
-  window.open=()=>window.dialog.open({id:'d',source:'personal',title:'Nháp riêng',draft:window.d,detail:structuredClone(window.d),definition:window.d.definition,sessionNumber:7});window.open();
+  window.open=()=>window.dialog.open({id:window.d.id,source:'personal',title:'Nháp riêng',draft:window.d,detail:structuredClone(window.d),definition:window.d.definition,sessionNumber:7});window.open();
  });const dialog=page.locator('.thuy-assignment-dialog');await dialog.getByLabel('Chọn buổi học 1').selectOption('7');await dialog.getByRole('button',{name:'Giao bài',exact:true}).click();await dialog.getByRole('status').filter({hasText:'Phiếu đã được chỉnh sửa'}).waitFor();assert.equal(await page.evaluate(()=>window.calls.some(p=>p.endsWith('/approve'))),false);
- await dialog.getByRole('button',{name:'Đóng',exact:true}).click();await dialog.waitFor({state:'detached'});await page.evaluate(()=>{window.scenario='denied';window.open();});await dialog.getByRole('button',{name:'Giao bài',exact:true}).click();await dialog.getByRole('status').filter({hasText:'Không có quyền duyệt hoặc còn thiếu đáp án'}).waitFor();assert.equal(await page.evaluate(()=>window.calls.some(p=>p.endsWith('/publish-library')||p.endsWith('/assign'))),false);assert.equal(await dialog.locator('.thuy-delivery-row').count(),0);
+ await dialog.getByRole('button',{name:'Đóng',exact:true}).click();await dialog.waitFor({state:'detached'});await page.evaluate(()=>window.open());
+ assert.equal(await dialog.getByRole('button',{name:'Chờ đối soát'}).isDisabled(),true);
+ assert.equal(await page.evaluate(()=>window.calls.filter(p=>p.endsWith('/assign-to-classes')).length),1);
+ await dialog.getByRole('button',{name:'Đóng',exact:true}).click();await dialog.waitFor({state:'detached'});
+ await page.evaluate(()=>{window.scenario='denied';window.d.id='other';window.open();});
+ await dialog.getByLabel('Chọn buổi học 1').selectOption('7');await dialog.getByRole('button',{name:'Giao bài',exact:true}).click();await dialog.getByRole('status').filter({hasText:'Không có quyền duyệt hoặc còn thiếu đáp án'}).waitFor();assert.equal(await page.evaluate(()=>window.calls.some(p=>p.endsWith('/publish-library')||p.endsWith('/assign'))),false);assert.equal(await dialog.locator('.thuy-delivery-row').count(),0);
 });
 
 test('T18 Tạo bài thêm một lần vào nháp giữ câu cũ; lưu lỗi thử lại không gọi AI lần hai',{timeout:45000},async t=>{

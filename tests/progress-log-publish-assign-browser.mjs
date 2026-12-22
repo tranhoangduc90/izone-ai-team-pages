@@ -131,9 +131,19 @@ test('Chrome: chỉ chọn buổi Portal từ hôm nay, giao một lớp và nhi
     await page.getByLabel('Kỹ năng câu 2',{exact:true}).selectOption('general');await second.getByLabel('Nội dung câu hỏi',{exact:true}).fill('Điều em muốn chia sẻ');await second.getByLabel('Đáp án tham khảo (tùy chọn)',{exact:true}).fill('Lời tham khảo từ giáo viên');
     await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();await page.locator('.thuy-editor-save-state').filter({hasText:'Đã lưu'}).waitFor();
     if(process.env.PROGRESS_LOG_EVIDENCE_DIR){await mkdir(process.env.PROGRESS_LOG_EVIDENCE_DIR,{recursive:true});for(const width of [1440,390]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:resolve(process.env.PROGRESS_LOG_EVIDENCE_DIR,'editor-'+width+'.png'),fullPage:true});}await page.setViewportSize({width:1440,height:1000});}
-    assert.deepEqual(await page.locator('.editor-actions>button:visible').allTextContents(),['Xem trước','Lưu nháp','Xuất bản']);
+    assert.deepEqual(await page.locator('.editor-actions>button:visible').allTextContents(),['Xem trước','Lưu nháp','Lưu vào Kho cá nhân','Giao bài','Đề xuất vào Kho chung']);
     // Vị trí ghim mới được kiểm qua cuộn và viewport trong progress-log-the16-browser.mjs.
-    await page.getByRole('button',{name:'Xuất bản',exact:true}).click();await page.locator('.thuy-publication-notice').filter({hasText:'Đã xuất bản thành công'}).waitFor();
+    await page.getByRole('button',{name:'Lưu vào Kho cá nhân',exact:true}).click();
+    await page.getByText(/Đã lưu vào Kho cá nhân/).first().waitFor();
+    // Keep the legacy publication regression isolated from the personal UI.
+    {
+      const d=(await sourceDb.query("SELECT * FROM learning.form_draft WHERE draft_scope='personal' ORDER BY updated_at DESC LIMIT 1")).rows[0];
+      assert.equal(d.status,'draft');
+      const post=action=>supertest(sourceApp).post('/api/learning/teacher/form-drafts/'+d.id+'/'+action);
+      await post('approve').send({expectedRevision:d.revision,expectedHash:d.content_hash}).expect(200);
+      await post('publish-library').send({expectedRevision:d.revision,operationId:randomUUID()}).expect(201);
+      await page.getByRole('button',{name:'Quay lại Quản lý bài tập',exact:true}).click();
+    }
     const published=(await sourceDb.query('SELECT * FROM learning.form_publication')).rows[0];assert.ok(published);
     assert.equal((await sourceDb.query('SELECT count(*)::int n FROM learning.form_assignment')).rows[0].n,0);
     await page.getByRole('tab',{name:/Kho cá nhân/}).click();await page.getByRole('button',{name:'Phiếu tích hợp R22',exact:true}).click();
@@ -247,7 +257,17 @@ test('Chrome: chỉ chọn buổi Portal từ hôm nay, giao một lớp và nhi
     await page.getByLabel('Tên bài tập',{exact:true}).fill('Phiếu tích hợp đã sửa');await page.getByRole('button',{name:'Lưu nháp',exact:true}).click();await page.locator('.thuy-editor-save-state').filter({hasText:'Đã lưu'}).waitFor();
     await page.getByRole('button',{name:'Quay lại Quản lý bài tập',exact:true}).click();assert.equal(await page.locator('.thuy-library-scroll tbody tr').count(),1);
     await page.getByRole('button',{name:'Phiếu tích hợp đã sửa',exact:true}).click();await page.getByRole('button',{name:'Sửa bài',exact:true}).click();
-    await page.getByRole('button',{name:'Xuất bản',exact:true}).click();await page.locator('.thuy-publication-notice').filter({hasText:'Đã xuất bản thành công'}).waitFor();
+    await page.getByRole('button',{name:'Lưu vào Kho cá nhân',exact:true}).click();
+    await page.getByText(/Đã lưu vào Kho cá nhân/).first().waitFor();
+    // Keep the legacy publication regression isolated from the personal UI.
+    {
+      const d=(await sourceDb.query("SELECT * FROM learning.form_draft WHERE draft_scope='personal' ORDER BY updated_at DESC LIMIT 1")).rows[0];
+      assert.equal(d.status,'draft');
+      const post=action=>supertest(sourceApp).post('/api/learning/teacher/form-drafts/'+d.id+'/'+action);
+      await post('approve').send({expectedRevision:d.revision,expectedHash:d.content_hash}).expect(200);
+      await post('publish-library').send({expectedRevision:d.revision,operationId:randomUUID()}).expect(201);
+      await page.getByRole('button',{name:'Quay lại Quản lý bài tập',exact:true}).click();
+    }
     assert.equal((await sourceDb.query('SELECT count(*)::int n FROM learning.form_assignment')).rows[0].n,6);
     assert.ok((await sourceDb.query('SELECT form_version_id FROM learning.form_assignment')).rows.every(r=>r.form_version_id===published.form_version_id));
     assert.equal((await sourceDb.query('SELECT count(*)::int n FROM learning.form_worksheet')).rows[0].n,1);

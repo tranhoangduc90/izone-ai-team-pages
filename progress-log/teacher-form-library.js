@@ -11,7 +11,7 @@ export function currentLibraryRows(entries,drafts,used){
   const values=new Map(),key=e=>e.source+':'+(e.source==='used'?e.id:e.worksheetId||e.sourceDraftId||e.id);
   for(const entry of entries)if(!values.has(key(entry)))values.set(key(entry),entry);
   for(const entry of [...drafts,...used]){
-    const saved=values.get(key(entry));
+    const previous=values.get(key(entry)),saved=previous?.snapshot||previous;
     if(entry.source==='personal'&&entry.draft&&saved?.contentHash&&saved.contentHash===entry.contentHash&&
        saved.sourceDraftId===entry.id&&saved.sourceRevision===entry.sourceRevision&&!entry.publication)
       values.set(key(entry),{...entry,meta:'Đã lưu vào Kho cá nhân · Bản '+entry.sourceRevision});
@@ -233,7 +233,7 @@ export function createFormLibrary({host,request,onCopy,onCreate=()=>{},onOpenDra
       shared=access;canManageShared=common.canManageShared===true;setPeerAvailable(common.canBrowsePeerLibrary===true);
       personalDrafts=(personalPage.drafts||[]).map(ownDraftEntry);personalCursor=personalPage.next||null;
       entries=[...(common.entries||[]).map(entry=>({...entry,source:'izone'})),...(personal.entries||[]).map(entry=>({...entry,source:'personal',
-        ...(entry.editableDraftId?{id:entry.editableDraftId,sourceDraftId:entry.editableDraftId,sourceRevision:entry.editableDraftRevision,
+        ...(entry.editableDraftId?{snapshot:{...entry,source:'personal',title:entry.savedTitle||entry.title},id:entry.editableDraftId,sourceDraftId:entry.editableDraftId,sourceRevision:entry.editableDraftRevision,
           draft:{id:entry.editableDraftId,revision:entry.editableDraftRevision,status:entry.editableDraftStatus}}:{})}))];
       const ownRows=own?.drafts||[];
       sharedDrafts=[...ownRows,...(queue?.drafts||[]).filter(row=>!ownRows.some(d=>d.id===row.id)).map(row=>({...row,reviewMode:true}))].map(d=>({
