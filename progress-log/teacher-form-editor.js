@@ -916,6 +916,12 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
     if(publishAttempted)showAuthoringIssues(editor,collectPublishIssues(payload()),{getIssues:()=>collectPublishIssues(payload())});
   }
   let inputScope=null,csvScope=null,aiText='';
+  const appliedSources=new Map();
+  async function importFingerprint(text){
+    const bytes=new TextEncoder().encode(text.trim().replaceAll('\r\n','\n'));
+    const hash=await crypto.subtle.digest('SHA-256',bytes);
+    return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+  }
   function scopeInput(mode){
     const key=[generation,draft.id||draft.definition.formVersionId,mode==='ai'?importTargetBlockId:'',mode].join('/');
     if(mode==='ai'){
@@ -1004,7 +1010,10 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
         try{
           const raw=input.value;aiText=raw;if(!raw.trim()||raw.length>60000)throw Error('Dán từ 1 đến 60.000 ký tự để AI nhận dạng; nội dung dài hơn hãy chia thành các lượt nhỏ.');
           const targetId=importTargetBlockId;
-          if(aiApplied?.text===raw&&aiApplied.draftId===draft.id&&aiApplied.targetId===targetId)
+          const fingerprint=await importFingerprint(raw);
+          if(current!==generation||!dialog.open||aiView!==dialog)return;
+          const last=appliedSources.get([draft.id,targetId,fingerprint].join('/'));
+          if(last&&draft.definition.blocks.find(b=>b.blockId===targetId)?.items.some(q=>last.has(q.itemFamilyId)))
             throw Error('Nội dung này đã được thêm vào phần này. Kiểm các câu trong bộ soạn trước khi nhập tiếp.');
           if(dirty||!draft.id)await save();
           if(current!==generation||!dialog.open||aiView!==dialog||targetId!==importTargetBlockId)return;
@@ -1020,7 +1029,8 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
           if(current!==generation||!dialog.open||aiView!==dialog||targetId!==importTargetBlockId||draft!==before||draft.revision!==revision)return;
           aiText='';input.value='';
           draft.definition=next.definition;draft.gradingKey=next.gradingKey;resequence();dirty=true;applied=true;
-          aiApplied={text:raw,draftId:id,targetId,operationId};aiPopupOpen=false;paint();
+          appliedSources.set([id,targetId,fingerprint].join('/'),new Set(added.map(q=>q.itemFamilyId)));
+          aiApplied={draftId:id,targetId,operationId};aiPopupOpen=false;paint();
           const pending=added.filter(item=>next.gradingKey.importReviews?.[item.itemVersionId]).length;
           status.textContent='Đã thêm '+added.length+' câu. Đang lưu nháp…';
           const warning=(preview.warnings||[]).join('\n'),remaining=preview.unmappedText?.trim();
@@ -1283,7 +1293,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
     },
     setContext({classId,sessionNumber}){if(draft||dirty||busy)return;classSelect.value=String(classId);if(sessionNumber)session.value=String(sessionNumber);library?.setUsed(assignments);void run(refreshList);},
     clear() {generation+=1;clearTimeout(autosaveTimer);docsBatch?.dispose();authoring=!libraryEnabled;draft=null;dirty=false;busy=false;backgroundBusy=false;queuedForeground=false;lockControls();conflict=null;importPreview=null;pendingCreate=null;pendingCopy=null;
-      csvScope=null;inputScope=null;aiText='';aiView?.close();aiApplied=null;for(const preview of previews)preview.close();previews.clear();library?.clear();assignmentDialog.clear();
+      appliedSources.clear();csvScope=null;inputScope=null;aiText='';aiView?.close();aiApplied=null;for(const preview of previews)preview.close();previews.clear();library?.clear();assignmentDialog.clear();
       importText='';importOpen=false;assignmentClasses=[];classSelect.replaceChildren();sourceSelect.replaceChildren();draftList.replaceChildren();paint();notice('Đăng nhập để soạn phiếu.');},
     // Dùng cùng đường render thật trong kiểm thử để đối chiếu definition/key trước và sau khi soạn.
     openDraft:value=>adopt(value),getPayload:()=>draft?payload():null,canUpdate:()=>!busy&&!dirty&&!saveFailed&&(!authoring||!draft),
