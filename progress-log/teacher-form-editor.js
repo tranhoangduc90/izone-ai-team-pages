@@ -917,7 +917,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
   }
   let inputScope=null,csvScope=null,aiText='';
   function scopeInput(mode){
-    const key=[generation,draft.id||draft.definition.formVersionId,importTargetBlockId,mode].join('/');
+    const key=[generation,draft.id||draft.definition.formVersionId,mode==='ai'?importTargetBlockId:'',mode].join('/');
     if(mode==='ai'){
       if(key!==inputScope){aiText='';inputScope=key;}
     }else if(key!==csvScope){importText='';importPreview=null;csvScope=key;}
