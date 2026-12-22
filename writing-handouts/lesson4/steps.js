@@ -1,9 +1,12 @@
 // Presentation only. The existing Share controller owns the draft and the server owns acceptance.
 window.lesson4Steps = function(view) {
  const {root,open,check,rows,heading,help,choices,note,status,ready,done,resume,create,manual,copy,opts,state,useOriginal}=view;
- const card=root.closest('.share-practice');
- const title=card.querySelector('#practice-title');
- const server=card.querySelector('#practice-status');
+ const card=root.closest('.share-practice,.stage-note');
+ const worksheet=card.matches('.stage-note');
+ const reading=document.body.hasAttribute('data-chat-reading');
+ if(worksheet)open.classList.add('practice-open');
+ const title=card.querySelector('#practice-title,h2');
+ const server=card.querySelector('#practice-status,#share-status');
  const button=(label,fn)=>{
   const b=document.createElement('button');
   b.type='button';b.textContent=label;b.className='l4-link';b.onclick=fn;
@@ -19,7 +22,7 @@ window.lesson4Steps = function(view) {
   again.textContent=card.classList.contains('l4-expanded')?'Thu gọn phần luyện':'Xem lại link đã kiểm';
  });
  const footer=document.createElement('p');
- footer.className='l4-foot';footer.textContent='Khi link được xác nhận, phần viết sẽ mở ngay bên dưới.';
+ footer.className='l4-foot';footer.textContent=worksheet?'Kiểm tra link để chuyển sang Phiếu ý tưởng.':reading?'Kiểm tra link để mở bài đọc.':'Khi link được xác nhận, phần viết sẽ mở ngay bên dưới.';
  card.classList.add('l4-flow');
  root.append(choices);
  rows.after(reason,guide,undo);
@@ -56,7 +59,7 @@ window.lesson4Steps = function(view) {
   paths[select.selectedIndex];
  function step(){
   const list=slides(), [label,file]=list[page];
-  dialog.querySelector('p').textContent=select.parentElement.hidden?'Ảnh minh họa cách dán. Tin của bạn sẽ theo đề Writing buổi 4.':'Ảnh minh họa · Bước '+(page+1)+' / '+list.length;
+  dialog.querySelector('p').textContent=select.parentElement.hidden?'Ảnh minh họa cách dán. Tin của bạn sẽ theo bài đang làm.':'Ảnh minh họa · Bước '+(page+1)+' / '+list.length;
   dialog.querySelector('h2').textContent=label;
   pic.alt=label;pic.src='../../speaking-homework/assets/'+file;
   prev.disabled=!page;next.textContent=list.length===1?'Quay lại':page===list.length-1?'Quay lại dán link':'Tiếp →';
@@ -98,7 +101,7 @@ window.lesson4Steps = function(view) {
   if(field){field.focus();field.select();}
   else (reason.hidden?status:reason).scrollIntoView({block:'nearest'});
  }
- function pending(){return ['queued','processing'].includes(card.dataset.state);}
+ function pending(){return worksheet?check.disabled:['queued','processing'].includes(card.dataset.state);}
  function refresh(){
   const {busy,conflict,mode,links,saved,alive}=state();
   if(!alive)return;
@@ -133,12 +136,12 @@ window.lesson4Steps = function(view) {
   card.classList.toggle('l4-complete',complete);
   again.hidden=!complete;
   if(!complete){card.classList.remove('l4-expanded');again.textContent='Xem lại link đã kiểm';}
-  title.textContent=complete?'Đã xác nhận phần luyện ChatGPT':mode==='back'?'Bạn đã luyện xong chưa?':mode?'Luyện với ChatGPT':'Chốt ý cho hai thân bài';
+  title.textContent=complete?'Đã xác nhận phần luyện ChatGPT':mode==='back'?'Bạn đã luyện xong chưa?':mode?'Luyện với ChatGPT':worksheet?'Chuẩn bị Phiếu ý tưởng':reading?originalTitle:'Chốt ý cho hai thân bài';
   footer.hidden=complete||waiting||reuse;
-  server.hidden=['not_started','loading'].includes(card.dataset.state)&&!conflict || !card.dataset.state || invalid;
+  server.hidden=!worksheet&&(['not_started','loading'].includes(card.dataset.state)&&!conflict || !card.dataset.state || invalid);
   if(waiting||complete||server.textContent&&['retry','rejected','needs_review'].includes(card.dataset.state))status.hidden=!conflict;
   help.hidden=working&&!ready.hidden&&!manual.hidden&&!status.hidden&&!!status.textContent;
-  if(waiting){server.hidden=false;server.textContent=server.textContent||'Đang kiểm tra bài. Bạn không cần gửi lại.';}
+  if(waiting&&!worksheet){server.hidden=false;server.textContent=server.textContent||'Đang kiểm tra bài. Bạn không cần gửi lại.';}
  }
  function render(){
   const {mode,saved,links}=state();
@@ -180,6 +183,7 @@ window.lesson4Steps = function(view) {
   status.textContent='Đã sao chép. Dán tin vào ChatGPT rồi gửi. Nếu tab chưa mở, chọn “Mở chat trống”.';
  }
  const watch=new MutationObserver(refresh);
+ if(worksheet)watch.observe(check,{attributes:true,attributeFilter:['disabled']});
  watch.observe(card,{attributes:true,attributeFilter:['data-state']});
  check.addEventListener('click',()=>{if(!blocked())status.textContent='Đang gửi link kiểm tra…';},opts);
  return {render,restoreMode,refresh,blocked,explain,copied,dispose(){

@@ -64,8 +64,8 @@
   });
   guide.querySelector('summary').textContent='Cách chuyển sang chat mới · Xem ảnh từng bước';
   guide.querySelector('ol').before('Ảnh ChatGPT minh họa bằng bài Paraphrase. Khi luyện, giữ đúng đề đang làm.');
-  // Only Lesson 4 loads this view. Keep the original guide elsewhere.
-  if(document.body.dataset.activity==='lesson4' && window.lesson4Steps){
+  // Opt in through the steps script. Older pages keep the original guide.
+  if(window.lesson4Steps && root.closest('.share-practice,.stage-note')){
    steps=window.lesson4Steps({root,open,check,rows,panel,heading,help,choices,note,status,area,ready,done,resume,create,manual,copy,opts,
     state:()=>({mode,links,saved,busy,conflict,valid:valid(),alive:alive(),canonical}),
     useOriginal:()=>{

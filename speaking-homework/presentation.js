@@ -1,4 +1,4 @@
-import {pilot} from './pilot.js?v=3';
+import {pilot} from './pilot.js?v=20261222';
 import {remindBeforePractice} from './resume.js?v=20261220b';
 let resumeSession;
 // Nhận các node của renderer thật; thay cách trình bày, giữ sự kiện và nghiệp vụ.

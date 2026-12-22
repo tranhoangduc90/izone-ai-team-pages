@@ -29,6 +29,42 @@ export function pilot(input,session){
  const text=details.querySelector('textarea'),recap=details.querySelector('p');
  const heading=panel.querySelector('.share-field-heading');
  title.after(heading);
+ const tip=document.createElement('p');
+ tip.className='continue-note';
+ make.after(tip);
+ const pictures=document.createElement('button');
+ pictures.type='button';pictures.className='share-help-button';pictures.textContent='Xem cách dán tin nối';
+ guide.remove();ready.append(details);copy.after(pictures);
+ pictures.onclick=()=>photoGuide(true);
+ const shareHelp=heading.querySelector('button');
+ shareHelp.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();photoGuide(false);},true);
+ function photoGuide(paste){
+  const dialog=document.createElement('dialog');
+  dialog.className='lesson-guide';
+  dialog.setAttribute('aria-label','Hướng dẫn bằng ảnh');
+  dialog.innerHTML='<header><strong>Hướng dẫn bằng ảnh</strong><button type="button">Đóng ✕</button></header><label>Thiết bị <select><option>Máy tính</option><option>iPhone</option><option>Android</option></select></label><h3 aria-live="polite"></h3><img alt=""><footer><button type="button">Trước</button><button type="button">Tiếp →</button></footer>';
+  const [close,prev,next]=dialog.querySelectorAll('button'),sel=dialog.querySelector('select'),img=dialog.querySelector('img');
+  const slides=[
+   [['Chọn Chia sẻ ở đầu chat vừa luyện.','noi-chat/share1.jpg'],['Sao chép liên kết của cả cuộc chat.','noi-chat/saved.jpg']],
+   [['Mở danh sách trò chuyện.','iphone-menu.png'],['Chọn đúng chat vừa luyện.','iphone-select-chat.png'],['Chọn Chia sẻ.','iphone-share-chat.png'],['Sao chép liên kết.','iphone-share-link.png']],
+   [['Mở chat vừa luyện và nhấn dấu ba chấm.','android-menu.png'],['Chọn Chia sẻ.','android-share.png'],['Sao chép liên kết.','android-share-link.png']]
+  ];
+  sel.parentElement.hidden=paste;
+  sel.selectedIndex=/Android/.test(navigator.userAgent)?2:/iPhone|iPad/.test(navigator.userAgent)?1:0;
+  let page=0;
+  function paint(){
+   const items=paste?[['Dán toàn bộ tin vào chat trống. Nếu thành tệp, chọn “Hiện trong ô văn bản” rồi gửi.','noi-chat/prepared.jpg']]:slides[sel.selectedIndex];
+   const [label,file]=items[page];
+   dialog.querySelector('h3').textContent=(paste?'':'Bước '+(page+1)+'/'+items.length+' · ')+label;
+   img.alt=label;img.src=new URL('./assets/'+file,import.meta.url).href;
+   prev.disabled=!page;
+   next.textContent=page<items.length-1?'Tiếp →':paste?'Quay lại':'Quay lại dán link';
+   next.onclick=()=>{if(page<items.length-1){page++;paint();}else{dialog.close();(paste?(ready.hidden?make:copy):list.querySelector('input'))?.focus();}};
+  }
+  sel.onchange=()=>{page=0;paint();};prev.onclick=()=>{if(page){page--;paint();}};
+  close.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
+  document.body.append(dialog);paint();dialog.showModal();
+ }
  if(base==='benefit_harm'){
   const hint=document.createElement('p');hint.textContent='Lợi ích – Tác hại chỉ cần link Share, không yêu cầu số câu tối thiểu.';heading.after(hint);
  }input.after(area);input.hidden=true;
@@ -36,7 +72,12 @@ export function pilot(input,session){
  let slot=base;
  let mode='',links=[],saved=0,version=0,seq=0,gen=0,pending=false,awake=false,conflict=false,loaded=false,opening=false,waiting=false;
  const values=()=>input.value.trim().split(/\s+/).filter(Boolean);
- function message(s){status.textContent=s;}
+ function syncButtons(){
+  const bad=!loaded||pending||conflict||!links.length||links.some(v=>!parseShareUrl(v).ok)||new Set(links).size!==links.length;
+  confirmBtn.setAttribute('aria-disabled',String(bad||links.length===saved));
+  make.setAttribute('aria-disabled',String(bad));
+ }
+ function message(s){status.textContent=s;syncButtons();}
  function show(m,focus=false){
   undo.hidden=m!=='submit'||!saved||saved!==links.length;mode=m;actions.hidden=!!select&&!select.value;
   const start=!m||m==='back',cont=m==='resume';
@@ -44,7 +85,19 @@ export function pilot(input,session){
   card.classList.toggle('stage-active',!!m);
   actions.classList.toggle('back-main',m==='back');
 
-  list.hidden=cont&&!ready.hidden;
+  const reuse=cont&&saved>0&&saved===links.length;
+  card.classList.toggle('stage-form',!start);
+  card.classList.toggle('stage-resuming',reuse);
+  if(!start)area.after(actions);
+  else if(select)practice.after(actions);
+  else practice.parentElement.insertBefore(actions,practice.parentElement.querySelector('.practice-steps'));
+  heading.hidden=!!reuse;
+  list.hidden=cont&&(!ready.hidden||reuse);
+  tip.hidden=!reuse||!ready.hidden;
+  tip.textContent='Sau đó, chọn “Sao chép và mở ChatGPT”, dán tin vào chat mới rồi gửi.';
+  if(ready.hidden)tip.after(pictures);else copy.after(pictures);
+  pictures.hidden=!reuse&&ready.hidden;
+  make.textContent=reuse?'Lấy lại tin nối để luyện tiếp':'Tạo tin để luyện tiếp';
   wrap.hidden=start;area.hidden=!cont;confirmBtn.hidden=m!=='submit';
   practice.textContent=m?'Mở lại chatbot ↗':'Bắt đầu luyện với chatbot ↗';
   practice.classList.toggle('button-primary',!m);
@@ -52,7 +105,15 @@ export function pilot(input,session){
   resume.textContent=!m?'Chat bị đầy? Xem cách xử lý':m==='submit'&&links.length===2?'Chat thứ 2 cũng bị đầy? Luyện tiếp →':'ChatGPT bị đầy – Luyện tiếp';
   submit.textContent=!m?'Tôi đã luyện xong, muốn nộp bài':'Tôi đã luyện xong – Nộp bài';
   resume.hidden=cont||input.disabled;submit.hidden=m==='submit'||input.disabled;
-  title.textContent=cont?'Luyện tiếp':'Xác nhận phần vừa luyện';
+  if(saved&&links.length===saved){
+   submit.textContent='Tôi đã luyện xong – Dán link đoạn '+(saved+1);
+   resume.textContent='Lấy lại tin nối để luyện tiếp';
+  }
+  title.textContent=cont?(reuse?(ready.hidden?'Luyện tiếp ở đoạn chat '+(saved+1):'Gửi tin nối trong chat mới'):'Dán link của chat bị đầy'):input.disabled?'Link đã gửi':saved?'Dán link đoạn '+(saved+1):'Dán link cuộc chat đã hoàn thành';
+  if(!start&&!cont&&saved===links.length&&saved===1)undo.textContent='Tôi chỉ dùng 1 chat – Giữ link đoạn 1';
+  else undo.textContent='Tôi vẫn dùng chat cũ';
+  resume.hidden=resume.hidden||links.length>=3;
+  syncButtons();
   make.hidden=!ready.hidden||links.length>=3&&saved<3;
   if(cont&&links.length>=3)message('Đã có 3 đoạn. Nếu vẫn chưa xong, hãy giữ link và báo giảng viên.');
   if(focus){title.tabIndex=-1;title.focus({preventScroll:true});title.scrollIntoView({block:'start'});}
@@ -89,11 +150,13 @@ export function pilot(input,session){
     const field=document.createElement('input');field.type='url';field.id=base+'-segment-'+(i+1);
     label.htmlFor=field.id;field.value=links[i]||'';field.placeholder='Dán link Share tại đây';field.autocomplete='off';
     field.oninput=()=>{
-     invalidate();const v=field.value.trim();if(/\s/.test(v)){field.value=links[i]||'';message('Mỗi ô chỉ dán một link.');return;}
+     invalidate();field.removeAttribute('aria-invalid');const v=field.value.trim();if(/\s/.test(v)){field.value=links[i]||'';message('Mỗi ô chỉ dán một link.');return;}
      if(!v&&i===links.length-1)links.pop();else if(v||i<links.length){const parsed=parseShareUrl(v);links[i]=parsed.ok?parsed.url:v;}
      write();show(mode);
      if(links.some(x=>!parseShareUrl(x).ok)||new Set(links).size!==links.length){
-      message('Link thiếu, sai hoặc trùng. Hãy chia sẻ toàn bộ chat.');return;}
+      const first=links.indexOf(links[i]);
+      message(first<i?'Link này trùng đoạn '+(first+1)+'. Hãy dán link của đoạn '+(i+1)+'.':'Chọn Chia sẻ ở đầu chat và sao chép liên kết của cả cuộc trò chuyện.');
+      field.setAttribute('aria-invalid','true');return;}
      save();
     };row.append(field);
    }
@@ -109,7 +172,7 @@ export function pilot(input,session){
    if(mine!==gen)return;
    version=d.version;if(links.some(x=>!parseShareUrl(x).ok)||new Set(links).size!==links.length)return;message(saved&&saved===links.length?'Đã lưu khi chuyển chat · Chưa nộp bài':'Đã lưu nháp · Chưa nộp bài');
   }catch(e){if(mine!==gen)return;conflict=true;message('Chưa xác nhận lưu. Kiểm tra lại bản trên máy chủ.');retry.hidden=false;}
-  finally{if(mine===gen){pending=false;if(awake){awake=false;save();}}}
+  finally{if(mine===gen){pending=false;syncButtons();if(awake){awake=false;save();}}}
  }
  async function load(){
   if(select&&!select.value)return;
@@ -126,9 +189,10 @@ export function pilot(input,session){
    conflict=false;loaded=true;list.inert=false;invalidate();
    if(version&&!input.disabled&&input.value!==links.join(' '))write();
    if(input.disabled){links=values();saved=0;}
-   draw();show(mode||((links.length||input.disabled)?'submit':''));
-   message(saved?'Đã lưu khi chuyển chat. Chọn Luyện tiếp để lấy lại tin.':version&&links.length?'Đã lưu nháp · Chưa nộp bài':'');
-   if(saved&&saved===links.length)resume.textContent='Lấy lại tin để luyện tiếp';
+   const restore=!input.disabled&&saved>0&&saved<3&&saved===links.length;
+   draw();show(restore?'resume':mode||((links.length||input.disabled)?'submit':''));
+   message(restore?'Đã lưu '+saved+' đoạn trước. Không cần dán lại link.':version&&links.length?'Đã lưu nháp · Chưa nộp bài':'');
+   syncButtons();
    if(input.disabled)message('');else if(links.length>saved)message(version?'Đã lưu nháp · Chưa nộp bài':'');
   }catch{if(mine!==gen)return;show(mode||'submit');message('Chưa tải được nháp. Thử lại để tránh ghi đè.');retry.hidden=false;}
  }
@@ -137,7 +201,7 @@ export function pilot(input,session){
  wrap.append(undo);
  undo.onclick=()=>{if(saved&&saved===links.length){saved--;invalidate();draw();show('submit');save();}};
  retry.onclick=load;
- submit.onclick=()=>show('submit',true);resume.onclick=()=>{show('resume',true);if(saved&&saved===links.length&&ready.hidden)make.click();};
+ submit.onclick=()=>{if(!conflict&&!pending&&loaded)message('');show('submit',true);};resume.onclick=()=>{show('resume',true);if(saved&&saved===links.length&&ready.hidden)make.click();};
  practice.addEventListener('click',()=>{opening=true;});
  function back(){if(opening){opening=false;if(!mode)show('back');}}
  window.addEventListener('focus',back);
@@ -152,7 +216,7 @@ export function pilot(input,session){
  }
  confirmBtn.addEventListener('click',e=>{
   if(!loaded||pending||conflict||!links.length||input.value.trim()!==links.join(' ')||!links.every(x=>parseShareUrl(x).ok)||new Set(links).size!==links.length||saved===links.length){
-   e.stopImmediatePropagation();message(!loaded||conflict?'Hãy tải lại nháp trước khi xác nhận.':pending?'Đang lưu, vui lòng đợi.':'Dán link mới của chat vừa luyện xong, không lặp link cũ.');
+   e.stopImmediatePropagation();const wrong=list.querySelector('[aria-invalid=true]');if(wrong){wrong.focus();wrong.select();return;}message(!loaded||conflict?'Hãy tải lại nháp trước khi xác nhận.':pending?'Đang lưu, vui lòng đợi.':'Dán link mới của chat vừa luyện xong, không lặp link cũ.');
   }
  },true);
  make.onclick=async()=>{
@@ -162,14 +226,14 @@ export function pilot(input,session){
   try{
    const d=await session.prepare(p.url);if(t!==seq)return;if(!d.message||!d.recap)throw Error('Chưa đọc đủ nội dung. Hãy thử lại.');
    saved=links.length;await save();if(t!==seq||conflict)return;
-   text.value=d.message;recap.textContent=d.recap;ready.hidden=false;draw();show('resume');
+   text.value=d.message;recap.textContent=d.recap;ready.hidden=false;draw();show('resume');message('Bấm nút bên dưới, dán tin vào chat mới rồi gửi. Luyện xong, quay lại đây.');
   }catch(e){if(t===seq)message(e.message);}
   finally{if(t===seq)make.disabled=false;}
  };
  copy.onclick=async()=>{
   const t=seq;
   try{await navigator.clipboard.writeText(text.value);if(t!==seq)return;
-   manual.hidden=false;details.open=true;text.focus();text.select();message('Nếu tin thành tệp, bấm “Hiện trong ô văn bản”. Kiểm tra đầu tin có chữ IZONE. Nếu dán nhầm, quay lại sao chép phần đã chọn. Dán và gửi trong chat trống. Khi xong, quay lại chọn Nộp bài.');
+   manual.hidden=false;message('Đã sao chép. Dán tin vào ChatGPT rồi gửi. Nếu tab chưa mở, chọn “Mở ChatGPT”.');
    window.open(manual.href,'_blank','noopener,noreferrer');
   }catch{if(t!==seq)return;manual.hidden=false;details.open=true;text.focus();text.select();message('Sao chép phần đã chọn rồi bấm Mở ChatGPT.');}
  };
