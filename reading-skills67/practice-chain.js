@@ -143,7 +143,7 @@
     if(remote.version!==draft.version&&remote.links.join(' ')!==links.join(' ')&&!window.confirm('Máy khác đã lưu một bản mới. Dùng bản trên máy chủ? Bấm Hủy để giữ nội dung trong ô.'))return;
     conflict=false;retry.hidden=true;
     if(remote.version===draft.version){await save();return;}
-    draft=remote;links=remote.links.slice();saved=remote.saved;reset();draw();write();show('review');message('Đã đọc lại bản trên máy chủ.');
+    draft=remote;links=remote.links.slice();saved=remote.saved;reset();draw();write();show(steps?.restoreMode?.()||'review');message('Đã đọc lại bản trên máy chủ.');
    }catch{message('Chưa đọc được. Giữ tab và thử lại.');}
   };
   create.onclick=async()=>{
@@ -164,7 +164,7 @@
   copy.onclick=async()=>{
    const n=epoch;
    try{await navigator.clipboard.writeText(text.value);if(alive()&&n===epoch){steps?.copied();window.open(manual.href,'_blank','noopener,noreferrer');}}
-   catch{details.open=true;text.focus();text.select();message('Sao chép phần đã chọn rồi bấm Mở chat trống.');}
+   catch{if(steps)manual.hidden=false;details.open=true;text.focus();text.select();message('Sao chép phần đã chọn rồi bấm Mở chat trống.');}
   };
   open.addEventListener('click',()=>{opening=true;},opts);
   const back=()=>{if(!alive()){ctl.abort();return;}if(opening&&!mode&&!document.hidden)show('back');opening=false;};
@@ -181,6 +181,6 @@
     e.preventDefault();e.stopImmediatePropagation();message(busy?'Đang lưu, hãy đợi.':'Kiểm tra link mới, chờ lưu rồi thử lại.');
    }
   },{...opts,capture:true});
-  draw();show(links.length?'review':'');if(saved)message('Đã khôi phục các đoạn trong bài.');else if(!draft.version&&links.length&&valid())save();
+  draw();show(steps?.restoreMode?.()||(links.length?'review':''));if(saved)message('Đã khôi phục các đoạn trong bài.');else if(!draft.version&&links.length&&valid())save();
  };
 })();

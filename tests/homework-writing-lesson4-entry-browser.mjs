@@ -199,6 +199,7 @@ async function exercise(t, options, verify) {
       if(options.chain&&request.method()==='POST'){
         const data=request.postDataJSON();
         if(data.draftAction){
+          options.actions?.push(data.draftAction);
           if(data.draftAction!=='read'){
             assert.equal(data.version,draft.version);
             draft={links:data.links||draft.links,saved:data.saved??draft.links.length,version:draft.version+1};
@@ -447,8 +448,8 @@ test('Lesson 4 denies a mismatched Docs owner before opening a Handout session',
 });
 
 for(const width of [390,1870])test('Lesson 4 guides one step at a time and resolves a repeated link at '+width, async t=>{
- const received=[];
- await exercise(t,{classroom:true,mobile:width===390,chain:true,received},async({page})=>{
+ const received=[],actions=[];
+ await exercise(t,{classroom:true,mobile:width===390,chain:true,received,actions},async({page})=>{
   await page.setViewportSize({width,height:width===390?844:788});
   const url=n=>'https://chatgpt.com/share/00000000-0000-4000-8000-00000000000'+n;
   const button=name=>page.getByRole('button',{name});
@@ -467,6 +468,53 @@ for(const width of [390,1870])test('Lesson 4 guides one step at a time and resol
   await button('Tạo tin để luyện tiếp').click();
   await button(/Sao chép và mở/).waitFor();
   await shot('resume');
+  const restored=button('Lấy lại tin nối để luyện tiếp');
+  const guideLink=button(/Xem cách dán/);
+  const recover=async(part)=>{
+   const i=actions.length;
+   await page.reload();
+   await restored.waitFor();
+   assert.deepEqual(actions.slice(i),['read']);
+   assert.ok(await inView(restored));
+   assert.ok(await inView(guideLink));
+   assert.ok(await field(part-1).isHidden());
+   assert.ok(await check.isHidden());
+   assert.ok(await button(/Cách lấy link bằng/).isHidden());
+   assert.ok(await page.getByText('Luyện tiếp ở đoạn chat '+part).isVisible());
+   assert.equal(await page.locator('.share-practice button.primary:visible').count(),1);
+   await shot('recover'+part);
+   await guideLink.click();
+   await page.getByRole('dialog').locator('img').evaluate(img=>img.decode());
+   await button(/^Quay lại$/).click();
+   assert.ok(await restored.evaluate(x=>document.activeElement===x));
+   await restored.click();
+   await button(/Sao chép và mở/).waitFor();
+   assert.ok(await inView(button(/Sao chép và mở/)));
+   assert.deepEqual(actions.slice(i),['read','resume']);
+   assert.equal(received.length,0);
+  };
+  await page.reload();
+  await restored.waitFor();
+  await button(/Tôi đã luyện xong/).click();
+  await field(1).waitFor();
+  assert.equal(actions.filter(a=>a==='resume').length,1);
+  await recover(2);
+  await page.evaluate(fail=>{
+   Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{
+    if(fail)throw new Error('Clipboard denied');
+    window.testCopy=text;
+   }}});
+   window.open=url=>{window.testPopup=url;return null;};
+  },width===390);
+  await button(/Sao chép và mở/).click();
+  await page.getByRole('link',{name:/Mở chat trống/}).waitFor();
+  if(width===390){
+   const message=page.getByRole('textbox',{name:'Tin để luyện tiếp'});
+   assert.ok(await message.evaluate(x=>document.activeElement===x&&x.selectionStart===0&&x.selectionEnd===x.value.length&&x.value.length>0));
+   await shot('manual');
+  }else{
+   assert.deepEqual(await page.evaluate(()=>[window.testCopy,window.testPopup]),['IZONE – Tin thử','https://chatgpt.com/']);
+  }
   await button(/Xem cách dán/).click();
   await page.getByRole('dialog').locator('img').evaluate(img=>img.decode());
   await page.keyboard.press('Escape');
@@ -521,8 +569,18 @@ for(const width of [390,1870])test('Lesson 4 guides one step at a time and resol
     await page.reload();
     await field(1).waitFor();
     assert.equal(await field(1).inputValue(),url(2));
+    assert.ok(await check.isVisible());
   }
   await shot('valid');
+  if(width===1870){
+   await button(/Chat bị đầy/).click();
+   await button('Tạo tin để luyện tiếp').click();
+   await button(/Sao chép và mở/).waitFor();
+   await recover(3);
+   await button(/Tôi đã luyện xong/).click();
+   await button('Tôi vẫn dùng chat cũ').click();
+   await page.getByText(/Đã lưu nháp/).first().waitFor();
+  }
   await check.click();
   await page.locator('.l4-complete').waitFor();
   assert.equal(received.length,1);

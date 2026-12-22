@@ -10,6 +10,13 @@ body[data-activity=lesson4] .share-practice.l4-flow{
 .l4-flow+.reading-practice-gate[data-locked=true] .reading-practice-overlay{display:none!important}
 .l4-flow+.reading-practice-gate[data-locked=true]{max-height:0;overflow:hidden;pointer-events:none}
 .l4-flow .chat-steps{display:contents}
+.l4-flow.l4-continuing .practice-open{display:none!important}
+.l4-flow.l4-continuing .l4-next{margin:12px 0 0;font-size:16px;line-height:1.5}
+.l4-flow.l4-continuing .choices{border-top:1px solid #dce3eb;padding-top:6px}
+.l4-flow.l4-continuing .chat-steps details{margin:10px 0 0}
+.l4-flow.l4-continuing .chat-steps summary{cursor:pointer;color:#455771}
+.l4-flow.l4-continuing .chat-steps button.primary{margin-top:16px}
+.l4-flow .l4-next[hidden]{display:none!important}
 .l4-flow .choices{order:6;display:flex;flex-wrap:wrap;gap:4px 18px}
 .l4-flow[data-step=back] .choices{order:0;display:grid}
 .l4-flow[data-step=back]:not(.l4-complete)>div:first-child{display:block!important}
@@ -33,6 +40,7 @@ html:has(.l4-dialog[open]){overflow:hidden}
 .l4-flow .rows .l4-saved label{width:auto;flex:1 0 135px;margin:0;font-size:15px}
 .l4-flow .rows .l4-saved a{margin:0}
 .l4-flow .rows input{width:100%;background:white}
+.l4-flow .chat-steps textarea:focus,
 .l4-flow .chat-steps .rows input:focus:not([aria-invalid=true]){border-color:#235c93!important;outline:2px solid #235c93!important;outline-offset:1px;box-shadow:none!important}
 .l4-flow [aria-invalid=true]{border:2px solid #b71936!important}
 .l4-flow .l4-reason{padding:8px 0;font-weight:600}
