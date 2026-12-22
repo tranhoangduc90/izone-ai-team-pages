@@ -50,3 +50,9 @@ dialog.cards[open]{display:flex;flex-direction:column}
 .cards .rc-tab:focus:not(:focus-visible){outline:none}
 @media(max-width:380px){.cards .rc-actions{display:grid;grid-template-columns:auto auto 1fr;gap:4px}.cards .dialog-footer button{line-height:1.15;white-space:normal;min-width:0}.cards .rc-actions .quiet{font-size:13px}}
 
+
+.rc-item .sc-coach{font-size:16px;line-height:1.45;color:#1c3049;overflow-wrap:anywhere;margin-top:10px}
+.rc-item .sc-coach p{margin:7px 0;white-space:normal}
+.rc-item .sc-coach strong{display:block}
+.rc-item .sc-coach summary{cursor:pointer;width:fit-content;color:#135245;font-weight:700;padding:6px 0}
+.rc-item .sc-coach summary:focus-visible{outline:2px solid #21588b;outline-offset:3px}

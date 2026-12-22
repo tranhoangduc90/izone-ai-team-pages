@@ -386,6 +386,17 @@ function correctionInput(r){
  }
  return key.endsWith('.answer')?`<input ${attr} autocomplete="off" value="${esc(v)}">`:`<textarea ${attr} rows="${key.includes('.level')?3:1}">${esc(v)}</textarea>`
 }
+function compressionHelp(r){
+ const info=r.id.includes('.level')&&r.coaching;
+ if(!info)return r.kind==='correct'?'':'<p class="rc-help">'+esc(r.hint)+'</p>';
+ if(r.kind==='correct'){
+  return info.good?'<details class="sc-coach"><summary>Vì sao em làm đúng?</summary><p>'+esc(info.good)+'</p></details>':'';
+ }
+ const parts=[['good','Em đã làm đúng'],['issue',r.kind==='partial'?'Em còn thiếu':'Chỗ cần xem lại'],
+  ['read','Đọc lại'],['ask','Gợi ý sửa bài']];
+ return '<div class="sc-coach">'+parts.filter(([key])=>info[key]).map(([key,title])=>
+  '<p><strong>'+title+'</strong> '+esc(info[key])+'</p>').join('')+'</div>';
+}
 function reviewRow(r,editable){
  if(r.kind==='pending')return `<section class="rc-item reference"><header><b>${esc(r.name)}</b><span>Chờ kiểm tra</span></header><p>${esc(r.value)}</p><small>${esc(r.hint)}</small></section>`;
  if(r.kind==='reference')return `<section class="rc-item reference" data-mark="${r.id}"><header><b>Dự đoán paraphrase</b></header><small>Em đã nộp</small><p>${esc(r.value)}</p><small>Đáp án tham khảo</small><p>${esc(r.sample)}</p></section>`;
@@ -395,7 +406,7 @@ function reviewRow(r,editable){
  return `<section class="rc-item ${r.kind}" data-mark="${r.id}">
  <header><b>${esc(r.name)}</b><span>${outcomes[r.kind]}</span></header>
  <div class="submitted">${correct?'':'Em đã nộp · '}${esc(r.value||'—')}</div>
- ${correct?'':`<p class="rc-help">${esc(r.hint)}</p>${sample}${editable?'<label>Sửa lại'+correctionInput(r)+'</label>':''}`}
+ ${compressionHelp(r)}${correct?'':`${sample}${editable?'<label>Sửa lại'+correctionInput(r)+'</label>':''}`}
  </section>`
 }
 function getCard(k,i){
