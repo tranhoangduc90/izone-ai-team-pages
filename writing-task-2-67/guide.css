@@ -1,0 +1,137 @@
+*{box-sizing:border-box}
+:root{--ink:#152b4e;--red:#c40727;--rule:#dce1e7;--blue:#205688;--mint:#096453;--sub:#506076}
+body{margin:0}
+.wrap{width:min(1100px,90%);margin:auto}
+a{color:inherit;text-decoration:none}
+p,dl,dd,h1,h2,h3,blockquote{margin:0}
+button,summary{cursor:pointer;color:inherit;font:inherit}
+button{border:0;background:none}
+:focus-visible{outline:3px solid #d72544;outline-offset:3px}
+header{background:white;color:var(--ink)}
+.bar,.tools,footer,.tag{display:flex;align-items:center;justify-content:space-between}
+.bar{height:70px;gap:20px}
+.bar img{width:99px;height:42px;object-fit:contain;display:block}
+.bar strong{margin-right:auto;border-left:1px solid var(--rule);padding-left:20px;font-weight:600;font-size:17px}
+.bar strong span{color:#96a1af;padding:0 6px}
+.discuss{font-weight:650}
+.discuss span{margin-left:7px}
+.discuss:hover,footer a:hover,.tools a:hover{color:var(--red)}
+.hero{--m170-structure:white;background:#152b4e;color:white;position:relative;isolation:isolate}
+.hero:after{content:'';position:absolute;inset:0 0 0 45%;background:radial-gradient(#ffffff22 1px,transparent 1.25px) 0 0/19px 19px;z-index:-1;mask-image:linear-gradient(90deg,transparent,#000)}
+.intro{display:grid;grid-template-columns:1.08fr 1fr;gap:7%;align-items:center;padding:52px 0 55px}
+.kicker,.label,.tag{font-size:14px;font-weight:740;letter-spacing:1.65px;text-transform:uppercase}
+.kicker{color:#c8deef;display:flex;gap:13px;align-items:center}
+.kicker i{background:#fc6575;width:30px;height:2px}
+html[data-izone-theme] body .hero h1{color:white;margin:14px 0 17px;font-size:clamp(42px,4.6vw,61px);font-weight:715;letter-spacing:-.035em;line-height:1.03}
+.intro p{font-size:20px;color:#e0e8f2;max-width:440px;line-height:1.4}
+.cta{display:inline-flex;align-items:center;gap:23px;margin-top:26px;padding:10px 20px;border-radius:8px;background:white;color:var(--ink);font-weight:700;font-size:17px}
+.cta:hover{background:#e2effa}
+.time{margin-left:20px;color:#e0e8f2}
+.sheet{background:#fffefa;border-radius:12px;padding:25px 32px 24px;color:var(--ink);position:relative;box-shadow:0 10px 28px #0002}
+.sheet:before{content:'';position:absolute;inset:0;background:#b7cbe0;border-radius:12px;transform:rotate(3deg);z-index:-1}
+.tag{border-bottom:1px solid var(--rule);padding-bottom:13px;letter-spacing:1.3px;color:var(--sub)}
+.tag span{text-transform:none;letter-spacing:0;color:var(--red);font-size:16px}
+blockquote,.essay p{font-family:Georgia,'Source Sans 3',serif;font-size:20px;line-height:1.62}
+blockquote{margin:16px 0}
+mark{background:linear-gradient(transparent 48%,#ffe28b 48%);color:inherit}
+.note{display:flex;gap:8px;color:#a42033;font-weight:600;font-style:italic;font-size:17px}
+.layout{display:grid;grid-template-columns:208px minmax(0,1fr);gap:7%;align-items:start;padding-top:48px}
+nav{position:sticky;top:26px;color:var(--sub)}
+.label{color:var(--red);font-size:14px}
+nav .label{color:var(--sub);padding:5px 13px 15px}
+nav a{display:flex;align-items:center;gap:13px;padding:12px 14px;font-size:18px;font-weight:600;border-radius:8px;margin-bottom:3px}
+nav a span{width:22px;color:#67788d;font-size:15px;text-align:center;font-variant-numeric:tabular-nums}
+nav a:hover{color:var(--ink);background:#e7ecf2}
+nav a[aria-current]{background:var(--ink);color:white}
+nav a[aria-current] span{color:#cce3f9}
+.tip{font-size:16px;line-height:1.45;border-top:1px solid #cfd7e2;margin:15px 12px;padding-top:18px}
+.content{max-width:780px;font-size:18px;line-height:1.48;color:#273750}
+section{margin-bottom:54px;scroll-margin-top:26px}
+h2,h3{color:var(--ink);line-height:1.18}
+h2{font-size:clamp(29px,3vw,38px);letter-spacing:-.03em;margin:6px 0 9px}
+.lead{font-size:19px;color:var(--sub);margin-bottom:20px}
+article,.big{background:white;border:1px solid var(--rule);border-radius:12px;margin-top:14px}
+article{padding:23px 28px 12px}
+h3{font-size:24px;letter-spacing:-.02em;margin-bottom:8px}
+dl{display:grid;grid-template-columns:84px 1fr;row-gap:5px;line-height:1.4;margin:15px 0 17px}
+dt{font-weight:695;color:var(--mint)}
+dt:nth-of-type(2){color:#965017}
+.more{border-top:1px solid #e8ebf0;display:grid;grid-template-columns:98px minmax(0,1fr);column-gap:28px;padding-top:4px}
+.more details{display:contents}
+.more details::details-content{grid-column:1/-1;min-width:0}
+summary{list-style:none;display:flex;align-items:center;gap:9px;font-weight:660;color:var(--blue);font-size:16px;min-height:44px;width:fit-content}
+summary::-webkit-details-marker{display:none}
+summary:before{content:'';display:inline-block;width:7px;height:7px;border-bottom:2px solid;border-right:2px solid;transform:rotate(-45deg);margin:0 4px 2px 1px;flex:none}
+details[open]>summary:before{transform:rotate(45deg)}
+summary:hover,details[open]>summary{color:var(--red)}
+.more details:nth-child(2) summary{grid-column:2;grid-row:1}
+.more details:first-child summary{grid-column:1;grid-row:1}
+.sample,.teach,.practice{grid-column:1/-1;padding:18px 20px;margin:5px 0 12px;background:#f0f5fa;border-radius:8px}
+.sample .label{font-size:13px;letter-spacing:1px;margin-bottom:8px;color:#435973}
+.sample b,.essay p b{font-weight:inherit;background:#ffedb7}
+.teach{background:#f1f7f5}
+.teach p{border-left:3px solid #4f937e;margin-top:15px;padding-left:15px}
+.teach b{color:var(--mint)}
+.chain{border-radius:12px;padding:21px;background:var(--ink);color:white}
+.switch{display:flex;justify-content:center;gap:5px}
+.switch button,.tools button{padding:9px 17px;border-radius:8px;font-size:16px;font-weight:650;min-height:44px;border:1px solid #7385a3}
+.switch button[aria-pressed=true]{background:white;color:var(--ink)}
+.nodes{display:flex;margin-top:18px;justify-content:center;gap:26px}
+.nodes div{flex:1;text-align:center;font-size:17px;line-height:1.35;position:relative}
+.nodes b{display:block;color:#ffdf8a;font-size:25px;margin-bottom:5px}
+.nodes div+div:before{content:'→';position:absolute;left:-24px;top:5px;color:#b9d6f8;font-size:22px}
+.big>summary{padding:15px 22px;font-size:19px;width:100%;color:var(--ink)}
+.big small{margin-left:auto;color:var(--sub);font-weight:500}
+.practice{margin:0 14px 14px}
+.practice summary{margin-top:4px}
+.essay{padding:0 28px 18px}
+.essay p{margin:12px 0 22px;font-size:19px}
+.tools{font-size:16px;color:var(--blue);margin:4px 0 22px}
+.caption{font-size:16px;color:var(--sub)}
+.plain .caption{display:none}
+.plain p b{background:none}
+footer{border-top:1px solid var(--rule);font-size:16px;color:var(--sub);padding:22px 0 36px}
+@media(max-width:940px){
+.intro{gap:5%}.sheet{padding:20px}blockquote{font-size:18px}
+.layout{grid-template-columns:176px minmax(0,1fr);gap:4%}
+nav a{gap:8px;padding:10px 7px}
+}
+@media(max-width:760px){
+.bar{height:60px;gap:12px}.bar img{width:76px}.bar strong{padding-left:12px;font-size:15px}.bar strong span{padding:0 1px}
+.discuss{display:none}.intro{display:block;padding:29px 0 34px}
+html[data-izone-theme] body .hero h1{font-size:clamp(34px,9vw,47px);margin:10px 0 14px}
+.intro p{font-size:18px}.sheet{margin:26px 1% 0}.time{font-size:15px;margin-left:12px}
+.cta{margin-top:17px;padding:10px 16px;gap:14px}
+.layout{display:block;padding:0;width:100%}
+nav{display:flex;gap:4px;overflow:auto;scrollbar-width:none;top:0;z-index:3;padding:7px 4%;background:#fff;box-shadow:0 2px 6px #14294716}
+nav a{flex:none;min-height:42px;font-size:16px;margin:0;padding:7px 10px;gap:5px}
+nav a span{font-size:13px;width:auto}
+nav .label,.tip{display:none}
+.content{padding:28px 4% 0;font-size:17px}
+section{margin-bottom:38px;scroll-margin-top:75px}
+.lead{font-size:18px;margin-bottom:14px}
+article{padding:17px 16px 8px}
+h3{font-size:22px}
+dl{grid-template-columns:72px 1fr;row-gap:8px}
+.more{grid-template-columns:102px minmax(0,1fr);column-gap:9px}
+.more summary{font-size:15px;gap:5px}
+.sheet{scroll-margin-top:65px}
+.sample,.teach,.practice{padding:14px}
+.essay{padding:0 17px 8px}.essay p{font-size:17px}
+.nodes{display:grid;gap:19px}
+.nodes div{text-align:left;padding-left:34px}
+.nodes b{position:absolute;left:0;top:-4px}
+.nodes div+div:before{content:'↓';left:3px;top:-22px;font-size:15px}
+.big>summary{padding:13px 16px;font-size:17px}
+footer{font-size:14px}
+}
+@media(max-width:340px){
+.more{display:block}
+.more details{display:block}
+.note,.tag span{font-size:15px}
+.bar strong{font-size:14px}
+}
+@media(max-height:540px) and (min-width:761px){nav{position:static}}
+
+.practice>p+p{margin-top:14px}
+h2{text-wrap:balance}
