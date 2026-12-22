@@ -47,7 +47,25 @@ window.lesson4Steps = function(view) {
  tip.className='l4-next';
  tip.textContent='Sau đó, chọn “Sao chép và mở ChatGPT”, dán tin vào chat mới rồi gửi.';
  create.after(tip);
- ready.append(ready.querySelector('details'));
+ const details=ready.querySelector('details');ready.append(details);
+ const fallback=document.createElement('button');
+ fallback.type='button';fallback.className='l4-link copy-help';
+ fallback.textContent='Không dán được? Mở tin để tự sao chép';
+ const hint=document.createElement('p');
+ hint.className='copy-instructions';
+ hint.textContent='Tin đã được chọn toàn bộ. Chọn Sao chép (Ctrl+C hoặc ⌘C), rồi dán vào chat mới và gửi.';
+ hint.hidden=true;
+ details.querySelector('textarea').before(hint);
+ copy.after(fallback);
+ function selectMessage(){
+  const field=details.querySelector('textarea');
+  details.open=true;hint.hidden=false;manual.hidden=false;
+  field.focus({preventScroll:true});field.select();field.setSelectionRange(0,field.value.length);
+  field.scrollTop=0;field.scrollIntoView({block:'center'});
+ }
+ fallback.onclick=selectMessage;
+ details.addEventListener('toggle',()=>{if(!details.open)hint.hidden=true;});
+
  manual.hidden=true;
  function restoreMode(){
   const {saved,links,valid}=state();
@@ -154,7 +172,7 @@ window.lesson4Steps = function(view) {
   done.textContent=working||mode==='back'?'Tôi đã luyện xong – Dán link':'Đã luyện xong? Dán link';
   resume.textContent=saved&&saved===links.length?'Lấy lại tin nối để luyện tiếp':'Chat bị đầy? Luyện tiếp';
   if(ready.hidden)tip.after(pasteGuide);
-  else copy.after(pasteGuide);
+  else fallback.after(pasteGuide);
   if(working&&saved&&saved===links.length){
    heading.textContent=ready.hidden?'Luyện tiếp ở đoạn chat '+(saved+1):'Gửi tin nối trong chat mới';
    help.textContent=ready.hidden?(saved===1?'Đã lưu đoạn 1.':'Đã lưu đoạn 1 và 2.')+' Bạn không cần dán lại link.':'Bấm nút bên dưới, dán tin vào chat mới rồi gửi. Luyện xong, quay lại đây.';
@@ -186,7 +204,7 @@ window.lesson4Steps = function(view) {
  if(worksheet)watch.observe(check,{attributes:true,attributeFilter:['disabled']});
  watch.observe(card,{attributes:true,attributeFilter:['data-state']});
  check.addEventListener('click',()=>{if(!blocked())status.textContent='Đang gửi link kiểm tra…';},opts);
- return {render,restoreMode,refresh,blocked,explain,copied,dispose(){
+ return {render,restoreMode,refresh,blocked,explain,copied,selectMessage,dispose(){
   watch.disconnect();dialog.remove();footer.remove();again.remove();card.classList.remove('l4-flow','l4-expanded','l4-complete','l4-continuing');title.textContent=originalTitle;server.hidden=false;
  }};
 };

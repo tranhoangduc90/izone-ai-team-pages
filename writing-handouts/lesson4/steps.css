@@ -82,3 +82,7 @@ body[data-activity=lesson4] .l4-flow #practice-check{width:100%}
 .stage-note.l4-flow:not([data-step=start])>details,.stage-note.l4-flow:not([data-step=start])>h2{display:none}
 .stage-note.l4-flow .practice-open:not(.primary){background:none;color:#164888;text-decoration:underline}
 .stage-note.l4-flow .chain-host>button{width:100%}
+
+.l4-flow .chat-steps .copy-help{display:block;min-height:44px;white-space:normal;text-align:left;margin-top:6px}
+.l4-flow .chat-steps .copy-instructions{margin:8px 0;line-height:1.45}
+.l4-flow .chat-steps textarea{box-sizing:border-box;max-width:100%}

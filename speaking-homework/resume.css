@@ -63,3 +63,11 @@
 .lesson-guide button,.lesson-guide select{font:inherit;padding:6px 12px;border-radius:8px;background:white;border:1px solid #bbc6d3}
 .lesson-guide footer button:last-child{background:#152b4e;color:white}
 html:has(.lesson-guide[open]){overflow:hidden}
+
+.part-accepted:not(.reviewing-link) :is(.stage-links,.stage-actions,.resume-area,.instructions,.practice-button,.practice-steps,.return-hint,.resume-note,.share-field-heading,.field-hint,.confirm-button,button[id$="-confirm"],a[id$="-open"],label[for$="-exercise"],select[id$="-exercise"]){display:none!important}
+.task-card.part-accepted .task-body{display:block!important}
+.part-accepted .review-accepted{order:10;min-height:44px}
+.review-accepted[hidden]{display:none!important}
+.resume-area .copy-help,.resume-area .copy-instructions{display:block;line-height:1.45;margin:8px 0}
+.resume-area .copy-help{white-space:normal;text-align:left}
+.resume-area textarea{font-size:16px;max-width:100%;box-sizing:border-box}

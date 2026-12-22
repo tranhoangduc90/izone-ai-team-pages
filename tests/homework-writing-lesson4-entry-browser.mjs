@@ -609,6 +609,8 @@ for(const mobile of [true,false])test('Lesson 6 prioritises resume before the se
   assert.ok(await recover.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
   await recover.click();
   await button(/Sao chép và mở/).waitFor();
+  await button(/Không dán được/).click();
+  assert.ok(await page.locator('.chat-steps textarea').evaluate(x=>document.activeElement===x && x.value.length>0 && x.selectionStart===0 && x.selectionEnd===x.value.length));
   await button(/Tôi đã luyện xong/).click();
   await page.locator('#practice-share-part-1').fill(url(2));
   await page.getByText(/Đã lưu nháp/).waitFor();
