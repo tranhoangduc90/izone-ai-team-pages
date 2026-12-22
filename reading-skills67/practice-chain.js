@@ -21,12 +21,13 @@
   root.innerHTML='<p class="reminder">Nếu ChatGPT bị giới hạn giữa chừng, hãy giữ chat cũ và quay lại đây để được hướng dẫn.</p><div class="choices"><button type="button">Chat bị đầy? Xem cách xử lý</button><button type="button">Tôi đã luyện xong, muốn kiểm tra link</button></div><section hidden><h3 tabindex="-1"></h3><p class="instructions"></p><div class="rows"></div><p role="status"></p><button type="button" hidden>Đọc lại bản đã lưu</button><div hidden><button type="button" class="primary">Tạo tin để luyện tiếp</button><div hidden><details><summary>Xem các lượt đã làm và tin đầy đủ</summary><p></p><textarea readonly rows="6" aria-label="Tin để luyện tiếp"></textarea></details><button type="button" class="primary">Sao chép và mở ChatGPT ↗</button><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Mở chat trống ↗</a></div></div></section>';
   const [note,choices,panel]=root.children,[resume,done]=choices.children,[heading,help,rows,status,retry,area]=panel.children,[create,ready]=area.children,[details,copy,manual]=ready.children;
   const text=details.querySelector('textarea');
-  const message=s=>{status.textContent=s;};
+  let steps;
+  const message=s=>{status.textContent=s;steps?.refresh();};
   let draft,links=[],saved=0,busy=false,mode='',opening=false,dirty=false,conflict=false,epoch=0;
   const reset=()=>{epoch++;text.value='';details.open=false;ready.hidden=true;details.querySelector('p').textContent='';};
   const write=()=>{input.value=links.join(' ');input.dispatchEvent(new Event('input',{bubbles:true}));};
   const valid=()=>links.every(x=>x&&x===canonical(x))&&links.length===new Set(links).size;
-  const stop=()=>{ctl.abort();root.remove();host.style.removeProperty('display');input.hidden=false;open.classList.add('primary');open.textContent='Mở bài luyện ↗';if(caption)caption.hidden=false;};
+  const stop=()=>{steps?.dispose();ctl.abort();root.remove();host.style.removeProperty('display');input.hidden=false;open.classList.add('primary');open.textContent='Mở bài luyện ↗';if(caption)caption.hidden=false;};
   input.chain={alive,stop,submission:()=>({links:[...links],version:draft?.version})};
   let current;
   try{current=(await request({draftAction:'read'}))?.draft;}catch{}
@@ -54,16 +55,26 @@
    ['../speaking-homework/assets/noi-chat/prepared.jpg','Dán vào ô trò chuyện rồi gửi'],
    ['end-share.jpg','Chỉ dán thêm link vừa luyện xong']
   ];
-  const steps=guide.querySelectorAll('li');
+  const guideItems=guide.querySelectorAll('li');
   examples.forEach(([path,description],i)=>{
    const img=document.createElement('img');
    img.loading='lazy';img.alt=description;img.src=new URL(path,assets).href;
    img.style.cssText='max-width:100%;display:block;margin:8px 0';
-   steps[[0,0,1,2,2,3][i]].append(img);
+   guideItems[[0,0,1,2,2,3][i]].append(img);
   });
   guide.querySelector('summary').textContent='Cách chuyển sang chat mới · Xem ảnh từng bước';
   guide.querySelector('ol').before('Ảnh ChatGPT minh họa bằng bài Paraphrase. Khi luyện, giữ đúng đề đang làm.');
-  help.after(guide);
+  // Only Lesson 4 loads this view. Keep the original guide elsewhere.
+  if(document.body.dataset.activity==='lesson4' && window.lesson4Steps){
+   steps=window.lesson4Steps({root,open,check,rows,panel,heading,help,choices,note,status,area,ready,done,resume,create,manual,copy,opts,
+    state:()=>({mode,links,saved,busy,conflict,valid:valid(),alive:alive(),canonical}),
+    useOriginal:()=>{
+     if(busy||conflict||!(saved===1||links.length===2&&links[0]===links[1])||links.length>2||(links[1]&&links[1]!==links[0]))return;
+     links=links.slice(0,1);saved=0;reset();draw();write();show('review');save();
+     rows.querySelector('input')?.focus();
+    }
+   });
+  }else help.after(guide);
   input.hidden=true;if(caption)caption.hidden=true;
   function show(next,focus=false){
    mode=next;
@@ -79,6 +90,7 @@
    help.textContent=working?'Chọn Chia sẻ ở đầu chat cũ và sao chép link toàn bộ hội thoại. Dán vào ô trống. Nếu hết lượt gửi của tài khoản, chờ đến khi dùng được lại.':'Dán link Share của đoạn vừa hoàn thành. Các đoạn đã lưu được gửi cùng nhau.';
    create.hidden=links.length>=3||!ready.hidden;rows.hidden=working&&!ready.hidden;
    if(working&&links.length>=3)message('Đã đủ ba đoạn. Nếu vẫn chưa xong, giữ lại các link và báo giảng viên.');
+   steps?.render();
    if(focus){heading.focus({preventScroll:true});heading.scrollIntoView({block:'start'});}
   }
   async function save(){
@@ -92,13 +104,13 @@
     draft=next.draft;
     if(valid())message('Đã lưu nháp · Chưa gửi kiểm tra');
    }catch{conflict=true;retry.hidden=false;message('Chưa xác nhận lưu. Đọc lại nháp trước khi tiếp tục.');}
-   finally{busy=false;if(dirty&&alive()){dirty=false;save();}}
+   finally{busy=false;if(dirty&&alive()){dirty=false;save();}steps?.refresh();}
   }
   function draw(){
    rows.replaceChildren();
-   if(saved&&saved===links.length){
+   if(saved&&saved===links.length&&!(steps&&saved===1)){
     const undo=document.createElement('button');undo.type='button';undo.textContent='Tôi vẫn dùng chat cũ';
-    undo.onclick=()=>{if(busy)return;saved--;reset();draw();show('review');save();};rows.append(undo);
+    undo.onclick=()=>{if(busy||steps&&conflict)return;saved--;reset();draw();show('review');save();};rows.append(undo);
    }
    for(let i=0;i<Math.min(3,links.length+(links.length===saved?1:0));i++){
     const row=document.createElement('div'),label=document.createElement('label');
@@ -107,7 +119,7 @@
      label.textContent+=' · Đã lưu khi chuyển chat';
      const a=document.createElement('a'),edit=document.createElement('button');
      a.href=canonical(links[i]);a.target='_blank';a.rel='noopener noreferrer';a.textContent='Xem lại ↗';
-     edit.type='button';edit.textContent='Thay đổi';edit.onclick=()=>{if(busy)return;reset();saved=i;draw();show(mode);save();rows.querySelector('input')?.focus();};
+     edit.type='button';edit.textContent='Thay đổi';edit.onclick=()=>{if(busy||steps&&conflict)return;reset();saved=i;draw();show(mode);save();rows.querySelector('input')?.focus();};
      row.append(a,edit);continue;
     }
     const field=document.createElement('input');
@@ -135,6 +147,7 @@
    }catch{message('Chưa đọc được. Giữ tab và thử lại.');}
   };
   create.onclick=async()=>{
+   if(steps?.blocked(true)){steps.explain();return;}
    if(busy||conflict||!valid()||!links.length||links.length>2){message('Kiểm tra link và đợi lưu xong.');return;}
    if(!draft.version||draft.links.join(' ')!==links.join(' '))await save();
    if(busy||conflict||!alive())return;
@@ -144,22 +157,25 @@
     if(!alive()||epoch!==n)return;
     if(!result?.message||!result.draft)throw Error();
     draft=result.draft;saved=draft.saved;text.value=result.message;details.querySelector('p').textContent=result.recap;
-    ready.hidden=false;draw();show(mode);message('Đã lưu. Dán tin một lần vào chat trống. Nếu tin thành tệp, chọn “Hiện trong ô văn bản” rồi gửi. Chờ câu hỏi và tự trả lời.');
+    ready.hidden=false;draw();show(mode);message(steps?'Đã lưu link cũ.': 'Đã lưu. Dán tin một lần vào chat trống. Nếu tin thành tệp, chọn “Hiện trong ô văn bản” rồi gửi. Chờ câu hỏi và tự trả lời.');
    }catch{message('Chưa tạo được tin. Kiểm tra link, thứ tự và phần mở đầu. Giữ các link nếu cần nhờ giảng viên.');retry.hidden=false;}
-   finally{busy=false;rows.inert=false;}
+   finally{busy=false;rows.inert=false;steps?.refresh();}
   };
   copy.onclick=async()=>{
    const n=epoch;
-   try{await navigator.clipboard.writeText(text.value);if(alive()&&n===epoch)window.open(manual.href,'_blank','noopener,noreferrer');}
+   try{await navigator.clipboard.writeText(text.value);if(alive()&&n===epoch){steps?.copied();window.open(manual.href,'_blank','noopener,noreferrer');}}
    catch{details.open=true;text.focus();text.select();message('Sao chép phần đã chọn rồi bấm Mở chat trống.');}
   };
   open.addEventListener('click',()=>{opening=true;},opts);
   const back=()=>{if(!alive()){ctl.abort();return;}if(opening&&!mode&&!document.hidden)show('back');opening=false;};
   window.addEventListener('focus',back,opts);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)back();},opts);
-  done.onclick=()=>show('review',true);
-  resume.onclick=()=>{show('resume',true);if(saved&&saved===links.length&&ready.hidden)create.click();};
+  done.onclick=()=>{if(steps&&busy)return;show('review',true);};
+  resume.onclick=()=>{if(steps&&(busy||conflict)){steps.explain();return;}show('resume',true);if(saved&&saved===links.length&&ready.hidden)create.click();};
   check.addEventListener('click',e=>{
+   if(steps?.blocked()){
+    e.preventDefault();e.stopImmediatePropagation();steps.explain();return;
+   }
    if(!draft.version&&links.length===1&&valid()&&!busy&&!conflict)return;
    if(!alive()||!valid()||links.length===saved||busy||conflict||links.join(' ')!==draft.links.join(' ')){
     e.preventDefault();e.stopImmediatePropagation();message(busy?'Đang lưu, hãy đợi.':'Kiểm tra link mới, chờ lưu rồi thử lại.');

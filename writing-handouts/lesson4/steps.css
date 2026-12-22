@@ -1,0 +1,70 @@
+/* The worksheet stays mounted, with its original server gate and input state. */
+body[data-activity=lesson4] .share-practice.l4-flow{
+ max-width:740px;margin:18px auto 28px;display:flex;flex-direction:column;
+ padding:clamp(16px,3vw,30px);gap:12px;color:#152b4e;line-height:1.5;
+ width:calc(100% - 28px);box-sizing:border-box;overflow-wrap:anywhere
+}
+.l4-flow [hidden],.l4-flow>details,.l4-flow[data-step]:not([data-step=start])>div:first-child,
+.l4-flow[data-step=start] .headings-kicker~h2+p,.l4-flow .rows>button[hidden],
+.l4-flow.l4-complete:not(.l4-expanded)>:not(#practice-status,.l4-link,.go-to-task),
+.l4-flow+.reading-practice-gate[data-locked=true] .reading-practice-overlay{display:none!important}
+.l4-flow+.reading-practice-gate[data-locked=true]{max-height:0;overflow:hidden;pointer-events:none}
+.l4-flow .chat-steps{display:contents}
+.l4-flow .choices{order:6;display:flex;flex-wrap:wrap;gap:4px 18px}
+.l4-flow[data-step=back] .choices{order:0;display:grid}
+.l4-flow[data-step=back]:not(.l4-complete)>div:first-child{display:block!important}
+.l4-flow[data-step=back]>div:first-child p{display:none}
+.l4-flow .practice-open:not(.primary){order:7}
+.l4-flow .practice-open.primary{align-self:stretch}
+.l4-flow .l4-foot{order:8;border-top:1px solid #dce3eb;padding-top:12px;color:#455771}
+.l4-flow p,.l4-flow h3{margin:0}
+.l4-flow .chat-steps h3{font-size:1.25rem;margin-bottom:6px}
+.l4-flow .chat-steps .rows label{color:#152b4e}
+body[data-activity=lesson4] .lesson4-page-title:has(+.l4-flow:not(.l4-complete)){max-width:740px;margin-inline:auto;width:calc(100% - 28px)}
+.l4-flow .chat-steps .rows input{scroll-margin:76px 0}
+.l4-flow .chat-steps .choices button:disabled{opacity:.65;cursor:wait}
+.l4-flow .chat-steps .rows input,.l4-flow .chat-steps textarea{font-size:16px}
+
+.l4-flow[data-step=resume] .chat-steps .rows:not([hidden]) ~ .l4-link{margin-bottom:8px}
+.l4-dialog[open] :is(label,button)[hidden]{display:none!important}
+html:has(.l4-dialog[open]){overflow:hidden}
+.l4-flow .rows{margin-top:12px}
+.l4-flow .rows .l4-saved{display:flex;align-items:center;flex-wrap:wrap;padding:4px 12px;gap:4px 12px}
+.l4-flow .rows .l4-saved label{width:auto;flex:1 0 135px;margin:0;font-size:15px}
+.l4-flow .rows .l4-saved a{margin:0}
+.l4-flow .rows input{width:100%;background:white}
+.l4-flow .chat-steps .rows input:focus:not([aria-invalid=true]){border-color:#235c93!important;outline:2px solid #235c93!important;outline-offset:1px;box-shadow:none!important}
+.l4-flow [aria-invalid=true]{border:2px solid #b71936!important}
+.l4-flow .l4-reason{padding:8px 0;font-weight:600}
+.l4-flow .l4-error{color:#a11028}
+.l4-flow button.l4-link,.l4-flow .chat-steps button:not(.primary),.l4-flow .chat-steps a,
+.l4-flow a.practice-open:not(.primary){font:inherit;font-size:16px;text-align:left;min-height:44px;display:inline-flex;align-items:center;white-space:normal;color:#164b79;background:transparent;border:none;text-decoration:underline;padding:8px 2px;margin-right:12px;cursor:pointer}
+.l4-flow .chat-steps button.primary,.l4-flow .chat-steps .returning button:last-child,
+.l4-flow .practice-open.primary,body[data-activity=lesson4] .l4-flow #practice-check,.l4-dialog footer button:last-child,
+.l4-flow .go-to-task{color:#fff!important;background:#152b4e!important;border:0;border-radius:9px;min-height:48px;cursor:pointer;line-height:1.4;font-size:16px;font-weight:650;padding:12px 18px;box-sizing:border-box;text-align:center}
+body[data-activity=lesson4] .l4-flow #practice-check{width:100%}
+.l4-flow .chat-steps button.primary[aria-disabled=true],body[data-activity=lesson4] .l4-flow #practice-check[aria-disabled=true]{color:#354d68!important;background:#e4ebf3!important}
+.l4-flow #practice-status,.l4-flow .chat-steps [role=status]{font-size:16px;line-height:1.45;white-space:normal}
+.l4-flow .chat-steps .choices button{margin:0}
+.l4-flow .chat-steps button.primary{width:100%;margin-top:10px}
+.l4-flow .chat-steps textarea{max-height:140px}
+.l4-flow [role=status]:empty{display:none}
+.l4-flow .chat-steps details{max-height:32vh;overflow:auto}
+.l4-dialog{background:white;border:none;border-radius:16px;box-shadow:0 20px 90px #152b4e33;padding:20px;width:min(520px,94vw);max-height:92dvh;box-sizing:border-box;color:#152b4e;font:inherit}
+.l4-dialog::backdrop{background:#0f2239a8}
+.l4-dialog div,.l4-dialog footer{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.l4-dialog p{font-size:15px;margin:16px 0 4px;color:#465269}
+.l4-dialog h2{font-size:19px;margin:0 0 12px;line-height:1.35}
+.l4-dialog button,.l4-dialog select{min-height:44px;border-radius:8px;padding:6px 12px;background:white;border:1px solid #abbdd1;color:#152b4e;font:inherit;cursor:pointer}
+.l4-dialog:not([open]){display:none!important}
+.l4-dialog button:disabled{opacity:.5}
+.l4-dialog img{display:block;max-width:100%;width:auto;max-height:40dvh;object-fit:contain;margin:auto}
+.l4-dialog footer{margin-top:16px;position:sticky;bottom:0;background:white}
+@media(max-width:540px){
+ .l4-flow .choices{display:grid;gap:0;justify-items:start}
+ .l4-flow .choices.returning{justify-items:stretch}
+ .l4-dialog{padding:14px}
+ .l4-flow .rows .l4-saved{gap:0 6px}
+ .l4-flow .rows .l4-saved a,.l4-flow .rows .l4-saved button{margin:0;font-size:15px}
+ .l4-flow .rows .l4-saved label{flex-basis:100%}
+}
