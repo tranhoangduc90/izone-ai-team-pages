@@ -32,6 +32,9 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
       const footer=node('footer','','thuy-assignment-footer'),back=button('Quay lại bài tập',()=>dialog.close()),submit=button('Giao bài',()=>void assign()),add=button('+ Thêm lớp nhận bài tập',()=>addTarget(''));submit.classList.add('primary');
       const classNotice=node('p','','thuy-assignment-class-notice');classNotice.setAttribute('role','status');
       const ownDraft=entry.source==='personal'&&entry.draft?.id&&!entry.draft.reviewMode&&!entry.publication;
+      if(entry.source==='personal')summary.append(node('p',entry.draft&&!entry.publication?
+        'Giao nội dung đang soạn · Bản '+entry.detail.revision+'. Bản đã lưu trong kho được giữ nguyên.':
+        'Giao bản đã lưu · Bản '+(entry.sourceRevision||entry.publication?.revision||'')));
       body.append(summary,classNotice,targets,add);
       footer.append(status,receipts,back,submit);dialog.append(head,body,footer);bindDialogDismiss(dialog);
       const rows=[],reads=new Map(),operationId=crypto.randomUUID();let busy=false,opener=null,sourceUnavailable=false,answerBlocked=false;

@@ -92,7 +92,7 @@ test('Thẻ 22–23 Chrome: cùng phiếu, lỗi cạnh ô, Speaking đầy đ�
   await page.getByRole('button',{name:'Quay lại Quản lý bài tập',exact:true}).click();assert.equal(await page.locator('.thuy-library-scroll tbody tr').count(),1);
   await page.getByRole('button',{name:'+ Tạo bài tập',exact:true}).click();await page.getByRole('button',{name:'+ Trắc nghiệm',exact:true}).click();
   await page.getByLabel('Tên bài tập',{exact:true}).fill('');await page.getByLabel('Nội dung câu hỏi',{exact:true}).fill('');await page.getByLabel('Lựa chọn A câu 1',{exact:true}).fill('');
-  await page.getByRole('button',{name:'Xuất bản',exact:true}).click();assert.ok(await page.locator('.thuy-field-error').count()>=3);
+  await page.getByRole('button',{name:'Lưu vào Kho cá nhân',exact:true}).click();assert.ok(await page.locator('.thuy-field-error').count()>=3);
   const optionError=page.locator('.thuy-editor-option .thuy-field-error').first(),optionInput=page.getByLabel('Lựa chọn A câu 1',{exact:true});
   const [errorBox,inputBox]=await Promise.all([optionError.boundingBox(),optionInput.boundingBox()]);assert.ok(errorBox.width>200);assert.ok(errorBox.y>=inputBox.y+inputBox.height);
   await page.screenshot({path:resolve(evidence,'inline-errors.png'),fullPage:true});

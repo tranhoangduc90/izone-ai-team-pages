@@ -15,7 +15,10 @@ export function currentLibraryRows(entries,drafts,used){
     if(entry.source==='personal'&&entry.draft&&saved?.contentHash&&saved.contentHash===entry.contentHash&&
        saved.sourceDraftId===entry.id&&saved.sourceRevision===entry.sourceRevision&&!entry.publication)
       values.set(key(entry),{...entry,meta:'Đã lưu vào Kho cá nhân · Bản '+entry.sourceRevision});
-    else values.set(key(entry),entry);
+    else if(entry.source==='personal'&&entry.draft?.scope==='personal'&&saved?.sourceDraftId===entry.id&&!saved.draft&&saved.contentHash&&saved.contentHash!==entry.contentHash){
+      values.set(key(entry),{...entry,meta:'Nháp đã sửa · Bản '+entry.sourceRevision});
+      values.set('saved:'+saved.id,{...saved,savedRevision:true,meta:'Đã lưu vào Kho cá nhân · Bản '+saved.sourceRevision});
+    }else values.set(key(entry),entry);
   }
   return [...values.values()];
 }
@@ -55,9 +58,9 @@ export function createFormLibrary({host,request,onCopy,onCreate=()=>{},onOpenDra
   const matchedPublication=entry=>{const value=publications.get(entry.sourceDraftId||entry.draft?.id);return value&&value.revision===(entry.sourceRevision||entry.draft?.revision)?value:publicationRows.find(p=>p.libraryEntryId===entry.id||p.assignmentId===entry.id||entry.source==='used'&&entry.definition&&p.formVersionId===entry.definition.formVersionId)||entry.publication;};
   const all=()=>currentLibraryRows(entries,[...drafts,...personalDrafts,...sharedDrafts],used).map(entry=>({...entry,publication:matchedPublication(entry)}));
   const ownSharedDraft=entry=>entry.source==='izone'&&entry.draft?.canUseSharedDraftActions===true&&!entry.draft.reviewMode;
-  const assignable=entry=>entry.source!=='used'&&!entry.draft?.reviewMode&&(entry.source!=='izone'||!entry.draft||ownSharedDraft(entry));
-  const canCopyToPersonal=entry=>entry.source==='izone'&&(entry.draft?ownSharedDraft(entry):Boolean(entry.contentHash));
-  const canArchive=entry=>entry.source==='personal'&&!entry.draft?.reviewMode||
+  const assignable=entry=>!entry.savedRevision&&entry.source!=='used'&&!entry.draft?.reviewMode&&(entry.source!=='izone'||!entry.draft||ownSharedDraft(entry));
+  const canCopyToPersonal=entry=>entry.savedRevision||entry.source==='izone'&&(entry.draft?ownSharedDraft(entry):Boolean(entry.contentHash));
+  const canArchive=entry=>!entry.savedRevision&&entry.source==='personal'&&!entry.draft?.reviewMode||
     entry.source==='izone'&&(entry.draft?ownSharedDraft(entry):entry.canArchive??canManageShared);
   const historyTools=node('div','','thuy-library-history');
   const publicationNotice=node('p','','notice thuy-publication-notice');publicationNotice.setAttribute('role','status');publicationNotice.hidden=true;let highlighted=null;
@@ -131,7 +134,7 @@ export function createFormLibrary({host,request,onCopy,onCreate=()=>{},onOpenDra
         assignmentNotice.scrollIntoView({block:'nearest',behavior:'instant'});
       });});assign.classList.add('primary');topActions.append(assign);}
       if(canCopyToPersonal(entry)){
-        const copy=button(addToPersonalLabel,()=>copyToPersonal(entry));
+        const copy=button(entry.savedRevision?'Tạo bản sao để sửa hoặc giao':addToPersonalLabel,()=>copyToPersonal(entry));
         if(entry.draft?.sharedBaseState==='archived'){copy.disabled=true;copy.title='Bài nguồn đã bị gỡ khỏi Kho chung.';}
         actionGroup.append(copy);
       }
@@ -342,8 +345,8 @@ export function createFormLibrary({host,request,onCopy,onCreate=()=>{},onOpenDra
     });
     head.append(node('h2',entry.title));
     if(entry.source==='izone')dialog.classList.add('thuy-library-detail-shared');
-    if(canCopyToPersonal(entry))head.append(button(addToPersonalLabel,()=>copyToPersonal(entry,dialog)));
-    if(entry.source==='izone'?entry.canEditShared===true:entry.assignment?.can_manage!==false)head.append(edit);
+    if(canCopyToPersonal(entry))head.append(button(entry.savedRevision?'Tạo bản sao để sửa hoặc giao':addToPersonalLabel,()=>copyToPersonal(entry,dialog)));
+    if(!entry.savedRevision&&(entry.source==='izone'?entry.canEditShared===true:entry.assignment?.can_manage!==false))head.append(edit);
     if(assignable(entry)){const assign=button('Giao bài',()=>void assignEntry(entry,showError));assign.classList.add('primary');head.append(assign);}
     head.append(close);body.append(actionNotice,reload,notice);dialog.append(head,body);document.body.append(dialog);dialogs.add(dialog);
     dialog.addEventListener('cancel',event=>{if(editing)event.preventDefault();});

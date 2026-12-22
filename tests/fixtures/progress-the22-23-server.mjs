@@ -23,7 +23,7 @@ export async function startThe22Server({port=0,extraApi,studentMemory=false,addi
  const assignments=[1,2,3].map(n=>({assignment_id:uid(100+n),public_token:uid(100+n),class_id:'1294',class_name:'Lớp giả Thẻ 22–23',session_number:n,title:'Buổi '+n+' · Listening + Speaking',status:'published',origin_scope:n===1?'izone':'personal'}));
  const payload=newEditorPayload('Phiếu kiểm thử — KHÔNG GIAO LỚP');payload.definition.courseCode='56';payload.definition.blocks[0].items[0].skillCodes=['general'];
  let draft={...payload,id:rootDraft,classId:'1294',sessionNumber:1,revision:1,status:'approved',contentHash:'a'.repeat(64),worksheetId:rootDraft};
- let publication={id:uid(91),draftId:rootDraft,revision:1,formVersionId:draft.definition.formVersionId};const publications=[publication];
+ let publication={contentHash:draft.contentHash,id:uid(91),draftId:rootDraft,revision:1,formVersionId:draft.definition.formVersionId};const publications=[publication];
  const note=(ref,n)=>ref===A&&n!==2?{visibility:'visible',noteText:'Buổi '+n+' — '+(n===3?longComment:'Nhận xét đầu khóa.'),revision:1}:null;
  const people=n=>students.map((s,i)=>({...s,submissionId:uid(300+n*10+i),checkpoints:[{blockId:uid(21)}],attendanceStatus:'self_confirmed',sessionComment:note(s.studentRef,n)}));
  const overview=()=>({classId:'1294',className:'Lớp giả Thẻ 22–23',totalSessions:3,counts:{currentStudents:2,complete:6},testCoverage:'connected',portalTestCoverage:'connected',journeyCommentsEnabled:true,...overviewWarnings,
@@ -52,14 +52,15 @@ export async function startThe22Server({port=0,extraApi,studentMemory=false,addi
     }
     if(p.endsWith('/question-analytics'))return send({ok:true,analytics:{assignmentId:u.searchParams.get('assignment')||uid(103),submittedCount:2,rosterCount:2,items:[]}});
     if(p==='/teacher/form-library')return send({ok:true,entries:[]});
+    if(p==='/teacher/form-ai-review')return send({ok:true,hash:publications.find(pub=>pub.id===u.searchParams.get('id'))?.contentHash||draft.contentHash,required:false});
     if(p==='/teacher/form-publications')return send({ok:true,publications});
     if(p==='/teacher/form-drafts/review-queue')return send({ok:true,drafts:[]});
     if(p==='/teacher/form-drafts'&&req.method==='GET')return send({ok:true,drafts:[{...draft,title:draft.definition.title}]});
-    if(p==='/teacher/form-drafts'&&req.method==='POST'){draft={...body,id:randomUUID(),classId:body.classId,revision:1,status:'draft',contentHash:'b'.repeat(64)};return send({ok:true,draft});}
+    if(p==='/teacher/form-drafts'&&req.method==='POST'){draft={...body,scope:'personal',id:randomUUID(),classId:body.classId,revision:1,status:'draft',contentHash:'b'.repeat(64)};return send({ok:true,draft});}
     if(p.endsWith('/edit')){if(publications.some(p=>p.draftId===draft.id)){draft=structuredClone(draft);draft.id=randomUUID();draft.definition.formVersionId=randomUUID();draft.gradingKey.formVersionId=draft.definition.formVersionId;draft.status='draft';draft.revision=1;draft.worksheetId=rootDraft;}return send({ok:true,draft});}
     if(p.startsWith('/teacher/form-drafts/')){
      if(p.endsWith('/approve')){draft.status='approved';return send({ok:true,draft});}
-     if(p.endsWith('/publish-library')){publication={id:randomUUID(),draftId:draft.id,formVersionId:draft.definition.formVersionId,revision:draft.revision};publications.push(publication);return send({ok:true,publication});}
+     if(p.endsWith('/publish-library')){publication={contentHash:draft.contentHash,id:randomUUID(),draftId:draft.id,formVersionId:draft.definition.formVersionId,revision:draft.revision};publications.push(publication);return send({ok:true,publication});}
      if(req.method==='PUT')draft={...draft,...body,revision:draft.revision+1,status:'draft'};
      return send({ok:true,draft});
     }

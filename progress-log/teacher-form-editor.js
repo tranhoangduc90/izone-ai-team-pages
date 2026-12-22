@@ -414,7 +414,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
       checkPublishFields();checkAnswerRows();checkSkills();
       if(dirty||!draft.id)await save();
       if(current!==generation)return;
-      if(draft.status!=='approved')throw Error('Bản này cần được duyệt trước khi xuất bản.');
+      if(draft.status!=='approved')throw Error('Bản này cần được duyệt trước khi giao.');
       publishOperationId??=uuid();
       const reply=await request('/teacher/form-drafts/'+draft.id+'/publish-library',{method:'POST',body:{expectedRevision:draft.revision,operationId:publishOperationId}});
       if(current!==generation)return;
@@ -948,9 +948,9 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
           await save({operationId});
           if(current!==generation||draft?.id!==id)return;
           const message='Đã thêm và lưu '+added.length+' câu trong phiếu.'+(pending?' Còn '+pending+' câu cần đối chiếu.':'')+
-            (remaining?' Còn nội dung chưa chuyển. Hãy đối chiếu phần bên dưới.':'')+(warning?' Kiểm các cảnh báo ở từng câu trước khi xuất bản.':'');
+            (remaining?' Còn nội dung chưa chuyển. Hãy đối chiếu phần bên dưới.':'')+(warning?' Kiểm các cảnh báo ở từng câu trước khi giao.':'');
           status.textContent=message;notice(message);if(!remaining&&!warning&&!pending)dialog.close();
-        }catch(error){status.textContent=(applied?'Các câu đã được giữ trong nháp. Chưa lưu được: ':'Chưa tạo được: ')+error.message;
+        }catch(error){status.textContent=(applied?'Các câu đã được giữ trong nháp. Chưa lưu được: ':'Chưa nhập được: ')+error.message;
           if(applied&&!conflict){
             const token=aiApplied;
             const retry=button('Thử lưu nháp',()=>void run(async()=>{
@@ -968,7 +968,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
     const free=Math.min(100-draft.definition.blocks.flatMap(b=>b.items).length,40-(part?.items.length||0));
     const example=el('details');
     example.append(el('summary','Xem ví dụ đề có sẵn'),
-      el('p','A dolphin is a ___. · A. mammal · B. bird · C. reptile · Đáp án: A'),
+      el('pre','A dolphin is a ___.\nA. mammal\nB. bird\nC. reptile\nĐáp án: A'),
       el('p','Nếu bạn chỉ có chủ đề như “Tạo 5 câu hỏi về động vật”, hãy chọn Thêm câu để tự soạn.'));
     body.append(el('p','Dán nguyên văn câu hỏi, phương án và quy tắc chọn nếu có. Với câu tự chấm, ghi rõ đáp án. AI chỉ tách đề có sẵn, không soạn câu mới hay đoán đáp án.'),
       example,el('small','Phần này còn chỗ cho '+free+' câu.'),input,create,status,details);
@@ -1148,7 +1148,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
       }
     });return opened;
   },onCopy:async (entry,{title}={})=>{
-    if(entry.source==='izone'&&title){
+    if((entry.source==='izone'||entry.savedRevision)&&title){
       if(!canDiscard())return false;
       const key=JSON.stringify(['personal',entry.id,entry.sourceRevision,entry.contentHash,title]);
       if(!copies.has(key))copies.set(key,uuid());

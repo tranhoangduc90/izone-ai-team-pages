@@ -41,13 +41,13 @@ test('T19 giao xong rồi thêm lớp mới mở lại nút và ghép biên nh�
   const {createAssignmentDialog}=await import('/progress-log/teacher-assignment-dialog.js');
   window.deliveryCalls=[];
   const request=async(path,options={})=>{
-   if(path.startsWith('/teacher/assignment-sessions'))return {availability:{classId:new URLSearchParams(path.split('?')[1]).get('classId'),rosterStatus:'verified',scheduleStatus:'ready',sessions:Array.from({length:12},(_,i)=>({sessionNumber:i+1,status:'available',portalTarget:{id:String(8000+i+1),startsAt:'2026-11-04 18:30:00'}}))}};
+   if(path.startsWith('/teacher/form-ai-review?'))return {hash:'h4',required:false};if(path.startsWith('/teacher/assignment-sessions'))return {availability:{classId:new URLSearchParams(path.split('?')[1]).get('classId'),rosterStatus:'verified',scheduleStatus:'ready',sessions:Array.from({length:12},(_,i)=>({sessionNumber:i+1,status:'available',portalTarget:{id:String(8000+i+1),startsAt:'2026-11-04 18:30:00'}}))}};
    window.deliveryCalls.push(structuredClone(options.body));
    return {delivery:{results:options.body.targets.map(target=>({...target,ok:true,delivery:{...target,
      publicToken:crypto.randomUUID(),formVersionId:'version-fixture',rosterCount:target.classId==='a'?17:9}})).reverse()}};
   };
   window.assignment=createAssignmentDialog({request,getClasses:()=>[{class_id:'a',class_name:'Lớp mẫu A'},{class_id:'b',class_name:'Lớp mẫu B'},{class_id:'c',class_name:'Lớp mẫu C'}],getPreferredClass:()=> 'a'});
-  window.assignment.open({title:'Phiếu mẫu cách ly',sessionNumber:7,publication:{id:'pub-fixture',formVersionId:'version-fixture'}});
+  window.assignment.open({title:'Phiếu mẫu cách ly',sessionNumber:7,publication:{id:'pub-fixture',contentHash:'h4',formVersionId:'version-fixture'}});
  });
  const dialog=page.locator('.thuy-assignment-dialog');
  await dialog.getByRole('button',{name:'Giao bài',exact:true}).click();
@@ -103,6 +103,7 @@ async function editorFixture(t){
   const request=async(path,options={})=>{
    const body=structuredClone(options.body);window.calls.push({path,body,timeoutMs:options.timeoutMs});
    if(path.startsWith('/teacher/form-library?'))return {entries:[]};
+   if(path==='/teacher/form-library'&&options.method==='POST')return {entry:{sourceDraftId:body.draftId,sourceRevision:body.expectedRevision,contentHash:body.expectedHash}};
    if(path==='/teacher/form-publications')return {publications:window.publications};
    if(path.startsWith('/teacher/form-drafts/review-queue'))return {drafts:[]};
    if(path.startsWith('/teacher/form-drafts?'))return {drafts:window.testDrafts?structuredClone(window.testDrafts):window.saved?[structuredClone(window.saved)]:[]};
@@ -137,7 +138,7 @@ async function editorFixture(t){
   window.editor.setWorkspace({classes:[{class_id:'a',class_name:'Lớp mẫu'}],assignments:[],classId:'a',sessionNumber:7});
   const payload=newEditorPayload('Phiếu đang soạn mẫu');payload.definition.blocks[0].items[0].skillCodes=['general'];
   payload.definition.courseCode='56';payload.definition.blocks[0].items[0].prompt='Câu gốc trong bản nháp';
-  window.saved={...payload,id:'draft-fixture',classId:'a',sessionNumber:7,revision:1,status:'draft',contentHash:'h1'};window.editor.openDraft(window.saved);
+  window.saved={...payload,scope:'personal',id:'draft-fixture',classId:'a',sessionNumber:7,revision:1,status:'draft',contentHash:'h1'};window.editor.openDraft(window.saved);
  });return f;
 }
 
@@ -148,7 +149,7 @@ test('Kho cá nhân: chỉ giao sau khi xác nhận lớp và buổi, thử lạ
   window.requests=[];window.assignAttempts=0;window.d={id:'private',scope:'personal',revision:4,contentHash:'h4',status:'draft',sessionNumber:7,definition:{formVersionId:'v',courseCode:'56',title:'Nháp riêng',blocks:[{items:[]}]},gradingKey:{items:{}}};
   const request=async(path,options={})=>{window.requests.push({path,body:options.body});
    if(path==='/teacher/form-drafts/private')return {draft:structuredClone(window.d)};
-   if(path.startsWith('/teacher/assignment-sessions'))return {availability:{classId:'a',rosterStatus:'verified',scheduleStatus:'ready',sessions:[{sessionNumber:7,status:'available',portalTarget:{id:'8007',startsAt:'2026-11-04 18:30:00'}}]}};
+   if(path.startsWith('/teacher/form-ai-review?'))return {hash:'h4',required:false};if(path.startsWith('/teacher/assignment-sessions'))return {availability:{classId:'a',rosterStatus:'verified',scheduleStatus:'ready',sessions:[{sessionNumber:7,status:'available',portalTarget:{id:'8007',startsAt:'2026-11-04 18:30:00'}}]}};
    if(path.endsWith('/assign-to-classes')){
     if(++window.assignAttempts===1)throw Error('Mất kết nối khi chốt phiên bản');
     return {sourceRevision:4,sourceHash:'h4',delivery:{results:options.body.targets.map(target=>({...target,ok:true,
@@ -163,12 +164,12 @@ test('Kho cá nhân: chỉ giao sau khi xác nhận lớp và buổi, thử lạ
  assert.equal(await page.evaluate(()=>window.requests.some(r=>r.path.endsWith('/assign-to-classes'))),false);
  await dialog.getByRole('button',{name:'Đóng',exact:true}).click();await page.getByRole('button',{name:'Giao bài',exact:true}).click();await dialog.getByLabel('Chọn buổi học 1').selectOption('7');
  await dialog.getByRole('button',{name:'Giao bài',exact:true}).click();await dialog.getByRole('status').filter({hasText:'Mất kết nối khi chốt phiên bản'}).waitFor();assert.equal(await dialog.locator('.thuy-delivery-row').count(),0);
- await dialog.getByRole('button',{name:'Giao bài',exact:true}).click();await dialog.getByRole('status').filter({hasText:'Đã giao và đối chiếu tất cả các lớp.'}).waitFor();
+ const locked=dialog.getByRole('button',{name:'Chờ đối soát',exact:true});assert.equal(await locked.isDisabled(),true);
  const calls=await page.evaluate(()=>window.requests);
  const assignments=calls.filter(r=>r.path.endsWith('/assign-to-classes'));
- assert.equal(assignments.length,2);assert.deepEqual(assignments[0].body,assignments[1].body);
+ assert.equal(assignments.length,1);
  assert.equal(assignments[0].body.expectedRevision,4);assert.equal(assignments[0].body.expectedHash,'h4');
- assert.equal(assignments[0].body.confirmedAnswers,true);assert.equal(await dialog.locator('.thuy-delivery-row').count(),1);
+ assert.equal(assignments[0].body.confirmedAnswers,true);
  assert.equal(calls.some(r=>/\/(?:approve|publish-library|assign|from-source)$/.test(r.path)||r.path.includes('form-library/')),false);
 });
 
@@ -276,7 +277,7 @@ test('Kho cá nhân: phiên bản đổi hoặc máy chủ từ chối duyệt k
  const {page}=await fixture(t);await page.evaluate(async()=>{
   const {createAssignmentDialog}=await import('/progress-log/teacher-assignment-dialog.js');window.calls=[];window.scenario='stale';
   window.d={id:'d',revision:4,contentHash:'h4',status:'draft',definition:{formVersionId:'v',blocks:[]}};
-  window.dialog=createAssignmentDialog({getClasses:()=>[{class_id:'a',class_name:'Lớp giả'}],getPreferredClass:()=> 'a',request:async path=>{window.calls.push(path);if(path.startsWith('/teacher/assignment-sessions'))return {availability:{classId:'a',rosterStatus:'verified',scheduleStatus:'ready',sessions:[{sessionNumber:7,status:'available',portalTarget:{id:'8007',startsAt:'2026-11-04 18:30:00'}}]}};
+  window.dialog=createAssignmentDialog({getClasses:()=>[{class_id:'a',class_name:'Lớp giả'}],getPreferredClass:()=> 'a',request:async path=>{window.calls.push(path);if(path.startsWith('/teacher/form-ai-review?'))return {hash:'h4',required:false};if(path.startsWith('/teacher/assignment-sessions'))return {availability:{classId:'a',rosterStatus:'verified',scheduleStatus:'ready',sessions:[{sessionNumber:7,status:'available',portalTarget:{id:'8007',startsAt:'2026-11-04 18:30:00'}}]}};
    if(path.endsWith('/assign-to-classes'))throw Error(window.scenario==='stale'?'Phiếu đã được chỉnh sửa':'Không có quyền duyệt hoặc còn thiếu đáp án');
    throw Error('Tuyến ngoài fixture');}});
   window.open=()=>window.dialog.open({id:'d',source:'personal',title:'Nháp riêng',draft:window.d,detail:structuredClone(window.d),definition:window.d.definition,sessionNumber:7});window.open();
@@ -300,12 +301,9 @@ test('T18 Tạo bài thêm một lần vào nháp giữ câu cũ; lưu lỗi th�
  assert.equal(await page.evaluate(()=>window.saved.definition.blocks[0].items[0].itemVersionId),before);
  assert.equal(await page.evaluate(()=>window.saved.definition.blocks.length),1);
  await shot(page,'ai-recovered');await ai.getByRole('button',{name:'Đóng AI',exact:true}).click();
- await page.getByRole('button',{name:'Xuất bản',exact:true}).click();
- await page.locator('.thuy-publication-notice').getByText(/Đã xuất bản thành công/).waitFor();
- await readable(page.locator('.thuy-publication-notice'));
- assert.equal(await page.getByRole('tab',{name:/Kho cá nhân/}).getAttribute('aria-selected'),'true');
- assert.equal(await page.getByRole('button',{name:'Phiếu đang soạn mẫu',exact:true}).isVisible(),true);
- assert.equal(await page.locator('.thuy-authoring').isVisible(),false);await shot(page,'publish-personal-library');
+ await page.getByRole('button',{name:'Lưu vào Kho cá nhân',exact:true}).click();
+ await page.getByText(/Đã lưu vào Kho cá nhân/).first().waitFor();
+ assert.equal(await page.locator('.thuy-authoring').isVisible(),true);await shot(page,'publish-personal-library');
 });
 
 test('AI lỗi cuối giữ nguồn/câu cũ, mở lại và thử lại thêm đúng một lần',{timeout:45000},async t=>{
@@ -337,7 +335,7 @@ test('nguồn dài qua giới hạn cũ dùng đủ thời gian, quá 60000 bị
  await ai.getByRole('status').getByText(/60.000 ký tự/).waitFor();assert.equal(await page.evaluate(()=>window.calls.filter(c=>c.path.endsWith('/ai-import-preview')).length),0);
  await page.evaluate(()=>{window.holdAi=true;});await ai.getByLabel('Nội dung câu hỏi có sẵn').fill('x'.repeat(20001));await ai.getByRole('button',{name:'Nhập đề',exact:true}).click();
  await page.waitForFunction(()=>Boolean(window.releaseAi));assert.match(await ai.getByRole('status').innerText(),/4–5 phút/);
- await page.clock.runFor(140000);assert.equal(await ai.getByRole('button',{name:'Nhập đề',exact:true}).isDisabled(),true);assert.doesNotMatch(await ai.getByRole('status').innerText(),/hết thời gian|Chưa tạo được/);
+ await page.clock.runFor(140000);assert.equal(await ai.getByRole('button',{name:'Nhập đề',exact:true}).isDisabled(),true);assert.doesNotMatch(await ai.getByRole('status').innerText(),/hết thời gian|Chưa nhập được/);
  await ai.getByRole('button',{name:'Đóng AI',exact:true}).click();await page.evaluate(()=>window.releaseAi());
 });
 
@@ -354,7 +352,7 @@ test('xem trước cho phép ô đáp án trống, xuất bản vẫn yêu cầu
  await page.evaluate(async()=>{const {newEditorItem}=await import('/progress-log/teacher-form-editor.js');const gap=newEditorItem('gapfill',2),ids=[crypto.randomUUID(),crypto.randomUUID()];gap.kind='exercise';gap.skillCodes=['general'];gap.graderType='accepted_text_sequence';gap.maxScore=2;gap.prompt='Điền vào hai chỗ trống';gap.interactionConfig.blankIds=ids;window.saved.definition.blocks[0].items.push(gap);window.saved.gradingKey.authoringState={[gap.itemVersionId]:{answerRows:Object.fromEntries(ids.map(id=>[id,[{id:crypto.randomUUID(),value:''}]]))}};window.editor.openDraft(window.saved);});
  await page.getByRole('button',{name:'Xem trước',exact:true}).click();await page.locator('.thuy-worksheet-preview iframe').waitFor();
  assert.equal(await page.evaluate(()=>window.calls.filter(c=>c.path.endsWith('/preview-grant')).length),1);
- await page.keyboard.press('Escape');await page.getByRole('button',{name:'Xuất bản',exact:true}).click();await page.locator('[data-answer-row][aria-invalid="true"]').first().waitFor();
+ await page.keyboard.press('Escape');await page.getByRole('button',{name:'Lưu vào Kho cá nhân',exact:true}).click();await page.locator('[data-answer-row][aria-invalid="true"]').first().waitFor();
  assert.equal(await page.evaluate(()=>window.calls.filter(c=>c.path.endsWith('/approve')||c.path.endsWith('/publish-library')).length),0);
 });
 
