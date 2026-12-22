@@ -80,6 +80,7 @@ async function exercise(t, options, verify) {
   let lastSaved=null;
   let ideasSession;
   let practice={status:'not_started'};
+  let draft={links:[],saved:0,version:0};
   await page.context().route('**/*', async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -195,6 +196,18 @@ async function exercise(t, options, verify) {
     if(path===editor+'/sessions/fixture-session'&&options.transfer)return send({ok:true,
       lesson5IdeaTicket:'verified-lesson4-fixture-ticket',session:ideasSession});
     if (path === editorPath + '/sessions/fixture-session/practice') {
+      if(options.chain&&request.method()==='POST'){
+        const data=request.postDataJSON();
+        if(data.draftAction){
+          if(data.draftAction!=='read'){
+            assert.equal(data.version,draft.version);
+            draft={links:data.links||draft.links,saved:data.saved??draft.links.length,version:draft.version+1};
+          }
+          return send({ok:true,practice:{draft,message:'IZONE – Tin thử',recap:'Đã chọn hai nguyên nhân.'}});
+        }
+        options.received.push(data);
+        practice={status:'accepted',url:data.url||data.links.join(' '),message:'Đã xác nhận bài luyện.'};
+      }
       if(options.lesson6&&request.method()==='POST')practice={status:'accepted',url:request.postDataJSON().url};
       return send({ok:true,practice:options.transfer?{status:'accepted'}:practice});
     }
@@ -431,4 +444,91 @@ test('Lesson 4 denies a mismatched Docs owner before opening a Handout session',
     assert.equal(await page.locator('#workspace').isVisible(), false);
     assert.equal(await page.getByRole('button', { name: 'Thử lại' }).count(), 0);
   });
+});
+
+for(const width of [390,1870])test('Lesson 4 guides one step at a time and resolves a repeated link at '+width, async t=>{
+ const received=[];
+ await exercise(t,{classroom:true,mobile:width===390,chain:true,received},async({page})=>{
+  await page.setViewportSize({width,height:width===390?844:788});
+  const url=n=>'https://chatgpt.com/share/00000000-0000-4000-8000-00000000000'+n;
+  const button=name=>page.getByRole('button',{name});
+  const field=n=>page.locator('#practice-share-part-'+n);
+  const check=page.locator('#practice-check');
+  const shot=async name=>{if(process.env.L4_SHOTS)await page.screenshot({path:process.env.L4_SHOTS+'/'+name+width+'.jpg'})};
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await button('Xác nhận và vào bài').click();
+  await page.locator('.l4-flow').waitFor();
+  await shot('start');
+  const inView=async el=>el.evaluate(x=>x.getBoundingClientRect().top>=0&&x.getBoundingClientRect().bottom<=innerHeight);
+  assert.ok(await inView(page.locator('.practice-open')));
+  await button(/Chat bị đầy/).click();
+  await field(0).fill(url(1));
+  await page.getByText(/Đã lưu nháp/).first().waitFor();
+  await button('Tạo tin để luyện tiếp').click();
+  await button(/Sao chép và mở/).waitFor();
+  await shot('resume');
+  await button(/Xem cách dán/).click();
+  await page.getByRole('dialog').locator('img').evaluate(img=>img.decode());
+  await page.keyboard.press('Escape');
+  await button(/Tôi đã luyện xong/).click();
+  await field(1).waitFor();
+  await page.evaluate(()=>document.fonts.ready);
+  const measure=()=>field(1).evaluate(x=>x.getBoundingClientRect().top-x.closest('.l4-flow').getBoundingClientRect().top);
+  const y=await measure();
+  await button(/Cách lấy link bằng/).click();
+  const dialog=page.getByRole('dialog');
+  assert.equal(await dialog.locator('img').count(),1);
+  await dialog.locator('img').evaluate(img=>img.decode());
+  await shot('guide');
+  for(const [device,total] of [['iPhone',4],['Android',3]]){
+   await dialog.locator('select').selectOption({label:device});
+   for(let step=1;step<=total;step++){
+    await dialog.locator('img').evaluate(img=>img.decode());
+    assert.ok(await inView(dialog.locator('footer')));
+    if(step<total)await button(/Tiếp →/).click();
+   }
+  }
+  await page.keyboard.press('Escape');
+  assert.ok(await dialog.isHidden());
+  await button(/Cách lấy link bằng/).click();
+  await dialog.locator('select').selectOption({label:'Máy tính'});
+  await button(/Tiếp →/).click();
+  await button(/Quay lại dán/).click();
+  assert.ok(await field(1).evaluate(x=>x===document.activeElement));
+  assert.equal(await measure(),y);
+  assert.ok(await inView(field(1)));
+  await shot('paste');
+  await field(1).fill('https://chatgpt.com/c/private');
+  await page.getByText(/Link này chưa đúng/).waitFor();
+  await field(1).fill('');
+  await check.evaluate(x=>x.click());
+  await page.getByText(/Dán link chia sẻ của đoạn 2/).waitFor();
+  await field(1).fill(url(1)+'?source=copy');
+  await page.getByText(/trùng đoạn 1/).waitFor();
+  await check.evaluate(x=>x.click());
+  assert.equal(received.length,0);
+  await page.getByText(/trùng đoạn 1/).waitFor();
+  await shot('duplicate');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(width===390){
+    await button(/Tôi chỉ dùng/).click();
+    await page.getByText(/Đã lưu nháp/).first().waitFor();
+    assert.equal(await field(0).inputValue(),url(1));
+    assert.equal(await field(1).count(),0);
+  }else{
+    await field(1).fill(url(2));
+    await page.getByText(/Đã lưu nháp/).first().waitFor();
+    await page.reload();
+    await field(1).waitFor();
+    assert.equal(await field(1).inputValue(),url(2));
+  }
+  await shot('valid');
+  await check.click();
+  await page.locator('.l4-complete').waitFor();
+  assert.equal(received.length,1);
+  assert.deepEqual(received[0].links||[received[0].url],width===390?[url(1)]:[url(1),url(2)]);
+  assert.equal(await page.locator('.reading-practice-content').evaluate(x=>x.inert),false);
+  await shot('accepted');
+  assert.deepEqual(errors,[]);
+ });
 });
