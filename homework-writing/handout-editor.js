@@ -1,5 +1,5 @@
 import {draftKey,loadBackup,saveBackup} from './drafts.js';
-import {handoutTablesHtml} from './handout-tables.js?v=20261119-lesson5-full-outline';
+import {subjectSectionsHtml,handoutTablesHtml} from './handout-tables.js?subject=2&v=20261119-lesson5-full-outline';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 import {guidedWritingExperience} from './guided-writing.js?v=20261128-lesson7';
 export function setupHandoutEditor(root,{person,assignment,save,isCurrent,onChange=()=>{}}){
@@ -18,11 +18,11 @@ export function setupHandoutEditor(root,{person,assignment,save,isCurrent,onChan
   if(unavailable)sourceBadge.textContent='Chưa tải được';
   else if(data.sourceKind==='homework-created-trial')sourceBadge.textContent='Handout thử · Homework';
   else if(data.readMode==='homework-copy')sourceBadge.textContent='Bản sao Homework';
-  else if(lesson5&&data.status==='ready')sourceBadge.textContent=data.readMode==='submission-snapshot'?'Dàn ý lúc nộp':'Dàn ý đã chốt';
+  else if((lesson5||data.sections?.length)&&data.status==='ready')sourceBadge.textContent=data.readMode==='submission-snapshot'?'Dàn ý lúc nộp':'Dàn ý đã chốt';
   else sourceBadge.textContent=data.tables.length?'Nguồn K67 · bản sao':'Chưa có handout';
   if(data.outlinePreview){
     const markup='<p class="section-note">'+esc(data.message||'')+'</p>'+
-      (unavailable?'<p class="section-note">Bấm “Tải lại handout” để thử lại. Em có thể đóng dàn ý để xem đề.</p>':handoutTablesHtml(data.tables,esc,{lesson5}));
+      (unavailable?'<p class="section-note">Bấm “Tải lại handout” để thử lại. Em có thể đóng dàn ý để xem đề.</p>':data.sections?.length?subjectSectionsHtml(data.sections,esc):handoutTablesHtml(data.tables,esc,{lesson5}));
     if(!lesson5||markup!==renderedOutline){
       content().innerHTML=markup;
       renderedOutline=markup;

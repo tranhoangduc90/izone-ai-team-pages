@@ -1,6 +1,6 @@
 import {createCourseStudentIdentity} from './identity/course-student-identity.js';
 import {createStudentIdentityMemory} from './identity/student-identity.js';
-import {mountStudentEntry} from './student-entry.js?young=13&v=20261212-traffic-entry-title&practice=20261214&picker=20261217';
+import {mountStudentEntry} from './student-entry.js?subject=1&young=13&v=20261212-traffic-entry-title&practice=20261214&picker=20261217';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const changed=()=>Object.assign(Error('Người hoặc bài đang mở đã đổi. Chưa dùng phản hồi cũ.'),{stale:true,handled:true});
@@ -42,7 +42,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
   const storageKey='homework-writing:session:v1:'+config.apiBase,memory=createStudentIdentityMemory();
   const course=createCourseStudentIdentity({product:'homework-writing',entry:'workspace',memory,requestIdentity:input=>raw('/access/identity/resolve',input)});
   const teacherIntent=()=>intent!=='student';
-  const q51DocsEntry=()=>Boolean(context&&/^hw-classroom-writing-practice0[12]-[0-9]+-[0-9]+$/.test(context.assignmentId));
+  const q51DocsEntry=()=>Boolean(context&&/^hw-classroom-writing-(?:practice0[12]|subject-choices)-[0-9]+-[0-9]+$/.test(context.assignmentId));
   const q51View=['result','continue'].includes(query.get('q51View'))?query.get('q51View'):null;
   function lesson5DraftLink(){
     if(teacherIntent()||!/^IC[0-9]+$/.test(lesson5Selection?.classRef||''))return '';
@@ -247,7 +247,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
         publicConfig.selfMatchAssignment===context.assignmentId&&initial?.person?.role==='student'&&initial.identity?.erpId);
       const picker=mountStudentEntry(root,{
         personal:!!context,
-        practice:q51DocsEntry()?(context.assignmentId.startsWith('hw-classroom-writing-practice02-')?'02':'01'):null,
+        practice:q51DocsEntry()?(context.assignmentId.startsWith('hw-classroom-writing-subject-choices-')?'subject-choices':context.assignmentId.startsWith('hw-classroom-writing-practice02-')?'02':'01'):null,
         young:/^hw-classroom-writing-lesson13-[0-9]+-[0-9]+$/.test(context?.assignmentId??''),
         traffic:/^hw-classroom-writing-lesson11-[0-9]+-[0-9]+$/.test(context?.assignmentId??''),
         compact:compactStudentEntry&&!!context,

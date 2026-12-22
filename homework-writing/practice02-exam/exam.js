@@ -22,28 +22,49 @@ handle.onkeydown=e=>{
   }
 };
 
-window.openWritingTask=({name,resume,request,finish})=>{
+window.openWritingTask=({name,subject=false,resume,request,finish})=>{
+  const duration=subject?1800000:2700000;
+  const minimumWords=subject?150:250;
+  const writingSeconds=subject?1500:2100;
+  if(subject){
+    document.title='Subject Choices · Writing Task 1';
+    document.querySelector('.topbar h1').textContent='Writing thực chiến · Subject Choices · Lượt 1';
+    document.body.classList.add('subject-choices');
+    for(const node of document.querySelectorAll('body *')){
+      if(['SCRIPT','STYLE'].includes(node.tagName))continue;
+      for(const child of node.childNodes)if(child.nodeType===3)
+        child.textContent=child.textContent.replaceAll('Task 2','Task 1').replace('45:00','30:00')
+          .replace('45 minutes','30 minutes').replace('250 words','150 words');
+      for(const attr of ['aria-label','data-writing-task','data-writing-outline'])if(node.hasAttribute(attr))
+        node.setAttribute(attr,node.getAttribute(attr).replace('Task 2','Task 1').replace('task2','task1'));
+    }
+    const items=document.querySelectorAll('.writing-prep-list li');
+    items[0].textContent='Em có 30 phút để mô tả bảng bằng tiếng Anh, tối thiểu 150 từ.';
+    items[1].textContent='Trong 5 phút đầu em có thể lập dàn ý. Sau đó em vẫn xem được dàn ý. Chỉ ô Bài làm được chấm.';
+  }
   let attemptId,deadline=0,started=false,done=false,submitting=false,expired=false,checking=false;
   let saving,reading,delay,pulse,poll,autosave,choice;
   const saved={},versions={},unconfirmed={};
   const message=(id,value)=>{if(el(id).textContent!==value)el(id).textContent=value;};
   const note=(s,retry=false)=>{message('notice',s);el('retry').hidden=!retry;};
-  const dirty=id=>el(id).value!==saved[id]||Boolean(unconfirmed[id]);
+  const outlineLocked=()=>subject&&started&&remaining()<=1500000;
+  const modified=id=>el(id).value!==saved[id]||Boolean(unconfirmed[id]);
+  const dirty=id=>!(id==='w-outline'&&outlineLocked())&&modified(id);
   const pending=()=>fields.some(dirty);
   const remaining=()=>Math.max(0,deadline-performance.now());
-  const localKey=()=>'living-writing:'+attemptId;
+  const localKey=()=>(subject?'subject-writing:':'living-writing:')+attemptId;
   const wordCount=()=>el('w-essay').value.trim().split(/\s+/u).filter(Boolean).length;
   function refresh(){
-    for(const id of fields)el(id).readOnly=expired||submitting||Boolean(choice)||done||checking;
+    for(const id of fields)el(id).readOnly=(id==='w-outline'&&outlineLocked())||expired||submitting||Boolean(choice)||done||checking;
     el('submitWriting').disabled=expired||submitting||Boolean(choice)||done||checking;
     message('words',wordCount()+' từ');
-    message('outlineState',dirty('w-outline')?'Dàn ý đang chờ lưu':saved['w-outline']?'Đã lưu dàn ý':'Ghi nháp tại đây nếu cần.');
+    message('outlineState',outlineLocked()?(modified('w-outline')?'Hết 5 phút. Phần nháp chưa lưu chỉ còn trên máy này. Em tiếp tục viết bài.':'Hết 5 phút. Em có thể xem dàn ý và tiếp tục viết bài.'):dirty('w-outline')?'Dàn ý đang chờ lưu':saved['w-outline']?'Đã lưu dàn ý':'Ghi nháp tại đây nếu cần.');
   }
   function cache(){
     if(!started||done)return;
     try{
       const data={};
-      for(const id of fields)if(dirty(id))data[id]={text:el(id).value,base:versions[id]};
+      for(const id of fields)if(modified(id))data[id]={text:el(id).value,base:versions[id]};
       if(Object.keys(data).length)sessionStorage.setItem(localKey(),JSON.stringify(data));
       else sessionStorage.removeItem(localKey());
     }catch{/* Server save remains authoritative even without tab storage. */}
@@ -63,8 +84,8 @@ window.openWritingTask=({name,resume,request,finish})=>{
       await finish();
       return true;
     }
-    if(s?.status!=='in_progress'||!Number.isFinite(s.remainingMs)||s.remainingMs<0||s.remainingMs>2700000||
-       Date.parse(s.deadlineAt)-Date.parse(s.startedAt)!==2700000)throw Error('clock');
+    if(s?.status!=='in_progress'||!Number.isFinite(s.remainingMs)||s.remainingMs<0||s.remainingMs>duration||
+       Date.parse(s.deadlineAt)-Date.parse(s.startedAt)!==duration)throw Error('clock');
     deadline=performance.now()+s.remainingMs;
     return false;
   }
@@ -128,11 +149,13 @@ window.openWritingTask=({name,resume,request,finish})=>{
     if(!checking&&!submitting&&!expired)note('');
     message('save',pending()?'Đang chờ lưu':'Đã lưu');
   }
+  let lastSaveAt=-Infinity;
   async function flush(){
     clearTimeout(delay);
     if(!started||done||choice||expired||checking)return false;
     if(saving)return saving;
     const snapshot=Object.fromEntries(fields.filter(dirty).map(id=>[id,el(id).value]));
+    lastSaveAt=performance.now();
     saving=send().then(()=>!pending()&&!choice).catch(()=>{
       for(const [id,text] of Object.entries(snapshot))unconfirmed[id]=text;
       if(!done&&!expired){
@@ -149,14 +172,16 @@ window.openWritingTask=({name,resume,request,finish})=>{
     const format=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
     message('clock',format(seconds));
     el('clock').classList.toggle('late',seconds<=300);
-    message('planClock',seconds>2100?'Lập dàn ý · '+format(seconds-2100):'Viết bài');
+    message('planClock',seconds>writingSeconds?'Lập dàn ý · '+format(seconds-writingSeconds):'Viết bài');
+    if(subject&&seconds<=writingSeconds&&!el('w-outline').readOnly)refresh();
+    if(subject&&seconds>writingSeconds&&seconds<=writingSeconds+5&&dirty('w-outline')&&!saving&&!submitting&&performance.now()-lastSaveAt>=900)void flush();
     if(seconds<=0&&!expired){
       expired=true;
       stopDialog();refresh();
       note('Đã hết giờ. Đang xác nhận hệ thống tự thu bản đã lưu…');
       void read();
     }
-    if(seconds>0&&seconds<=10&&pending()&&!saving&&!submitting&&!checking)void flush();
+    if(seconds>0&&seconds<=10&&pending()&&!saving&&!submitting&&!checking&&(!subject||performance.now()-lastSaveAt>=900))void flush();
   }
 
   async function read(){
@@ -185,7 +210,7 @@ window.openWritingTask=({name,resume,request,finish})=>{
       const text=textOf(row);
       const old=initial?cached[id]:{base:versions[id],text:el(id).value};
       const recover=typeof old?.text==='string'&&old.text!==text&&old.text.length<=el(id).maxLength;
-      if(recover&&old.base!==row.version){
+      if(recover&&old.base!==row.version&&!(id==='w-outline'&&outlineLocked())){
         el(id).value=old.text;
         conflicts.push(row);
         saved[id]=text;versions[id]=old.base;
@@ -208,10 +233,29 @@ window.openWritingTask=({name,resume,request,finish})=>{
     try{
       const state=await request(continuing?'resume':'start',{});
       if(await consume(state))return;
+      if(subject){
+        if(!Array.isArray(state.answers)||state.minimumWords!==150||!Array.isArray(state.table)||state.table.length!==6||
+          state.table.some(row=>!Array.isArray(row)||row.length!==5))throw Error('content');
+        message('prompt',state.question);
+        message('question','Summarise the information by selecting and reporting the main features, and make comparisons where relevant.');
+        const table=document.createElement('table');
+        table.className='subject-table';
+        table.setAttribute('aria-label',state.question);
+        for(const [i,values] of state.table.entries()){
+          const row=table.insertRow();
+          for(const [j,value] of values.entries()){
+            const cell=document.createElement(i&&j?'td':'th');
+            if(!i||!j)cell.scope=i?'row':'col';
+            cell.textContent=String(value);row.append(cell);
+          }
+        }
+        el('prompt').after(table);
+      }else{
       const [prompt,questions]=state.question.split(' What are the reasons');
       if(!questions||!Array.isArray(state.answers))throw Error('content');
       message('prompt',prompt);
       message('question','What are the reasons'+questions.replace('? Do you','?\n\nDo you'));
+      }
       el('prepare').hidden=true;
       el('writingView').hidden=false;
       document.body.classList.add('writing-active');
@@ -238,7 +282,7 @@ window.openWritingTask=({name,resume,request,finish})=>{
     e.preventDefault();
     if(done||choice||submitting||checking||expired||!started||el('confirm').open)return;
     const total=wordCount();
-    message('count','Em đã viết '+total+' từ.'+(total<250?' Đề yêu cầu tối thiểu 250 từ.':''));
+    message('count','Em đã viết '+total+' từ.'+(total<minimumWords?' Đề yêu cầu tối thiểu '+minimumWords+' từ.':''));
     el('confirm').showModal();
   };
   el('cancel').onclick=()=>el('confirm').close();

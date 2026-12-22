@@ -1,5 +1,5 @@
 import {guidedWritingExperience,guidedWritingLessonNumber} from './guided-writing.js?v=20261211-traffic-labels';
-import {setupHandoutEditor} from './handout-editor.js?v=20261128-lesson7&prior=20261119-lesson5-full-outline';
+import {setupHandoutEditor} from './handout-editor.js?subject=2&v=20261128-lesson7&prior=20261119-lesson5-full-outline';
 import { handoutTablesHtml } from './handout-tables.js?v=20261119-lesson5-full-outline&ideas=20261215-ideas';
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function handoutPreviewHtml(assignment, person, result = {tables:[]}) {
@@ -21,7 +21,7 @@ export function setupHandoutPreview(root,{assignment,person,initialMode='handout
   handout.classList.toggle('handout-lesson5',lesson5);
   if(revisitOutline){
     const button=document.createElement('button');
-    button.type='button';button.textContent=assignment.experience==='writing-practice-q25'?'Chỉnh sửa dàn ý':'Về Handout Lesson '+guidedWritingLessonNumber(assignment);
+    button.type='button';button.textContent=['writing-practice-q25','writing-practice-subject-choices'].includes(assignment.experience)?'Chỉnh sửa dàn ý':'Về Handout Lesson '+guidedWritingLessonNumber(assignment);
     handout.querySelector('.handout-actions').prepend(button);
     button.onclick=async()=>{
       button.disabled=true;
@@ -43,8 +43,8 @@ export function setupHandoutPreview(root,{assignment,person,initialMode='handout
       if(result.assignmentId !== assignment.id || !Array.isArray(result.tables))throw Error('Kết quả handout không khớp bài đang mở.');
       if(lesson5&&shownOutline&&result.status!=='ready')throw Error(result.message||'Chưa tải được dàn ý mới.');
       const snapshot=result.readMode==='snapshot';
-      const retained=result.readMode==='confirmed-outline';
-      handout.querySelector('#reload-handout').hidden=retained&&assignment.experience==='writing-practice-q25'&&Boolean(revisitOutline);
+      const retained=['confirmed-outline','subject-choices'].includes(result.readMode);
+      handout.querySelector('#reload-handout').hidden=retained&&['writing-practice-q25','writing-practice-subject-choices'].includes(assignment.experience)&&Boolean(revisitOutline);
       handout.querySelector('#reload-handout').textContent=retained?'Thử lại kết nối':snapshot?'Xem lại bản đã lấy':'Tải lại handout';
       status.textContent=retained?'Đang xem dàn ý đã xác nhận':result.readAt ? (snapshot?'Bản đọc K67 lúc ':'Đã đọc bản mới nhất · ')+new Date(result.readAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
       const scroll=side.scrollTop;
