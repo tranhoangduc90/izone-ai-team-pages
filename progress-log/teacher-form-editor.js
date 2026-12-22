@@ -855,6 +855,9 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
     if(!readonly){paintImport();editor.lastElementChild.classList.add('thuy-import');if(aiPopupOpen)paintImport({aiOnly:true});}
   }
   function paint() {
+    if(aiView&&(!draft||aiView.ownerDraft!==(draft.id||draft.definition.formVersionId)||aiView.ownerGeneration!==generation)){
+      const old=aiView;aiView=null;inputScope=null;aiPopupOpen=false;aiText='';aiApplied=null;old.close();old.remove();
+    }
     for(const widget of gapWidgets)widget.dispose();gapWidgets=[];
     editor.replaceChildren();paintActions();paintWorkspace();session.disabled=false;if(!draft)return;
     const readonly=reviewMode||draft.status==='published';session.disabled=readonly;
@@ -912,19 +915,105 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
     if(!readonly)paintImport();lockControls();
     if(publishAttempted)showAuthoringIssues(editor,collectPublishIssues(payload()),{getIssues:()=>collectPublishIssues(payload())});
   }
+  let inputScope=null,csvScope=null,aiText='';
+  const appliedSources=new Map();
+  async function importFingerprint(text){
+    const bytes=new TextEncoder().encode(text.trim().replaceAll('\r\n','\n'));
+    const hash=await crypto.subtle.digest('SHA-256',bytes);
+    return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+  }
+  function scopeInput(mode){
+    const key=[generation,draft.id||draft.definition.formVersionId,mode==='ai'?importTargetBlockId:'',mode].join('/');
+    if(mode==='ai'){
+      if(key!==inputScope){aiText='';inputScope=key;}
+    }else if(key!==csvScope){importText='';importPreview=null;csvScope=key;}
+    return key;
+  }
+  function compareSource(dialog,input,status,details,preview,next,added){
+    return new Promise(resolve=>{
+      const coverage=preview.coverage||{},missing=coverage.missing||[];
+      const summary=el('strong'),list=el('div'),grid=el('div'),source=el('textarea',undefined,{value:input.value,readOnly:true,rows:12});
+      source.setAttribute('aria-label','Đề gốc');
+      grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px';
+      source.style.cssText='width:100%;max-height:22vh';
+      grid.append(source,list);
+      const toggle=button('Xem đề gốc',()=>{source.hidden=!source.hidden;toggle.textContent=source.hidden?'Xem đề gốc':'Ẩn đề gốc';});
+      toggle.hidden=window.innerWidth>=640;source.hidden=!toggle.hidden;
+      const excluded=new Set(),apply=button('',()=>finish(true)),back=button('Quay lại đề',()=>finish(false));
+      const ack=el('input',undefined,{type:'checkbox'}),label=el('label');
+      label.append(ack,document.createTextNode(' Tôi đã kiểm tra phần chưa chuyển và chủ động bỏ qua phần không cần.'));
+      const remaining=preview.unmappedText?.trim();
+      label.hidden=!(remaining||missing.length);
+      const update=()=>{
+        const keep=added.filter(q=>!excluded.has(q.itemVersionId));
+        summary.textContent='Đã tách '+added.length+(coverage.total?'/'+coverage.total:'')+' câu · Chọn '+keep.length+' · '+keep.reduce((n,q)=>n+q.maxScore,0)+' điểm';
+        apply.textContent='Thêm '+keep.length+' câu vào nháp';
+        apply.disabled=!keep.length||(!label.hidden&&!ack.checked);
+      };
+      ack.onchange=update;
+      const cancel=()=>finish(false);
+      function finish(ok){
+        dialog.removeEventListener('close',cancel);
+        if(ok){
+          for(const block of next.definition.blocks)block.items=block.items.filter(q=>!excluded.has(q.itemVersionId));
+          for(const field of ['items','referenceAnswers','referenceAnswersBySlot','explanations','importReviews','selectionSources'])
+            for(const id of excluded)if(next.gradingKey[field])delete next.gradingKey[field][id];
+          for(let i=added.length-1;i>=0;i--)if(excluded.has(added[i].itemVersionId))added.splice(i,1);
+        }
+        input.hidden=false;details.replaceChildren();resolve(ok);
+      }
+      dialog.addEventListener('close',cancel,{once:true});
+      for(const [i,q] of added.entries()){
+        const id=q.itemVersionId,e=coverage.evidence?.[i],key=next.gradingKey,k=key.items[id];
+        const card=el('fieldset'),keep=el('input',undefined,{type:'checkbox',checked:true}),legend=el('legend');
+        keep.onchange=()=>{if(keep.checked)excluded.delete(id);else excluded.add(id);update();};
+        legend.append(keep,button('Câu '+(e?.label||i+1)+' · '+q.maxScore+' điểm',()=>{
+          if(e){source.hidden=false;toggle.textContent='Ẩn đề gốc';source.focus();source.setSelectionRange(e.start,e.end);}
+        }));
+        const prompt=el('textarea',undefined,{rows:2,value:q.prompt});
+        prompt.setAttribute('aria-label','Nội dung câu '+(i+1));prompt.oninput=()=>{q.prompt=prompt.value;};
+        const skill=el('select');skill.setAttribute('aria-label','Kỹ năng câu '+(i+1));
+        for(const name of ['general','listening','reading','writing','speaking'])skill.append(el('option',name==='general'?'Chung':name[0].toUpperCase()+name.slice(1),{value:name}));
+        skill.value=q.skillCodes?.[0]||'general';skill.onchange=()=>{q.skillCodes=[skill.value];};
+        card.append(legend,prompt,skill);
+        for(const o of q.options)card.append(el('p',o.id+'. '+o.label));
+        const values=k?.acceptedBySlot||key.referenceAnswersBySlot?.[id]||[k?.accepted||k?.expectedOptionIds||key.referenceAnswers?.[id]||[k?.expectedOptionId].filter(Boolean)];
+        card.append(el('p',(q.graderType==='none'?'Tham khảo · Không tính điểm':'Tự chấm')+' · '+(values.map(a=>a.join(' / ')).join(' • ')||'Chưa có đáp án')));
+        if(k?.accepted||k?.acceptedBySlot){
+          const slots=k.acceptedBySlot||[k.accepted];
+          slots.forEach((answers,n)=>{
+            const edit=el('input',undefined,{value:answers.join(' | ')});
+            edit.setAttribute('aria-label','Đáp án câu '+(i+1)+' ô '+(n+1));
+            edit.onchange=()=>{answers.splice(0,answers.length,...edit.value.split('|').map(v=>v.trim()).filter(Boolean));};
+            card.append(edit);
+          });
+        }
+        if(e?.key)card.append(el('small','Khóa cuối đề · '+e.key));
+        list.append(card);
+      }
+      input.hidden=true;status.textContent='Đối chiếu câu, đáp án và điểm trước khi thêm. Có thể sửa tiếp trong nháp.';
+      details.replaceChildren(summary,el('p',(preview.warnings||[]).join(' ')),label,apply,back,toggle,grid);
+      if(remaining)details.append(el('h3','Phần cần đối chiếu'),el('pre',remaining));
+      update();summary.scrollIntoView({block:'nearest'});
+    });
+  }
   function paintAiImport(){
     if(aiView?.open)return;
+    const scope=scopeInput('ai');
     const dialog=el('dialog',undefined,{className:'thuy-management-dialog thuy-editor-ai'}),head=el('header',undefined,{className:'thuy-management-head'}),body=el('div',undefined,{className:'thuy-management-body'});
     const close=button('×',()=>dialog.close());close.setAttribute('aria-label','Đóng AI');head.append(el('h2','Nhập đề có sẵn bằng AI'),close);
-    const input=el('textarea',undefined,{rows:12,value:importText,placeholder:AI_IMPORT_EXAMPLE});input.setAttribute('aria-label','Nội dung câu hỏi có sẵn');
+    const input=el('textarea',undefined,{rows:12,value:aiText,placeholder:AI_IMPORT_EXAMPLE});input.setAttribute('aria-label','Nội dung câu hỏi có sẵn');
     const status=el('p','',{role:'status',className:'notice'}),details=el('div');let applied=false,running=false;
     const create=button('Nhập đề',()=>{
       if(running||applied)return;running=true;input.disabled=create.disabled=true;status.textContent=input.value.length>6000?'Nội dung dài: AI đang xử lý, có thể cần tới 4–5 phút kể cả một lần thử lại. Bạn có thể đóng cửa sổ để hủy nhận kết quả.':'AI đang tách câu hỏi từ đề của bạn; hệ thống tự thử lại một lần nếu gặp lỗi. Nội dung của bạn đang được giữ nguyên…';
       void run(async current=>{
         try{
-          const raw=input.value;importText=raw;if(!raw.trim()||raw.length>60000)throw Error('Dán từ 1 đến 60.000 ký tự để AI nhận dạng; nội dung dài hơn hãy chia thành các lượt nhỏ.');
+          const raw=input.value;aiText=raw;if(!raw.trim()||raw.length>60000)throw Error('Dán từ 1 đến 60.000 ký tự để AI nhận dạng; nội dung dài hơn hãy chia thành các lượt nhỏ.');
           const targetId=importTargetBlockId;
-          if(aiApplied?.text===raw&&aiApplied.draftId===draft.id&&aiApplied.targetId===targetId)
+          const fingerprint=await importFingerprint(raw);
+          if(current!==generation||!dialog.open||aiView!==dialog)return;
+          const last=appliedSources.get([draft.id,targetId,fingerprint].join('/'));
+          if(last&&draft.definition.blocks.find(b=>b.blockId===targetId)?.items.some(q=>last.has(q.itemFamilyId)))
             throw Error('Nội dung này đã được thêm vào phần này. Kiểm các câu trong bộ soạn trước khi nhập tiếp.');
           if(dirty||!draft.id)await save();
           if(current!==generation||!dialog.open||aiView!==dialog||targetId!==importTargetBlockId)return;
@@ -936,8 +1025,12 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
           const {preview}=await requestAiImport(id,raw,revision,operationId,targetId);
           if(current!==generation||!dialog.open||aiView!==dialog||targetId!==importTargetBlockId||draft!==before||draft.id!==id||draft.revision!==revision)return;
           const {next,added}=checkedImport(draft,preview,{targetId,operationId});
+          if(!await compareSource(dialog,input,status,details,preview,next,added)){status.textContent='Chưa thêm câu nào.';return;}
+          if(current!==generation||!dialog.open||aiView!==dialog||targetId!==importTargetBlockId||draft!==before||draft.revision!==revision)return;
+          aiText='';input.value='';
           draft.definition=next.definition;draft.gradingKey=next.gradingKey;resequence();dirty=true;applied=true;
-          aiApplied={text:raw,draftId:id,targetId,operationId};aiPopupOpen=false;paint();
+          appliedSources.set([id,targetId,fingerprint].join('/'),new Set(added.map(q=>q.itemFamilyId)));
+          aiApplied={draftId:id,targetId,operationId};aiPopupOpen=false;paint();
           const pending=added.filter(item=>next.gradingKey.importReviews?.[item.itemVersionId]).length;
           status.textContent='Đã thêm '+added.length+' câu. Đang lưu nháp…';
           const warning=(preview.warnings||[]).join('\n'),remaining=preview.unmappedText?.trim();
@@ -961,19 +1054,27 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
           }
           throw error;
         }
-      }).finally(()=>{running=false;input.disabled=false;create.disabled=applied;});
+      }).finally(()=>{running=false;input.disabled=false;create.disabled=applied;
+        if(!dialog.open&&!aiView&&scope===inputScope&&document.activeElement===document.body)editor.querySelector('[data-ai-target-block="'+importTargetBlockId+'"]')?.focus({preventScroll:true});});
     });
-    create.classList.add('primary');input.addEventListener('input',()=>{importText=input.value;});
+    create.classList.add('primary');input.addEventListener('input',()=>{aiText=input.value;});
     const part=draft.definition.blocks.find(b=>b.blockId===importTargetBlockId);
     const free=Math.min(100-draft.definition.blocks.flatMap(b=>b.items).length,40-(part?.items.length||0));
     const example=el('details');
     example.append(el('summary','Xem ví dụ đề có sẵn'),
       el('pre','A dolphin is a ___.\nA. mammal\nB. bird\nC. reptile\nĐáp án: A'),
       el('p','Nếu bạn chỉ có chủ đề như “Tạo 5 câu hỏi về động vật”, hãy chọn Thêm câu để tự soạn.'));
-    body.append(el('p','Dán nguyên văn câu hỏi, phương án và quy tắc chọn nếu có. Với câu tự chấm, ghi rõ đáp án. AI chỉ tách đề có sẵn, không soạn câu mới hay đoán đáp án.'),
+    body.append(el('p','Dán nguyên văn câu hỏi, phương án và quy tắc chọn nếu có. Ghi đáp án dưới từng câu hoặc đánh số ở cuối đề. Câu viết mở ghi “Đáp án tham khảo”. AI chỉ tách đề có sẵn, không soạn câu mới hay đoán đáp án.'),
       example,el('small','Phần này còn chỗ cho '+free+' câu.'),input,create,status,details);
-    dialog.append(head,body);document.body.append(dialog);aiView=dialog;bindDialogDismiss(dialog);
-    dialog.addEventListener('close',()=>{importText=input.value;aiPopupOpen=false;if(aiView===dialog)aiView=null;dialog.remove();editor.querySelector('[data-ai-target-block="'+importTargetBlockId+'"]')?.focus({preventScroll:true});},{once:true});dialog.showModal();
+    dialog.append(head,body);document.body.append(dialog);aiView=dialog;dialog.ownerDraft=draft.id||draft.definition.formVersionId;dialog.ownerGeneration=generation;bindDialogDismiss(dialog);
+    dialog.addEventListener('close',()=>{
+      dialog.remove();
+      if(aiView!==dialog)return;
+      if(scope===inputScope)aiText=applied?'':input.value;
+      aiPopupOpen=false;aiView=null;
+      const target=importTargetBlockId;
+      requestAnimationFrame(()=>{if(!aiView&&scope===inputScope)editor.querySelector('[data-ai-target-block="'+target+'"]')?.focus({preventScroll:true});});
+    },{once:true});dialog.showModal();
   }
   async function requestAiImport(id,text,revision,operationId,targetBlockId){
     try{return await request('/teacher/form-drafts/'+id+'/ai-import-preview',{method:'POST',body:{text,expectedRevision:revision,operationId,selectionVersion:1,...(targetBlockId?{targetBlockId}:{})},timeoutMs:300000});}
@@ -985,6 +1086,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
   }
   function paintImport({aiOnly=false}={}) {
     if(aiOnly){paintAiImport();return;}
+    scopeInput('csv');
     const section=el('details',undefined,{open:importOpen});section.append(el('summary','Nhập câu hỏi từ CSV / văn bản chia cột'));
     if(!aiOnly)section.addEventListener('toggle',()=>{importOpen=section.open;});
     section.append(el('p',aiOnly?'Dán nguyên câu hỏi và đáp án đã có. AI chỉ nhận dạng cấu trúc; bạn kiểm và chọn thêm vào phần đang soạn.':'Các cột: type, prompt, checkpoint, block_title, options, answer, required, config, display_number, skill, alias, depends_on, when, graded. Nhập chưa phát hành phiếu.'));
@@ -1191,7 +1293,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
     },
     setContext({classId,sessionNumber}){if(draft||dirty||busy)return;classSelect.value=String(classId);if(sessionNumber)session.value=String(sessionNumber);library?.setUsed(assignments);void run(refreshList);},
     clear() {generation+=1;clearTimeout(autosaveTimer);docsBatch?.dispose();authoring=!libraryEnabled;draft=null;dirty=false;busy=false;backgroundBusy=false;queuedForeground=false;lockControls();conflict=null;importPreview=null;pendingCreate=null;pendingCopy=null;
-      aiView?.close();aiApplied=null;for(const preview of previews)preview.close();previews.clear();library?.clear();assignmentDialog.clear();
+      appliedSources.clear();csvScope=null;inputScope=null;aiText='';aiView?.close();aiApplied=null;for(const preview of previews)preview.close();previews.clear();library?.clear();assignmentDialog.clear();
       importText='';importOpen=false;assignmentClasses=[];classSelect.replaceChildren();sourceSelect.replaceChildren();draftList.replaceChildren();paint();notice('Đăng nhập để soạn phiếu.');},
     // Dùng cùng đường render thật trong kiểm thử để đối chiếu definition/key trước và sau khi soạn.
     openDraft:value=>adopt(value),getPayload:()=>draft?payload():null,canUpdate:()=>!busy&&!dirty&&!saveFailed&&(!authoring||!draft),
