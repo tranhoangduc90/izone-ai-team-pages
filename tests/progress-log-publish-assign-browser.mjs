@@ -217,7 +217,7 @@ test('Chrome: chỉ chọn buổi Portal từ hôm nay, giao một lớp và nhi
     await supertest(sourceApp).post('/api/learning/teacher/form-publications/'+published.id+'/assign')
       .send({operationId:randomUUID(),targets:[target('1295',4)],origin:{source:'draft',id:published.source_draft_id}}).expect(200);
     if(process.env.PROGRESS_LOG_EVIDENCE_DIR){await mkdir(process.env.PROGRESS_LOG_EVIDENCE_DIR,{recursive:true});await dialog.screenshot({path:resolve(process.env.PROGRESS_LOG_EVIDENCE_DIR,'assignment-desktop.png')});}
-    await send.click();await statuses.filter({hasText:'Một số đích chưa giao được'}).waitFor();
+    await send.click();await statuses.filter({hasText:'Đã giao 2/3. Chưa giao được'}).waitFor();
     await sessionAt(3).selectOption('5');await send.click();
     await statuses.filter({hasText:'Đã giao và đối chiếu tất cả các lớp.'}).waitFor();
     assert.deepEqual(sent.slice(1).map(call=>call.targets),[
