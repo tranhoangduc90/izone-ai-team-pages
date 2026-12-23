@@ -119,7 +119,7 @@ for(const error of ['DRAFT_REVISION_CONFLICT','DENIED','timeout','WEB_UNAVAILABL
 }
 function cached(onRead){
  const cache=new Map();
- const dirty={fields:{id:'original'},notes:anchors(2),flags:[3],step:1,read:[]};
+ const dirty={fields:{id:'original',other:'unchanged'},notes:anchors(2),flags:[3],step:1,read:[]};
  cache.set('sc:'+version+':a',JSON.stringify({revision:0,dirty,pending:null}));
  return fixture(cache,structuredClone(state),onRead);
 }
@@ -159,4 +159,9 @@ test('persist pending before transport even if tab closes',async()=>{
  f.save(anchors(1));await f.fire();
  assert.equal(stored.pending.mutationId,f.calls[0].mutationId);
  assert.equal(stored.dirty,null);assert.equal(f.cache.size,0);
+});
+test('an error on rereading state must not be treated as a rejected edit',async()=>{
+ const f=cached((_,n)=>{if(n===2)throw Error('ANNOTATIONS')});
+ await assert.rejects(f.open(),{message:'ANNOTATIONS'});
+ assert.equal(f.server.revision,1);
 });
