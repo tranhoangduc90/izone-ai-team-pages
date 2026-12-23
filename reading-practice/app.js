@@ -1,7 +1,7 @@
 (async () => {
 'use strict';
-const [{renderGradingStatus},{practiceRecovery}]=await Promise.all([
- import('../shared/grading-status.mjs?v=1'),import('../shared/practice-recovery-v1.mjs')
+const [{renderGradingStatus},{practiceRecovery,restorePracticeView}]=await Promise.all([
+ import('../shared/grading-status.mjs?v=1'),import('../shared/practice-recovery-v1.mjs?v=5e54057c6439')
 ]);
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
@@ -998,7 +998,7 @@ function recoverLocal(){
  const serverSequence=a.sequence;
  try{const local=JSON.parse(localStorage.getItem(cacheKey()));
   const recovery=practiceRecovery(a,local);
-  if(recovery){Object.assign(a,recovery.snapshot);a.remainingMs=Math.min(a.remainingMs,local.remainingMs);lease=local.lease;activeMs=local.snapshot.activeMs;pendingOperation=pendingOperation||local.pendingOperation||null;}
+  if(recovery){restorePracticeView(a,recovery,local.remainingMs,snapshotFrom);lease=local.lease;activeMs=local.snapshot.activeMs;pendingOperation=pendingOperation||local.pendingOperation||null;}
   else{
    if(local?.attemptId===a.id&&local.snapshot?.sequence>serverSequence&&!hasAnnotationBackup())
     localStorage.setItem(annotationBackupKey(),JSON.stringify(local));
