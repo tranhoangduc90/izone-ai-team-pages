@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {practiceCheckpoint} from '../shared/practice-recovery-v1.mjs';
+import {practiceCheckpoint,practiceDraftTarget} from '../shared/practice-recovery-v1.mjs';
 
 const scope={product:'reading',bindingId:'binding',studentRef:'learner',attemptId:'ex'};
 const draft=(sequence=1,id='A')=>({attemptId:'ex',lease:{id},snapshot:{sequence,answers:{1:'A'}}});
@@ -18,7 +18,10 @@ function harness(options={}) {
       createObjectStore(name){assert.equal(name,'draft');},
       transaction(name,mode){
         assert.equal(name,'draft');
-        const tx={abort(){tx.aborted=true;},objectStore(){
+        if(options.mode) assert.equal(mode,options.mode);
+        const tx={abort(){tx.aborted=true;},objectStore(storeName){
+          assert.equal(storeName,"draft");
+          if (options.badStore) throw Error("store unavailable");
           let write;
           return {get(key){
             const read={result:data.get(key)};
@@ -95,4 +98,64 @@ test('aborted writes and account switches never signal success',async()=>{
   await assert.rejects(h.open(scope,()=>++calls!==when).commit(null,draft()),/PRACTICE_STORAGE_UNKNOWN/);
   assert.equal(h.data.size,when===3?1:0);
  }
+});
+
+test('handoff requires explicit true at the helper and transaction boundary',async()=>{
+ const old=JSON.stringify(draft());
+ const other=draft(2,'B');
+ for(const value of [undefined,1,'false','true',{}]){
+   assert.equal(practiceDraftTarget(old,old,other,value),'separate');
+ }
+ assert.equal(practiceDraftTarget(null,null,null),'separate');
+ const h=harness(),a=h.open();
+ await a.commit(null,draft());
+ assert.equal(await a.commit(old,other),'separate');
+ assert.equal(await a.commit(old,other,'false'),'separate');
+ assert.equal(await a.read(),old);
+});
+test('reject wrong-scope cached payloads and incomplete receipts',async()=>{
+ const h=harness(),a=h.open();
+ assert.equal(await a.acknowledge(null,'receipt'),false);
+ assert.equal(await a.acknowledge(null,123),false);
+ assert.equal(await a.acknowledge(null,''),false);
+ assert.equal(h.closed(),1);
+ await a.commit(null,draft());
+ const key=[...h.data.keys()][0];
+ for(const pendingOperation of [undefined,null,{}, {payload:{}}, {payload:{operationId:'other'}}]){
+   const raw=JSON.stringify({...draft(),pendingOperation});
+   h.data.set(key,raw);
+   assert.equal(await a.acknowledge(raw,'receipt'),false);
+   assert.equal(h.data.get(key),raw);
+ }
+ const mismatch=JSON.stringify({...draft(),attemptId:'other',pendingOperation:{payload:{operationId:'receipt'}}});
+ h.data.set(key,mismatch);
+ assert.equal(await a.acknowledge(mismatch,'receipt'),false);
+ await assert.rejects(a.read(),/PRACTICE_STORAGE_UNKNOWN/);
+ assert.equal(await a.commit(mismatch,{...draft(2),pendingOperation:{payload:{operationId:'receipt'}}},true),'separate');
+ assert.equal(h.data.get(key),mismatch);
+});
+test('failed open, failed store and stale view on completion signal unknown',async()=>{
+ const failure=/PRACTICE_STORAGE_UNKNOWN/;
+ await assert.rejects(practiceCheckpoint(scope,()=>true,{open(){throw Error();}}).read(),failure);
+ await assert.rejects(harness({badStore:true}).open().read(),failure);
+ let calls=0;
+ await assert.rejects(harness().open(scope,()=>{if (++calls===3) throw Error(); return true;}).read(),failure);
+ assert.equal(await harness({mode:'readonly'}).open().read(),null);
+});
+test('timeout aborts in-flight write without declaring it committed',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ let aborted=0,closed=0;
+ const tx={abort(){aborted++;},objectStore(){return {get(){return {};}};}};
+ const request={result:{close(){closed++;},transaction(){return tx;}}};
+ const a=practiceCheckpoint(scope,()=>true,{open:()=>request});
+ const pending=a.commit(null,draft());
+ request.onsuccess();
+ t.mock.timers.tick(1999);
+ assert.equal(aborted,0);
+ t.mock.timers.tick(1);
+ await assert.rejects(pending,/PRACTICE_STORAGE_UNKNOWN/);
+ assert.equal(aborted,1);
+ assert.equal(closed,1);
+ tx.onabort();
+ assert.equal(closed,1);
 });

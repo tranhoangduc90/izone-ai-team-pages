@@ -26,7 +26,7 @@ export function restorePracticeView(attempt, recovery, remainingMs, snapshotFrom
 // Only a successful server handoff may replace another attempt or lease.
 // This is a synchronous stale-write check, not a cross-process transaction.
 export function practiceDraftTarget(previous, observed, next, handoff = false) {
-  if (!next.attemptId || !Number.isSafeInteger(next.snapshot?.sequence) || next.snapshot.sequence < 0) return 'separate';
+  if (!next?.attemptId || !Number.isSafeInteger(next.snapshot?.sequence) || next.snapshot.sequence < 0) return 'separate';
   if (previous !== observed) return 'separate';
   if (previous === null) return next.lease?.id ? 'current' : 'separate';
   let saved;
@@ -34,7 +34,7 @@ export function practiceDraftTarget(previous, observed, next, handoff = false) {
   if (!saved?.attemptId || !Number.isSafeInteger(saved.snapshot?.sequence) ||
       saved.snapshot.sequence < 0) return 'separate';
   if (saved.attemptId !== next.attemptId || saved.lease?.id !== next.lease?.id)
-    return handoff && next.lease?.id ? 'handoff' : 'separate';
+    return handoff === true && next.lease?.id ? 'handoff' : 'separate';
   if (!saved.lease?.id || saved.snapshot.sequence >= next.snapshot.sequence) return 'separate';
   return 'current';
 }
@@ -137,7 +137,11 @@ export function practiceCheckpoint(scope,stillCurrent,db=globalThis.indexedDB) {
               try {
                 if (done || !stillCurrent()) return tx.abort();
                 const raw=get.result===undefined?null:get.result;
-                if (!change) { result=raw; return; }
+                if (!change) {
+                  if (raw!==null && JSON.parse(raw)?.attemptId!==attemptId) return tx.abort();
+                  result=raw;
+                  return;
+                }
                 if (change.receipt) {
                   result=false;
                   if (raw!==change.observed || raw===null) return;
@@ -181,7 +185,7 @@ export function practiceCheckpoint(scope,stillCurrent,db=globalThis.indexedDB) {
       const raw=JSON.stringify(draft);
       const next=JSON.parse(raw);
       if (next.attemptId!==attemptId) return 'separate';
-      return access({observed,next,raw,handoff:handoff===true});
+      return access({observed,next,raw,handoff});
     }
   };
 }
