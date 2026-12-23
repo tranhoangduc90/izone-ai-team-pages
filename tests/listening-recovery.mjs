@@ -102,3 +102,27 @@ for(const [caseName,delta,accepted] of [
  const body=calls[0].input;assert.equal(body.attemptId,a.id);assert.equal(Boolean(body.recovery),accepted);
  if(accepted)assert.deepEqual(JSON.parse(JSON.stringify(body.recovery)),{lease:draft.lease,snapshot:draft.snapshot});
 });
+
+test('persist, pulse and read-ahead use the same side of the boundary',async()=>{
+ const {listeningSnapshotPosition}=await import('../listening-practice/recovery-clock.mjs');
+ const a={id:'attempt',route:{clock:'audio-v1',variant:'parts34'},sequence:1,
+          phase:'listening',remainingMs:80000,answers:{},annotations:[{note:'keep'}]};
+ const local=new Map();
+ const context=vm.createContext({current:()=>a,cacheKey:()=>'draft',listeningSnapshotPosition,
+   localStorage:{setItem:(k,v)=>local.set(k,v)},activeMs:29999.6,pendingOperation:null,
+   lease:{id:'lease'},LESSON:{readAheadMs:30000},performance:{now:()=>100}});
+ vm.runInContext(section('const inReadAhead=', 'const attemptTotal=')+
+   section('function snapshot()', 'function showStorageError()')+
+   'this.locked=()=>inReadAhead(current());',context);
+ for(const [raw,expected,locked] of [[29.9994,29.9994,true],[29.9996,29.999,true],[30,30,false],[30.0002,30.0002,false]]){
+   a.audioPosition=raw;
+   assert.equal(context.persist(false),true);
+   const saved=JSON.parse(local.get('draft')).snapshot;
+   assert.equal(saved.audioPosition,expected);
+   assert.equal(context.snapshot().audioPosition,expected);
+   assert.deepEqual(saved.annotations,a.annotations);
+   assert.equal(a.audioPosition,raw);
+   assert.equal(context.locked(),locked);
+   assert.equal(Math.round(saved.audioPosition*1000)<30000,locked);
+ }
+});

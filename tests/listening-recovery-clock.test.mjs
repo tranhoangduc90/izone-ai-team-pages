@@ -58,3 +58,11 @@ test('only the final fractional millisecond of short read-ahead is bounded',()=>
  assert.equal(at(29.9996,lesson,short,'review'),29.9996);
  assert.equal(at(14.9999,{readAheadMs:15000}),14.999);
 });
+
+test('an invalid negative offset cannot become an earlier saved time without a gate',()=>{
+ for(const readAheadMs of [0,-1]){
+   const audioPosition=(readAheadMs-0.1)/1000;
+   const attempt={audioPosition,route:short,phase:'listening'};
+   assert.equal(listeningSnapshotPosition(attempt,{readAheadMs}),audioPosition);
+ }
+});
