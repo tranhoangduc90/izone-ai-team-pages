@@ -1,3 +1,4 @@
+import {wordCount as countWords} from '../../shared/writing/word-count-v1.mjs';
 const el=id=>document.getElementById(id);
 const fields=['w-essay','w-outline'];
 const textOf=row=>row?.value?.[0]??'';
@@ -53,7 +54,7 @@ window.openWritingTask=({name,subject=false,resume,request,finish})=>{
   const pending=()=>fields.some(dirty);
   const remaining=()=>Math.max(0,deadline-performance.now());
   const localKey=()=>(subject?'subject-writing:':'living-writing:')+attemptId;
-  const wordCount=()=>el('w-essay').value.trim().split(/\s+/u).filter(Boolean).length;
+  const wordCount=()=>countWords(el('w-essay').value);
   function refresh(){
     for(const id of fields)el(id).readOnly=(id==='w-outline'&&outlineLocked())||expired||submitting||Boolean(choice)||done||checking;
     el('submitWriting').disabled=expired||submitting||Boolean(choice)||done||checking;
