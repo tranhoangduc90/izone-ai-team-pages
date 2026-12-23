@@ -71,10 +71,29 @@ test('historic answer and matching question only, including incomplete legacy re
     const html=call(a);
     assert.ok(html.includes('>draft</div>') && html.includes('>correct</p>'));
     assert.ok(!html.includes('<mark ') && !html.includes('explanation-active-paragraph'));
+    assert.ok(html.includes('Vùng đối chiếu: </span>'));
+    assert.ok(html.includes('<div class="tfng-compare"></div>'));
   }
   const result={grading:{question_explanations:[{number:2,answer:'other'},{number:1,answer:'right',chunks:[{sourceQuote:'abc'}]}]}};
   const html=call({result,snapshot:{answers:{t:'historical'}}});
   assert.ok(html.includes('>historical</div>') && html.includes('>right</strong>'));
   assert.ok(!html.includes('<mark ') && !html.includes('other'));
   assert.ok(call({result,snapshot:{answers:{t:''}}}).includes('>Chưa trả lời</div>'));
+});
+
+test('literal punctuation is not an ellipsis and missing fragments do not produce text',()=>{
+  const ps=[{id:'p',text:'literal a.b and ab'}];
+  const html=render(ps,['p'],[{sourceQuote:'a.b'}]);
+  assert.ok(html.includes('<mark class="tfng-color-0">a.b</mark>'));
+  const win=open();
+  const target={id:'t',question:1};
+  let seen;
+  win.readingEvidenceRanges=(_,quotes)=>{seen=Array.from(quotes);return [];};
+  win.ReadingTfngRenderer.explanation({paragraphs:ps,questions:[{number:1}],targets:[target]},{
+    target,index:0,statusNames:{},state:{answers:{},feedback:{t:{}}},attempt:{result:{grading:{
+      question_explanations:[{number:1,chunks:[{},null,{sourceQuote:'[BỐC HƠI]'}]}]
+    }}}
+  });
+  assert.deepEqual(seen,['','','']);
+
 });
