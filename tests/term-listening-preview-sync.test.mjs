@@ -136,6 +136,7 @@ const helperRelease = 'preview-recovery-v3';
 const journalRelease = helperRelease + '-jr1';
 function shellRelease(route, kind) {
   if (kind === 'demo-journal-v1') return helperRelease;
+  if (route === 'term-test-1-computer-based' || route === 'term-test-2-computer-based') return journalRelease + '-player1';
   return route.startsWith('term-test-') && route.includes('-k56-')
     ? journalRelease + '-review300' : journalRelease;
 }
@@ -177,7 +178,7 @@ for (const [route, kind] of targets) {
     assert.ok(ASSETS.includes('../shared/' + helperRelease + '.mjs'));
     if (!route.includes('-k56-')) {
       const skill = route.startsWith('mini') ? 'mini' : route.startsWith('term-test-1-') ? 'term1' : 'term2';
-      const app = '../shared/app-' + skill + '-k67-' + release + '.js';
+      const app = '../shared/app-' + skill + '-k67-' + journalRelease + '.js';
       assert.ok(ASSETS.includes(app), 'Include the app used after Reading');
       const appScript = await text(new URL(app, base));
       const transition = '../k67-shared/transition-' + helperRelease + '.mjs';
