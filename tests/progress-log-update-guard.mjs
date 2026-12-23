@@ -43,21 +43,21 @@ for(const change of ['draft','hidden','stop','target','rollback','automatic','ma
  });
 }
 
-for(const change of ['draft','route','hidden','safe','storage']){
+for(const change of ['draft','route','hidden','safe','storage','digest','minimal']){
  test('Browser adapter after asynchronous route digest: '+change,{timeout:2500},async t=>{
   const entered=Promise.withResolvers(),resume=Promise.withResolvers(),moves=[],writes=[];
   const location=new URL('https://fixture.invalid/progress-log/teacher.html?class=test#work');
   location.replace=url=>moves.push(String(url));
-  let safe=true,click;
+  let safe=true,click,notice;
   const globals={
    window:{
     addEventListener(){},PROGRESS_LOG_RELEASE:{version,entry:'teacher.html',root:'/progress-log/'},
     progressLogUpdateGuard:()=>safe,progressLogCapturePresentation:()=>({pane:2})
    },
    document:{
-    hidden:false,activeElement:{id:'last'},querySelectorAll:()=>[{id:'rubric'}],
-    body:{append(){}},addEventListener(){},
-    createElement:()=>({setAttribute(){},append(){},addEventListener(event,fn){if(event==='click')click=fn;}})
+    hidden:false,activeElement:{id:'last'},querySelectorAll:q=>q==='details[id][open]'?[{id:'rubric'}]:[],
+    body:{append(bar){notice=bar.text;}},addEventListener(){},
+    createElement:()=>({setAttribute(){},append(text){this.text=text;},addEventListener(event,fn){if(event==='click')click=fn;}})
    },
    location,scrollX:7,scrollY:614,
    fetch:async(url,opts)=>{
@@ -68,6 +68,7 @@ for(const change of ['draft','route','hidden','safe','storage']){
    crypto:{subtle:{digest:async()=>{
     entered.resolve();
     await resume.promise;
+    if(change==='digest')throw Error('digest unavailable');
     return new Uint8Array([1,17]).buffer;
    }}},
    sessionStorage:{getItem:()=>null,setItem:(key,value)=>{
@@ -75,6 +76,10 @@ for(const change of ['draft','route','hidden','safe','storage']){
     writes.push([key,JSON.parse(value)]);
    }}
   };
+  if(change==='minimal'){
+   delete globals.window.progressLogCapturePresentation;
+   globals.document.activeElement=null;
+  }
   for(const [key,value] of Object.entries(globals)){
    const descriptor=Object.getOwnPropertyDescriptor(globalThis,key);
    t.after(()=>{if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];});
@@ -89,9 +94,11 @@ for(const change of ['draft','route','hidden','safe','storage']){
   if(change==='hidden')globals.document.hidden=true;
   resume.resolve();
   await moving;
-  const allowed=change==='safe'||change==='storage';
+  const allowed=['safe','storage','digest','minimal'].includes(change);
+  if(!allowed)assert.match(notice.textContent,/Hãy lưu xong/);
   assert.deepEqual(moves,allowed?['https://fixture.invalid/progress-log/releases/'+next+'/progress-log/teacher.html?class=test#work']:[]);
-  if(change!=='safe')assert.deepEqual(writes,[]);
+  if(change==='minimal'){assert.equal(writes.length,1);assert.equal(writes[0][1].route,'0111');}
+  else if(change!=='safe')assert.deepEqual(writes,[]);
   else {
    assert.equal(writes.length,1);
    const [[key,{at,...position}]]=writes;
@@ -125,4 +132,28 @@ test('Auto update does not suppress a rollback check during digest',{timeout:250
  assert.deepEqual(notices,[true,false]);
  assert.equal(await updater.apply(),false);
  assert.deepEqual(moves,[]);
+});
+
+test('Ignore invalid announcements and discard reads after stop',async t=>{
+ let offered,visible=false,reads=0;
+ const seen=[],moves=[];
+ const updater=createReleaseUpdater({version,visible:()=>visible,canApply:()=>true,
+  readVersion:()=>{reads++;return offered;},navigate:v=>moves.push(v),notify:event=>seen.push(event.available)});
+ t.after(()=>updater.stop());
+ await updater.check();
+ assert.equal(reads,0);
+ visible=true;
+ for(offered of ['x'+next,next+'x','1','',null])await updater.check();
+ assert.equal(reads,5);
+ const last=Promise.withResolvers();
+ offered=last.promise;
+ const pending=updater.check();
+ await Promise.resolve();
+ updater.stop();
+ last.resolve(next);
+ await pending;
+ await updater.check();
+ assert.deepEqual(seen,[]);
+ assert.deepEqual(moves,[]);
+ assert.equal(reads,6);
 });
