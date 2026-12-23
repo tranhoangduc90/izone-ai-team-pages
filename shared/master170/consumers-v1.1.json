@@ -104,5 +104,49 @@
         }
       ]
     }
-  ]
+  ],
+  "questionLayout": {
+    "revision": "approved-r3",
+    "css": "shared/master170/question-layout-v1.1.css",
+    "module": "shared/master170/question-layout-v1.1.mjs",
+    "intent": "APPROVED_R3_2026-10-29.md"
+  },
+  "observedDependencies": {
+    "revision": "15c92ed7e7465089b25845199885de438f20b503",
+    "scope": "Static references at review time. Not evidence of deployment, current use, or permission to change profiles.",
+    "assessment": [
+      "design-reference/master170",
+      "homework-demo",
+      "homework-tour",
+      "homework-writing/practice02-exam",
+      "listening-support-demo",
+      "reading-practice-deep-sea-demo",
+      "term-tests/pretest-lesson-16",
+      "term-tests/pretest-lesson-16-computer-based"
+    ],
+    "substitute": [
+      "term-tests/k67-term1-listening-makeup-substitute1",
+      "term-tests/k67-term1-listening-makeup-substitute1-874-version",
+      "term-tests/substitute-test-1-k67-reading-makeup",
+      "term-tests/substitute-test-2-k67-reading-makeup",
+      "term-tests/substitute-test-1-k67-writing-makeup",
+      "term-tests/substitute-test-2-k67-writing-makeup",
+      "term-tests/substitute-test-2-k67-listening-makeup"
+    ],
+    "tokensOnly": [
+      "writing-handouts/lesson3",
+      "writing-handouts/lesson3-dev",
+      "writing-handouts/lesson3-writing",
+      "writing-handouts/lesson4",
+      "writing-handouts/lesson6",
+      "writing-handouts/lesson8",
+      "writing-handouts/lesson13",
+      "writing-handouts/lesson15"
+    ],
+    "exceptions": {
+      "term-tests/term-test-1-listening-retake": "closed entry",
+      "term-tests/term-test-2-rescue": "redirect only",
+      "term-tests/substitute-test-1-k56-dashboard": "scoped intent only, no direct reference detected"
+    }
+  }
 }
