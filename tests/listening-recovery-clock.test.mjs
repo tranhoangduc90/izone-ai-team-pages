@@ -12,7 +12,10 @@ function run(attempt=base, change={}, meta, expected) {
   const input=Object.freeze({lease:{id:'a'},snapshot:Object.freeze({...snapshot,...change})});
   const result=alignListeningClock(attempt,input,meta);
   if(expected===undefined)assert.equal(result,input);
-  else assert.deepEqual(result,{...input,snapshot:{...input.snapshot,audioPosition:expected}});
+  else {
+    assert.notStrictEqual(result,input);
+    assert.deepEqual(result,{...input,snapshot:{...input.snapshot,audioPosition:expected}});
+  }
 }
 test('Full and short keep lease, sequence, active time and classroom content',()=>{
  run(base,{},undefined,1.235);
