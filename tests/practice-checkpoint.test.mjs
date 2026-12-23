@@ -64,7 +64,7 @@ test('snapshot is frozen at call time and protected against stale tabs and hando
  assert.equal(await a.read(),JSON.stringify(draft(2,'B')));
  assert.equal(await h.open({...scope,studentRef:'other'}).read(),null);
  assert.equal(await a.commit(null,{...draft(),attemptId:'other'}),'separate');
- assert.equal(h.closed(),8);
+ assert.equal(h.closed(),9); // Four reads and five scoped commits. Wrong attempt is refused before open.
 });
 test('unknown submit outcome remains until same operation and exact revision are confirmed',async()=>{
  const h=harness(),a=h.open();
