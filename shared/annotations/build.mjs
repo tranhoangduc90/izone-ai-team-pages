@@ -15,8 +15,13 @@ for(const product of ['reading-practice','listening-practice']){
   return profile[key];
  });
  if(output.includes('@@')||Object.keys(profile).some(k=>!used.has(k)))throw Error('Invalid template or unused option for '+product);
- const file=url('../../'+product+'/annotations.js');
- if(mode==='--write'&&read(file)!==output)writeFileSync(file,output);
- if(read(file)!==output)throw Error('Stale annotations for '+product);
- console.log(product,createHash('sha256').update(output).digest('hex'));
+ const paths=['../../'+product+'/annotations.js'];
+ if(product==='reading-practice')paths.unshift('reading.js');
+ const sha=createHash('sha256').update(output).digest('hex');
+ for(const path of paths){
+  const file=url(path);
+  if(mode==='--write')writeFileSync(file,output);
+  if(read(file)!==output)throw Error('Stale annotations for '+product+' at '+path);
+  console.log(product,path,sha);
+ }
 }
