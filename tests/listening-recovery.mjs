@@ -78,3 +78,43 @@ test('Nháp 201 mục giữ bản sao đầy đủ và chỉ gửi phần tô s�
  assert.deepEqual(JSON.parse(JSON.stringify(requests[0].input.recovery.snapshot.answers)),answers);
  assert.equal(requests[0].input.recovery.snapshot.audioPosition,17.5);
 });
+
+test('persist, pulse and read-ahead use the same side of the boundary',async()=>{
+ const {listeningSnapshotPosition}=await import('../listening-practice/recovery-clock.mjs');
+ const a={id:'attempt',route:{clock:'audio-v1',variant:'parts34'},sequence:1,
+          phase:'listening',remainingMs:80000,answers:{},annotations:[{note:'keep'}]};
+ const local=new Map();
+ const context=vm.createContext({current:()=>a,cacheKey:()=>'draft',listeningSnapshotPosition,
+   localStorage:{setItem:(k,v)=>local.set(k,v)},activeMs:29999.6,pendingOperation:null,
+   lease:{id:'lease'},LESSON:{readAheadMs:30000},performance:{now:()=>100}});
+ vm.runInContext(section('const inReadAhead=', 'const attemptTotal=')+
+   section('function snapshot()', 'function showStorageError()')+
+   'this.locked=()=>inReadAhead(current());',context);
+ for(const [raw,expected,locked] of [[29.9994,29.9994,true],[29.9996,29.999,true],[30,30,false],[30.0002,30.0002,false]]){
+   a.audioPosition=raw;
+   assert.equal(context.persist(false),true);
+   const saved=JSON.parse(local.get('draft')).snapshot;
+   assert.equal(saved.audioPosition,expected);
+   assert.equal(context.snapshot().audioPosition,expected);
+   assert.deepEqual(saved.annotations,a.annotations);
+   assert.equal(a.audioPosition,raw);
+   assert.equal(context.locked(),locked);
+   assert.equal(Math.round(saved.audioPosition*1000)<30000,locked);
+ }
+});
+
+test('missing optional clock file does not block the existing student or teacher startup',async()=>{
+ const prelude=section('const [{renderGradingStatus}', 'const {expandPracticePulseAck}');
+ const warnings=[];
+ const load=async path=>{
+   if(path.includes('recovery-clock.mjs'))throw Error('asset unavailable');
+   if(path.includes('grading-status.mjs'))return {renderGradingStatus:()=>42};
+   throw Error('unexpected asset');
+ };
+ const code=prelude.replaceAll('import(', 'load(');
+ const state=await vm.runInNewContext('(async()=>{'+code+
+  'return [renderGradingStatus(),listeningSnapshotPosition({audioPosition:1.23456}),listeningSnapshotPosition({})]})()',
+  {load,console:{warn:msg=>warnings.push(msg)}});
+ assert.deepEqual(Array.from(state),[42,1.23456,0]);
+ assert.deepEqual(warnings,['LISTENING_CLOCK_UNAVAILABLE']);
+});
