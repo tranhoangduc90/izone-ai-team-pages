@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,mkdirSync,copyFileSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawnSync} from 'node:child_process';
+
+function fixture(t){
+ const root=mkdtempSync(join(tmpdir(),'reading-pages-'));
+ t.after(()=>rmSync(root,{force:true,recursive:true}));
+ const dir=join(root,'shared','annotations');
+ mkdirSync(dir,{recursive:true});
+ const script=join(dir,'reading-pages.mjs');
+ copyFileSync(new URL('../shared/annotations/reading-pages.mjs',import.meta.url),script);
+ const paths=['reading-practice/index.html','reading-skills67/test/index.html'];
+ const config=list=>writeFileSync(join(dir,'reading-pages.json'),JSON.stringify(list));
+ config(paths);
+ const source=value=>writeFileSync(join(dir,'reading.js'),value);
+ source('abc');
+ const pages=paths.map(p=>join(root,p));
+ const tag='<script defer src="annotations.js?v=old"></script>';
+ for(const p of pages){mkdirSync(join(p,'..'),{recursive:true});writeFileSync(p,tag);}
+ const read=()=>pages.map(p=>readFileSync(p,'utf8'));
+ const run=(mode,status,reason)=>{
+  const result=spawnSync(process.execPath,[script,mode],{encoding:'utf8'});
+  assert.equal(result.status,status,result.stderr);
+  if(reason)assert.match(result.stderr,reason);
+ };
+ return {paths,pages,config,source,tag,read,run};
+}
+test('Reading Notes changes all version tags without disturbing markup',t=>{
+ const {run,read,source}=fixture(t);
+ run('--check',1,/Stale Notes/);
+ run('--write',0);
+ run('--check',0);
+ const current=read();
+ assert.deepEqual(current,['../','../../'].map(prefix=>'<script defer src="'+prefix+'shared/annotations/reading.js?v=ba7816bf8f01cfea"></script>'));
+ source('abcd');
+ run('--check',1,/Stale Notes/);
+ run('--write',0);
+ assert.ok(read().every((s,i)=>s!==current[i]));
+ run('--check',0);
+});
+test('Reject invalid inputs before rewriting any page',t=>{
+ const {run,config,paths,pages,tag,read}=fixture(t);
+ run('--bad',1,/Expected/);
+ for(const list of [[],[paths[0],paths[0]],[paths[0],'../index.html']]){
+  config(list);
+  run('--write',1,list.length===2&&list[1]==='../index.html'?/Unexpected recipient/:/Empty or duplicate/);
+  assert.equal(read()[0],tag);
+ }
+ config(paths);
+ for(const bad of ['',tag+tag]){
+  writeFileSync(pages[1],bad);
+  run('--write',1,/Missing or duplicate/);
+  assert.deepEqual(read(),[tag,bad]);
+ }
+});
