@@ -12,3 +12,19 @@ test('count whitespace-delimited tokens without normalizing student input', () =
   ]) assert.equal(wordCount(input),expected,JSON.stringify(input));
   for (const n of [149,150,151,249,250,251]) assert.equal(wordCount('x  '.repeat(n)),n);
 });
+
+import {wordCount as handout} from '../writing-handouts/js/core.js';
+import {check,render} from '../tools/sync-writing-words.mjs';
+import {readFileSync} from 'node:fs';
+
+test('Handout bundle tracks the shared export and only its marked region',()=>{
+  check();
+  const text=readFileSync(new URL('../writing-handouts/js/core.js',import.meta.url),'utf8');
+  const code=readFileSync(new URL('../shared/writing/word-count-v1.mjs',import.meta.url),'utf8');
+  assert.equal(render(text.replace(code,'drift\n'),code),text);
+  assert.throws(()=>render(text+text,code));
+  assert.throws(()=>render('',code));
+  assert.throws(()=>render(text,''));
+  for(const value of ['','   ','a-b\tc','a\nb\u00a0c','x '.repeat(250)])
+    assert.equal(handout(value),wordCount(value));
+});
