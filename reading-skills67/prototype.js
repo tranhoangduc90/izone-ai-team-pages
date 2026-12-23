@@ -722,7 +722,10 @@ async function serverAction(name){
   if(content.type==='green-roofs'&&['server-return-draft','confirm-reset'].includes(name)){
     const url=new URL(location.href);
     url.searchParams.delete('attemptId');url.searchParams.delete('attempt');
-    if(url.href!==location.href)window.history.replaceState(window.history.state,'',url);
+    if(url.href!==location.href){
+      try{window.history.replaceState(window.history.state,'',url);}
+      catch{/* History API denied: the draft was already restored. Keep the flag and focus steps. */}
+    }
     offerGreenFlag();
   }
   if(name==='repair-edit'||name==='edit'){
