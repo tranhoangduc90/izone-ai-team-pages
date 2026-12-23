@@ -49,3 +49,13 @@ test('a candidate without a valid owner or sequence cannot claim the main key',(
  const zero=encode(draft(0));
  assert.equal(practiceDraftTarget(zero,zero,draft(1)),'current');
 });
+
+test('missing lease object is neither a writer nor permission to take over',()=>{
+ const {lease,...lost}=draft(6);
+ const raw=encode(lost);
+ assert.equal(practiceDraftTarget(null,null,lost),'separate');
+ assert.equal(practiceDraftTarget(old,old,lost,true),'separate');
+ assert.equal(practiceDraftTarget(raw,raw,lost),'separate');
+ assert.equal(practiceDraftTarget(raw,raw,draft(7)),'separate');
+ assert.equal(practiceDraftTarget(raw,raw,draft(7),true),'handoff');
+});
