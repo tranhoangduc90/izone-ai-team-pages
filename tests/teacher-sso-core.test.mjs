@@ -262,3 +262,62 @@ test('An old native 401 after an account change is rejected without borrowing th
  assert.equal(calls.filter(c=>c.url.includes('/restore/')).length,1);
  assert.equal(native,2);
 });
+
+test('Only designated teacher pages add their own identity source',async()=>{
+ const root='https://tranhoangduc90.github.io/izone-ai-team-pages/';
+ for(const [path,id,prefix] of [
+  ['homework-writing/teacher.html','homeworkwriting','/homework-writing-api/api'],
+  ['writing-handouts/lesson5/teacher.html','homeworkwriting','/homework-writing67-api/api'],
+  ['cta-link-67/index.html','k67-cta','/operator/cta']
+ ]){
+  const {box,calls}=setup(()=>response(200),null,root+path+'?lesson=1');
+  const url=origin+prefix+'/teacher/session';
+  await box.fetch(url,{method:'POST',body:JSON.stringify({credential:'fixture',remember:false})});
+  assert.deepEqual(calls.map(c=>c.url),[origin+'/teacher-session-api/v1/login/'+id,url]);
+  assert.equal(calls[1].options.method,'GET');
+  assert.equal(calls[1].options.body,undefined);
+  for(const other of ['shops-writing/teacher.html','sw-task2-writing/teacher.html','writing-handouts/lesson5/teacher.html.bak']){
+   const x=setup(()=>response(200),null,root+other);
+   await assert.rejects(x.box.IzoneTeacherSso.restore(id));
+   assert.equal(x.calls.length,0);
+  }
+ }
+ const foreign=setup(()=>response(200),'shops','https://example.invalid/shops-writing/teacher.html');
+ assert.equal(foreign.box.IzoneTeacherSso,undefined);
+ assert.equal(foreign.calls.length,0);
+});
+
+test('Shops discovery cannot accept an obsolete or denied second restore',async()=>{
+ for(const status of [401,403,503,200]){
+  let attempts=0;
+  const {box,calls,listeners}=setup(url=>{
+   if(!url.includes('/restore/'))return response(200);
+   if(++attempts===1)return response(401);
+   if(status===200)listeners.get('storage')({key:'izone:teacher-sso-logout'});
+   return response(status);
+  });
+  const work=box.IzoneTeacherSso.restore('shops');
+  if(status===403)await assert.rejects(work,{status:403});
+  else if(status===503)await assert.rejects(work,/Chưa khôi phục/);
+  else assert.equal(await work,false);
+  assert.equal(calls.length,3);
+ }
+});
+
+test('Changing teacher during initial restore, request or final retry never returns stale data',async()=>{
+ const url=origin+'/shops-writing-api/api/v1/auth/session';
+ for(const changedAt of [1,2,4]){
+  const {box,calls,listeners}=setup(()=>{
+   if(calls.length===changedAt)listeners.get('storage')({key:'izone:teacher-sso-login'});
+   return response(calls.length===2?401:200);
+  });
+  await assert.rejects(box.fetch(url),/Phiên giảng viên vừa thay đổi/);
+  assert.equal(calls.length,changedAt);
+ }
+ const {box,calls,listeners}=setup(()=>{
+  listeners.get('storage')({key:'izone:teacher-sso-login'});
+  return response(401);
+ });
+ assert.equal((await box.fetch(origin+'/shops-writing-api/api/teacher/comment',{method:'PATCH'})).status,401);
+ assert.equal(calls.length,1);
+});
