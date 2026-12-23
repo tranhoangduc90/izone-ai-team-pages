@@ -6,7 +6,7 @@ export const guidedWritingExperience = assignment => assignment?.experience==='l
 
 export const guidedWritingLessonNumber = assignment => youngExperience(assignment) ? 13 : trafficExperience(assignment) ? 11 : lesson9Experience(assignment) ? 9 : lesson7Experience(assignment) ? 7 : 5;
 
-export const wordCount=text=>text.trim()?text.trim().split(/\s+/u).length:0;
+export {wordCount} from '../shared/writing/word-count-v1.mjs';
 
 export function splitWritingParts(text) {
   const separator=text.indexOf('\n\n');
