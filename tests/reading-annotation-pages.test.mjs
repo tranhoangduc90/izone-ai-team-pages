@@ -30,7 +30,7 @@ function fixture(t){
   if(reason)assert.match(result.stderr,reason);
  };
  const bundles=()=>[join(dir,'reading.js'),...['reading-practice','listening-practice'].map(p=>join(root,p,'annotations.js'))].map(p=>readFileSync(p,'utf8'));
- return {bundles,paths,pages,config,source,tag,read,run};
+ return {dir,bundles,paths,pages,config,source,tag,read,run};
 }
 test('Reading Notes changes all version tags without disturbing markup',t=>{
  const {run,read,source}=fixture(t);
@@ -63,4 +63,14 @@ test('Reject invalid inputs before rewriting any page',t=>{
   assert.deepEqual(read(),[initial,bad]);
   assert.deepEqual(bundles(),['abc','abc','abc']);
  }
+});
+
+test('Check reports a stale shared bundle without rewriting it',t=>{
+ const {run,dir,bundles}=fixture(t);
+ run('--write',0);
+ writeFileSync(join(dir,'reading.js'),'manual change');
+ run('--check',1,/Stale annotations for reading-practice at reading\.js/);
+ assert.deepEqual(bundles(),['manual change','abc','abc']);
+ run('--write',0);
+ assert.deepEqual(bundles(),['abc','abc','abc']);
 });
