@@ -62,7 +62,7 @@ test('missing lease object is neither a writer nor permission to take over',()=>
 
 test('malformed identifiers cannot own a checkpoint',()=>{
  for(const id of [false,12,{},[],null,' ',undefined]){
-   for(const value of [draft(2,id),draft(2,'a',id)]){
+   for(const value of [{...draft(2),lease:{id}},{...draft(2),attemptId:id}]){
      assert.equal(practiceDraftTarget(null,null,value),'separate');
      assert.equal(practiceDraftTarget(old,old,value,true),'separate');
    }
