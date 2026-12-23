@@ -321,3 +321,13 @@ test('Changing teacher during initial restore, request or final retry never retu
  assert.equal((await box.fetch(origin+'/shops-writing-api/api/teacher/comment',{method:'PATCH'})).status,401);
  assert.equal(calls.length,1);
 });
+
+test('Pending direct restore reports false if another tab changes the account',async()=>{
+ let finish;
+ const {box,listeners,calls}=setup(()=>new Promise(resolve=>{finish=resolve;}));
+ const restoring=box.IzoneTeacherSso.restore('shops');
+ listeners.get('storage')({key:'izone:teacher-sso-login'});
+ finish(response(200));
+ assert.equal(await restoring,false);
+ assert.equal(calls.length,1);
+});
