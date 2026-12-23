@@ -9,12 +9,15 @@ const script=new vm.Script(readFileSync(file,'utf8'));
 const version='athletes-and-stress-20261030-v1-sc3';
 const anchors=n=>Array.from({length:n},(_,i)=>({paragraph:'A',start:i,end:i+1,note:'x'}));
 const state={context:'a',version,teacher:false,fields:{},notes:[],flags:[],step:0,checks:{},history:[],previousHistory:[],revision:0};
-function fixture(cache=new Map(),server=structuredClone(state)){
- const calls=[],callbacks={},failures=[];
+function fixture(cache=new Map(),server=structuredClone(state),onRead=()=>{}){
+ const calls=[],callbacks={},failures=[],reads=[];
  let trigger;
  const localStorage={setItem:(k,v)=>cache.set(k,v),getItem:k=>cache.get(k)??null,removeItem:k=>cache.delete(k)};
  const call=async(path,data,owner)=>{
-  if(path==='state')return structuredClone(server);
+  if(path==='state'){
+   reads.push(server.revision);
+   const copy=structuredClone(server);onRead(copy,reads.length);return copy;
+  }
   assert.equal(path,'draft');assert.equal(owner,server.context);
   calls.push(structuredClone(data));
   if(failures.length)await failures.shift()(data);
@@ -26,11 +29,12 @@ function fixture(cache=new Map(),server=structuredClone(state)){
   return {revision:server.revision};
  };
  const ctx={window:{parent:{ReadingNativeUi:{call}},addEventListener:(k,f)=>callbacks[k]=f},
+  process:{env:{__STRYKER_ACTIVE_MUTANT__:process.env.__STRYKER_ACTIVE_MUTANT__}},
   setTimeout:(fn,ms)=>{assert.equal(ms,320);trigger=fn;return 1;},clearTimeout:()=>{trigger=null;},view:null,step:0,
   TextEncoder,structuredClone,localStorage,crypto:{randomUUID},warning:'',deck:null,$:()=>null};
  script.runInNewContext(ctx);
  const remote=ctx.window.scRemote;
- return {calls,cache,ctx,server,failures,online:()=>callbacks.online(),fire:()=>trigger(),
+ return {calls,reads,cache,ctx,server,failures,online:()=>callbacks.online(),fire:()=>trigger(),
   open:async()=>ctx.record=await remote.enter(),
   save:notes=>{ctx.record.notes=notes;assert.equal(remote.save(),true);}};
 }
@@ -113,3 +117,46 @@ for(const error of ['DRAFT_REVISION_CONFLICT','DENIED','timeout','WEB_UNAVAILABL
   const copy=JSON.parse([...f.cache.values()][0]);assert.equal(copy.pending.notes.length,1);assert.equal(copy.dirty.notes.length,2);
  });
 }
+function cached(onRead){
+ const cache=new Map();
+ const dirty={fields:{id:'original'},notes:anchors(2),flags:[3],step:1,read:[]};
+ cache.set('sc:'+version+':a',JSON.stringify({revision:0,dirty,pending:null}));
+ return fixture(cache,structuredClone(state),onRead);
+}
+test('restore checks stored fields and server revision, then shows the fresh state',async()=>{
+ const f=cached();
+ const d=await f.open();
+ assert.deepEqual(f.reads,[0,1]);assert.equal(d.revision,1);
+ assert.equal(d.fields.id,'original');assert.equal(d.notes.length,2);assert.equal(d.step,1);
+ assert.equal(f.cache.size,0);
+});
+for(const mode of ['revision','field']){
+ test('wrong restore '+mode+' does not count as a confirmed draft',async()=>{
+  const f=cached((data,n)=>{
+   if(n===2) {
+    if(mode==='revision')data.revision++;
+    else data.fields.id='wrong';
+   }
+  });
+  await assert.rejects(f.open(),{message:'RESTORE'});
+ });
+}
+for(const message of ['DENIED','DRAFT_REVISION_CONFLICT','WEB_UNAVAILABLE']){
+ test('do not expose cached draft after '+message,async()=>{
+  const f=cached();f.failures.push(async()=>{throw Error(message)});
+  await assert.rejects(f.open(),{message});assert.equal(f.cache.size,1);
+ });
+}
+test('definite annotation failure on restore keeps editable content',async()=>{
+ const f=cached();
+ f.failures.push(async()=>{throw Error('ANNOTATIONS')});
+ const d=await f.open();assert.equal(d.fields.id,'original');assert.equal(f.server.revision,0);
+ assert.equal(f.cache.size,1);assert.ok(f.ctx.warning);
+});
+test('persist pending before transport even if tab closes',async()=>{
+ const f=fixture();await f.open();let stored;
+ f.failures.push(async data=>{stored=JSON.parse([...f.cache.values()][0]);assert.equal(stored.pending.mutationId,data.mutationId);});
+ f.save(anchors(1));await f.fire();
+ assert.equal(stored.pending.mutationId,f.calls[0].mutationId);
+ assert.equal(stored.dirty,null);assert.equal(f.cache.size,0);
+});
