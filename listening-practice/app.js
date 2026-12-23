@@ -1,6 +1,9 @@
 (async () => {
 'use strict';
-const {renderGradingStatus}=await import('../shared/grading-status.mjs?v=1');
+const [{renderGradingStatus},{listeningSnapshotPosition}]=await Promise.all([
+ import('../shared/grading-status.mjs?v=1'),
+ import('./recovery-clock.mjs?v=2da1d0098b0f')
+]);
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -312,7 +315,7 @@ function showAnnotationBackup(){
  openModal('Highlight/Note đã sao lưu',`<ol>${items.map(item=>`<li>${escape(item.quote)}${item.note?' · '+escape(item.note):''}</li>`).join('')}</ol>`,'Đóng',()=>{});
 }
 function cacheKey(){return `listening-practice67-draft:${identity?.bindingId}`;}
-function snapshot(){const a=current();return{phase:a.phase||'listening',audioPosition:a.audioPosition||0,answers:a.answers,flags:a.flags,notes:a.notes,annotations:a.annotations,scroll:a.scroll,activeQuestion:a.activeQuestion,tab:a.tab,mobilePane:a.mobilePane||'passage',notesOpen:!!a.notesOpen,highlighted:a.highlighted,sequence:a.sequence,activeMs:Math.round(activeMs)};}
+function snapshot(){const a=current();return{phase:a.phase||'listening',audioPosition:listeningSnapshotPosition(a,LESSON),answers:a.answers,flags:a.flags,notes:a.notes,annotations:a.annotations,scroll:a.scroll,activeQuestion:a.activeQuestion,tab:a.tab,mobilePane:a.mobilePane||'passage',notesOpen:!!a.notesOpen,highlighted:a.highlighted,sequence:a.sequence,activeMs:Math.round(activeMs)};}
 function persist(schedule=true){
  if(!current())return true;
  try{current().sequence++;localStorage.setItem(cacheKey(),JSON.stringify({attemptId:current().id,lease,snapshot:snapshot(),remainingMs:current().remainingMs,pendingOperation}));lastSave=performance.now();
