@@ -1,14 +1,11 @@
 import {relative,dirname,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {createHash} from 'node:crypto';
-import {readFileSync,writeFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 
 const here=path=>new URL(path,import.meta.url);
 const paths=JSON.parse(readFileSync(here('reading-pages.json'),'utf8'));
-const mode=process.argv[2]??'--check';
-if(!['--check','--write'].includes(mode))throw Error('Expected --check or --write');
 const bundle=fileURLToPath(here('reading.js'));
-const version=createHash('sha256').update(readFileSync(bundle)).digest('hex').slice(0,16);
+export function planPages(mode,version){
 if(!paths.length||new Set(paths).size!==paths.length)throw Error('Empty or duplicate recipient');
 const updates=[];
 for(const path of paths){
@@ -24,5 +21,5 @@ for(const path of paths){
   updates.push([file,before.replace(pattern,(_,prefix)=>prefix+src+'"')]);
  }
 }
-for(const [file,text] of updates)writeFileSync(file,text);
-console.log(paths.length+' recipients, '+updates.length+' updated, '+version);
+return updates;
+}
