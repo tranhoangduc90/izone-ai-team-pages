@@ -1,0 +1,24 @@
+{
+  "reading-practice": {
+    "BOOT_COMMENT": "  // App có import bất đồng bộ; khởi tạo công cụ sau khi cầu nối của đúng trang sẵn sàng.",
+    "EXTRA_EXCLUDED": ",.authored-judgment-choices",
+    "NESTED_FILTER": "",
+    "UNWRAP_START": "",
+    "UNWRAP_END": "",
+    "LIMIT_LINE": "    if (Number.isSafeInteger(limit) && state.annotations.length>=limit) {",
+    "OPTIONAL_FEEDBACK": "?.",
+    "VERB": "bôi",
+    "REVEAL": "    bridge.revealAnnotation?.(annotation);\n"
+  },
+  "listening-practice": {
+    "BOOT_COMMENT": "  // App nạp module bất đồng bộ; đợi cầu nối sẵn sàng rồi mới gắn công cụ chọn chữ.",
+    "EXTRA_EXCLUDED": "",
+    "NESTED_FILTER": " || node.parentElement.closest(rootSelector)!==root",
+    "UNWRAP_START": "{if(mark.parentElement.closest(rootSelector)===root)",
+    "UNWRAP_END": ";}",
+    "LIMIT_LINE": "    if(Number.isSafeInteger(limit)&&state.annotations.length>=limit){",
+    "OPTIONAL_FEEDBACK": "",
+    "VERB": "tô",
+    "REVEAL": ""
+  }
+}
