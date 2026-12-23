@@ -98,6 +98,7 @@ for (const action of ['server-return-draft','confirm-reset']) {
      async reset(){events.push('reset');},async getDraft(){events.push('read');return {
       body:{answers:{q1:'draft'},flags:[3]},savedAt:null};}}});
    if(mode==='already-current')c.location.searchParams.delete('attemptId');
+   if(mode==='allowed')c.location.searchParams.set('attempt','legacy');
    if(mode==='allowed')c.history.replaceState=(state,title,url)=>{
     assert.equal(state.owner,'fixture-owner');assert.equal(title,'');
     assert.equal(url.searchParams.has('attemptId'),false);assert.equal(url.searchParams.has('attempt'),false);
@@ -112,4 +113,16 @@ for (const action of ['server-return-draft','confirm-reset']) {
    assert.deepEqual(c.history.calls,mode==='already-current'?[]:['replaceState']);
   });
  }
+}
+
+for(const [type,action] of [['matching_information','server-return-draft'],['green-roofs','repair-edit']]){
+ test('Do not apply Green Roofs URL cleanup outside draft navigation: '+type+' '+action,async()=>{
+  const c=sandbox({teacher:false,historyChoice:0,content:{type},closeModal(){},
+    newState:()=>({}),render(){},focusHistoryDestination(){},offerGreenFlag(){c.flag=true;},
+    serverClient:{identity:{ownerId:'fixture'},async flush(){},async getDraft(){return {body:{}};},async getHistory(){return [];}}});
+  loadFunction(c,'reading-skills67/prototype.js','serverAction');
+  await c.serverAction(action);
+  assert.deepEqual(c.history.calls,action==='repair-edit'?['replaceState']:[]);
+  assert.equal(c.flag,undefined);
+ });
 }
