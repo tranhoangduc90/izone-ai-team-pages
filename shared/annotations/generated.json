@@ -1,0 +1,11 @@
+{
+  "shared/annotations/annotations.js.in": "6317d31cb12c19c92c85ff6b0b9b324578d201588ab2d219b7d4ad3afbdf74e9",
+  "shared/annotations/profiles.json": "7f5ba0117b16710b46842a2afdc61eea71d5a2cb868eddeca08d4e5e5d1616e8",
+  "shared/annotations/build.mjs": "83f218efb8e613d26b46f495bd2933e3379b2532ab7f47c5c4a03d40e26b601e",
+  "shared/annotations/reading-pages.mjs": "3654daa59f77287ba17c22e4944a9c0adc8079a9e0641a2d326e2e194c7900c9",
+  "shared/annotations/reading-pages.json": "745477cd4593d0629a995b4fff6e20f27f6beece9d220da0ed59b490de00e36f",
+  "shared/annotations/reading.js": "aaf7440648ad1bb0c33badb4477f7998f07f14003389a0c5d21f282ff5703df4",
+  "reading-practice/annotations.js": "aaf7440648ad1bb0c33badb4477f7998f07f14003389a0c5d21f282ff5703df4",
+  "listening-practice/annotations.js": "0eb3da399374197811faa28a9f059968624e6d058c619d1f19ebe52dbffb3d32",
+  "reading-skills67/the-desolenator/next/annotations.js": "e823fe438260a09976915f3d7bca8ad41cfa3cd5ac605a1d5e2d233c970d0688"
+}

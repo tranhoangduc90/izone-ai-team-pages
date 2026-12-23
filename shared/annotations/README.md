@@ -9,3 +9,5 @@ Dùng shared/annotations/reading.js cho bên nhận Reading mới. Đường rea
 Với trang dùng bridge Reading, khai đường dẫn trong reading-pages.json và đặt một script defer trỏ tới shared/annotations/reading.js. Chạy build.mjs --write từ thư mục này để cập nhật phiên bản theo hash, sau đó --check. Không đăng ký trang có bộ ghi chú riêng, ví dụ Green Roofs /next/.
 
 The Desolenator dùng hai đầu ra. Trang thường dùng reading.js. Khung the-desolenator/next giữ URL annotations.js và kế thừa cấu hình Reading. Khi chỉ đọc, khung vẫn vẽ dấu cũ, không biến dấu thành nút, không cho sửa hoặc xóa. Chạy thêm node --test tests/reading-annotation-pages.test.mjs, kiểm cả hai chế độ và đổi người. Không đăng ký khung này trong reading-pages.json. Khi nội dung đổi, bộ sinh cập nhật phiên bản ngay trong HTML của khung. Giữ cả hai bản đã phát để lùi theo trang.
+
+Bộ sinh cũng viết generated.json để bộ dò phân biệt đầu ra đã sinh với bản sao. Giữ tệp này cùng thay đổi nguồn. Không tự sửa dấu băm. Kiểm --check và các bên nhận trước khi phát vì ghi lại danh sách không chứng minh đã giữ đúng hành vi.
