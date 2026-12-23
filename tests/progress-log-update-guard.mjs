@@ -101,3 +101,28 @@ for(const change of ['draft','route','hidden','safe','storage']){
   }
  });
 }
+
+test('Auto update does not suppress a rollback check during digest',{timeout:2500},async t=>{
+ const entered=Promise.withResolvers(),release=Promise.withResolvers(),rollback=Promise.withResolvers();
+ let reads=0;
+ const moves=[],notices=[];
+ const updater=createReleaseUpdater({version,visible:()=>true,canApply:()=>true,
+  readVersion:()=>++reads===1?next:rollback.promise,
+  navigate:async (v,allowed)=>{entered.resolve();await release.promise;if(!allowed())return false;moves.push(v);},
+  notify:({available})=>notices.push(available)
+ });
+ t.after(()=>updater.stop());
+ const moving=updater.check();
+ await entered.promise;
+ const checking=updater.check(),joined=updater.check();
+ await Promise.resolve();
+ assert.equal(reads,2);
+ release.resolve();
+ await moving;
+ assert.deepEqual(moves,[]);
+ rollback.resolve(version);
+ await Promise.all([checking,joined]);
+ assert.deepEqual(notices,[true,false]);
+ assert.equal(await updater.apply(),false);
+ assert.deepEqual(moves,[]);
+});

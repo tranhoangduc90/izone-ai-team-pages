@@ -1,8 +1,8 @@
 export function createReleaseUpdater({version,readVersion,navigate,canApply=()=>false,canAutoApply=canApply,visible=()=>!document.hidden,notify=()=>{},interval=60000}){
- let target=null,pending=null,stopped=false,moving=false,timer;
+ let target=null,pending=null,stopped=false,moving=false,generation=0,timer;
  async function move(automatic){
-  const next=target;
-  const allowed=()=>!stopped&&target===next&&visible()&&canApply()&&(!automatic||canAutoApply());
+  const next=target,observed=generation;
+  const allowed=()=>!stopped&&!pending&&observed===generation&&target===next&&visible()&&canApply()&&(!automatic||canAutoApply());
   if(!next||moving||!allowed())return false;
   moving=true;
   try{return await navigate(next,allowed)!==false;}finally{moving=false;}
@@ -11,8 +11,19 @@ export function createReleaseUpdater({version,readVersion,navigate,canApply=()=>
  async function check(){
   if(stopped||!visible())return;
   if(pending)return pending;
-  pending=(async()=>{try{const next=await readVersion();if(stopped)return;if(next!==version&&/^[a-f0-9]{16}$/.test(next)){target=next;notify({available:true,apply});await move(true);}
-   else if(next===version){target=null;notify({available:false,apply});}}catch{/* Keep the working page and drafts on network errors. */}finally{pending=null;}})();return pending;
+  // Coalesce version reads only. A second check must be able to cancel an
+  // automatic navigation while the route digest is in flight.
+  generation++;
+  pending=Promise.resolve().then(readVersion).catch(()=>null).finally(()=>{pending=null;});
+  try{
+   const next=await pending;
+   if(stopped)return;
+   if(next===version){target=null;notify({available:false,apply});return;}
+   if(!/^[a-f0-9]{16}$/.test(next))return;
+   target=next;
+   notify({available:true,apply});
+   await move(true);
+  }catch{/* Keep the working page and drafts on network errors. */}
  }
  function schedule(){clearTimeout(timer);if(!stopped)timer=setTimeout(async()=>{await check();schedule();},interval+Math.floor(Math.random()*3000));}
  schedule();return {check,apply,stop(){stopped=true;clearTimeout(timer);}};
