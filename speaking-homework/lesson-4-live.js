@@ -6,7 +6,7 @@ import {renderDocsProgress,docsProgressPending} from './docs-progress.js?v=20261
 import { analysisStatus, analysisPending } from './analysis-status.js?v=20261020-doctor-snapshot-v1';
 import { createSpeakingIdentity } from './speaking-identity.js?v=20261214-speaking-match&picker=20261217c';
 import { createSpeakingLivePoller as createPendingPoller } from './live-tracking.js?v=20261102-speaking1';
-import { createAutoSubmit } from './auto-submit.js?v=20261019-auto-submit-v1';
+import { createAutoSubmit } from './auto-submit.js?v=20261223-receipt-v2';
 import { parseShareUrl } from './logic.mjs?chain=1';
 import { resolveSpeakingCta } from './speaking-cta-code.js?v=20261207-l15';
 import { freestyleInstructions } from './assignment-instructions.js';
@@ -499,7 +499,7 @@ async function refresh() {
   const [snapshot, catalog] = await Promise.allSettled([
     post('/open', identity()), practiceSlots.length ? post('/doctor/list', identity()) : null
   ]);
-  if (token !== state.accessToken || revision !== state.refreshRevision) return;
+  if (token !== state.accessToken || revision !== state.refreshRevision) return false;
   state.doctorLoadFailed = catalog.status === 'rejected';
   if (snapshot.status === 'rejected') {
     state.doctorLoadFailed = true;

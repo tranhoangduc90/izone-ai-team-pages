@@ -6,7 +6,7 @@ import {renderDocsProgress,docsProgressPending} from './docs-progress.js?v=20261
 import { analysisStatus, analysisPending } from './analysis-status.js?v=20261020-doctor-snapshot-v1';
 import { createSpeakingIdentity } from './speaking-identity.js?v=20261214-speaking-match&picker=20261217c';
 import { createSpeakingLivePoller as createPendingPoller } from './live-tracking.js?v=20261102-speaking1';
-import { createAutoSubmit } from './auto-submit.js?v=20261019-auto-submit-v1';
+import { createAutoSubmit } from './auto-submit.js?v=20261223-receipt-v2';
 import { parseShareUrl } from './logic.mjs?chain=1';
 
 const independentApi = 'https://ducizone.ddns.net/mapping-api/api/speaking-homework-independent';
@@ -182,7 +182,7 @@ async function refresh() {
   const token = state.accessToken;
   const revision = state.refreshRevision = (state.refreshRevision || 0) + 1;
   const data = await post('/open', identity());
-  if (token !== state.accessToken || revision !== state.refreshRevision) return;
+  if (token !== state.accessToken || revision !== state.refreshRevision) return false;
   applySnapshot(data);poller.observed(data);
 }
 function allAccepted() {

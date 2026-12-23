@@ -9,12 +9,12 @@ import { startFixture, learners, lessons } from './fixtures/speaking-draft-serve
 const { chromium } = await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href);
 const root = resolve(process.env.SPEAKING_PAGES_ROOT || fileURLToPath(new URL('../', import.meta.url)));
 const output = process.env.SPEAKING_EVIDENCE_DIR; assert.ok(output); await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true });
+const browser = await chromium.launch({ executablePath: process.env.SPEAKING_BROWSER_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true });
 const results = [], selected = lessons.filter(l => !process.env.SPEAKING_LESSONS || process.env.SPEAKING_LESSONS.split(',').includes(String(l.number)));
 const settle = () => new Promise(r => setTimeout(r, 100));
 async function run(name, lesson, width, task, prepare = () => {}) {
   if (process.env.SPEAKING_CASE && !name.includes(process.env.SPEAKING_CASE)) return;
-  const fixture = await startFixture(root, { status: 'accepted', seedAll: true });
+  const fixture = await startFixture(root, { status: 'accepted', seedAll: true, emptyDraftReads: true });
   const record = fixture.record(lesson, learners[0]); prepare(record);
   const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce' });
   const page = await context.newPage(); page.setDefaultTimeout(6000); page.on('dialog', d => d.accept());
@@ -48,7 +48,8 @@ try {
       await open(); await completed(); assert.equal(sent().length, 1); assert.equal(sent()[0].body.manualSubmit, undefined);
       assert.equal(await page.locator('#change-student').isDisabled(), false, 'Nộp xong vẫn đổi người được');
       assert.match(await page.locator(`#${proofPart}-result`).innerText(), /Chatbot đã xác nhận/);
-      await open(); await completed(); assert.equal(sent().length, 1);
+      await page.reload(); await page.locator('#homework-content').waitFor({state:'visible'});
+      await completed(); assert.equal(sent().length, 1);
       if (lesson.number === 8) await page.locator('#completion-card').screenshot({ path: join(output, `success-${width}.png`) });
     });
     for (const target of [...lesson.parts.map(part => ({ part })), ...(lesson.number >= 4 ? [1, 2].map(slot => ({ slot })) : [])]) {
@@ -60,7 +61,7 @@ try {
       }, r => { if (target.part) r.links.get(target.part).check_status = 'rejected'; else r.practice.get(target.slot).status = 'rejected'; });
     }
   }
-  for (const lesson of selected.filter(l => [2, 3, 8].includes(l.number))) {
+  for (const lesson of selected.filter(l => [2, 3, 4, 8].includes(l.number))) {
     await run('đang nộp khóa sửa và đổi người', lesson, 390, async ({ page, open, completed }) => {
       let release; const gate = new Promise(r => { release = r; });
       await page.route('**/__api/finish', async route => { await gate; await route.continue(); });
@@ -82,7 +83,7 @@ try {
       let offline = false, attempts = 0;
       await page.route('**/__api/finish', route => { attempts++; offline = true; return route.abort('connectionfailed'); });
       await page.route('**/__api/open', route => offline ? route.abort('connectionfailed') : route.continue());
-      await open(); await waiting(); await page.clock.fastForward(15_001); await settle(); await page.clock.fastForward(30_001); await retryVisible();
+      await open(); await waiting(); await page.clock.fastForward(15_001); await waiting(); await page.clock.fastForward(30_001); await retryVisible();
       assert.equal(attempts, 1); await page.clock.fastForward(120_000); assert.equal(attempts, 1);
       offline = false; await page.unroute('**/__api/finish'); await page.locator('#submit-homework').click(); await completed(); assert.equal(sent().length, 1);
     });
@@ -93,7 +94,7 @@ try {
     });
     await run('200 thiếu biên nhận không báo thành công', lesson, 390, async ({ page, open, waiting, retryVisible }) => {
       let attempts = 0; await page.route('**/__api/finish', route => { attempts++; return route.fulfill({ json: { ok: true } }); });
-      await open(); await waiting(); await page.clock.fastForward(15_001); await settle(); await page.clock.fastForward(30_001); await retryVisible();
+      await open(); await waiting(); await page.clock.fastForward(15_001); await waiting(); await page.clock.fastForward(30_001); await retryVisible();
       assert.equal(attempts, 3); assert.equal(await page.locator('#completion-card').isVisible(), false);
     });
     await run('429 tôn trọng thời gian máy chủ', lesson, 390, async ({ page, open, completed, waiting }) => {

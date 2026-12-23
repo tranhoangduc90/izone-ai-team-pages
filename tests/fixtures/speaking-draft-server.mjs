@@ -83,6 +83,7 @@ export async function startFixture(root, options = {}) {
           accessToken: `${lesson.code}:${ref}`, classCode: 'IC2304', studentRef: ref,
           documentId: `fixture-${lesson.number}-${ref}`, workUnitId: `fixture-${lesson.number}-${ref}`,
         } };
+        else if (options.emptyDraftReads && path === '/drafts' && !('version' in body) && !('links' in body)) data = { version: 0, links: [], saved: 0 };
         else if (path === '/open') {
           openCount += 1;
           if (failOpen) { res.writeHead(503, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: false, message: 'Mất kết nối thử nghiệm' })); return; }
