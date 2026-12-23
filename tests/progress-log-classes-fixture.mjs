@@ -6,6 +6,7 @@ for(const link of template.querySelectorAll('link[rel=stylesheet]')){
   link.href=new URL('../progress-log/'+link.getAttribute('href'),location.href);
   document.head.append(link);
 }
+document.body.classList.add('thuy-teacher');
 const classes=['101','102','103'].map((class_id,i)=>({class_id,class_name:'IC'+(701+i),student_count:8}));
 const entry={id:crypto.randomUUID(),source:'library',title:'Buổi luyện tập',definition:{blocks:[]},
   publication:{id:crypto.randomUUID(),formVersionId:crypto.randomUUID(),contentHash:'a'.repeat(64)}};

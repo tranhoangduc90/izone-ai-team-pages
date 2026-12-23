@@ -26,7 +26,8 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
       const body=node('div','','thuy-management-body'),summary=node('section','','thuy-assignment-summary'),tags=node('div','','thuy-assignment-skills');
       summary.append(node('h2',entry.title));for(const skill of new Set((entry.definition?.blocks||[]).flatMap(b=>b.items.flatMap(i=>i.skillCodes||[]))))tags.append(node('span',({general:'Chung',listening:'Listening',reading:'Reading',speaking:'Speaking',writing:'Writing'})[skill]||skill));summary.append(tags);
       const targets=node('div','','thuy-assignment-targets'),status=node('p','','notice');status.setAttribute('role','status');
-      const receipts=node('div','','thuy-delivery-receipt');
+      const receipts=node('div','','thuy-delivery-receipt'),inspection=node('div');
+      inspection.setAttribute('role','status');
       const footer=node('footer','','thuy-assignment-footer'),back=button('Quay lại bài tập',()=>dialog.close()),submit=button('Giao bài',()=>void assign()),add=button('+ Thêm lớp nhận bài tập',()=>addTarget(''));submit.classList.add('primary');
       const classNotice=node('p','','thuy-assignment-class-notice');classNotice.setAttribute('role','status');
       const ownDraft=entry.source==='personal'&&entry.draft?.id&&!entry.draft.reviewMode&&!entry.publication;
@@ -368,7 +369,7 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
             }));
           }
           if(sourceUnavailable)void onSourceUnavailable();
-        }catch(error){
+        }catch{
           if(run!==lifecycle)return;
           status.classList.add('error');
           for(const [index,row] of active.entries())if(!row.done)row.unknown=choices[index];
@@ -384,7 +385,7 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
         }
       }
       function showUncertain(){
-          body.append(receipts);
+          inspection.replaceChildren();body.append(inspection,receipts);
           const active=rows.filter(row=>row.unknown);
           for(const row of active){
             row.message.textContent='Chưa rõ kết quả · Không giao lại. Kiểm tra trong Phiếu đã giao.';
@@ -392,9 +393,24 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
           }
           if(!answerBlocked&&!sourceUnavailable)status.replaceChildren();else status.append(' ');
           status.className='notice error';
-          status.append('Đã giao '+rows.filter(row=>row.done).length+'/'+rows.length+'. Khóa '+active.length+' dòng chưa rõ. ');
+          const delivered=rows.filter(row=>row.done).length;
+          if(delivered)status.append(button('Biên nhận ('+delivered+')',()=>{
+            receipts.tabIndex=-1;receipts.focus({preventScroll:true});
+            receipts.scrollIntoView({block:'start',behavior:'instant'});
+          }),' ');
+          let nextLocked=0;
+          const locked=button('',()=>{
+            pointTo(active[nextLocked]);
+            nextLocked=(nextLocked+1)%active.length;
+            labelLocked();
+          });
+          function labelLocked(){
+            locked.textContent='Chưa rõ · '+active[nextLocked].classes.selectedOptions[0].dataset.className+
+              (active.length>1?' ('+(nextLocked+1)+'/'+active.length+')':'');
+          }
+          labelLocked();status.append(locked);
           const ready=rows.filter(row=>pendingRow(row)&&independent(row));
-          if(ready.length&&!answerBlocked&&!sourceUnavailable)status.append('Kiểm tra buổi rồi chọn “Giao riêng lớp này”. ');
+          if(ready.length&&!answerBlocked&&!sourceUnavailable)status.append(' Chọn buổi cho lớp chưa giao.');
           for(const row of rows.filter(pendingRow))if(!independent(row))row.message.textContent='Lớp còn kết quả chưa rõ. Đối chiếu trước khi giao.';
           pointTo(ready[0]||active[0]);
           if(readDelivered){
@@ -411,7 +427,7 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
               jump.hidden=!missing.length;
               if(missing.length)jump.textContent='Xem '+destination(missing[next])+(missing.length>1?' ('+(next+1)+'/'+missing.length+')':'');
             }
-            status.append(note,' ',jump,' ',check);
+            inspection.append(note,' ',jump,' ',check);
             async function inspect(){
               if(check.disabled||run!==lifecycle)return;
               check.disabled=true;
@@ -420,7 +436,7 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
               note.textContent='Đang đối soát…';
               try{
                 const records=await readDelivered();
-                if(run!==lifecycle||!status.contains(note))return;
+                if(run!==lifecycle||!inspection.contains(note)||busy)return;
                 for(const row of active){
                   if(!row.unknown)continue;
                   const target=row.unknown;
