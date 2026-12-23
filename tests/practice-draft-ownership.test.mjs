@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {practiceDraftTarget} from '../shared/practice-recovery-v1.mjs';
+import {practiceDraftTarget,practiceDraftRelation} from '../shared/practice-recovery-v1.mjs';
 
 const draft=(sequence,owner='a',attemptId='exercise',answer=owner)=>({
   attemptId,lease:{id:owner},snapshot:{sequence,answers:{1:answer}}});
@@ -58,4 +58,40 @@ test('missing lease object is neither a writer nor permission to take over',()=>
  assert.equal(practiceDraftTarget(raw,raw,lost),'separate');
  assert.equal(practiceDraftTarget(raw,raw,draft(7)),'separate');
  assert.equal(practiceDraftTarget(raw,raw,draft(7),true),'handoff');
+});
+
+test('malformed identifiers cannot own a checkpoint',()=>{
+ for(const id of [false,12,{},[],null,' ',undefined]){
+   for(const value of [draft(2,id),draft(2,'a',id)]){
+     assert.equal(practiceDraftTarget(null,null,value),'separate');
+     assert.equal(practiceDraftTarget(old,old,value,true),'separate');
+   }
+ }
+});
+test('compare against the original server draft without choosing a winner',()=>{
+ const answers=Object.freeze({2:'b',1:'a',pair:['first','second']});
+ const snapshot=Object.freeze({answers,notes:'keep',activeMs:400,sequence:2});
+ const a=Object.freeze({id:'ex',status:'paused',leaseId:'l',sequence:2,draft:snapshot});
+ const local=Object.freeze({attemptId:'ex',lease:{id:'l'},snapshot});
+ const compare=(change={},other={},server={})=>practiceDraftRelation({...a,...server},
+   {...local,snapshot:{...snapshot,...change},...other});
+ assert.equal(compare(),'same');
+ assert.equal(compare({activeMs:850,answers:{pair:['first','second'],1:'a',2:'b'}},{},{status:'running'}),'same');
+ assert.equal(compare({answers:{...answers,pair:['second','first']}}),'conflict');
+ for(const change of [{notes:''},{audioPosition:0},{activeQuestion:2},{answers:{}},{flags:[1]},{annotations:[]}]){
+   assert.equal(compare(change),'conflict');
+ }
+ assert.equal(compare({sequence:3}),'ahead');
+ assert.equal(compare({sequence:1}),'separate');
+ assert.equal(compare({sequence:3},{pendingOperation:{action:'submit'}}),'pending');
+ assert.equal(compare({},{pendingOperation:{action:'resume'}}),'pending');
+ for(const server of [{status:'submitted'},{status:'other'},{leaseId:' '},{id:1},{draft:null},{draft:{sequence:5}}]){
+   assert.equal(compare({},{},server),'separate');
+ }
+ for(const other of [{lease:{id:'other'}},{attemptId:'other'},{snapshot:null}]){
+   assert.equal(compare({},other),'separate');
+ }
+ assert.equal(practiceDraftRelation(null,local),'separate');
+ assert.equal(practiceDraftRelation(a,null),'separate');
+ assert.equal(snapshot.activeMs,400);
 });
