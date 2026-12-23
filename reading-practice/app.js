@@ -1,6 +1,8 @@
 (async () => {
 'use strict';
-const {renderGradingStatus}=await import('../shared/grading-status.mjs?v=1');
+const [{renderGradingStatus},{practiceRecovery}]=await Promise.all([
+ import('../shared/grading-status.mjs?v=1'),import('../shared/practice-recovery-v1.mjs')
+]);
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -366,8 +368,8 @@ function resume(){
  const a=current();if(!a)return begin();
  let recovery;
  try{const local=JSON.parse(localStorage.getItem(cacheKey()));
-  if(local?.attemptId===a.id&&local.lease?.id===a.leaseId&&local.snapshot.sequence>=a.sequence){
-   recovery={snapshot:local.snapshot,lease:local.lease};
+  recovery=practiceRecovery(a,local);
+  if(recovery){
    if(recovery.snapshot.annotations.length>annotationLimit||!fitsResume(a.id,recovery)){
     reviewRecoveryAnnotations(a.id,local);
     return;
@@ -995,13 +997,14 @@ function recoverLocal(){
  const a=current();try{pendingOperation=JSON.parse(sessionStorage.getItem(`reading-operation:${identity.bindingId}`)||'null');}catch{pendingOperation=null;}if(!a||!['running','paused'].includes(a.status))return;
  const serverSequence=a.sequence;
  try{const local=JSON.parse(localStorage.getItem(cacheKey()));
-  if(local?.attemptId===a.id&&local.lease?.id===a.leaseId&&local.snapshot.sequence>=a.sequence){Object.assign(a,local.snapshot);a.remainingMs=Math.min(a.remainingMs,local.remainingMs);lease=local.lease;activeMs=local.snapshot.activeMs;pendingOperation=pendingOperation||local.pendingOperation||null;}
+  const recovery=practiceRecovery(a,local);
+  if(recovery){Object.assign(a,recovery.snapshot);a.remainingMs=Math.min(a.remainingMs,local.remainingMs);lease=local.lease;activeMs=local.snapshot.activeMs;pendingOperation=pendingOperation||local.pendingOperation||null;}
   else{
    if(local?.attemptId===a.id&&local.snapshot?.sequence>serverSequence&&!hasAnnotationBackup())
     localStorage.setItem(annotationBackupKey(),JSON.stringify(local));
    lease=null;activeMs=0;
   }
-  emitReadingJournal('restore',{state:local?local?.attemptId===a.id&&local.lease?.id===a.leaseId&&local.snapshot.sequence>=serverSequence?'local':'rejected':'server',
+  emitReadingJournal('restore',{state:local?recovery?'local':'rejected':'server',
    serverSequence,...(Number.isSafeInteger(local?.snapshot?.sequence)?{localSequence:local.snapshot.sequence}:{}),
    leaseMatches:Boolean(local&&local.lease?.id===a.leaseId),attemptMatches:Boolean(local&&local.attemptId===a.id),remainingMs:Math.max(0,Math.round(a.remainingMs))});
   a.status='paused';a.owner=null;
