@@ -9,7 +9,7 @@ const files=new Map();
 for(const file of ['reading-skills67/practice-chain.js','reading-skills67/share-practice.js']){
  files.set('/'+file,await readFile(new URL('../'+file,import.meta.url),'utf8'));
 }
-const html='<!doctype html><body><section class="share-practice"><a class="practice-open" href="#">Open</a>'+
+const html='<!doctype html><meta charset="utf-8"><body><section class="share-practice"><a class="practice-open" href="#">Open</a>'+
  '<div><input id="practice-share"><button id="practice-check">Check</button></div><p id="practice-status"></p></section>'+
  '<script src="/reading-skills67/practice-chain.js"></script><script src="/reading-skills67/share-practice.js"></script></body>';
 let browser;
@@ -32,11 +32,12 @@ async function setup(t,slow=false){
  await page.goto(base);
  await page.evaluate(slow=>{
   window.calls=[];
-  let draft={links:[],saved:0,version:0};
+  const drafts=new Map();
   window.bindAs=ownerId=>window.ReadingSharePractice.bind({
    content:{code:'qa',version:'qa',practice:true},
    client:{identity:{ownerId,courseId:'qa'},watchPractice:()=>()=>{},
     async savePractice(data){
+     let draft=drafts.get(ownerId)??{links:[],saved:0,version:0};
      const action=data.draftAction||'check';
      calls.push({action,ownerId,data});
      if(action==='read'&&slow&&calls.length===1)return new Promise(resolve=>{window.release=value=>resolve({draft:value});});
@@ -44,9 +45,11 @@ async function setup(t,slow=false){
      if(action==='save')draft={links:data.links,saved:data.saved,version:draft.version+1};
      if(action==='resume'){
       draft={...draft,saved:draft.links.length,version:draft.version+1};
+      drafts.set(ownerId,draft);
       throw Error('lost receipt');
      }
      if(action==='check'&&window.pauseCheck)return new Promise(resolve=>{window.finish=()=>resolve({status:'accepted',url:data.url});});
+     if(action==='save')drafts.set(ownerId,draft);
      return {draft};
     }}
   });
