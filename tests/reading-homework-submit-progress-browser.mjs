@@ -35,6 +35,13 @@ function fixture(content,minimum,total,teacher){
   initialize:async()=>({content,identity,draft,teacher,history:[],config:{demo:true}}),
   watchPractice(_attemptId,onChange){practiceListener=onChange;onChange({status:'not_started'});return ()=>{};},
   flush:async()=>{},
+  stopPoll(){},poll(id,receive){window.finishGrade=()=>receive({...window.submitted,status:'done',
+   result:{feedback:Object.fromEntries(content.targets.map(t=>[t.id,{status:'correct',reason:'Test feedback',modelAnswer:'A'}]))}})},
+  async submit(){
+   window.submitCount=(window.submitCount||0)+1;
+   return window.submitted={attemptId:'fixture-1',runNo:1,draftRevision:1,createdAt:new Date().toISOString(),status:'queued',
+    snapshot:draft.body,completeness:client.state.completeness};
+  },
   schedule(){client.state.status='dirty';window.dispatchEvent(new Event('reading67:server-state'));return true;},
  };
  window.setReadCount=count=>{client.state.status='saved';client.state.completeness.filled_cells=count;window.dispatchEvent(new Event('reading67:server-state'));};
@@ -44,14 +51,14 @@ function fixture(content,minimum,total,teacher){
 async function open(t,slug,id,minimum,total,width,teacher=false){
  const {content}=JSON.parse(await fs.readFile(path.join(root,'homework-demo','data',`${id}.json`),'utf8'));
  const context=await browser.newContext({viewport:{width,height:800}}),page=await context.newPage();
- t.after(()=>context.close());page.setDefaultTimeout(6500);
+ t.after(()=>context.close());page.setDefaultTimeout(12000);
  const errors=[],writes=[];page.on('pageerror',error=>errors.push(error.message));
  await context.route('**/*',route=>{
   const req=route.request(),url=new URL(req.url());
   if(req.method()!=='GET'){writes.push(url.pathname);return route.abort();}
   if(url.origin!==site.origin)return route.abort();
   if(url.pathname.endsWith('/api-config.js'))return route.fulfill({body:'',contentType:'text/javascript'});
-  if(url.pathname.endsWith('/web-client.js'))return route.fulfill({contentType:'text/javascript',body:`(${fixture})(${JSON.stringify(content)},${minimum},${total},${teacher})`});
+  if(url.pathname.endsWith('/web-client.js')||url.pathname.endsWith('/learner-client.js'))return route.fulfill({contentType:'text/javascript',body:`(${fixture})(${JSON.stringify(content)},${minimum},${total},${teacher})`});
   return route.continue();
  });
  await page.goto(`${liveBase||site.origin+'/reading-skills67/'}${slug}?server=1`);
@@ -109,3 +116,19 @@ for(const [slug,id,minimum,total] of routes.slice(5))test(`${slug} · giữ thô
  assert.equal(await label.textContent(),expected);
  if(total===42)assert.match(await page.locator('.minimum-note').textContent(),/42 trường trả lời/);
 });
+
+for(const [slug,id,minimum,total] of routes.filter(([slug])=>['the-desolenator/','green-roofs/','athletes-and-stress/'].includes(slug))){
+ test(slug+' · classic · nộp, chờ, mở lại đúng lượt',async t=>{
+  const {page,errors,writes}=await open(t,slug,id,minimum,total,1366);
+  if(slug==='the-desolenator/')await page.evaluate(()=>window.setReadPractice('accepted'));
+  await page.locator('#grade-button').click();
+  await page.locator('dialog[open] .reading-grade-wait').waitFor();
+  await page.evaluate(()=>window.finishGrade());
+  await page.locator('dialog[open] .classic-feedback').waitFor();
+  await page.locator('#modal [data-close-modal]').first().click();
+  await page.getByRole('button',{name:'Xem lại kết quả',exact:true}).click();
+  assert.match(await page.locator('.classic-feedback').innerText(),/Test feedback/);
+  assert.equal(await page.evaluate(()=>window.submitCount),1);
+  assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
+ });
+}

@@ -135,7 +135,7 @@ function render(){
   app.removeAttribute('aria-busy');
   document.querySelector('#scenario').value=scenario==='sample-current'?'draft':scenario;
   updateProgress();
-  if(serverMode){adaptServerScreen();materialsSupport()?.decorate(app,teacher);}
+  if(serverMode){adaptServerScreen();classicResultControl();materialsSupport()?.decorate(app,teacher);}
   if(serverMode)window.ReadingMaterialsExperience?.decorate();
   if(serverMode&&headings())window.ReadingSharePractice?.bind({content,teacher,client:serverClient,attemptId:state.serverAttempt?.attemptId,readonly:teacher||state.status!=='draft'});
   document.querySelectorAll('textarea[data-target]').forEach(autoGrow);
@@ -567,8 +567,34 @@ function adaptServerScreen(){
   }
   adaptServerSave();
 }
+// Only the three homework entry pages opt in, including their classic fallback.
+const useGradeDialog=()=>!teacher && window.readingGradeDialog &&
+  ['67-reading-green-roofs','67-reading-the-desolenator','67-reading-athletes-and-stress'].includes(content.code);
+let gradeMarker, gradeAttemptId, gradeSending=false;
+function classicFeedback(){
+  if(!useGradeDialog()||!isResult()||!state.feedback)return;
+  const rows=content.targets.map(t=>{
+    const item=state.feedback[t.id];
+    if(!item)return '';
+    return '<section><strong>'+e(t.label||t.id)+' · '+e(statusNames[item.status]||'Chờ kiểm tra')+'</strong><p>'+e(state.answers[t.id]||'Bỏ trống')+'</p><p>'+e(item.reason||'')+'</p></section>';
+  }).join('');
+  showModal('Phản hồi bài làm','<div class="classic-feedback">'+rows+'</div>',
+    '<button class="primary" data-close-modal>Xem bài và giải thích</button>');
+  lastTrigger=app.querySelector('.classic-reopen');
+  modal.scrollTop=0;
+}
+function classicResultControl(){
+  if(!useGradeDialog()||!isResult()||!state.feedback)return;
+  const button=document.createElement('button');
+  button.className='secondary classic-reopen';
+  button.textContent='Xem lại kết quả';
+  button.onclick=classicFeedback;
+  app.querySelector('.footer-tools')?.prepend(button);
+}
 async function serverGrade(){
-  if(teacher||!writable())return;
+  if(teacher||!writable()||gradeSending)return;
+  const enhanced=useGradeDialog();
+  if(enhanced)gradeSending=true;
   closeModal();
   const button=document.querySelector('#grade-button');if(button)button.disabled=true;
   try{
@@ -578,8 +604,23 @@ async function serverGrade(){
       review();return;
     }
     if(butterflies()&&!butterflies().validate()){if(button)button.disabled=false;return;}
-    trackServerAttempt(await serverClient.submit(),{announce:true});
+    if(enhanced){
+      showModal('Đang chấm bài','<div class="reading-grade-wait" role="status">Đang gửi bài…</div>');
+      gradeMarker=modal.querySelector('.reading-grade-wait');
+      gradeAttemptId=null;
+    }
+    const attempt=await serverClient.submit();
+    if(enhanced){
+      gradeAttemptId=attempt.attemptId;
+      gradeMarker.textContent='Chấm xong, phần chữa bài sẽ tự mở tại đây.';
+      const marker=gradeMarker;
+      setTimeout(()=>{
+        if(modal.open&&modal.contains(marker))marker.textContent='Chưa có kết quả. Em có thể đóng và xem lại trong Lịch sử.';
+      },90000);
+    }
+    trackServerAttempt(attempt,{announce:true});
   }catch(error){
+    if(enhanced&&gradeMarker&&modal.contains(gradeMarker))closeModal();
     if(button)button.disabled=false;
     if(!writable()||error.staleSubmitGate)return;
     if(error.status===422&&error.code==='BELOW_COMPLETION_THRESHOLD'){
@@ -588,14 +629,15 @@ async function serverGrade(){
       return;
     }
     toast(window.ReadingSharePractice?.message(error.code)||'Chưa gửi chấm: '+error.message);
-  }
+  }finally{gradeSending=false;}
 }
 // Reload hoặc lịch sử nối lại đúng job; phản hồi muộn chỉ nhắc khi đang sửa nháp.
 function trackServerAttempt(attempt,{announce=false}={}){
   showServerAttempt(attempt,announce);serverClient.stopPoll();
   if(!['queued','processing'].includes(attempt.status)&&!serverClient.access?.config?.capabilities?.stateStream)return;
   serverClient.poll(attempt.attemptId,value=>{
-    if(value.status==='connection_error'){if(state.status==='waiting'&&state.serverAttempt?.attemptId===attempt.attemptId)renderReadingGradeWait(state.serverAttempt,true);toast('Chưa đọc được tiến độ. Bản gửi vẫn giữ trên máy chủ; đang kết nối lại.');return;}
+    if(value.status==='connection_error'){if(gradeMarker&&modal.contains(gradeMarker))gradeMarker.textContent='Đang kết nối lại. Em có thể đóng và xem lại trong Lịch sử.';if(state.status==='waiting'&&state.serverAttempt?.attemptId===attempt.attemptId)renderReadingGradeWait(state.serverAttempt,true);toast('Chưa đọc được tiến độ. Bản gửi vẫn giữ trên máy chủ; đang kết nối lại.');return;}
+    if(useGradeDialog()&&value.attemptId!==attempt.attemptId)return;
     latestServerAttempt=value;
     if(state.serverAttempt?.attemptId===value.attemptId&&state.status!=='draft')showServerAttempt(value,announce);
     else if(value.status==='done'){window.ReadingMaterialsExperience?.outcome(value,{background:true});toast('Đã có phản hồi cho bản đã gửi. Mở Lịch sử để xem; nháp đang sửa được giữ.');}
@@ -638,7 +680,16 @@ function showServerAttempt(attempt,announce=false){
   state={...newState(),...attempt.snapshot,id:attempt.attemptId,serverAttempt:attempt,savedAt:attempt.createdAt,status:attempt.status==='done'?'review':['failed','needs_review'].includes(attempt.status)?'grading-error':'waiting'};
   if(attempt.result){state.feedback=attempt.result.feedback;fixture={answers:Object.fromEntries(content.targets.map(t=>[t.id,attempt.result.feedback[t.id]?.modelAnswer||'']))};}
   render();
-  if(attempt.status==='done')window.ReadingMaterialsExperience?.outcome(attempt,{announce});
+  const own=useGradeDialog()&&gradeAttemptId===attempt.attemptId;
+  const visible=own&&modal.open&&gradeMarker&&modal.contains(gradeMarker);
+  if(attempt.status==='done')window.ReadingMaterialsExperience?.outcome(attempt,{announce:announce&&!own});
+  if(own&&state.status!=='waiting'){
+    gradeAttemptId=null;
+    if(visible){
+      if(isResult()&&state.feedback)classicFeedback();
+      else closeModal();
+    }
+  }
 }
 async function serverHistoryModal(){
   try{const data=await serverClient.historyDetail(),attempts=data.attempts,archives=data.archives||[];

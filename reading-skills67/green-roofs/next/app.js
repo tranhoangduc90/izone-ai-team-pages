@@ -485,25 +485,34 @@
       '<button class="secondary" data-action="close">Quay lại</button><button class="primary" data-action="confirm-submission">Xác nhận nộp</button>');
   }
 
+  const grading = window.readingGradeDialog(dialog,
+    title => showDialog(title, '<div class="reading-grade-wait"></div>'),
+    currentAttempt, attempt => showAttempt(attempt.number));
+
   async function submit(control) {
     if (!demo || !state.progress(draft()).canSubmit) return;
     control.disabled = true;
     if (connection) {
       if (submitting) return;
       submitting = true;
+      const session = connection;
+      const token = grading.start();
       try {
         save();
-        const attempt = await connection.submit();
+        const attempt = await session.submit();
+        if (session !== connection) return;
         if (!record.attempts.some(row => row.id === attempt.id)) record.attempts.push(attempt);
         viewingAttempt = true;
+        if (!attempt.unchanged) grading.received(token, currentAttempt());
         updateProgress();
         updateAttemptAction();
-        dialog.close();
-        if (attempt.unchanged) {
+        if (attempt.unchanged && grading.visible(token)) {
           const message = 'Bản nháp đã được lưu. Em có thể xem lại biên nhận lượt ' + attempt.number + '.';
           showDialog('Đáp án chưa thay đổi', '<p>' + message + '</p>');
         }
       } catch (error) {
+        if (connection !== session) return;
+        if (!grading.visible(token)) { storageProblem = backend.message(error); updateWarning(); return; }
         const title = error.code === 'SUBMIT_ACK_UNKNOWN' ? 'Chưa nhận được biên nhận' : 'Chưa nộp được bài';
         showDialog(title, '<p>' + escape(backend.message(error)) + '</p>');
       } finally { submitting = false; }
@@ -551,7 +560,8 @@
     const status = find('#attempt-status');
     const complete = outcome === 'result';
     control.hidden = !complete && !latest.partial;
-    if (!control.hidden) control.textContent = latest.lazy || firstRepairCard(latest) < 0 ? 'Xem kết quả' : 'Xem phần cần sửa';
+    control.textContent = complete ? 'Xem lại kết quả' : 'Xem phần cần sửa';
+    control.dataset.action = complete ? 'reopen' : 'repair';
     control.dataset.value = String(latest.number);
     status.hidden = false;
     status.dataset.outcome = outcome;
@@ -566,13 +576,15 @@
     }
     status.querySelector('.attempt-message').innerHTML = `${outcome === 'waiting' ? '<span class="grading-spinner" aria-hidden="true"></span>' : ''}<strong>${title}</strong>`;
     status.querySelector('.attempt-summary').textContent = latest.partial ? '' : summary;
+    grading.update(latest, outcome);
     const next = record.attempts.filter(attempt => !attempt.lazy && !ready(attempt)).sort((a, b) => a.readyAt - b.readyAt)[0];
     if (next && connection?.watch) {
       connection.watch(next, () => {
+          const alreadyOpen = dialog.open && dialog.dataset.attempt === String(next.number);
         storageProblem = '';
         updateWarning();
         updateAttemptAction();
-        if (dialog.open && dialog.dataset.attempt === String(next.number)) {
+        if (alreadyOpen && dialog.open && dialog.dataset.attempt === String(next.number)) {
           const el=document.activeElement;
           const card=Number(dialog.dataset.feedbackCard||0),mode=dialog.dataset.feedbackMode==='repair';
           const start=el.selectionStart,end=el.selectionEnd,level=el.dataset.repairNote;
@@ -581,7 +593,7 @@
           if(target){target.focus();target.setSelectionRange(start,end);}
         }
         updateProgress();
-      }, error => { storageProblem = backend.message(error); updateWarning(); });
+      }, error => { grading.offline(); storageProblem = backend.message(error); updateWarning(); });
     } else if (next) attemptTimer = setTimeout(async () => {
       const current = connection;
       if (current) {
@@ -589,8 +601,9 @@
         catch (error) { storageProblem = backend.message(error); updateWarning(); }
         if (connection !== current) return;
       }
+      const alreadyOpen = dialog.open && dialog.dataset.attempt === String(next.number);
       updateAttemptAction();
-      if (dialog.open && dialog.dataset.attempt === String(next.number)) showAttempt(next.number);
+      if (alreadyOpen && dialog.open && dialog.dataset.attempt === String(next.number)) showAttempt(next.number);
     }, connection ? 1800 : Math.max(60, next.readyAt - Date.now() + 20));
   }
 
@@ -764,7 +777,7 @@
         : '';
       const dialogTitle = attempt.partial ? partialLabel(attempt.partial) : complete ? 'Đã hoàn thành · Tất cả các mục đều đúng' : repairsOnly ? 'Xem phần cần sửa' : connection ? 'Phản hồi bài làm' : 'Phản hồi mẫu';
       showDialog(`Lượt ${attempt.number} · ${dialogTitle}`, `<section class="feedback-card" data-outcome="${outcome}" aria-labelledby="feedback-heading"><div class="feedback-card-heading"><h3 id="feedback-heading" tabindex="-1">${title}</h3>${badge}</div>${source}${content}${related}</section>`,
-        `${navigation}<div class="feedback-actions"><button class="quiet" data-action="history">Lịch sử</button>${editable ? `<button class="primary" id="submit-repair" data-action="submit" ${!attempt.partial && state.progress(draft()).canSubmit ? '' : 'disabled'}>Nộp bản sửa</button>` : '<button class="primary" data-action="close">Về bản nháp</button>'}</div>${editable ? '<p id="repair-save" role="status"></p>' : ''}`);
+        `${navigation}<div class="feedback-actions">${!editable && !complete && attempt === currentAttempt() ? '<button class="secondary" data-action="repair" data-value="' + attempt.number + '">Xem phần cần sửa</button>' : ''}<button class="quiet" data-action="history">Lịch sử</button>${editable ? `<button class="primary" id="submit-repair" data-action="submit" ${!attempt.partial && state.progress(draft()).canSubmit ? '' : 'disabled'}>Nộp bản sửa</button>` : '<button class="primary" data-action="close">Về bản nháp</button>'}</div>${editable ? '<p id="repair-save" role="status"></p>' : ''}`);
       if (attempt.note) {
         const note = document.createElement('p');
         note.textContent = 'Ghi chú · ' + attempt.note;
@@ -903,6 +916,10 @@
     },
     history: showHistory,
     attempt: number => showAttempt(number),
+    reopen: number => {
+      if (currentAttempt()?.lazy) showDialog('Đang mở kết quả', '');
+      showAttempt(number);
+    },
     repair: showRepairs,
     'feedback-step': moveFeedback,
     close: () => dialog.close(),
@@ -969,6 +986,8 @@
   });
 
   dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    if (dialog.dataset.attempt) dialogOrigin = find('#attempt-action:not([hidden])') || dialogOrigin;
     delete dialog.dataset.attempt;
     delete dialog.dataset.feedbackCard;
     feedbackSwipe = null;

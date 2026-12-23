@@ -54,7 +54,11 @@
   const attemptStatusLabel = document.createElement('div');
   attemptStatusLabel.className = 'demo-attempt-message';
   attemptStatusLabel.setAttribute('role', 'status');
-  const repairButton = makeButton('Xem phần cần sửa', () => showAttempt(latest(), false, true), true);
+  const repairButton = makeButton('Xem phần cần sửa', () => {
+    const attempt = latest();
+    if (attempt.lazy) showDialog('Đang mở kết quả', []);
+    showAttempt(attempt, false, Boolean(attempt.partial && attemptStatus(attempt) !== 'result'));
+  }, true);
   repairButton.classList.add('demo-repair-button');
   repairButton.hidden = true;
   const attemptSummary = textBlock('');
@@ -496,10 +500,10 @@
     const outcome = attempt && attemptStatus(attempt);
     repairButton.hidden = outcome !== 'result' && !attempt?.partial;
     if (!repairButton.hidden) {
-      const hasErrors = !attempt.lazy && feedbackRows(attempt).some(row => ['incorrect', 'partial', 'blank'].includes(row.kind));
-      repairButton.textContent = hasErrors ? 'Xem phần cần sửa' : 'Xem kết quả';
+      repairButton.textContent = outcome === 'result' ? 'Xem lại kết quả' : 'Xem phần cần sửa';
     }
     if(attempt?.partial && view==='draft')gradeButton.disabled=true;
+    grading.update(attempt, outcome);
     stateCard.dataset.kind = outcome || '';
     attemptStatusLabel.replaceChildren();
     attemptSummary.hidden = outcome !== 'result';
@@ -544,7 +548,7 @@
             if(field){field.focus();if(pos!=null)field.setSelectionRange(pos,end);}
           });
         }
-      }, error => { saveError = backend.message(error); paintProgress(); });
+      }, error => { grading.offline(); saveError = backend.message(error); paintProgress(); });
       else gradeTimer = setTimeout(async () => {
         if (connection && owner === expectedOwner && latest()?.receipt === expectedReceipt) {
           try { Object.assign(attempt, await connection.readAttempt(attempt.id, attempt.number)); }
@@ -667,7 +671,8 @@
   }
 
   modal.addEventListener('close', () => {
-    if (confirmationOwner && owner === confirmationOwner && !modal.open) focusStudy();
+    if (!modal.open && modal.hasAttribute('data-feedback') && !repairButton.hidden) repairButton.focus({preventScroll:true});
+    else if (confirmationOwner && owner === confirmationOwner && !modal.open) focusStudy();
     confirmationOwner = '';
   });
 
@@ -720,26 +725,37 @@
     ], [makeButton('Xác nhận nộp', () => submit(expectedOwner), true)]);
   }
 
+  const grading = window.readingGradeDialog(modal, title => {
+    const message = textBlock('');
+    message.className = 'reading-grade-wait';
+    showDialog(title, [message]);
+  }, latest, attempt => showAttempt(attempt));
+
   async function submit(expectedOwner) {
     if (latest()?.partial || owner !== expectedOwner || view !== 'draft' || record.status !== 'accepted' || filled() < required) return;
     if (connection) {
       if (submitting) return;
       submitting = true;
+      const session = connection;
+      const token = grading.start();
       try {
         saveDraft();
-        const attempt = await connection.submit();
+        const attempt = await session.submit();
+        if (session !== connection || expectedOwner !== owner) return;
         if (!record.attempts.some(row => row.id === attempt.id)) record.attempts.push(attempt);
         record.editing = false;
-        modal.close();
+        if (!attempt.unchanged) grading.received(token, latest());
         view = attemptStatus(attempt);
         open = null;
         update();
         paint();
-        if (attempt.unchanged) {
+        if (attempt.unchanged && grading.visible(token)) {
           const message = 'Bản nháp đã được lưu. Em có thể xem lại biên nhận lượt ' + attempt.number + '.';
           showDialog('Đáp án chưa thay đổi', [textBlock(message)]);
         }
       } catch (error) {
+        if (session !== connection || expectedOwner !== owner) return;
+        if (!grading.visible(token)) { saveError = backend.message(error); paintProgress(); return; }
         const title = error.code === 'SUBMIT_ACK_UNKNOWN' ? 'Chưa nhận được biên nhận' : 'Chưa nộp được bài';
         showDialog(title, [textBlock(backend.message(error))]);
       } finally { submitting = false; }
@@ -920,6 +936,7 @@
     const complete = [...results.children].every(card=>card.dataset.result === 'correct');
     const title = attempt.partial ? partialLabel(attempt.partial) : complete ? 'Đã hoàn thành · Tất cả các mục đều đúng' : repairsOnly ? 'Xem phần cần sửa' : 'Phản hồi bài làm';
     const actions = [resultNavigation(results, repairsOnly), makeButton(fromHistory ? 'Về lịch sử' : 'Lịch sử', history)];
+    if (!editable && !complete && attempt === latest()) actions.push(makeButton('Xem phần cần sửa', () => showAttempt(attempt, fromHistory, true)));
     if (editable && !complete) actions.push(regrade);
     actions.push(saveMessage);
     refreshEditors();

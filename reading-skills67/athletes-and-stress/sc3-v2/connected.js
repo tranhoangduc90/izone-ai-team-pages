@@ -69,10 +69,10 @@ window.scRemote=(()=>{
   d.history=[...oldHistory,...d.history].map(format);return d
 
  }
- async function run(fn){
+ async function run(fn,stillOpen=()=>true){
   if(busy)return;
   busy=true;app.inert=true;modal.inert=true;
-  try{await flush();await fn();report()}catch(e){modal.close();report(e)}
+  try{await flush();await fn();report()}catch(e){if(stillOpen())modal.close();report(e)}
   finally{busy=false;app.inert=false;modal.inert=false}
  }
  async function check(){
@@ -82,27 +82,56 @@ window.scRemote=(()=>{
    $('.kw-feedback')?.closest('.sc-field')?.scrollIntoView({block:'start'})
   })
  }
+ let waiting, activeWait, activeToken;
  async function submit(){
+  if(busy)return;
+  const owner=record;
+  waiting??=window.readingGradeDialog(modal,
+   title=>showDialog(title,'<div class="reading-grade-wait"></div>'),
+   ()=>record.history.at(-1),()=>{});
+  deck=null;
+  const token=waiting.start(); activeToken=token;
   await run(async()=>{
    const key=cache+':submit:'+revision;
    const requestId=localStorage.getItem(key)||uid();localStorage.setItem(key,requestId);
    let a=await api('submit',{revision,requestId});
-   modal.close();localStorage.removeItem(key);
+   if(record!==owner)return;
+   localStorage.removeItem(key);
    const history=record.history;
    if(history.at(-1)?.attemptId!==a.attemptId)history.push(format(a,history.length));
-   work();app.inert=false;modal.inert=false;await show(history.length-1)
-  })
+   work();app.inert=false;modal.inert=false;
+   waiting.received(token,history.at(-1));
+   activeWait=a.attemptId;
+   try{await show(history.length-1,()=>waiting.visible(activeToken))}
+   finally{activeWait=null}
+  },()=>waiting.visible(activeToken))
  }
- async function show(i){
+ async function show(i,visible){
   const owner=record;let a=owner.history[i];
-  if(a.docs&&!a.old){a=format(await api('attempt/'+a.attemptId),i);if(owner!==record)return;owner.history[i]=a}
+  if(!visible&&activeWait&&a.attemptId===activeWait&&!a.cards){
+   activeToken=waiting.start();
+   waiting.received(activeToken,a);
+   return;
+  }
+  if(a.docs&&!a.old){
+   const next=format(await api('attempt/'+a.attemptId),i);
+   if(owner!==record||next.attemptId!==a.attemptId)return;
+   a=next;owner.history[i]=a;
+  }
   for(let j=0;j<95&&!a.cards&&['queued','processing'].includes(a.status);j++){
    if(owner!==record)return;
-   if(!j)showDialog('Đã nhận bài','<p>'+a.score+'/4 đáp án đúng · Đang chấm phương pháp…</p>');
+   if(!j&&!visible){
+    showDialog('Đang chấm bài','<div class="reading-grade-wait" role="status">Chấm xong, phần chữa bài sẽ tự mở tại đây.</div>');
+    const marker=modal.querySelector('.reading-grade-wait');
+    visible=()=>modal.open&&modal.contains(marker);
+   }
    await new Promise(r=>setTimeout(r,j<8?400:1500));
-   if(!modal.open||owner!==record||!modal.textContent.includes('Đang chấm phương pháp'))return;
-   a=format(await api('attempt/'+a.attemptId),i);owner.history[i]=a;
+   if(owner!==record)return;
+   const next=format(await api('attempt/'+a.attemptId),i);
+   if(owner!==record||a.attemptId!==next.attemptId)return;
+   a=next;owner.history[i]=a;
   }
+  if(visible&&!visible()){update();return}
   if(!a.cards)return showDialog('Lượt '+a.no,'<p>'+a.score+'/4 đáp án đúng · '+(['queued','processing'].includes(a.status)?'Đang chấm.':'Phần nhận xét cần kiểm tra.')+' Xem lại trong Lịch sử.</p>');
   update();feedback(i)
  }

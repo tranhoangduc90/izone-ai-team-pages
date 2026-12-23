@@ -321,8 +321,9 @@ function update(){
   const latest=record.history.length-1;
   const follow=$('#follow');
   if(latest>=0&&!view){
-   const redo=!remote?.teacher&&tabs.some(k=>getCard(k,latest)?.errors.length);
-   follow.innerHTML=btn((redo?'repair':'result')+latest,redo?'Xem phần cần sửa':'Xem phản hồi','secondary')
+   const item=record.history[latest];
+   const ready=!remote?.teacher && (item.cards || item.status==='done');
+   follow.innerHTML=btn('result'+latest,ready?'Xem lại kết quả':'Xem phản hồi','secondary')
   }else follow.innerHTML='';
   if(remote?.teacher){
    document.querySelectorAll('[data-key],[data-do=advance],[data-do=flag],[data-do=submit]').forEach(e=>e.disabled=true)
@@ -524,6 +525,7 @@ function syncAfterRepair(){
 modal.addEventListener('close',()=>{
  if(modal.open)return;
  if(deck?.editing)syncAfterRepair();
+ if(!remote?.teacher&&deck?.i===record.history.length-1)$('#follow button')?.focus({preventScroll:true});
  modal.classList.remove('cards');deck=null
 });
 

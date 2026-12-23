@@ -1,0 +1,15 @@
+.reading-grade-wait {text-align:center;padding:0 10px 20px;margin:0;color:#405776}
+dialog:has(.reading-grade-wait) h2::before {content:"";display:block;margin:0 auto 16px;width:36px;height:36px;border:5px solid #dce6f2;border-top-color:#174265;border-right-color:#174265;border-radius:50%}
+@media(prefers-reduced-motion:no-preference){dialog:has(.reading-grade-wait) h2::before{animation:reading-grade-spin .85s linear infinite}}
+@keyframes reading-grade-spin{to{transform:rotate(360deg)}}
+dialog:has(.reading-grade-wait) :is(.dialog-head,.demo-review-header,.dialog-top){position:relative;display:block;border:0;padding:0}
+dialog:has(.reading-grade-wait) :is(.dialog-head,.demo-review-header,.dialog-top) button{position:absolute;right:8px;top:4px}
+dialog:has(.reading-grade-wait) h2{text-align:center;width:100%;padding:32px 0 2px;margin:0;font-size:clamp(20px,3vw,25px);line-height:1.25}
+body:has(dialog[open] .reading-grade-wait) :is(.grading-spinner,.waiting-card .spinner){visibility:hidden}
+dialog:has(.reading-grade-wait) .dialog-body{padding-top:10px}
+@media(max-width:720px){#app footer :is(#attempt-action,.demo-repair-button,#follow button){white-space:normal;line-height:1.2;overflow-wrap:normal}}
+
+.classic-feedback{max-height:55dvh;overflow:auto;overflow-wrap:anywhere}
+.classic-feedback section{padding:12px 4px;border-bottom:1px solid #dce6f2}
+.classic-feedback p{margin:.4em 0}
+@media(max-width:720px){#app .footer-tools .classic-reopen{white-space:normal;line-height:1.2}}
