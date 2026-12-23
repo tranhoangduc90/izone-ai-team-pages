@@ -43,19 +43,23 @@ for(const [path] of playerScripts)test('Exact script only '+path.split('?')[0],a
   await assert.rejects(dispatch(url).response,/network/);
   for(const bad of [reply(url,'wrong'),reply(url,bytes,{status:403}),reply(url,bytes,{redirected:true}),
     reply(url+'x',bytes),reply(url,bytes,{}, {'cache-control':'no-store'}),
-    reply(url,bytes,{}, {'cache-control':'private'}),reply(url,bytes,{}, {'content-type':'text/html'})]){
+    reply(url,bytes,{}, {'cache-control':'private'}),reply(url,bytes,{}, {'content-type':'text/html'}),
+    reply(url,bytes,{}, {'content-type':'application/javascriptx'}),
+    reply(url,bytes,{}, {'content-type':'xtext/javascript'}),
+    reply(url,bytes,{}, {'content-type':'application/ecmascript'})]){
     scope.fetch=async()=>bad;
     const {response,done}=dispatch(url);
     assert.equal(await response,bad);
     await done;
     assert.equal(items.size,0);
   }
-  const good=reply(url,bytes);
+  const good=reply(url,bytes,{}, {'content-type':'TEXT/JAVASCRIPT'});
   scope.fetch=async()=>good;
   const {response,done}=dispatch(url);
   assert.equal(await response,good);
   await done;
   assert.equal(items.size,1);
+  assert.deepEqual([...items.keys()],['k67-player-v1:'+base+url]);
   const denied=reply(url,'denied',{status:403});
   scope.fetch=async()=>denied;
   assert.equal(await dispatch(url).response,denied);
