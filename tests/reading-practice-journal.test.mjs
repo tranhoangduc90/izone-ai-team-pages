@@ -65,3 +65,41 @@ test('one resize sample per burst, no stale callbacks or listeners after switchi
  t.mock.timers.tick(500);
  assert.deepEqual(calls,['cloud','next']);
 });
+
+test('each event source is removed independently, including browsers without visualViewport',t=>{
+ const names=['addEventListener','removeEventListener','visualViewport'];
+ const old=names.map(k=>Object.getOwnPropertyDescriptor(globalThis,k));
+ t.after(()=>names.forEach((k,i)=>{if(old[i])Object.defineProperty(globalThis,k,old[i]);else delete globalThis[k];}));
+ t.mock.timers.enable({apis:['setTimeout']});
+ for(const visualViewport of [undefined,new EventTarget()]){
+  const win=new EventTarget();
+  globalThis.addEventListener=win.addEventListener.bind(win);
+  globalThis.removeEventListener=win.removeEventListener.bind(win);
+  globalThis.visualViewport=visualViewport;
+  let reads=0,samples=0;
+  const owner={environment(){samples++;}};
+  let current=null;
+  const stop=observeReadingEnvironment(()=>{reads++;return current;});
+  win.dispatchEvent(new Event('resize'));
+  t.mock.timers.tick(400);
+  assert.equal(reads,1);
+  current=owner;
+  win.dispatchEvent(new Event('resize'));
+  t.mock.timers.tick(400);
+  assert.equal(samples,1);
+  if(visualViewport){
+   visualViewport.dispatchEvent(new Event('resize'));
+   t.mock.timers.tick(400);
+   assert.equal(samples,2);
+  }
+  stop();
+  const before=reads;
+  for(const event of ['resize','online']){
+   win.dispatchEvent(new Event(event));
+   t.mock.timers.tick(400);
+  }
+  visualViewport?.dispatchEvent(new Event('resize'));
+  t.mock.timers.tick(400);
+  assert.equal(reads,before);
+ }
+});
