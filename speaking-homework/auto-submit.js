@@ -22,10 +22,11 @@ export function createAutoSubmit({ key, ready, submitted, busy, send, readBack, 
       // Sau timeout hoặc nút thử lại, luôn đọc biên nhận trước khi gửi thêm.
       if (mustRead) {
         onState('verifying');
-        await readBack();
+        const applied = await readBack();
         if (!current()) return;
         if (submitted()) { onSubmitted(); return; }
         if (!ready()) { exhausted = true; onState('failed'); return; }
+        if (applied === false) throw new Error('Stale receipt snapshot');
         mustRead = false;
       }
       onState('sending');
@@ -59,7 +60,7 @@ export function createAutoSubmit({ key, ready, submitted, busy, send, readBack, 
       const next = key();
       if (next !== scope) { reset(); scope = next; }
       if (!next || submitted()) { clearTimer(); return; }
-      if (!ready()) { clearTimer(); if (!active) { attempts = 0; exhausted = false; mustRead = false; onState('idle'); } return; }
+      if (!ready()) { clearTimer(); if (!active) { attempts = 0; exhausted = false; onState('idle'); } return; }
       if (!active && !timer && !exhausted && !busy()) void run();
     },
     retry() {
