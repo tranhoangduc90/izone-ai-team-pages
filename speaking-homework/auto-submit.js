@@ -26,7 +26,7 @@ export function createAutoSubmit({ key, ready, submitted, busy, send, readBack, 
         if (!current()) return;
         if (submitted()) { onSubmitted(); return; }
         if (!ready()) { exhausted = true; onState('failed'); return; }
-        if (applied === false) throw new Error('Stale receipt snapshot');
+        if (applied === false) throw new Error(); // Use the existing recovery message.
         mustRead = false;
       }
       onState('sending');
