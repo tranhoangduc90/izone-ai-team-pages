@@ -34,13 +34,41 @@
  function bind(root,{content,writable,onAnswers}){
   if(!writable)return;
   const targets=new Map(content.questions.map(q=>[q.number,q.targets.answer]));let pending={},scheduled=false;
+  function nextButton(parent,label,selector){
+   const button=document.createElement('button');
+   button.type='button';button.className='primary';button.textContent=label;
+   button.dataset.mcqNext='';
+   button.onclick=()=>{
+    if(!selector)return root.querySelector('[data-action="review"]')?.click();
+    if(selector.startsWith('#paragraph-'))root.querySelector('[data-pane="passage"]')?.click();
+    const target=root.querySelector(selector);
+    if(!target)return;
+    if(target.tagName!=='TEXTAREA')target.tabIndex=-1;
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:'center'});
+   };
+   parent.append(button);
+   return button;
+  }
+  const segmenter=new Intl.Segmenter('vi',{granularity:'grapheme'});
+  const valid=field=>Array.from(segmenter.segment(field.value.normalize('NFC').replace(/[\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Cc}]/gu,''))).length>=20;
+  for(const [id,next] of [['A','B'],['B','D'],['D',null]]){
+   const block=root.querySelector('#paragraph-'+id);
+   const fields=Array.from(block?.querySelectorAll('textarea[data-target]')||[]);
+   if(fields.length!==2||block.querySelector('[data-mcq-next]'))continue;
+   const button=nextButton(block,next?'Câu tiếp theo →':'Rà soát bài',next&&'#paragraph-'+next+' textarea');
+   const refresh=()=>{button.hidden=!fields.every(valid);};
+   fields.forEach(field=>field.addEventListener('input',refresh));refresh();
+  }
   for(const group of root.querySelectorAll('.authored-choice-group')){
    const status=group.querySelector('[data-choice-status]');
    if(!status||group.querySelector('[data-change-tip]'))continue;
    const tip=document.createElement('small');tip.dataset.changeTip='';
    tip.textContent='Muốn đổi đáp án, bỏ chọn một phương án trước.';
    status.after(tip);
-   const updateTip=()=>{tip.hidden=group.querySelectorAll('input[type=checkbox]:checked').length<2;};
+   const first=group.id==='question-10';
+   const button=nextButton(group,first?'Sang câu 12–13':'Câu tiếp theo →',first?'#question-12':'#paragraph-A textarea');
+   const updateTip=()=>{tip.hidden=button.hidden=group.querySelectorAll('input[type=checkbox]:checked').length!==2;};
    updateTip();
    group.addEventListener('input',()=>queueMicrotask(updateTip),true);
   }
@@ -61,7 +89,11 @@
   const f=state.feedback[target.id],sources=f.raw?.source_paragraphs||[target.paragraph].filter(Boolean),q=content.questions.find(q=>q.number===target.question),answer=attempt?.snapshot?.answers?.[target.id]??state.answers[target.id];
   return `<div class="explanation-dialog-shell"><header class="explanation-dialog-header"><div><p class="kicker">PHẢN HỒI READING HOMEWORK · ${e(content.title)}</p><h2 id="explanation-dialog-title">${e(target.label)}</h2></div><button type="button" class="explanation-dialog-close" data-close-explanation aria-label="Đóng giải thích">×</button></header><div class="explanation-dialog-columns"><section class="explanation-dialog-passage"><div class="explanation-dialog-pane-head"><strong>Nguồn đối chiếu</strong><span>Đoạn ${e(sources.join(', '))}</span></div><div class="explanation-dialog-passage-scroll">${content.paragraphs.map(p=>`<div class="popup-paragraph ${sources.includes(p.id)?'explanation-active-paragraph':''}" data-popup-paragraph="${p.id}"><strong>Đoạn ${p.id}</strong><p>${e(p.text)}</p></div>`).join('')}</div></section><section class="explanation-dialog-detail"><div class="explanation-dialog-detail-scroll"><div class="explanation-dialog-answer"><span>Kết quả phần này</span><strong>${e(statusNames[f.status]||'Bỏ trống')}</strong></div>${q?'<h3>Câu '+q.number+'</h3><p>'+e(q.text)+'</p>':''}<h3>Bài bạn đã gửi</h3><div class="answer-copy">${e(answer||'Chưa trả lời')}</div><h3>Nhận xét</h3><p>${e(f.reason)}</p><h3>Đối chiếu với lời giải</h3><div class="evidence-box">${e(f.modelAnswer)}</div>${f.nextStep?'<h3>Hướng sửa</h3><p>'+e(f.nextStep)+'</p>':''}<div class="dialog-stepper"><button type="button" class="secondary" data-explain-offset="-1" ${index===0?'disabled':''}>← Phần trước</button><span>${index+1}/${content.targets.length}</span><button type="button" class="secondary" data-explain-offset="1" ${index===content.targets.length-1?'disabled':''}>Phần sau →</button></div></div></section></div></div>`;
  }
- window.ReadingGreenRoofsRenderer={ready,shell,bind,explanation,reviewGroups:[['Đáp án câu 10–13','choice'],['Nén cấp 1 đoạn A–E','level_1'],['Nén cấp 2 đoạn A–E','level_2']]};
+ function choiceDetails(item){
+  if(!Array.isArray(item.choiceDetails)||!item.choiceDetails.length)return '';
+  return '<h4>Đáp án chi tiết</h4>'+item.choiceDetails.map(line=>'<p class="choice-detail" style="white-space:pre-wrap;overflow-wrap:anywhere">'+e(line)+'</p>').join('');
+ }
+ window.ReadingGreenRoofsRenderer={choiceDetails,ready,shell,bind,explanation,reviewGroups:[['Đáp án câu 10–13','choice'],['Nén cấp 1 đoạn A–E','level_1'],['Nén cấp 2 đoạn A–E','level_2']]};
  if(prototypeSource){
   const failed=()=>{const app=document.querySelector('#app');app.textContent='Chưa tải được phần chọn đáp án. Hãy tải lại trang để thử lại.';app.removeAttribute('aria-busy');};
   ready.then(()=>{const script=document.createElement('script');script.src=new URL(prototypeSource,document.baseURI).href;script.onerror=failed;document.head.append(script);}).catch(failed);

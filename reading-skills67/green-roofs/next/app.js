@@ -253,7 +253,7 @@
       return `<div class="field"><label for="level-${number}">Nén cấp ${number} · Đoạn ${id}</label>${hint}
         <textarea id="level-${number}" data-level="${index}" rows="3" maxlength="12000" aria-describedby="${descriptions}">${escape(text)}</textarea><span class="counter" id="count-${number}"></span></div>`;
     }).join('');
-    return `<div class="field-group">${fields}</div>${group ? `<section class="options-step"><button class="primary" type="button" data-action="show-options" aria-describedby="gate" aria-expanded="false" aria-controls="options">Xem phương án</button><p id="gate" class="gate"></p><div class="options" id="options"></div></section>` : ''}`;
+    return `<div class="field-group">${fields}</div>${group ? `<section class="options-step"><button class="primary" type="button" data-action="show-options" aria-describedby="gate" aria-expanded="false" aria-controls="options">Xem phương án</button><p id="gate" class="gate"></p><div class="options" id="options"></div></section>` : demo ? `<div class="actions"><button type="button" class="primary" data-action="advance" hidden>${id === "D" ? "Rà soát bài" : "Câu tiếp theo →"}</button></div>` : ''}`;
   }
 
   function countLabel(count) {
@@ -288,7 +288,11 @@
       counter.textContent = index === 1 && !level.first && !demo ? `Đủ ${state.range.characters} ký tự cấp 1 để mở cấp 2.` : countLabel(count);
     });
     const reveal = find('[data-action="show-options"]');
-    if (!reveal) return;
+    if (!reveal) {
+      const advance = find('.work-card [data-action="advance"]');
+      if (advance) advance.hidden = !level.second;
+      return;
+    }
     if (!level.second && openGroup === id) openGroup = null;
     reveal.disabled = !level.second;
     find('#gate').textContent = level.second ? 'Đã đủ hai bản nén của đoạn này.' : `Đủ ${state.range.characters} ký tự ở mỗi ô để mở phương án.`;
@@ -318,7 +322,7 @@
       region.innerHTML = `${recap}<fieldset><legend tabindex="-1">Chọn đúng 2 phương án A–E</legend>
         <div class="option-list">${group.options.map(({ value, text }) => `<label class="choice"><input type="checkbox" data-option="${value}"><span class="letter">${value}</span><span lang="en">${escape(text)}</span></label>`).join('')}</div></fieldset>
         <p class="selection-status" id="selection-status" role="status"></p>
-        <div class="actions" id="next-actions" hidden>${id === 'C' ? '<button class="secondary" data-action="group" data-value="E">Sang câu 12–13</button>' : '<button class="secondary" data-action="review">Rà soát bài</button>'}</div>`;
+        <div class="actions" id="next-actions" hidden>${id === 'C' ? '<button class="primary" data-action="group" data-value="E">Sang câu 12–13</button>' : '<button type="button" class="primary" data-action="advance">Câu tiếp theo →</button>'}</div>`;
     }
     find('#recap').textContent = current.notes[id][1];
     region.querySelectorAll('[data-option]').forEach(control => { control.checked = current.picks[id].includes(control.dataset.option); });
@@ -659,6 +663,13 @@
         .find(entry => answerCodes(entry?.modelAnswer).includes(option.value));
       return item?.optionReasons?.[option.value] || item?.reason || 'Đối chiếu phương án với đoạn văn trong bài đọc.';
     };
+    const lines = !attempt.partial && correct.length === 2 &&
+      attempt.feedback?.['q' + group.numbers[0]]?.choiceDetails;
+    const full = Array.isArray(lines) && lines.length && lines.every(line => typeof line === 'string')
+      ? lines.map(line => {
+          const tag = /^(CHỐT PHƯƠNG ÁN|PHÂN TÍCH BẪY)/.test(line) ? 'h5' : 'p';
+          return '<' + tag + ' class="choice-detail">' + escape(line) + '</' + tag + '>';
+        }).join('') : '';
     const explanations = group.options.filter(option => correct.includes(option.value)).map(option => `<li>
       <span class="feedback-letter" data-match="true">${escape(option.value)}</span><div>
         <p class="feedback-option-text" lang="en">${escape(option.text)}</p>
@@ -677,7 +688,7 @@
           <div><dt>Đáp án đúng</dt><dd>${letters(correct)}</dd></div>
         </dl>
         ${source}
-        <div class="feedback-explanation"><h4>Đáp án chi tiết</h4><ul class="feedback-reasons">${explanations}</ul></div>
+        <div class="feedback-explanation"><h4>Đáp án chi tiết</h4>${full || `<ul class="feedback-reasons">${explanations}</ul>`}</div>
         ${choices}`,
     };
   }
@@ -888,6 +899,18 @@
     paragraph: goToParagraph,
     pane: setPane,
     group: showGroup,
+    advance() {
+      const id = draft().active;
+      if (!state.compression(draft().notes[id]).second) return;
+      if (id === 'E' && (openGroup !== id || draft().picks.E.length !== 2)) return;
+      if (id === 'D') return review();
+      const next = { E: 'A', A: 'B', B: 'D' }[id];
+      if (!next) return;
+      showGroup(next);
+      if (!narrow.matches) goToParagraph(next);
+      setPane('work', false);
+      focus(find('#active-heading'));
+    },
     'start-questions': startQuestions,
     'read-again': () => goToParagraph(draft().active),
     'return-work': () => setPane('work'),

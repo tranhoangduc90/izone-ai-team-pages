@@ -576,7 +576,7 @@ function classicFeedback(){
   const rows=content.targets.map(t=>{
     const item=state.feedback[t.id];
     if(!item)return '';
-    return '<section><strong>'+e(t.label||t.id)+' · '+e(statusNames[item.status]||'Chờ kiểm tra')+'</strong><p>'+e(state.answers[t.id]||'Bỏ trống')+'</p><p>'+e(item.reason||'')+'</p></section>';
+    return '<section><strong>'+e(t.label||t.id)+' · '+e(statusNames[item.status]||'Chờ kiểm tra')+'</strong><p>'+e(state.answers[t.id]||'Bỏ trống')+'</p><p>'+e(item.reason||'')+'</p>'+(window.ReadingGreenRoofsRenderer?.choiceDetails?.(item)||'')+'</section>';
   }).join('');
   showModal('Phản hồi bài làm','<div class="classic-feedback">'+rows+'</div>',
     '<button class="primary" data-close-modal>Xem bài và giải thích</button>');

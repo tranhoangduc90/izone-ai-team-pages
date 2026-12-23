@@ -236,3 +236,7 @@ dialog[data-feedback-card] .dialog-footer{gap:10px;padding:10px 20px}
   .feedback-navigation button{min-width:75px}
 }
 @media(prefers-reduced-motion:no-preference){.choice,.primary,.secondary{transition:background-color .13s ease}}
+
+.work-card [data-action="advance"][hidden] { display: none; }
+.feedback-explanation .choice-detail { white-space: pre-wrap; overflow-wrap: anywhere; margin: .5em 0; }
+.feedback-explanation h5.choice-detail { font-size: 1em; margin-top: 1em; }
