@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {serveDirectory} from './fixtures/static-ui-server.mjs';
-const {chromium}=createRequire(import.meta.url)('C:/Users/ADMIN/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright');
+const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'C:/Users/ADMIN/AppData/Roaming/npm/node_modules/@playwright/cli/node_modules/playwright');
 
 test('Invisible answer does not advance visible progress or question navigation',async()=>{
- const site=await serveDirectory(fileURLToPath(new URL('../',import.meta.url))),browser=await chromium.launch({channel:'chrome',headless:true});
+ const site=await serveDirectory(fileURLToPath(new URL('../',import.meta.url))),browser=await chromium.launch({channel:process.env.PLAYWRIGHT_CHANNEL || 'chrome',headless:true});
  const page=await browser.newPage();
  try{
   await page.goto(site.origin+'/listening-homework/preview.html');await page.locator('#entry-submit').click();await page.locator('#field-D1').waitFor();
@@ -18,7 +18,7 @@ test('Invisible answer does not advance visible progress or question navigation'
 });
 
 test('Homework uses current Listening type scale, independent blank feedback and safe mobile focus',async()=>{
- const site=await serveDirectory(fileURLToPath(new URL('../',import.meta.url))),browser=await chromium.launch({channel:'chrome',headless:true});
+ const site=await serveDirectory(fileURLToPath(new URL('../',import.meta.url))),browser=await chromium.launch({channel:process.env.PLAYWRIGHT_CHANNEL || 'chrome',headless:true});
  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  const font=selector=>page.locator(selector).first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize));
@@ -52,7 +52,7 @@ test('Homework uses current Listening type scale, independent blank feedback and
 });
 
 test('Approved compact layout keeps controls in one row and returns footer space to the exercise',async()=>{
- const site=await serveDirectory(fileURLToPath(new URL('../',import.meta.url))),browser=await chromium.launch({channel:'chrome',headless:true});
+ const site=await serveDirectory(fileURLToPath(new URL('../',import.meta.url))),browser=await chromium.launch({channel:process.env.PLAYWRIGHT_CHANNEL || 'chrome',headless:true});
  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  try{
@@ -61,8 +61,13 @@ test('Approved compact layout keeps controls in one row and returns footer space
   assert.equal(await page.locator('#account-menu').count(),0);
   assert.equal(await page.locator('.reading-demo-footer').count(),0);
   assert.ok(await page.locator('#person').evaluate(e=>!!e.closest('.topbar')));
-  assert.ok(await page.locator('#threshold').evaluate(e=>!!e.closest('.topbar')));
-  assert.ok(await page.locator('#docs-status').evaluate(e=>!!e.closest('.topbar')));
+  const status=page.locator('.hw-question-dock .cbt-review-bar .hw-status-area');
+  assert.equal(await status.count(),1);
+  for(const id of ['threshold','docs-status']){
+   assert.equal(await page.locator('#'+id).count(),1);
+   assert.equal(await status.locator('#'+id).count(),1,id+' belongs to the unified status area');
+  }
+  assert.ok(await status.locator('#threshold').isVisible(),'Submission threshold is visible in the dock');
   assert.ok(await page.locator('#history-button').evaluate(e=>e.nextElementSibling.id==='sample-feedback'));
   for(const viewport of [{width:1440,height:1000},{width:1280,height:800},{width:1366,height:690},{width:1280,height:600}]){
    await page.setViewportSize(viewport);

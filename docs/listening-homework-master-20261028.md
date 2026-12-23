@@ -2,6 +2,10 @@
 
 Màn vào, màn làm bài và góp ý dùng ngôn ngữ giao diện Listening thực chiến hiện hành, trên nền master #170. Đây vẫn là homework cho nghe lại và sửa–nộp lại; backend, rubric, ID lưu/chấm, phiên đăng nhập, mã CTA và đường audio giữ hợp đồng hiện hành.
 
+## Vị trí trạng thái khi dùng bố cục hợp nhất · 23/12/2026
+
+Giữ tên học viên trên thanh đầu. Ngưỡng nộp và trạng thái Docs nằm cùng vùng trạng thái dưới bài. Kiểm bằng tests/listening-homework-interface.mjs. Quy định này thay phần vị trí tương ứng trong mẫu ngày 28/10 bên dưới.
+
 ## Bố cục gọn đã duyệt sau PR343
 
 Đức duyệt ảnh minh họa gọn ngày 28/10/2026 và yêu cầu cập nhật bản thật. Thông tin học viên, ngưỡng nộp và trạng thái Homework Docs nằm bên phải topbar, cạnh nút Đổi người học hiện trực tiếp. Lịch sử bài làm chuyển xuống bên trái Góp ý. Lối giảng viên vẫn hiện ở entry và dùng phiên chung hiện hành.
