@@ -235,10 +235,10 @@
     const mark = document.createElement('mark');
     mark.className = 'cbt-annotation-mark' + (annotation.kind === 'note' ? ' is-note' : '');
     mark.dataset.annotationId = annotation.id;
-    mark.title = annotation.kind === 'note' ? 'Open Note' : 'Delete Highlight';
-    mark.tabIndex = 0;
-    if (masterTools()) { mark.setAttribute('role', 'button'); mark.setAttribute('aria-label', annotation.kind === 'note' ? 'Mở công cụ ghi chú' : 'Mở công cụ Highlight'); }
-    selected.parentNode.insertBefore(mark, selected);
+@@EDIT_OPEN@@@@INDENT@@    mark.title = annotation.kind === 'note' ? 'Open Note' : 'Delete Highlight';
+@@INDENT@@    mark.tabIndex = 0;
+@@INDENT@@    if (masterTools()) { mark.setAttribute('role', 'button'); mark.setAttribute('aria-label', annotation.kind === 'note' ? 'Mở công cụ ghi chú' : 'Mở công cụ Highlight'); }
+@@EDIT_CLOSE@@    selected.parentNode.insertBefore(mark, selected);
     mark.append(selected);
   }
 
@@ -465,12 +465,12 @@
     textarea.setAttribute('aria-label', 'Note');
     textarea.placeholder = 'Ghi lại ý hoặc từ cần nhớ…';
     textarea.value = annotation.note;
-    const footer = document.createElement('footer');
+@@READ_ONLY@@    const footer = document.createElement('footer');
     const saved = document.createElement('span');
     if (masterTools()) { saved.setAttribute('role', 'status'); saved.dataset.state = 'neutral'; }
     showNoteSaveStatus(saved);
     const remove = makeButton('cbt-note-delete', 'Delete');
-    footer.append(saved, remove);
+@@DISABLE_DELETE@@    footer.append(saved, remove);
     back.addEventListener('click', () => openNoteList(noteSkillFilter || annotation.skill));
     textarea.addEventListener('input', () => {
       if(!bridge.writable()){textarea.readOnly=true;return;}
@@ -510,7 +510,7 @@
   }
   function installTools() {
     syncStorageScope();
-    if(!bridge.writable()){hideActionToolbar();closeNotePanel();return;}
+    if(!bridge.writable()){hideActionToolbar();closeNotePanel();@@LOCK_EXIT@@}
     document.querySelectorAll(rootSelector).forEach(ensureRootKey);
     renderAllAnnotations();
   }

@@ -21,7 +21,10 @@ function fixture(t){
  const source=value=>writeFileSync(join(dir,'annotations.js.in'),value);
  source('abc');
  const pages=paths.map(p=>join(root,p));
+ const native=join(root,'reading-skills67/the-desolenator/next');
+ mkdirSync(native,{recursive:true});
  const tag='<script defer src="annotations.js?v=old"></script>';
+ writeFileSync(join(native,'index.html'),tag);
  for(const p of pages){mkdirSync(join(p,'..'),{recursive:true});writeFileSync(p,tag);}
  const read=()=>pages.map(p=>readFileSync(p,'utf8'));
  const run=(mode,status,reason)=>{
@@ -30,7 +33,7 @@ function fixture(t){
   if(reason)assert.match(result.stderr,reason);
  };
  const bundles=()=>[join(dir,'reading.js'),...['reading-practice','listening-practice'].map(p=>join(root,p,'annotations.js'))].map(p=>readFileSync(p,'utf8'));
- return {dir,bundles,paths,pages,config,source,tag,read,run};
+ return {native,dir,bundles,paths,pages,config,source,tag,read,run};
 }
 test('Reading Notes changes all version tags without disturbing markup',t=>{
  const {run,read,source}=fixture(t);
@@ -73,4 +76,38 @@ test('Check reports a stale shared bundle without rewriting it',t=>{
  assert.deepEqual(bundles(),['manual change','abc','abc']);
  run('--write',0);
  assert.deepEqual(bundles(),['abc','abc','abc']);
+});
+
+test('Native frame follows shared changes without replacing the classic URL',t=>{
+ const {run,native,read,source,tag}=fixture(t);
+ const page=join(native,'index.html'),js=join(native,'annotations.js');
+ run('--write',0);
+ assert.equal(readFileSync(page,'utf8'),tag.replace('old','ba7816bf8f01cfea'));
+ assert.equal(readFileSync(js,'utf8'),'abc');
+ writeFileSync(js,'manual');
+ run('--check',1,/Stale annotations for reading-skills67/);
+ run('--write',0);
+ const initial=read();
+ source('abcd');
+ writeFileSync(page,tag+tag);
+ run('--write',1,/duplicate Notes script/);
+ assert.deepEqual(read(),initial);
+ assert.equal(readFileSync(js,'utf8'),'abc');
+ writeFileSync(page,tag);
+ run('--write',0);
+ run('--check',0);
+ assert.equal(readFileSync(js,'utf8'),'abcd');
+ assert.equal(readFileSync(page,'utf8'),tag.replace('old','88d4266fd4e6338d'));
+});
+
+test('Only the native profile keeps locked marks visible but inactive',()=>{
+ const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+ for(const product of ['reading-practice','listening-practice','reading-skills67/the-desolenator/next']){
+  const script=read(product+'/annotations.js');
+  const native=product.endsWith('/next');
+  assert.equal(script.includes('textarea.readOnly = !bridge.writable();'),native);
+  assert.equal(script.includes('remove.disabled = !bridge.writable();'),native);
+  assert.equal(/if \(bridge\.writable\(\)\) \{\s*mark\.title/.test(script),native);
+  assert.equal(/function installTools\(\) \{\s*syncStorageScope\(\);\s*if\(!bridge\.writable\(\)\)\{hideActionToolbar\(\);closeNotePanel\(\);return;\}/.test(script),!native);
+ }
 });
