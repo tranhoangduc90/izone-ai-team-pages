@@ -25,3 +25,4 @@ for(const product of ['reading-practice','listening-practice']){
   console.log(product,path,sha);
  }
 }
+await import('./reading-pages.mjs');
