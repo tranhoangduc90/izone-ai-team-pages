@@ -30,3 +30,14 @@ test('receipt is tied to version, link, roster and destination',()=>{
   for(const delta of [{classId:'12'},{sessionNumber:1},{formVersionId:''},{publicToken:''},{rosterCount:0},{rosterCount:1.1},{rosterCount:'1'}])
     assert.equal(check([{...yes,delivery:{...delivery,...delta}}],null)[0],null);
 });
+test('known refusals stay distinct from empty codes or missing Portal identity',()=>{
+  for(const error of ['ERP_SESSION_NOT_CONFIRMED','ERP_SCHEDULE_UNAVAILABLE','ERP_SESSION_REVIEW_REQUIRED',
+    'ASSIGNMENT_SESSION_CONFLICT','DRAFT_ROSTER_UNVERIFIED','DRAFT_ROSTER_CHANGED','CLASS_ACCESS_DENIED',
+    'DRAFT_CLASS_ACCESS_DENIED','CLASS_STATUS_UNAVAILABLE','CLASS_NOT_ONGOING','LIBRARY_SOURCE_STALE',
+    'CATALOG_ARCHIVED','DRAFT_ANSWER_REQUIRED','DRAFT_IMPORT_REVIEW_REQUIRED']){
+    const rejection={...no,error};
+    assert.equal(check([rejection])[1],rejection);
+  }
+  assert.equal(check([{...no,error:''}])[1],null);
+  assert.deepEqual(check([no],'v',[{...b,portalTarget:null}]),[null]);
+});

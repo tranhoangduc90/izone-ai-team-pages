@@ -343,7 +343,10 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
                   entry.definition.blocks.some(block=>block.items.some(item=>item.itemVersionId===issue.itemVersionId)));
               }
               if(['LIBRARY_SOURCE_STALE','CATALOG_ARCHIVED'].includes(result.error))sourceUnavailable=true;
-              if(refreshErrors.has(result.error))void row.refresh(row.sessions.value);
+              if(refreshErrors.has(result.error)){
+                const selectAgain=['ERP_SESSION_NOT_CONFIRMED','ERP_SESSION_REVIEW_REQUIRED','ASSIGNMENT_SESSION_CONFLICT'].includes(result.error);
+                void row.refresh(selectAgain?'':row.sessions.value);
+              }
             }
           }
           if(rows.every(row=>row.done))back.before(receipts);
@@ -387,9 +390,9 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
             row.message.textContent='Chưa rõ kết quả · Không giao lại. Kiểm tra trong Phiếu đã giao.';
             row.retry.hidden=true;
           }
-          if(!answerBlocked&&!sourceUnavailable)status.replaceChildren();
+          if(!answerBlocked&&!sourceUnavailable)status.replaceChildren();else status.append(' ');
           status.className='notice error';
-          status.append(' Đang khóa '+active.length+' dòng chưa rõ. ');
+          status.append('Đã giao '+rows.filter(row=>row.done).length+'/'+rows.length+'. Khóa '+active.length+' dòng chưa rõ. ');
           const ready=rows.filter(row=>pendingRow(row)&&independent(row));
           if(ready.length&&!answerBlocked&&!sourceUnavailable)status.append('Kiểm tra buổi rồi chọn “Giao riêng lớp này”. ');
           for(const row of rows.filter(pendingRow))if(!independent(row))row.message.textContent='Lớp còn kết quả chưa rõ. Đối chiếu trước khi giao.';
