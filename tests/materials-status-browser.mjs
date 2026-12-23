@@ -27,16 +27,16 @@ const feedback=Object.fromEntries(content.targets.map((t,i)=>[t.id,{status:['cor
 // Expected roles are independently taken from master170's semantic state contract.
 const palette={pending:{fg:'rgb(23, 66, 101)',bg:'rgb(230, 238, 245)'},attention:{fg:'rgb(138, 83, 0)',bg:'rgb(255, 244, 224)'},error:{fg:'rgb(155, 10, 34)',bg:'rgb(253, 232, 235)'}};
 const cases=[{name:'queued',status:'queued',role:'pending'},{name:'processing',status:'processing',role:'pending'},
- {name:'repair',status:'queued',role:'pending',validationProgress:{phase:'repair',round:'2',pending:1},expectedText:'Đang bổ sung nhận xét cho một số phần'},
- {name:'content-review',status:'processing',role:'pending',validationProgress:{phase:'review',round:'3',pending:0},expectedText:'Đang kiểm tra nội dung chấm'},
- {name:'service-wait',status:'queued',role:'pending',validationProgress:{phase:'repair',round:'4',service_error:{code:'AI_HTTP_429'}},expectedText:'Đang chờ dịch vụ AI · Bài đã được lưu'},
+ {name:'repair',status:'queued',role:'pending',validationProgress:{phase:'repair',round:'2',pending:1},expectedText:'Đang bổ sung nhận xét'},
+ {name:'content-review',status:'processing',role:'pending',validationProgress:{phase:'review',round:'3',pending:0},expectedText:'Đang kiểm lại nhận xét'},
+ {name:'service-wait',status:'queued',role:'pending',validationProgress:{phase:'repair',round:'4',service_error:{code:'AI_HTTP_429'}},expectedText:'Chờ dịch vụ chấm · Bài đã lưu'},
  {name:'failed-unknown',status:'failed',errorCode:'AI_OUTCOME_UNKNOWN',role:'attention'},
  {name:'review-unknown',status:'needs_review',errorCode:'AI_OUTCOME_UNKNOWN',role:'attention'},
  {name:'failed-known',status:'failed',errorCode:'AI_PROVIDER_ERROR',role:'error'},
  {name:'review-known',status:'needs_review',errorCode:'AI_PROVIDER_ERROR',role:'attention'},
  {name:'done',status:'done',role:null,docs:{status:'pending',cta:'verified',syncErrorCode:'DOC_WRITE_UNAVAILABLE',jobs:[]}},
  {name:'done-recovered',status:'done',role:null,recovery:{error_code:'GRADING_VALIDATION_FAILED'},expectedText:'Đã phục hồi lượt chấm trước đó bị lỗi.'}];
-const site=await serveDirectory(root),browser=await chromium.launch({channel:'chrome',headless:true}),records=[];let fatal;
+const site=await serveDirectory(root),browser=await chromium.launch({channel:process.env.PLAYWRIGHT_CHANNEL||'chrome',headless:true}),records=[];let fatal;
 try{
  for(const spec of cases)for(const[width,height]of[[1440,1000],[390,844],[320,568]]){
   const context=await browser.newContext({viewport:{width,height}}),page=await context.newPage(),errors=[],writes=[];page.setDefaultTimeout(8000);page.on('pageerror',e=>errors.push(e.message));
@@ -48,14 +48,15 @@ try{
     if(url.pathname.endsWith('/web-client.js'))return route.fulfill({contentType:'text/javascript',body:`(()=>{const content=${JSON.stringify(content)},attempt=${JSON.stringify(attempt)},identity={ownerId:'synthetic-owner',name:'Người thử giả',className:'LOPTHU'};window.ReadingServerClient={identity,access:{config:{demo:true}},initialHistory:{attempts:[attempt]},state:{status:'saved',completeness:{filled_cells:20,total_cells:20},homework:${JSON.stringify(spec.docs||null)}},initialize:async()=>({content,identity,draft:{body:{answers:attempt.snapshot.answers},savedAt:attempt.createdAt},config:{demo:true},history:[attempt],restored:false}),getAttempt:async()=>attempt,poll(){},stopPoll(){},schedule(){return true},flush:async()=>{},historyDetail:async()=>({attempts:[attempt],archives:[]})};})();`});
     return route.continue();});
    await page.goto(site.origin+'/'+entry+'?server=1&attemptId=synthetic-attempt');await page.waitForFunction(()=>document.querySelector('.waiting-card,.server-error,.result-note'));await page.evaluate(()=>document.fonts.ready);
+   if(spec.validationProgress)await page.locator('.izone-grading-label').waitFor({state:'visible'});
    const row={case:spec.name,width,height,expectedRole:spec.role,outcome:'passed'};
-   row.observation=await page.evaluate(()=>{const n=document.querySelector('.waiting-card,.server-error,.result-note'),s=getComputedStyle(n),fields=[...document.querySelectorAll('[data-target]')].map(e=>({id:e.dataset.target,value:e.value,readOnly:e.readOnly,disabled:e.disabled}));return{noticeText:n.textContent.trim().replace(/\s+/g,' '),fg:s.color,bg:s.backgroundColor,border:s.borderLeftColor,fields,overflow:document.documentElement.scrollWidth>innerWidth,returnDraft:document.querySelector('[data-action="server-return-draft"]')?.textContent.trim()||null,gradingButton:document.querySelector('#grade-button')?.textContent.trim()||null};});
+   row.observation=await page.evaluate(()=>{const n=document.querySelector('.waiting-card,.server-error,.result-note'),s=getComputedStyle(n),fields=[...document.querySelectorAll('[data-target]')].map(e=>({id:e.dataset.target,value:e.value,readOnly:e.readOnly,disabled:e.disabled}));return{label:n.querySelector(".izone-grading-label")?.textContent.trim(),noticeText:n.textContent.trim().replace(/\s+/g,' '),fg:s.color,bg:s.backgroundColor,border:s.borderLeftColor,fields,overflow:document.documentElement.scrollWidth>innerWidth,returnDraft:document.querySelector('[data-action="server-return-draft"]')?.textContent.trim()||null,gradingButton:document.querySelector('#grade-button')?.textContent.trim()||null};});
    try{assert.equal(row.observation.fields.length,20);assert.equal(row.observation.overflow,false);assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);if(spec.role){assert.equal(row.observation.fg,palette[spec.role].fg,'Foreground expresses the operation state.');assert.equal(row.observation.bg,palette[spec.role].bg,'Background expresses the operation state.');assert.equal(row.observation.border,palette[spec.role].fg,'State border matches its foreground.');}
     if(spec.docs)assert.match(await page.locator('.homework-sync').textContent({timeout:3000}),/chờ quyền ghi.*tự thử lại/);
    }
    catch(e){row.outcome='failed';row.error=e.message;}
    row.image=`${spec.name}-${width}.png`;await page.screenshot({path:out+'/'+row.image});row.errors=errors;row.writes=writes;records.push(row);
-   if(spec.expectedText&&!row.observation.noticeText.includes(spec.expectedText)){row.outcome='failed';row.error='Missing validation progress label: '+spec.expectedText;}
+   if(spec.expectedText&&(spec.validationProgress?row.observation.label!==spec.expectedText:!row.observation.noticeText.includes(spec.expectedText))){row.outcome='failed';row.error='Missing validation progress label: '+spec.expectedText;}
   }finally{await context.close();}
  }
 }catch(e){fatal=e.stack;}finally{await browser.close();await site.close();}
