@@ -95,3 +95,20 @@ test('compare against the original server draft without choosing a winner',()=>{
  assert.equal(practiceDraftRelation(a,null),'separate');
  assert.equal(snapshot.activeMs,400);
 });
+
+test('compare nested objects by content and distinguish arrays from numeric-key maps',()=>{
+ const server={id:'exercise',leaseId:'a',status:'running',sequence:5,
+   draft:{sequence:5,answers:{a:null,b:[{first:'x',last:'y'}]}}};
+ const compare=answers=>practiceDraftRelation(server,{...draft(5),snapshot:{sequence:5,answers}});
+ assert.equal(compare({b:[{last:'y',first:'x'}],a:null}),'same');
+ assert.equal(compare({a:null,b:{0:{first:'x',last:'y'}}}),'conflict');
+ assert.equal(compare({a:'',b:[{first:'x',last:'y'}]}),'conflict');
+});
+
+test('missing next snapshot and damaged stored JSON never grant replacement',()=>{
+ const next={attemptId:'exercise',lease:{id:'a'}};
+ assert.equal(practiceDraftTarget(null,null,next),'separate');
+ for(const raw of ['{','null','{}','[]']){
+   assert.equal(practiceDraftTarget(raw,raw,draft(6),true),'separate');
+ }
+});
