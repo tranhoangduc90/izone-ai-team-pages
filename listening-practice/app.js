@@ -2,7 +2,11 @@
 'use strict';
 const [{renderGradingStatus},{listeningSnapshotPosition}]=await Promise.all([
  import('../shared/grading-status.mjs?v=1'),
- import('./recovery-clock.mjs?v=2da1d0098b0f')
+ import('./recovery-clock.mjs?v=2da1d0098b0f').catch(()=>{
+   // A missing asset during a rolling release must not prevent startup.
+   console.warn('LISTENING_CLOCK_UNAVAILABLE');
+   return {listeningSnapshotPosition:a=>a.audioPosition||0};
+ })
 ]);
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');

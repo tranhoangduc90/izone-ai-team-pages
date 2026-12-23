@@ -102,3 +102,19 @@ test('persist, pulse and read-ahead use the same side of the boundary',async()=>
    assert.equal(Math.round(saved.audioPosition*1000)<30000,locked);
  }
 });
+
+test('missing optional clock file does not block the existing student or teacher startup',async()=>{
+ const prelude=section('const [{renderGradingStatus}', 'const {expandPracticePulseAck}');
+ const warnings=[];
+ const load=async path=>{
+   if(path.includes('recovery-clock.mjs'))throw Error('asset unavailable');
+   if(path.includes('grading-status.mjs'))return {renderGradingStatus:()=>42};
+   throw Error('unexpected asset');
+ };
+ const code=prelude.replaceAll('import(', 'load(');
+ const state=await vm.runInNewContext('(async()=>{'+code+
+  'return [renderGradingStatus(),listeningSnapshotPosition({audioPosition:1.23456}),listeningSnapshotPosition({})]})()',
+  {load,console:{warn:msg=>warnings.push(msg)}});
+ assert.deepEqual(Array.from(state),[42,1.23456,0]);
+ assert.deepEqual(warnings,['LISTENING_CLOCK_UNAVAILABLE']);
+});
