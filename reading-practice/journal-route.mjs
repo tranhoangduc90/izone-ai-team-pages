@@ -1,4 +1,4 @@
-import { startReadingPracticeJournal } from '../shared/reading-practice-journal.mjs?v=20261117-rp-cloud-r1';
+import { startReadingPracticeJournal, observeReadingEnvironment } from '../shared/reading-practice-journal.mjs?v=dc1b95b3c2fb';
 import { SpeakingDurableOutbox } from '../speaking-homework/journal/speaking-durable-outbox.mjs?v=20261117-cloud-r1';
 import { createRecorder, fetchTransport } from '../speaking-homework/journal/recorder.mjs?v=20261117-speaking-cloud-r1';
 
@@ -55,10 +55,10 @@ export function startReadingPracticeJournalRoute(endpoint, { contextHeaders, clo
   const contextUrl = new URL('journal-context', new URL(endpoint, location.href));
   const legacyBox = new PracticeOutbox({ name: collectorDb, maxBytes: 2 * 1024 * 1024 });
   const cloudBox = new PracticeOutbox({ name: cloudDb, maxBytes: 2 * 1024 * 1024 });
-  const legacy = startReadingPracticeJournal(endpoint, { outbox: legacyBox, recorderFactory: createRecorder, durableBatches: true });
+  const legacy = startReadingPracticeJournal(endpoint, { outbox: legacyBox, recorderFactory: createRecorder, durableBatches: true, automaticEnvironment: false });
   const sendCloud = fetchTransport(cloudEndpoint, (url, options) => fetch(url, { ...options, redirect: 'error' }));
   const cloud = startReadingPracticeJournal(cloudEndpoint, {
-    outbox: cloudBox, recorderFactory: createRecorder, durableBatches: true, async send(body, options) {
+    outbox: cloudBox, recorderFactory: createRecorder, durableBatches: true, automaticEnvironment: false, async send(body, options) {
       const reply = await sendCloud(body, options);
       const stable = JSON.stringify([body.bindingId, body.events.map(event => event.id).sort()]);
       const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(stable));
@@ -69,6 +69,7 @@ export function startReadingPracticeJournalRoute(endpoint, { contextHeaders, clo
     },
   });
   let current;
+  const unsubscribe = observeReadingEnvironment(() => current?.api);
 
   async function contexts(channel, lane, bindingIds, previousCloudGrants) {
     const headers = contextHeaders();
@@ -152,13 +153,17 @@ export function startReadingPracticeJournalRoute(endpoint, { contextHeaders, clo
       const channel = { scope, legacy: fallback, routeUntil: 0 };
       current = channel;
       const active = () => Date.now() < channel.routeUntil ? channel.cloud ?? channel.legacy : channel.legacy;
-      channel.api = Object.fromEntries(['control', 'checkpoint', 'timer', 'restore', 'visibility', 'dialog', 'environment']
+      channel.api = Object.fromEntries(['control', 'checkpoint', 'timer', 'restore', 'visibility', 'dialog']
         .map(method => [method, (...args) => active()[method](...args)]));
+      const previous = {};
+      channel.api.environment = () => active().environment(previous);
+      try { channel.api.environment(); } catch {}
       onRefresh();
       return channel.api;
     },
     clear,
     async stop() {
+      unsubscribe();
       clearInterval(timer);
       removeEventListener('online', onRefresh);
       clear();

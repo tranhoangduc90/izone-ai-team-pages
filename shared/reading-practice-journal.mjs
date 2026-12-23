@@ -50,20 +50,41 @@ function environment(){
   browser,browserMajor:bounded(Number(version?.[1]||0),999),platform};
 }
 
+// A dual-route reader observes the viewport once. Pick the active destination
+// after the debounce, never from the previous learner or an expired grant.
+export function observeReadingEnvironment(current) {
+ let resizeTimer;
+ const notify=()=>{try{current()?.environment();}catch{}};
+ const resize=()=>{
+  clearTimeout(resizeTimer);
+  const owner=current();
+  if(owner)resizeTimer=setTimeout(()=>{if(current()===owner)notify();},400);
+ };
+ addEventListener('online',notify);
+ addEventListener('resize',resize);
+ globalThis.visualViewport?.addEventListener('resize',resize);
+ return ()=>{
+  clearTimeout(resizeTimer);
+  removeEventListener('online',notify);
+  removeEventListener('resize',resize);
+  globalThis.visualViewport?.removeEventListener('resize',resize);
+ };
+}
+
 export function startReadingPracticeJournal(endpoint,{
  outbox=new IndexedOutbox({name:'izone-reading-practice-journal-v1',maxBytes:2*1024*1024}),
- recorderFactory=createRecorder,send=fetchTransport(endpoint),durableBatches=false,
+ recorderFactory=createRecorder,send=fetchTransport(endpoint),durableBatches=false,automaticEnvironment=true,
 }={}){
- let active=null,current=null,stopped=false,resizeTimer;const channels=new Set();
+ let active=null,current=null,stopped=false;const channels=new Set();
  const recorder=recorderFactory({outbox,context:()=>active,build:'reading-practice-journal-20261105',durableBatches,
   transport:(body,options)=>send({...body,events:body.events.map(packet)},options)});
  const summarize=force=>{for(const channel of channels){channel.window.flush(force);if(channel!==current&&!channel.window.pending)channels.delete(channel);}};
  const flush=options=>{void recorder.flush(options).catch(()=>{});};
- const online=()=>{try{current?.api.environment();}catch{}flush({force:true});};
+ const unsubscribe=automaticEnvironment?observeReadingEnvironment(()=>current?.api):null;
+ const online=()=>flush({force:true});
  const pagehide=()=>{summarize(true);flush({force:true,keepalive:true});};
- const resize=()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{try{current?.api.environment();}catch{}},400);};
  const timer=setInterval(()=>{summarize(false);flush();},12000);
- addEventListener('online',online);addEventListener('pagehide',pagehide);addEventListener('resize',resize);globalThis.visualViewport?.addEventListener('resize',resize);
+ addEventListener('online',online);addEventListener('pagehide',pagehide);
  function retire(){if(current){current.window.flush(true);if(!current.window.pending)channels.delete(current);}current=null;active=null;}
  return{
   bind(context){
@@ -74,7 +95,7 @@ export function startReadingPracticeJournal(endpoint,{
    const unchanged=current?.captured.auth.ticketId===ticketId;
    if(current?.captured.bindingId===bindingId){current.captured.auth=auth;active=current.captured;}
    else{
-    retire();const captured={bindingId,auth},channel={captured};let lastEnvironment='';
+    retire();const captured={bindingId,auth},channel={captured};const lastEnvironment={};
     const emit=(kind,fields,traceId,requestId)=>recorder.record('reading_diagnostic',{kind,traceId:traceId||crypto.randomUUID(),...(requestId?{requestId}:{}),fields},captured);
     channel.window=createCheckpointWindow({emit:fields=>emit('checkpoint.summary',fields)});
     channel.api={
@@ -82,9 +103,9 @@ export function startReadingPracticeJournal(endpoint,{
      checkpoint(sequence){const finish=channel.window.begin(sequence);return phase=>{if(!finish(phase))return;if(channel!==current){channel.window.flush(true);if(!channel.window.pending)channels.delete(channel);}};},
      timer(fields){if(fields.state!=='running')channel.window.flush(true);return emit('timer.state',fields);},
      restore:fields=>emit('draft.restore',fields),visibility:fields=>emit('page.visibility',fields),dialog:fields=>emit('ui.dialog',fields),
-     environment(){const fields=environment(),encoded=JSON.stringify(fields);if(encoded===lastEnvironment)return;lastEnvironment=encoded;emit('ui.context',fields);},
+     environment(previous=lastEnvironment){const fields=environment(),encoded=JSON.stringify(fields);if(encoded===previous.encoded)return;previous.encoded=encoded;emit('ui.context',fields);},
     };
-    current=channel;active=captured;channels.add(channel);channel.api.environment();
+    current=channel;active=captured;channels.add(channel);if(automaticEnvironment)channel.api.environment();
    }
    if(!unchanged)void outbox.renewBinding(bindingId,active.auth).catch(()=>{});
    return current.api;
@@ -92,8 +113,8 @@ export function startReadingPracticeJournal(endpoint,{
   flush,
   clear(){retire();},
   async stop(){
-   if(stopped)return;stopped=true;clearInterval(timer);clearTimeout(resizeTimer);
-   removeEventListener('online',online);removeEventListener('pagehide',pagehide);removeEventListener('resize',resize);globalThis.visualViewport?.removeEventListener('resize',resize);
+   if(stopped)return;stopped=true;clearInterval(timer);unsubscribe?.();
+   removeEventListener('online',online);removeEventListener('pagehide',pagehide);
    summarize(true);try{await recorder.flush({force:true,keepalive:true});}finally{await recorder.stop();await recorder.idle();await outbox.close();}
   },
  };
