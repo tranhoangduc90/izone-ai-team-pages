@@ -1,8 +1,8 @@
 (async () => {
 'use strict';
-const [{renderGradingStatus},{practiceRecovery,restorePracticeView},{alignListeningClock}]=await Promise.all([
+const [{renderGradingStatus},{practiceRecovery,restorePracticeView},{alignListeningClock,listeningSnapshotPosition}]=await Promise.all([
  import('../shared/grading-status.mjs?v=1'),import('../shared/practice-recovery-v1.mjs?v=5e54057c6439'),
- import('./recovery-clock.mjs?v=d8d9bc1c571e')
+ import('./recovery-clock.mjs?v=35ea29607ce3')
 ]);
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
@@ -315,7 +315,7 @@ function showAnnotationBackup(){
  openModal('Highlight/Note đã sao lưu',`<ol>${items.map(item=>`<li>${escape(item.quote)}${item.note?' · '+escape(item.note):''}</li>`).join('')}</ol>`,'Đóng',()=>{});
 }
 function cacheKey(){return `listening-practice67-draft:${identity?.bindingId}`;}
-function snapshot(){const a=current();return{phase:a.phase||'listening',audioPosition:a.audioPosition||0,answers:a.answers,flags:a.flags,notes:a.notes,annotations:a.annotations,scroll:a.scroll,activeQuestion:a.activeQuestion,tab:a.tab,mobilePane:a.mobilePane||'passage',notesOpen:!!a.notesOpen,highlighted:a.highlighted,sequence:a.sequence,activeMs:Math.round(activeMs)};}
+function snapshot(){const a=current();return{phase:a.phase||'listening',audioPosition:listeningSnapshotPosition(a,LESSON),answers:a.answers,flags:a.flags,notes:a.notes,annotations:a.annotations,scroll:a.scroll,activeQuestion:a.activeQuestion,tab:a.tab,mobilePane:a.mobilePane||'passage',notesOpen:!!a.notesOpen,highlighted:a.highlighted,sequence:a.sequence,activeMs:Math.round(activeMs)};}
 function persist(schedule=true){
  if(!current())return true;
  try{current().sequence++;localStorage.setItem(cacheKey(),JSON.stringify({attemptId:current().id,lease,snapshot:snapshot(),remainingMs:current().remainingMs,pendingOperation}));lastSave=performance.now();

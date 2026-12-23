@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {alignListeningClock} from '../listening-practice/recovery-clock.mjs';
+import {alignListeningClock,listeningSnapshotPosition} from '../listening-practice/recovery-clock.mjs';
 const snapshot=Object.freeze({phase:'listening',sequence:2,audioPosition:1.23456,activeMs:1234,
   answers:{one:'A',two:'B'},annotations:[{note:'a'},{note:'b'}]});
 const draft=Object.freeze({...snapshot,activeMs:1235,audioPosition:1.235,answers:{two:'B',one:'A'}});
@@ -40,4 +40,21 @@ test('Keep genuine conflicts, unverified clocks and different playback positions
  for(const change of [{phase:'review'},{notes:'changed'},{answers:{one:'A',two:'C'}},
    {annotations:[...snapshot.annotations].reverse()},{audioPosition:'1.23456'},{audioPosition:1.23449}])run(base,change);
  run({...base,draft:{...draft,audioPosition:0}},{audioPosition:-0.0001});
+});
+
+test('only the final fractional millisecond of short read-ahead is bounded',()=>{
+ const at=(audioPosition,meta=lesson,way=short,phase='listening')=>
+   listeningSnapshotPosition(Object.freeze({audioPosition,route:way,phase}),meta);
+ assert.equal(at(29.9996),29.999);
+ assert.equal(at(29.9995),29.999);
+ assert.equal(at(29.99949),29.99949);
+ assert.equal(at(30),30);
+ assert.equal(at(30.0001),30.0001);
+ assert.equal(at(undefined),0);
+ assert.equal(at(29.9996,null),29.9996);
+ assert.equal(at(29.9996,lesson,null),29.9996);
+ assert.equal(at(29.9996,lesson,route),29.9996);
+ assert.equal(at(29.9996,lesson,{...short,clock:'other'}),29.9996);
+ assert.equal(at(29.9996,lesson,short,'review'),29.9996);
+ assert.equal(at(14.9999,{readAheadMs:15000}),14.999);
 });
