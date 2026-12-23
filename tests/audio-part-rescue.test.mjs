@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCipheriv,createHash} from 'node:crypto';
 import {downloadAudio} from '../shared/audio/chunks.mjs';
+import {downloadAudio as downloadStatus} from '../shared/audio/chunks-audio-status-v1.mjs';
 
 // Dữ liệu giả độc lập: HTTP chỉ trả byte/mã lỗi; bộ tải thật phải chọn nguồn,
 // giải mã, kiểm hash và ghép file. Không gọi mạng hoặc tạo phiên học viên.
@@ -54,17 +55,34 @@ test('several slow parts cannot open a source breaker while other Cloudflare par
  assert.deepEqual(f.calls.filter(x=>x.source==='pages').map(x=>x.index).sort(),[0,1,2]);
 });
 
-test('four lanes reduce to two after a timeout while keeping subsequent parts on Cloudflare',async()=>{
- let stalled=true,active=0,peakAfterTimeout=0;
- const f=fixture(async(i,init)=>{
-  if(i===0)return new Promise((resolve,reject)=>init.signal.addEventListener('abort',()=>{stalled=false;reject(init.signal.reason);},{once:true}));
-  active++;if(!stalled)peakAfterTimeout=Math.max(peakAfterTimeout,active);
-  await new Promise(resolve=>setTimeout(resolve,20));active--;return new Response(frame(i));
+// Requests already in flight may finish. Only admissions after the timeout
+// count towards the reduced limit (docs/audio-part-rescue-20261028.md).
+for(const [name,download] of [['default',downloadAudio],['status',downloadStatus]]){
+ test(name+' reduces four lanes to two for the remaining parts after timeout',async()=>{
+  let entered=0,active=0,peak=0,reduced=false,release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const f=fixture(async i=>{
+   if(i<4){
+    if(++entered===4)release();
+    await gate;
+    if(i===0)throw new DOMException('fixture timeout','AbortError');
+    // All initial requests finish normally except the timed-out one.
+    return new Response(frame(i));
+   }
+   assert.equal(reduced,true);
+   active++;peak=Math.max(peak,active);
+   await new Promise(resolve=>setTimeout(resolve,25));
+   active--;return new Response(frame(i));
+  });
+  const result=await download(manifest,{...f.options,concurrency:4,primaryTimeoutMs:3000,
+   onEvent:e=>{if(e.source==='primary-error'&&e.reason==='AbortError')reduced=true;}});
+  assert.equal(hash(Buffer.from(await result.blob.arrayBuffer())),manifest.sha256);
+  assert.equal(entered,4);assert.equal(peak,2);assert.equal(active,0);
+  assert.equal(f.failures(),0);
+  assert.deepEqual(f.calls.filter(x=>x.source==='pages').map(x=>x.index),[0]);
+  assert.deepEqual(f.calls.filter(x=>x.source==='cloudflare').map(x=>x.index).sort(),[0,1,2,3,4,5,6,7]);
  });
- await verified(f,{concurrency:4,primaryTimeoutMs:30});
- assert.ok(peakAfterTimeout>0);assert.ok(peakAfterTimeout<=2);assert.equal(f.failures(),0);
- assert.deepEqual(f.calls.filter(x=>x.source==='pages').map(x=>x.index),[0]);
-});
+}
 
 for(const concurrency of [2,4])test(`${concurrency} download lanes stay bounded and reconstruct the same verified audio`,async()=>{
  let active=0,peak=0;
