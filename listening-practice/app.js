@@ -1,7 +1,8 @@
 (async () => {
 'use strict';
-const [{renderGradingStatus},{practiceRecovery}]=await Promise.all([
- import('../shared/grading-status.mjs?v=1'),import('../shared/practice-recovery-v1.mjs')
+const [{renderGradingStatus},{practiceRecovery},{alignListeningClock}]=await Promise.all([
+ import('../shared/grading-status.mjs?v=1'),import('../shared/practice-recovery-v1.mjs'),
+ import('./recovery-clock.mjs')
 ]);
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
@@ -528,6 +529,7 @@ function resume(){
  try{const local=JSON.parse(localStorage.getItem(cacheKey()));
   recovery=practiceRecovery(a,local);
   if(recovery){
+   if(a.route?.clock==='audio-v1')recovery=alignListeningClock(a,recovery,LESSON);
    if(!fitsRecovery(a.id,recovery)){
     reviewRecoveryAnnotations(a.id,local);
     return;
