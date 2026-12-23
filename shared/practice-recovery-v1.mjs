@@ -20,3 +20,21 @@ export function restorePracticeView(attempt, recovery, remainingMs, snapshotFrom
   if (Number.isFinite(remainingMs) && remainingMs >= 0)
     attempt.remainingMs = Math.min(attempt.remainingMs, remainingMs);
 }
+
+// A tab remembers the exact value it restored or wrote. Never treat a later
+// storage event as permission to overwrite the other tab's checkpoint.
+// Only a successful server handoff may replace another attempt or lease.
+// This is a synchronous stale-write check, not a cross-process transaction.
+export function practiceDraftTarget(previous, observed, next, handoff = false) {
+  if (!next.attemptId || !Number.isSafeInteger(next.snapshot?.sequence) || next.snapshot.sequence < 0) return 'separate';
+  if (previous !== observed) return 'separate';
+  if (previous === null) return next.lease?.id ? 'current' : 'separate';
+  let saved;
+  try { saved = JSON.parse(previous); } catch { return 'separate'; }
+  if (!saved?.attemptId || !Number.isSafeInteger(saved.snapshot?.sequence) ||
+      saved.snapshot.sequence < 0) return 'separate';
+  if (saved.attemptId !== next.attemptId || saved.lease?.id !== next.lease?.id)
+    return handoff && next.lease?.id ? 'handoff' : 'separate';
+  if (!saved.lease?.id || saved.snapshot.sequence >= next.snapshot.sequence) return 'separate';
+  return 'current';
+}
