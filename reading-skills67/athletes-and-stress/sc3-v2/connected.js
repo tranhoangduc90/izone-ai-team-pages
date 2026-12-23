@@ -15,8 +15,7 @@ window.scRemote=(()=>{
   else localStorage.removeItem(cache)
  }
  // The SC3 route accepts 500 notes. The shared JSON parser caps the whole draft at 250 KiB.
- function prepareDraft(){
-  const next={...dirty,version,mutationId:uid(),baseRevision:revision};
+ function validateDraft(next){
   if(next.notes.length>500)throw Error('SC3_NOTE_LIMIT');
   if(new TextEncoder().encode(JSON.stringify(next)).length>250*1024)throw Error('DRAFT_TOO_LARGE');
   return next;
@@ -35,7 +34,7 @@ window.scRemote=(()=>{
   if(!dirty&&!pending)return;
   writing=(async()=>{
    while(dirty||pending){
-    if(!pending){pending=prepareDraft();dirty=null;retain()}
+    if(!pending){pending=validateDraft({...dirty,version,mutationId:uid(),baseRevision:revision});dirty=null;retain()}
     let result;
     try{result=await api('draft',pending)}
     catch(e){
@@ -72,8 +71,13 @@ window.scRemote=(()=>{
      use=confirm('Có hai bản nháp khác nhau. Cả hai đã được sao lưu trên máy. Bấm OK để dùng bản trên máy thay cho nháp máy chủ, hoặc Hủy để giữ bản máy chủ.');
     }
     if(use){
-     dirty=backup;pending=null;retain();
+     dirty=backup;pending=null;
      try{
+      // Only the unchanged, unacknowledged request can use its previous receipt ID.
+      if(!conflict&&!copy.dirty&&backup.version===version&&backup.baseRevision===revision&&backup.mutationId){
+       pending=validateDraft(backup);dirty=null;
+      }
+      retain();
       await flush();
       const saved=await api('state');
       if(saved.revision!==revision||Object.keys(backup.fields).some(k=>saved.fields[k]!==backup.fields[k]))throw Error('RESTORE');

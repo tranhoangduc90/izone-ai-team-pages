@@ -165,3 +165,35 @@ test('an error on rereading state must not be treated as a rejected edit',async(
  await assert.rejects(f.open(),{message:'ANNOTATIONS'});
  assert.equal(f.server.revision,1);
 });
+
+test('reload before a delayed write commits keeps its receipt identity',async()=>{
+ const old=fixture();await old.open();
+ old.failures.push(async()=>{throw Error('timeout')});
+ old.save(anchors(3));await old.fire();
+ const next=fixture(old.cache);const d=await next.open();
+ assert.deepEqual(next.calls,old.calls);
+ assert.equal(d.notes.length,3);assert.equal(next.cache.size,0);
+});
+test('reload after a committed write only reads the server',async()=>{
+ const old=fixture();await old.open();
+ old.failures.push(async data=>{old.server.notes=data.notes;old.server.revision++;throw Error('timeout')});
+ old.save(anchors(3));await old.fire();
+ const next=fixture(old.cache,old.server);const d=await next.open();
+ assert.equal(next.calls.length,0);assert.equal(d.notes.length,3);assert.equal(next.cache.size,0);
+});
+test('a newer local change must not borrow the earlier receipt',async()=>{
+ const old=fixture();await old.open();old.failures.push(async()=>{throw Error('timeout')});
+ old.save(anchors(1));await old.fire();old.save(anchors(2));
+ const next=fixture(old.cache);const d=await next.open();
+ assert.equal(next.calls.length,1);assert.notEqual(next.calls[0].mutationId,old.calls[0].mutationId);
+ assert.equal(d.notes.length,2);
+});
+test('explicit conflict choice must create a distinct request for the new base',async()=>{
+ const old=fixture();await old.open();old.failures.push(async()=>{throw Error('timeout')});
+ old.save(anchors(1));await old.fire();
+ const next=fixture(old.cache,{...structuredClone(state),revision:1});
+ next.ctx.confirm=()=>true;
+ const d=await next.open();assert.equal(d.revision,2);assert.equal(next.calls[0].baseRevision,1);
+ assert.notEqual(next.calls[0].mutationId,old.calls[0].mutationId);
+ assert.equal(next.cache.size,1);
+});
