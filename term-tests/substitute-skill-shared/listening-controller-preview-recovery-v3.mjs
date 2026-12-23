@@ -98,7 +98,10 @@ async function mountPlayer(profile,budget){
  await wait(player.attach(asset));
  takeReport=bindStandaloneListeningReport({profile,audio:$('official-audio'),form:$(skill+'View'),host:$('exam-heading'),
   button:$('cannot-hear'),active:()=>ownerHeld&&state?.phase==='draft'&&!state.audioEndedAt&&!state.sealed&&playbackStarted,
-  assetHash:content.audio.hash,observe:(action,fields)=>observation.emit(action,fields)});
+  assetHash:content.audio.hash,observe:(action,fields)=>{
+   if(directStopEnabled && fields.classification==='planned_silence')reportSoundProblem();
+   observation.emit(action,fields);
+  }});
  player.setVolume(state.audioVolume??Number($('volume').value));
 }
 async function recoverListeningDraft(){
@@ -251,11 +254,66 @@ const anchor=v=>{baseNow=v.serverNow;baseMono=performance.now();};
 function payload(){return {...state.identity,revision:state.revision,capturedAt:Math.min(now(),state.deadlineAt??Infinity),snapshot:{answers:structuredClone(state.answers||{})}};}
 function freeze(){if($('objective-form'))$('objective-form').inert=true;$('submit').disabled=true;}
 function portal(v){text('portal-status',portalStatus(v));}
-function finish(v=state.lastServer||{}){show('lobby',false);show('exam',false);show('finished');show('change-person',!!v.receipt);text('receipt',v.receipt?'Mã biên nhận: '+v.receipt.receiptId:state.phase==='technical_stop'?'Gián đoạn kỹ thuật · chưa thu bài để chấm.':'Bản nộp đã lưu trên thiết bị · đang chờ biên nhận');text('grading-status',state.phase==='technical_stop'?'Bài và nhật ký gián đoạn được giữ. Hãy liên hệ giảng viên để được cấp lại; không ghi điểm 0.':v.receipt?'Đã nhận và chấm bài.':'Chưa xác nhận máy chủ đã nhận. Hãy giữ trang hoặc mở lại trên thiết bị này.');portal(v);if(v.result)text('score',(isListening?'Listening':'Reading')+': '+v.result.score+' / '+v.result.max+' · Band '+v.result.band);updateNativeShell(state,content,v,()=>persist());}
+const directStopEnabled=isListening && ['substitute-test-2-k56-listening-makeup','substitute-test-2-k67-listening-makeup'].includes(testId);
+let stopStorageError=false;
+function reportSoundProblem(){
+  if(!directStopEnabled)return $('confirm-stop').showModal();
+  if(!ownerHeld||state?.phase!=='draft'||state.audioEndedAt||state.sealed)return;
+  state.manualAudioStop=true;state.reportedAt=now();
+  void stop('learner_report','learner_report',takeReport?.());
+}
+function manualStop(){
+ return directStopEnabled && state?.phase==='technical_stop' && state.manualAudioStop===true;
+}
+function showManualStop(){
+ show('lobby',false);show('exam',false);show('result-ready',false);show('finished',false);
+ updateNativeShell(state,content,state.lastServer||{},()=>persist());
+ show('result-ready',false);show('finished',false);show('replace-attempt',false);
+ let panel=$('listening-stop-summary');
+ if(!panel){
+  panel=document.createElement('section');
+  panel.id='listening-stop-summary';panel.className='panel transition-card';
+  panel.innerHTML='<h2>Bài thi Listening đã dừng</h2><p>Vui lòng thông báo ngay cho giám thị để được hướng dẫn làm bài Listening trên nền tảng khác.</p><p id="stop-save-state" role="status"></p><button type="button" id="ack-listening-stop" class="button button-primary">Tôi đã hiểu</button>';
+  $('finished').after(panel);
+  $('ack-listening-stop').onclick=async()=>{
+   if(!manualStop()||!ownerHeld)return;
+   const button=$('ack-listening-stop');
+   button.disabled=true;
+   if(!stopStorageError)state.stopAcknowledged=true;
+   try{
+    await persist();stopStorageError=false;showManualStop();void sync();
+   }catch{
+    state.stopAcknowledged=false;stopStorageError=true;showManualStop();
+   }finally{button.disabled=false;}
+  };
+ }
+ const sent=!state.stopPending && state.lastServer?.status==='technical_stop';
+ text('stop-save-state',stopStorageError?'Chưa lưu được sự cố. Vui lòng giữ trang này mở và báo ngay cho giám thị.':sent?'Máy chủ đã nhận thông tin gián đoạn.':'Đã lưu trên thiết bị. Hệ thống sẽ tự gửi khi có mạng. Nếu đóng trang, hãy mở lại liên kết trên cùng trình duyệt và thiết bị để đồng bộ.');
+ text('ack-listening-stop',stopStorageError?'Thử lưu lại':'Tôi đã hiểu');
+ show('ack-listening-stop',stopStorageError||!state.stopAcknowledged);
+ panel.hidden=false;
+}
+function finish(v=state.lastServer||{}){
+ if(manualStop()){showManualStop();return;}
+ if($('listening-stop-summary'))show('listening-stop-summary',false);
+show('lobby',false);show('exam',false);show('finished');show('change-person',!!v.receipt);text('receipt',v.receipt?'Mã biên nhận: '+v.receipt.receiptId:state.phase==='technical_stop'?'Gián đoạn kỹ thuật · chưa thu bài để chấm.':'Bản nộp đã lưu trên thiết bị · đang chờ biên nhận');text('grading-status',state.phase==='technical_stop'?'Bài và nhật ký gián đoạn được giữ. Hãy liên hệ giảng viên để được cấp lại; không ghi điểm 0.':v.receipt?'Đã nhận và chấm bài.':'Chưa xác nhận máy chủ đã nhận. Hãy giữ trang hoặc mở lại trên thiết bị này.');portal(v);if(v.result)text('score',(isListening?'Listening':'Reading')+': '+v.result.score+' / '+v.result.max+' · Band '+v.result.band);updateNativeShell(state,content,v,()=>persist());}
 
 async function check(){if(!ownerHeld||!state?.identity||busy||syncing)return;const e=epoch,id=state.identity.attemptId;try{const v=await api('status',state.identity);if(!current(e,id))return;anchor(v);state.lastServer=v;if(v.receipt){if(state.sealed&&state.sealed.operationId!==v.receipt.operationId)throw Error('RECEIPT_CONFLICT');state.phase='submitted';state.sealed=null;await persist();if(current(e,id))finish(v);}else if(state.phase==='technical_stop')await sync();}catch(error){if(current(e,id))fail(error);}}
 async function sync(){if(!ownerHeld||busy||syncing||!state?.identity)return;syncing=true;const e=epoch,id=state.identity.attemptId;try{
- if(state.stopPending){const v=await api('interrupt',{...state.identity,reason:state.stopPending});if(!current(e,id))return;state.lastServer=v;state.stopPending=null;await persist();finish(v);}
+ if(state.stopPending){
+  if(manualStop() && state.pending){
+   const pending=structuredClone(state.pending);
+   await api('snapshot',pending);
+   if(!current(e,id)||!manualStop())return;
+   state.pending=null;
+  }
+  const v=await api('interrupt',{...state.identity,reason:state.stopPending});
+  if(!current(e,id))return;
+  state.lastServer=v;state.stopPending=null;
+  try{await persist();stopStorageError=false;}
+  catch(error){if(!manualStop())throw error;stopStorageError=true;}
+  finish(v);
+ }
  else if(state.sealed){
   if(sealedNeedsSave){
    try{await persist();}catch(error){observation.emit('seal_save_failed',{operationId:state.sealed?.operationId,code:error.code});throw error;}
@@ -345,7 +403,12 @@ async function ended(){
 }
 async function stop(reason,cause=reason,report){if(!ownerHeld||state?.phase!=='draft'||state.audioEndedAt||state.sealed)return;
  if(report&&reason==='learner_report'&&state.identity.classCode!=='DEMO')state.listeningReport=report;
-audioEvidence('technical_stop',{cause,nativeReason:reason});state.phase='technical_stop';state.stopPending=reason;clearTimeout(saveTimer);player?.finish('technical_stop',reason,{stopAudio:true});disposeListening();freeze();try{await persist();finish();void sync();}catch(e){fail(e);}}
+audioEvidence('technical_stop',{cause,nativeReason:reason});state.phase='technical_stop';state.stopPending=reason;clearTimeout(saveTimer);player?.finish('technical_stop',reason,{stopAudio:true});disposeListening();freeze();
+ try{await persist();finish();void sync();}
+ catch(e){
+  if(!manualStop()){fail(e);return;}
+  stopStorageError=true;showManualStop();void sync();
+ }}
 async function seal(automatic=false,confirmedDeparture=false){
  if(busy||!ownerHeld||state.phase!=='draft'||state.sealed||isListening&&automatic&&(!state.audioEndedAt||eofNeedsSave))return;
  const priorRevision=state.revision,priorPending=state.pending;
@@ -513,7 +576,8 @@ if(isListening){
    });
   }catch(e){if(activePlayer===player)fail(e);}
  };
- $('heard').onchange=()=>$('start').disabled=!(trialPassed&&$('heard').checked);$('cannot-hear').onclick=()=>$('confirm-stop').showModal();$('accept-stop').onclick=()=>{$('confirm-stop').close();void stop('learner_report','learner_report',takeReport?.());};$('cancel-stop').onclick=()=>{takeReport?.();$('confirm-stop').close();};$('volume').oninput=()=>{if(!ownerHeld||!state?.identity)return;state.audioVolume=Number($('volume').value);player?.setVolume(state.audioVolume);$('official-volume').value=$('volume').value;void persist().catch(fail);};}
+ $('heard').onchange=()=>$('start').disabled=!(trialPassed&&$('heard').checked);$('cannot-hear').onclick=reportSoundProblem;
+$('accept-stop').onclick=()=>{$('confirm-stop').close();void stop('learner_report','learner_report',takeReport?.());};$('cancel-stop').onclick=()=>{takeReport?.();$('confirm-stop').close();};$('volume').oninput=()=>{if(!ownerHeld||!state?.identity)return;state.audioVolume=Number($('volume').value);player?.setVolume(state.audioVolume);$('official-volume').value=$('volume').value;void persist().catch(fail);};}
 async function archive(){await leaveCurrent({abandon:true});}
 $('replace-attempt').onclick=async()=>{if(busy||!ownerHeld)return;busy=true;try{if(state.identity)await api('status',state.identity);else await api('prepare',{classCode:state.classCode,studentRef:state.studentRef,operationId:state.prepareOperation});text('notice','Chưa xác nhận lượt đã được cấp lại.');}catch(e){if(e.code==='SKILL_GENERATION_STALE')await archive();else fail(e);}finally{busy=false;}};
 $('change-person').onclick=()=>$('confirm-change-person').showModal();$('cancel-change-person').onclick=()=>$('confirm-change-person').close();$('accept-change-person').onclick=async()=>{if(busy||!state?.lastServer?.receipt)return;busy=true;try{const v=await api('receipt',state.identity);if(v.receipt)await archive();}catch(e){fail(e);}finally{busy=false;}};

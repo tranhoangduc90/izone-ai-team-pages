@@ -1,6 +1,6 @@
 {
   "testId": "substitute-test-2-k56-listening-makeup",
-  "build": "issue611-62449d125c0757a1",
+  "build": "issue611-d6a5970dd1130a44",
   "assets": [
     {
       "path": "../../recordings/assets/fonts/SourceSansPro-Bold.ttf",
@@ -260,7 +260,7 @@
     },
     {
       "path": "../substitute-skill-shared/listening-controller-preview-recovery-v3.mjs",
-      "sha256": "2e1aa19cd16ec925021166536d253380407a7cc55f4337ab391cf0c1a1f92438"
+      "sha256": "f1fd5bbf3bbb36508cc0ca4af24e2564098e88dab8c3feb18a096a3aeac8229e"
     },
     {
       "path": "../substitute-skill-shared/listening-journal-report-v1-journal-cloud-v1-jr1.mjs",

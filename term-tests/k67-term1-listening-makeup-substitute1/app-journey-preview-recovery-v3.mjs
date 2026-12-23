@@ -151,6 +151,9 @@ async function queueDraft(){
   }catch{if(epoch===ownerEpoch)note('Chưa lưu được đáp án. Hãy giữ trang mở để thử lưu lại; audio vẫn tiếp tục.');}
  }
 }
+function reportedByLearner(){
+ return state?.phase==='technical_stop' && state.stopReason==='LEARNER_CANNOT_HEAR';
+}
 function renderFinished(){
  show('identity',false);show('preparation',false);show('exam',false);show('finished');
  const review=pendingReview(state);
@@ -166,6 +169,12 @@ function renderFinished(){
  }
  text('receipt',state.serverConfirmed?'Biên nhận: '+state.receipt.receiptId+' · '+new Date(state.receipt.serverNow).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):review?'Mã đối soát: '+review.operationId:'Mã lượt: '+state.identity.attemptId.slice(0,8));
  show('check-new-attempt',state.phase==='technical_stop');if(state.localPersistFailed)text('finish-message','Bộ nhớ trình duyệt đang gặp lỗi; một phần bài có thể chưa lưu được. Không đóng trang và liên hệ giảng viên ngay để kiểm tra phần đã lưu.');
+ if(reportedByLearner()){
+  show('check-new-attempt',false);
+  text('finish-title','Bài thi Listening đã dừng');
+  const status=state.interruptionReceipt?'Máy chủ đã nhận thông tin gián đoạn.':state.localPersistFailed?'Chưa lưu được sự cố. Vui lòng giữ trang này mở và báo ngay cho giám thị.':'Đã lưu trên thiết bị. Hệ thống sẽ tự gửi khi có mạng. Nếu đóng trang, hãy mở lại liên kết trên cùng trình duyệt và thiết bị để đồng bộ.';
+  text('finish-message','Vui lòng thông báo ngay cho giám thị để được hướng dẫn làm bài Listening trên nền tảng khác. '+status);
+ }
  const link = $('view-review');
  const confirmed = state.phase === 'submitted' && state.serverConfirmed && !state.pending && state.receipt?.receiptId;
  if (link) link.hidden = !confirmed;
@@ -178,6 +187,12 @@ async function presentInterruption(){
  const dialog=$('technical');
  $('ack-interruption').disabled=true;
  $('retry-interruption').hidden=true;
+ if(reportedByLearner()){
+  if($('notice').textContent.includes('Audio và bài thi vẫn tiếp tục'))show('notice',false);
+  dialog.querySelector('h2').textContent='Bài thi Listening đã dừng';
+  dialog.querySelector('p').textContent='Vui lòng thông báo ngay cho giám thị để được hướng dẫn làm bài Listening trên nền tảng khác.';
+  text('ack-interruption','Tôi đã hiểu');
+ }
  if(!dialog.open)dialog.showModal();
  text('interruption-save-status','Đang lưu trạng thái gián đoạn trên thiết bị…');
  try{
@@ -186,7 +201,7 @@ async function presentInterruption(){
   text('interruption-save-status',state.interruptionReceipt?'Máy chủ đã nhận thông tin gián đoạn.':'Đã lưu trên thiết bị. Thông tin sẽ được gửi khi có mạng.');
   void synchronize(true);
  }catch{
-  text('interruption-save-status','Chưa lưu được trên thiết bị. Hãy thử lưu lại.');
+  text('interruption-save-status',reportedByLearner()?'Chưa lưu được sự cố. Vui lòng giữ trang này mở và báo ngay cho giám thị.':'Chưa lưu được trên thiết bị. Hãy thử lưu lại.');
   $('retry-interruption').hidden=false;
  }
 }
@@ -329,6 +344,8 @@ async function prepare(retry=false){
   takeReport??=bindStandaloneListeningReport({profile:reportProfile,audio:$('audio'),form:$('listeningView'),
    host:$('exam-heading'),button:$('audio-problem'),active:()=>ownerHeld&&!busy&&state?.phase==='playing',
    assetHash:AUDIO.hash,observe:(action,detail)=>{
+    // The shared player consumes clicks during reading gaps. A standalone manual stop still ends this attempt.
+    if(detail.classification==='planned_silence' && !resumePending)void technicalStop('LEARNER_CANNOT_HEAR');
     journal.emit('listening_report_classified',{positionAfter:detail.positionAfter,outcome:detail.classification,
      reason:detail.classificationReason,gapId:detail.gapId,remainingSeconds:detail.remainingSeconds});
    }});

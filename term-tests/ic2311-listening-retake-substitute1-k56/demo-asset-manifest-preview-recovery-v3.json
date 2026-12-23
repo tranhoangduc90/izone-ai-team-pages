@@ -1,6 +1,6 @@
 {
   "testId": "substitute-test-1-k56-listening-makeup",
-  "build": "issue611-90e40c559a8b9402",
+  "build": "issue611-27321e41f0a80b11",
   "scopePath": "/term-tests/ic2311-listening-retake-substitute1-k56/",
   "assets": [
     {
@@ -313,7 +313,7 @@
     },
     {
       "path": "./",
-      "sha256": "9680e9a5b6615d6954e5ce26dfa686ced88c6ccc2c999c3b699764a0069418ee"
+      "sha256": "30bb92e5375ad3789665adaf802f2d1272cb1d44ef45c4e8b27bf7bb7d78ab01"
     },
     {
       "path": "app-listening-report-v1.mjs?v=20261116-listening-report-v1",
@@ -345,7 +345,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "9680e9a5b6615d6954e5ce26dfa686ced88c6ccc2c999c3b699764a0069418ee"
+      "sha256": "30bb92e5375ad3789665adaf802f2d1272cb1d44ef45c4e8b27bf7bb7d78ab01"
     },
     {
       "path": "log-contract.mjs",
@@ -456,5 +456,5 @@
       "sha256": "6335ceb61324b938586e185cd80bb976fde87f4124cd5d66c0c78a5e2ab0217b"
     }
   ],
-  "previousBuild": "issue611-b0683b5c06a92b29"
+  "previousBuild": "issue611-90e40c559a8b9402"
 }
