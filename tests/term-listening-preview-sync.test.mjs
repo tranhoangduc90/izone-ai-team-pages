@@ -132,7 +132,13 @@ test('shows the remaining prerequisite when playback is confirmed before exam pr
 
 // Keep the historical suite names for comparison. The live worker and shell
 // are release-specific and retain the earlier dependency graph.
-const release = 'preview-recovery-v3';
+const helperRelease = 'preview-recovery-v3';
+const journalRelease = helperRelease + '-jr1';
+function shellRelease(route, kind) {
+  if (kind === 'demo-journal-v1') return helperRelease;
+  return route.startsWith('term-test-') && route.includes('-k56-')
+    ? journalRelease + '-review300' : journalRelease;
+}
 const targets = [
   ['term-test-1-k56-computer-based', 'student-cache-v1'],
   ['term-test-2-k56-computer-based', 'student-cache-v2'],
@@ -144,6 +150,7 @@ const targets = [
   ['mini-test-lesson-5-computer-based', 'mini-student-cache-v3']
 ];
 for (const [route, kind] of targets) {
+  const release = shellRelease(route, kind);
   test(route + ' / ' + kind + ' loads the same build online and offline', async () => {
     const base = new URL(route + '/', root);
     const demo = kind === 'demo-journal-v1';
@@ -167,13 +174,13 @@ for (const [route, kind] of targets) {
     const prefix = demo ? kind + '/' : '';
     assert.ok(ASSETS.includes(prefix + 'offline-worker-' + release + '.js'));
     assert.ok(ASSETS.includes(pinned));
-    assert.ok(ASSETS.includes('../shared/' + release + '.mjs'));
+    assert.ok(ASSETS.includes('../shared/' + helperRelease + '.mjs'));
     if (!route.includes('-k56-')) {
       const skill = route.startsWith('mini') ? 'mini' : route.startsWith('term-test-1-') ? 'term1' : 'term2';
       const app = '../shared/app-' + skill + '-k67-' + release + '.js';
       assert.ok(ASSETS.includes(app), 'Include the app used after Reading');
       const appScript = await text(new URL(app, base));
-      const transition = '../k67-shared/transition-' + release + '.mjs';
+      const transition = '../k67-shared/transition-' + helperRelease + '.mjs';
       assert.ok(ASSETS.includes(transition));
       assert.ok(appScript.includes("{mountContinuityStart}=await import('" + transition + "')"));
     }
@@ -181,11 +188,15 @@ for (const [route, kind] of targets) {
 }
 
 for (const [route, kind] of targets) {
+  const release = shellRelease(route, kind);
   test(route + ' / ' + kind + ' enforces preview and exam readiness', async () => {
     const base = new URL(route + '/', root);
     const html = await text(new URL(kind === 'demo-journal-v1' ? kind + '/index.html' : 'index.html', base));
-    const boot = html.match(/(?:src|data-bootstrap)="([^"?]*bootstrap-[^"?]*preview-recovery-v\d+\.js)(?:\?|")/)[1];
+    const matches = [...html.matchAll(/(?:src|data-bootstrap)="([^"]*bootstrap-[^"]*preview-recovery-[^"]*)"/g)];
+    assert.equal(matches.length, 1);
+    const [boot, query] = matches[0][1].replaceAll('&amp;', '&').split('?');
     assert.ok(boot.endsWith(release + '.js'));
+    assert.ok(new URLSearchParams(query).has('previewWait'));
     const script = await text(new URL(boot, base));
     const availability = script.match(/  function (?:set|update)StartAvailability\(\) \{[\s\S]*?\n  \}/g).join('\n');
     const gates = [];
@@ -307,7 +318,7 @@ test('K67 Reading-first inline preview waits for its player and can retry prepar
 test('Pretest K67 keeps the departure build and older pinned CBT shell available', async () => {
   const base = new URL('pretest-lesson-16-computer-based/', root);
   const previous = 'pretest-student-cache-v2';
-  const current = release;
+  const current = journalRelease;
   const {ASSETS: oldAssets} = await import(new URL('offline-assets-' + previous + '.mjs', base));
   const {ASSETS, ASSET_HASHES, ASSET_BUILD_ID} = await import(new URL('offline-assets-' + current + '.mjs', base));
   assert.equal(await text(new URL('index.html', base)), await text(new URL('index-' + current + '.html', base)));
