@@ -1,4 +1,4 @@
-import {planPages} from './reading-pages.mjs';
+import {planPages,planDesolenator} from './reading-pages.mjs';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const url=path=>new URL(path,import.meta.url);
@@ -8,10 +8,21 @@ const profiles=JSON.parse(read(url('profiles.json')));
 const mode=process.argv[2]??'--check';
 if(!['--check','--write'].includes(mode))throw Error('Expected --check or --write');
 const writes=[];
-for(const product of ['reading-practice','listening-practice']){
- const profile=profiles[product];
+for(const product of ['reading-practice','listening-practice','reading-skills67/the-desolenator/next']){
+ const native=product==='reading-skills67/the-desolenator/next';
+ const profile=profiles[native?'reading-practice':product];
+ // The native frame still renders saved marks while read-only.
+ const permissions={
+  EDIT_OPEN:native?'    if (bridge.writable()) {\n':'',
+  INDENT:native?'  ':'',
+  EDIT_CLOSE:native?'    }\n':'',
+  READ_ONLY:native?'    textarea.readOnly = !bridge.writable();\n':'',
+  DISABLE_DELETE:native?'    remove.disabled = !bridge.writable();\n':'',
+  LOCK_EXIT:native?'':'return;'
+ };
  const used=new Set();
  const output=source.replace(/@@([A-Z_]+)@@/g,(_,key)=>{
+  if(Object.hasOwn(permissions,key))return permissions[key];
   if(typeof profile[key]!=='string')throw Error('Missing '+product+'/'+key);
   used.add(key);
   return profile[key];
@@ -24,6 +35,7 @@ for(const product of ['reading-practice','listening-practice']){
   paths.unshift('reading.js');
   writes.push(...planPages(mode,sha.slice(0,16)));
  }
+ if(native)writes.push(...planDesolenator(mode,sha));
  for(const path of paths){
   const file=url(path);
   if(mode==='--write')writes.push([file,output]);
