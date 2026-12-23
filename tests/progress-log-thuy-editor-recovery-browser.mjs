@@ -86,6 +86,7 @@ test('Thủy editor: nháp cá nhân chưa gắn lớp, tự lưu, mất phản 
   await page.getByRole('button',{name:'Nhập đề có sẵn bằng AI',exact:true}).click();
   assert.equal(await page.getByRole('dialog').getByLabel('Nội dung câu hỏi có sẵn',{exact:true}).inputValue(),'Nội dung nguồn giữ khi đóng AI');
   await page.getByRole('dialog').getByRole('button',{name:'Nhập đề',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Thêm 1 câu vào nháp',exact:true}).click();
   await page.getByRole('status').filter({hasText:'Đã thêm và lưu 1 câu trong phiếu.'}).waitFor();
   assert.equal(await page.getByRole('dialog').count(),0);
   const final=await page.evaluate(()=>window.savedDraft);assert.equal(final.definition.blocks.length,1);assert.equal(final.definition.blocks[0].items.length,2);assert.equal(final.definition.blocks[0].items[1].prompt,'Câu AI có sẵn từ nguồn');
