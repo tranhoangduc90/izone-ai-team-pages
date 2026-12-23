@@ -197,3 +197,31 @@ test('explicit conflict choice must create a distinct request for the new base',
  assert.notEqual(next.calls[0].mutationId,old.calls[0].mutationId);
  assert.equal(next.cache.size,1);
 });
+
+for(const variant of ['old-version','wrong-base','rejected','different-revision']){
+ test('do not reuse the cached id after '+variant, async()=>{
+  const id=randomUUID(),key='sc:'+version+':a',cache=new Map();
+  const data={fields:{},notes:anchors(1),flags:[],step:0,read:[],mutationId:id,version,baseRevision:0};
+  if(variant==='old-version')data.version='past';
+  if(variant==='wrong-base')data.baseRevision=1;
+  const rejected=variant==='rejected';
+  cache.set(key,JSON.stringify({revision:variant==='different-revision'?1:0,dirty:rejected?data:null,pending:rejected?null:data}));
+  const f=fixture(cache);f.ctx.confirm=()=>true;
+  await f.open();
+  assert.equal(f.calls.length,1);assert.notEqual(f.calls[0].mutationId,id);
+  assert.equal(f.calls[0].version,version);assert.equal(f.calls[0].baseRevision,0);
+ });
+}
+for(const accept of [true,false]){
+ test('oversized draft conflict keeps both copies, choose local '+accept, async()=>{
+  const f=cached(),key='sc:'+version+':a';
+  const copy=JSON.parse(f.cache.get(key));copy.dirty.notes=anchors(501);f.cache.set(key,JSON.stringify(copy));
+  f.server.revision=3;f.server.fields={id:'other tab'};f.ctx.confirm=()=>accept;
+  const d=await f.open();assert.equal(f.calls.length,0);
+  assert.equal(d.fields.id,accept?'original':'other tab');
+  const backup=JSON.parse([...f.cache].find(([name])=>name.startsWith(key+':conflict:'))[1]);
+  assert.equal(backup.local.notes.length,501);assert.equal(backup.server.fields.id,'other tab');
+  if(accept)assert.equal(JSON.parse(f.cache.get(key)).revision,3);
+  else assert.equal(f.cache.has(key),false);
+ });
+}
