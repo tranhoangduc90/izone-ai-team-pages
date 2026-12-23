@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createCheckpointWindow} from '../shared/reading-practice-journal.mjs';
+import {createCheckpointWindow,observeReadingEnvironment} from '../shared/reading-practice-journal.mjs';
 
 test('checkpoint summary đếm ACK/lỗi/unknown theo cửa sổ, không phát một event mỗi request',()=>{
  let now=0;const rows=[],window=createCheckpointWindow({emit:row=>rows.push(row),now:()=>now});
@@ -28,4 +28,40 @@ test('thời gian chờ trước request đầu không làm sai thời lượng,
  let now=0;const rows=[],window=createCheckpointWindow({emit:row=>rows.push(row),now:()=>now});
  now=86400000;const finish=window.begin(1);now+=250;finish('confirmed');window.flush(true);assert.equal(rows[0].durationMs,250);
  const slow=window.begin(2);now+=900000;slow('unknown');window.flush(true);assert.equal(rows[1].durationMs,600000);assert.equal(rows[1].maxRequestMs,600000);
+});
+
+test('one resize sample per burst, no stale callbacks or listeners after switching', t=>{
+ const names=['addEventListener','removeEventListener','visualViewport'];
+ const old=names.map(k=>Object.getOwnPropertyDescriptor(globalThis,k));
+ const win=new EventTarget(),viewport=new EventTarget();
+ t.after(()=>names.forEach((k,i)=>{if(old[i])Object.defineProperty(globalThis,k,old[i]);else delete globalThis[k];}));
+ globalThis.addEventListener=win.addEventListener.bind(win);
+ globalThis.removeEventListener=win.removeEventListener.bind(win);
+ globalThis.visualViewport=viewport;
+ t.mock.timers.enable({apis:['setTimeout']});
+ const calls=[];
+ let route='collector';
+ let current={environment:()=>calls.push(route)};
+ const stop=observeReadingEnvironment(()=>current);
+ win.dispatchEvent(new Event('resize'));
+ t.mock.timers.tick(100);
+ viewport.dispatchEvent(new Event('resize'));
+ t.mock.timers.tick(399);
+ assert.deepEqual(calls,[]);
+ route='cloud';
+ t.mock.timers.tick(1);
+ assert.deepEqual(calls,['cloud']);
+ win.dispatchEvent(new Event('resize'));
+ current={environment:()=>calls.push('next')};
+ t.mock.timers.tick(400);
+ assert.deepEqual(calls,['cloud']);
+ win.dispatchEvent(new Event('online'));
+ assert.deepEqual(calls,['cloud','next']);
+ viewport.dispatchEvent(new Event('resize'));
+ stop();
+ win.dispatchEvent(new Event('online'));
+ win.dispatchEvent(new Event('resize'));
+ viewport.dispatchEvent(new Event('resize'));
+ t.mock.timers.tick(500);
+ assert.deepEqual(calls,['cloud','next']);
 });

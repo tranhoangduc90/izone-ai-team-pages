@@ -71,7 +71,7 @@ function configureReadingJournal(context){
  if(readingJournalScope?.bindingId!==context.bindingId)clearReadingJournal();
  readingJournalScope={bindingId:context.bindingId,studentRef:identity.studentRef,classCode:identity.classCode,attemptId:a.id,attemptNo:a.no};
  const epoch=readingJournalEpoch;
- readingJournalReady=import('./journal-route.mjs?v=20261117-rp-cloud-r1').then(({startReadingPracticeJournalRoute})=>{
+ readingJournalReady=import('./journal-route.mjs?v=ed0624b2eb1b').then(({startReadingPracticeJournalRoute})=>{
   if(epoch!==readingJournalEpoch)return null;
   readingJournalBridge??=startReadingPracticeJournalRoute(API+'/journal-events',{contextHeaders:()=>({
    ...(sessionToken?{Authorization:'Bearer '+sessionToken}:{}),
