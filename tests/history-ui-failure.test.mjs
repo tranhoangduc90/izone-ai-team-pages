@@ -37,7 +37,7 @@ test('Reading Homework: mở Sửa bài vẫn khôi phục hành trình sau khi 
  loadFunction(c,'reading-skills67/prototype.js','serverAction');await c.serverAction('repair-edit');assert.equal(c.restored,true);assert.equal(c.focused,true);assert.equal(c.state.answers.q1,'Giữ nguyên');
 });
 for(const kind of ['reading','listening'])test(kind+' thực chiến: link entry vẫn tới bước xác minh/mở bài',async()=>{
- const requests=[],navigation=[],storage=new Map();const c=sandbox({app:{innerHTML:''},ENTRY:'fixture-entry-key',SESSION:'fixture-session',personalEntry:false,sessionToken:'',courseIdentity:{canRestoreSession:()=>false},sessionStorage:{setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k)},
+ const requests=[],navigation=[],storage=new Map();const c=sandbox({app:{innerHTML:''},ENTRY:'fixture-entry-key',SESSION:'fixture-session',personalEntry:false,classroomRoute:false,forceNamePicker:false,sessionToken:'',courseIdentity:{canRestoreSession:()=>false},sessionStorage:{setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k)},
   async request(route){requests.push(route);return {students:[{id:'fixture-student'}],lesson:{code:'fixture'}};},setLesson(){},setAuthoredLesson(){},async autoLoginRemembered(){return false;},navigate:route=>navigation.push(route),escape:v=>v,notify(){}});
  loadFunction(c,kind+'-practice/app.js','bootstrap');await c.bootstrap();assert.deepEqual(requests,['/open']);assert.deepEqual(navigation,['login']);assert.equal(c.ready,true);assert.equal(c.STUDENTS[0].id,'fixture-student');
 });
