@@ -22,6 +22,8 @@ test('Full and short keep lease, sequence, active time and classroom content',()
 test('Read ahead cannot be completed by rounding',()=>{
  const a={route:short,draft:{...draft,audioPosition:30}};
  run(a,{audioPosition:29.9996},lesson);
+ run(a,{audioPosition:30},lesson,30);
+ run({...base,draft:{...draft,audioPosition:0}},{audioPosition:0});
  run(a,{audioPosition:30.0001},lesson,30);
  run({...base,route:short});
  run({...base,route:short},{},{readAheadMs:0});

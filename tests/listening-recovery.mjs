@@ -1,4 +1,4 @@
-import {practiceRecovery} from '../shared/practice-recovery-v1.mjs';
+import {practiceRecovery,restorePracticeView} from '../shared/practice-recovery-v1.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -91,11 +91,11 @@ for(const [caseName,delta,accepted] of [
  const a={id:'attempt',status:'running',owner:'tab',sequence:3,leaseId:'lease',remainingMs:60000,answers:{1:'server'}};
  const draft={attemptId:a.id,lease:{id:a.leaseId},remainingMs:90000,snapshot:{sequence:4,annotations:[],answers:{1:'local'},activeMs:3000,audioPosition:17.5},...delta};
  const raw=JSON.stringify(draft),calls=[];
- const ctx=vm.createContext({practiceRecovery,current:()=>a,identity:{bindingId:'student'},TAB:'tab',
+ const ctx=vm.createContext({practiceRecovery,restorePracticeView,current:()=>a,identity:{bindingId:'student'},TAB:'tab',
   cacheKey:()=> 'draft',localStorage:{getItem:k=>k==='draft'?raw:null},sessionStorage:{getItem:()=>null},
   navigator:{onLine:true},annotationLimit:200,MAX_DRAFT_BYTES:512*1024,jsonBytes:v=>Buffer.byteLength(JSON.stringify(v)),
   perform:(action,input)=>calls.push({action,input})});
- vm.runInContext('let lease,activeMs,pendingOperation;'+section('function recoverLocal(){',"window.addEventListener('hashchange'")+section('function resume(){','function pause(')+';recoverLocal();resume()',ctx);
+ vm.runInContext('let lease,activeMs,pendingOperation;'+section('function snapshotFrom(a)', 'async function request(')+section('function recoverLocal(){',"window.addEventListener('hashchange'")+section('function resume(){','function pause(')+';recoverLocal();resume()',ctx);
  assert.equal(a.status,'paused');assert.equal(a.owner,null);assert.equal(a.remainingMs,60000);
  assert.equal(a.answers[1],accepted?'local':'server');
  assert.equal(calls.length,1);assert.equal(calls[0].action,'resume');

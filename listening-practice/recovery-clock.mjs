@@ -4,11 +4,10 @@ export function alignListeningClock(attempt, recovery, lesson) {
   const {draft, route} = attempt;
   const local = recovery.snapshot;
   if (route?.clock !== 'audio-v1' || attempt.progressRecovery ||
-      draft?.phase !== 'listening' || local.phase !== 'listening' ||
-      draft.sequence !== local.sequence) return recovery;
+      draft?.phase !== 'listening') return recovery;
   const raw = local.audioPosition;
   const saved = draft.audioPosition;
-  if (!Number.isFinite(raw) || raw < 0 || Math.round(raw * 1000) / 1000 !== saved) return recovery;
+  if (!Number.isFinite(raw) || raw <= 0 || Math.round(raw * 1000) / 1000 !== saved) return recovery;
   if (route.variant === 'parts34') {
     const boundary = lesson?.readAheadMs;
     if (!(boundary > 0) || (raw * 1000 < boundary) !== (saved * 1000 < boundary)) return recovery;

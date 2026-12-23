@@ -1,8 +1,8 @@
 (async () => {
 'use strict';
-const [{renderGradingStatus},{practiceRecovery},{alignListeningClock}]=await Promise.all([
- import('../shared/grading-status.mjs?v=1'),import('../shared/practice-recovery-v1.mjs'),
- import('./recovery-clock.mjs')
+const [{renderGradingStatus},{practiceRecovery,restorePracticeView},{alignListeningClock}]=await Promise.all([
+ import('../shared/grading-status.mjs?v=1'),import('../shared/practice-recovery-v1.mjs?v=5e54057c6439'),
+ import('./recovery-clock.mjs?v=d8d9bc1c571e')
 ]);
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
@@ -975,7 +975,7 @@ function recoverLocal(){
  const a=current();try{pendingOperation=JSON.parse(sessionStorage.getItem(`listening-operation:${identity.bindingId}`)||'null');}catch{pendingOperation=null;}if(!a||!['running','paused'].includes(a.status))return;
  try{const local=JSON.parse(localStorage.getItem(cacheKey()));
   const recovery=practiceRecovery(a,local);
-  if(recovery){Object.assign(a,recovery.snapshot);a.remainingMs=Math.min(a.remainingMs,local.remainingMs);lease=local.lease;activeMs=local.snapshot.activeMs;pendingOperation=pendingOperation||local.pendingOperation||null;}
+  if(recovery){restorePracticeView(a,recovery,local.remainingMs,snapshotFrom);lease=local.lease;activeMs=local.snapshot.activeMs;pendingOperation=pendingOperation||local.pendingOperation||null;}
   else{lease=null;activeMs=0;}
   a.status='paused';a.owner=null;
  }catch{saveError=true;showStorageError();}
