@@ -27,6 +27,7 @@ test('Giao bài · bỏ dòng, sửa đích lỗi và chờ đối soát',{timeo
     window.calls=[];
     const classes=Array.from({length:8},(_,i)=>({class_id:String(7000+i),class_name:'IC'+(7000+i),student_count:12,can_manage:true}));
     const request=async(path,opts)=>{
+     if(path.includes('form-ai-review'))return {hash:'a'.repeat(64),required:false};
      if(path.includes('assignment-sessions')){
       const classId=new URL(path,location.href).searchParams.get('classId');
       if(classId==='7007')await new Promise(resolve=>{window.finishRead=resolve});
@@ -37,7 +38,7 @@ test('Giao bài · bỏ dòng, sửa đích lỗi và chờ đối soát',{timeo
      window.calls.push(targets.map(t=>t.classId));
      if(mode==='lost')throw Error('Chưa nhận phản hồi');
      return {delivery:{results:targets.map((t,i)=>window.calls.length===1&&(mode==='multi'?[0,3,6]:[Number(mode)]).includes(i)
-      ?{...t,ok:false,error:'TEST',message:'Chưa nhận bài'}
+      ?{...t,ok:false,error:'CLASS_STATUS_UNAVAILABLE',message:'Chưa nhận bài'}
       :{...t,ok:true,delivery:{...t,rosterCount:12,formVersionId:'v1',publicToken:'22222222-2222-4222-8222-22222222'+t.classId}}).reverse()}};
     };
     window.reads=0;
@@ -47,7 +48,7 @@ test('Giao bài · bỏ dòng, sửa đích lỗi và chờ đối soát',{timeo
       return [...classes.slice(0,5).map(c=>({class_id:c.class_id,session_number:1,title:'Bài cũ'})),
         {class_id:'7005',session_number:2,title:'Buổi khác'}];
     };
-    createAssignmentDialog({request,readDelivered,getClasses:()=>classes,getPreferredClass:()=>''}).open({source:'library',id:'fixture',title:'Bài thử',publication:{id:'trial',formVersionId:'v1'}});
+    createAssignmentDialog({request,readDelivered,getClasses:()=>classes,getPreferredClass:()=>''}).open({source:'library',id:'fixture',title:'Bài thử',publication:{id:'trial',formVersionId:'v1',contentHash:'a'.repeat(64)}});
    },mode);
    const rows=page.locator('.thuy-assignment-target'),send=page.locator('.thuy-assignment-footer .primary');
    const add=()=>page.getByText('+ Thêm lớp nhận bài tập',{exact:true}).click();

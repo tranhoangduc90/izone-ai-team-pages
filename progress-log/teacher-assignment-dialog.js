@@ -116,7 +116,7 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
           classes.setAttribute('aria-label','Chọn lớp nhận bài '+(i+1));
           sessions.setAttribute('aria-label','Chọn buổi học '+(i+1));
           remove.setAttribute('aria-label','Bỏ dòng '+(i+1));
-          remove.hidden=rows.length===1||row.done||uncertain();
+          remove.hidden=rows.length===1||row.done;
           remove.disabled=busy||uncertain()||row.done||answerBlocked||sourceUnavailable;
           if(classes.value&&sessions.value){
             const key=classes.value+':'+sessions.value;
@@ -319,6 +319,7 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
         busy=true;submit.disabled=add.disabled=close.disabled=back.disabled=true;
         for(const row of rows){row.classes.disabled=true;row.sessions.disabled=true;row.retry.disabled=true;}
         syncSubmit();dialog.setAttribute('aria-busy','true');
+        let transportFailure=false;
         status.textContent='Đang giao và đối chiếu từng lớp…';
         try{
           // Nút Giao bài xác nhận đúng bản nháp và các đích đang hiển thị.
@@ -369,10 +370,11 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
             }));
           }
           if(sourceUnavailable)void onSourceUnavailable();
-        }catch{
+        }catch(error){
           if(run!==lifecycle)return;
+          status.textContent='Chưa xác nhận kết quả. Không giao lại. '+(error?.message||'Kiểm tra Phiếu đã giao.');
           status.classList.add('error');
-          for(const [index,row] of active.entries())if(!row.done)row.unknown=choices[index];
+          for(const [index,row] of active.entries())if(!row.done){row.unknown=choices[index];transportFailure=true;}
         }finally{
           busy=false;dialog.setAttribute('aria-busy','false');add.disabled=uncertain();close.disabled=back.disabled=false;
           for(const row of rows){
@@ -380,18 +382,18 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
             row.sessions.disabled=!pendingRow(row)||row.loading||row.sessions.options.length<=1;
             row.retry.disabled=!pendingRow(row);
           }
-          if(uncertain())showUncertain();
+          if(uncertain())showUncertain(transportFailure);
           syncSubmit();schedulePoll();
         }
       }
-      function showUncertain(){
+      function showUncertain(transportFailure){
           inspection.replaceChildren();body.append(inspection,receipts);
           const active=rows.filter(row=>row.unknown);
           for(const row of active){
             row.message.textContent='Chưa rõ kết quả · Không giao lại. Kiểm tra trong Phiếu đã giao.';
             row.retry.hidden=true;
           }
-          if(!answerBlocked&&!sourceUnavailable)status.replaceChildren();else status.append(' ');
+          if(!answerBlocked&&!sourceUnavailable&&!transportFailure)status.replaceChildren();else status.append(' ');
           status.className='notice error';
           const delivered=rows.filter(row=>row.done).length;
           if(delivered)status.append(button('Biên nhận ('+delivered+')',()=>{
