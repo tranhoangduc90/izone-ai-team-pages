@@ -101,6 +101,8 @@ function writable(){return !teacher&&!serverClient?.state?.accessRevoked&&state?
 window.ReadingInteractionBridge={current:()=>state,scope:()=>content?.version+':'+state?.id,writable,save:persist,showPane:setMobilePane,
  annotationLimit:()=>300,annotationFeedback:toast,annotationFits:(candidate,replacedId)=>!serverMode||serverClient.annotationFits?.(state,candidate,replacedId)!==false,
  closeGeneralNotes:()=>{generalNotesOpen=false;document.querySelector('#notes-panel')?.setAttribute('hidden','');}};
+// Green Roofs loads this bridge after the Notes script has registered its listener.
+window.dispatchEvent(new Event('reading-interaction-ready'));
 function feedbackHtml(id){
   if(!isResult())return '';
   const f=state.feedback?.[id];if(!f)return '';
