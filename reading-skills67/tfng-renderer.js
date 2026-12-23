@@ -41,8 +41,8 @@
  }
  function explanation(content,{target,state,attempt,index,statusNames}){
   const f=state.feedback[target.id],q=content.questions.find(q=>q.number===target.question),official=attempt?.result?.grading?.question_explanations?.find(q=>q.number===target.question);
-  const sourceIds=f.raw?.source_paragraphs||[],answer=attempt?.snapshot?.answers?.[target.id]??state.answers[target.id];
-  const pairs=official?.chunks||[];
+  const sourceIds=Array.isArray(f.raw?.source_paragraphs)?f.raw.source_paragraphs:[],answer=attempt?.snapshot?.answers?.[target.id]??state.answers[target.id];
+  const pairs=Array.isArray(official?.chunks)?official.chunks.map(c=>c??{}):[];
   const quotes=pairs.map(c=>{
    const raw=c.sourceQuote||c.expectedEvidence;
    if(typeof raw!=='string'||raw.includes('[BỐC HƠI]'))return '';

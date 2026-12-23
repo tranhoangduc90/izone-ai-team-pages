@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
 function open(withHelper=true) {
-  const context={window:{}};
+  const context={window:{},process:{env:{__STRYKER_ACTIVE_MUTANT__:process.env.__STRYKER_ACTIVE_MUTANT__}}};
   const load=file=>runInNewContext(readFileSync(new URL('../'+file,import.meta.url),'utf8'),context);
   if(withHelper)load('shared/reading/evidence-ranges.js');
   load('reading-skills67/tfng-renderer.js');
@@ -48,4 +48,33 @@ test('use allowed paragraphs and prefer the authorised source quote, leaving exp
   assert.ok(render(ps,['p'],[{expectedEvidence:'a'}]).includes('<mark class="tfng-color-0">a</mark>'));
   const fallback=render(ps,['p'],chunks,false);
   assert.equal(fallback,html.replace('<mark class="tfng-color-0">','').replace('</mark>',''));
+});
+
+test('distinct paragraphs have independent offsets, no guessed locations',()=>{
+  const ps=[{id:'p',text:'xyz'}, {id:'q',text:'abc'}];
+  assert.equal(resolve(ps,['xy','ab']).length,2);
+  const html=render(ps,['p','q'],[null,{sourceQuote:'xy'}, {sourceQuote:'ab'}]);
+  assert.ok(html.includes('<p><mark class="tfng-color-1">xy</mark>z</p>'));
+  assert.ok(html.includes('<p><mark class="tfng-color-2">ab</mark>c</p>'));
+  assert.ok(!render(ps,'p1',[{sourceQuote:'xy'}]).includes('<mark '));
+  assert.ok(!render(ps,['p'],{}).includes('<mark '));
+  assert.ok(!render(ps,['p'],[{sourceQuote:'x.z'}]).includes('<mark '));
+  assert.ok(!render(ps,['p'],[{sourceQuote:'[BỐC HƠI]'}]).includes('<mark '));
+  assert.ok(!render([{id:'p',text:'[BỐC HƠI]'}],['p'],[{expectedEvidence:'[BỐC HƠI]'}]).includes('<mark '));
+});
+test('historic answer and matching question only, including incomplete legacy results',()=>{
+  const target={id:'t',question:1,label:'Test'};
+  const content={lesson:12,paragraphs:[{id:'p',text:'abc'}],questions:[{number:2,text:'other'},{number:1,text:'correct'}],targets:[target]};
+  const state={answers:{t:'draft'},feedback:{t:{reason:'unchanged'}}};
+  const call=attempt=>open().ReadingTfngRenderer.explanation(content,{target,index:0,statusNames:{},state,attempt});
+  for(const a of [undefined,{}, {snapshot:{}},{result:{}},{result:{grading:{}}}]){
+    const html=call(a);
+    assert.ok(html.includes('>draft</div>') && html.includes('>correct</p>'));
+    assert.ok(!html.includes('<mark ') && !html.includes('explanation-active-paragraph'));
+  }
+  const result={grading:{question_explanations:[{number:2,answer:'other'},{number:1,answer:'right',chunks:[{sourceQuote:'abc'}]}]}};
+  const html=call({result,snapshot:{answers:{t:'historical'}}});
+  assert.ok(html.includes('>historical</div>') && html.includes('>right</strong>'));
+  assert.ok(!html.includes('<mark ') && !html.includes('other'));
+  assert.ok(call({result,snapshot:{answers:{t:''}}}).includes('>Chưa trả lời</div>'));
 });
