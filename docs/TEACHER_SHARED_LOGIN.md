@@ -63,3 +63,5 @@ Các bộ kiểm sẵn có: `tests/teacher-sso-core.test.mjs`, `tests/teacher-ss
 - Quay code/cấu hình consumer trước và giữ broker tương thích các nguồn mới. **Không restore đè database phiên cũ** làm sống lại phiên đã đăng xuất; không restore bài/điểm để quay code.
 
 Đây là yêu cầu hành vi sản phẩm và chất lượng, không tạo cổng manifest/checker hay quyền Git/production mới. Sản phẩm có cơ chế cũ ngoài danh sách không tự được coi đã chuyển; chỉ chuyển khi task cho phép và đã kiểm tương ứng.
+
+Từ gốc Pages, giữ nguồn duy nhất `shared/teacher-single-sign-on.js`. Chạy `node tools/sync-shops-session.mjs --write` rồi `--check` để sinh gói Shops và SW kèm phiên bản URL. Kiểm `tests/teacher-sso-core.test.mjs` và `tests/teacher-startup-sw-browser.mjs` bằng phiên giả cho cả tám bài và đường cũ. Khi lùi khôi phục đúng cặp HTML và script của từng bên. Không đổi cookie hay dữ liệu lớp.
