@@ -14,6 +14,13 @@ window.scRemote=(()=>{
   if(dirty||pending)localStorage.setItem(cache,JSON.stringify({revision,dirty,pending}));
   else localStorage.removeItem(cache)
  }
+ // The SC3 route accepts 500 notes. The shared JSON parser caps the whole draft at 250 KiB.
+ function prepareDraft(){
+  const next={...dirty,version,mutationId:uid(),baseRevision:revision};
+  if(next.notes.length>500)throw Error('SC3_NOTE_LIMIT');
+  if(new TextEncoder().encode(JSON.stringify(next)).length>250*1024)throw Error('DRAFT_TOO_LARGE');
+  return next;
+ }
  function save(){
   if(teacher||view)return true;
   try{
@@ -28,8 +35,17 @@ window.scRemote=(()=>{
   if(!dirty&&!pending)return;
   writing=(async()=>{
    while(dirty||pending){
-    if(!pending){pending={...dirty,version,mutationId:uid(),baseRevision:revision};dirty=null;retain()}
-    const result=await api('draft',pending);
+    if(!pending){pending=prepareDraft();dirty=null;retain()}
+    let result;
+    try{result=await api('draft',pending)}
+    catch(e){
+     // Definitive rejections precede persistence. Keep the ID for every uncertain outcome.
+     if(e.message!=='ANNOTATIONS'&&e.message!=='DRAFT_TOO_LARGE')throw e;
+     const newer=dirty;
+     dirty??=pending;pending=null;retain();
+     if(newer)continue;
+     throw e;
+    }
     revision=result.revision;pending=null;retain();
    }
    report()
@@ -57,10 +73,18 @@ window.scRemote=(()=>{
     }
     if(use){
      dirty=backup;pending=null;retain();
-     await flush();
-     const saved=await api('state');
-     if(saved.revision!==revision||Object.keys(backup.fields).some(k=>saved.fields[k]!==backup.fields[k]))throw Error('RESTORE');
-     Object.assign(d,saved);
+     try{
+      await flush();
+      const saved=await api('state');
+      if(saved.revision!==revision||Object.keys(backup.fields).some(k=>saved.fields[k]!==backup.fields[k]))throw Error('RESTORE');
+      Object.assign(d,saved);
+     }catch(e){
+      if(!dirty||!['SC3_NOTE_LIMIT','DRAFT_TOO_LARGE','ANNOTATIONS'].includes(e.message))throw e;
+      // Keep the server context, revision and history. Do not carry checks onto unsaved answers.
+      const {fields,notes,flags,step}=dirty;
+      Object.assign(d,{fields,notes,flags,step,checks:{}});
+      report(e);
+     }
     }else localStorage.removeItem(cache);
 
    }
