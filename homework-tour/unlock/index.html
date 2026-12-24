@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="vi"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Thực hành mở lượt · IZONE Writing</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6fa;color:#202840;font:16px/1.55 system-ui,sans-serif}header{background:white;border-bottom:1px solid #dee2ec}main,.bar{max-width:1080px;margin:auto;padding:0 24px}.bar,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.bar{padding-block:16px}.brand{color:#be1833;font-weight:900;letter-spacing:-1px;font-size:24px}.brand small{font-size:13px;letter-spacing:1px;color:#39425b;margin-left:12px}main{padding-block:28px}h1{font-size:clamp(24px,4vw,33px);margin:0;letter-spacing:-.8px}h2{font-size:19px;margin:0 0 12px}p{margin:8px 0 14px}.muted,small{font-size:14px;color:#59647a}.grid{display:grid;grid-template-columns:1.15fr 1fr;align-items:start;gap:20px;margin:20px 0}.card{padding:24px;border:1px solid #dfe3ec;border-radius:18px;background:white;box-shadow:0 4px 12px #23304c06}button,textarea{font:inherit}button{border:1px solid #d6dce8;background:white;color:#26304a;font-weight:650;font-size:15px;padding:11px 16px;border-radius:10px;cursor:pointer;min-height:44px}button:hover{filter:brightness(.96)}button:focus-visible,textarea:focus{outline:3px solid #5885c6;outline-offset:2px}nav{background:#e6eaf2;border-radius:13px;padding:4px;gap:2px}nav button{background:transparent;border-color:transparent;flex:1;white-space:nowrap}button[aria-pressed=true]{background:white;box-shadow:0 1px 4px #17284620;color:#ac1231}.primary{background:#bc1736;color:white;border:0;width:100%;margin-top:12px}button:disabled{cursor:not-allowed;background:#e7eaf0;color:#545f72}blockquote{margin:0 0 20px;padding:16px 18px;background:#f4f6fa;border-radius:10px;font:18px/1.55 Georgia,serif}summary{padding:12px 0;cursor:pointer;font-weight:650}details{border-top:1px solid #e3e6ef}details p{font-size:15px}details[open] summary{color:#a61a31}.state{border-radius:12px;background:#fff2dd;color:#804200;padding:15px;margin:16px 0}.ok{background:#e6f7ef;color:#106147}.state p{margin:4px 0 0;font-size:15px}textarea{width:100%;border:1px solid #b7bfce;padding:12px;border-radius:10px;resize:vertical;margin:8px 0 0;min-height:104px}#note{overflow-wrap:anywhere;white-space:pre-wrap}.choice{display:block;border:1px solid #d6dce8;border-radius:10px;padding:12px;margin-top:10px;cursor:pointer}.choice:has(:checked){border-color:#b21c36;background:#fff4f5}input{accent-color:#b21c36}dialog{border:0;border-radius:16px;padding:24px;width:min(92%,440px);color:inherit}dialog::backdrop{background:#15203780}dialog .primary{margin:0;width:auto}.link{font-size:14px;color:#a51532;border:0;padding:5px 0}footer{border-top:1px solid #dfe3eb;padding:16px 0}#action:focus{outline:none} [hidden]{display:none!important}
+@media(max-width:740px){.grid{display:flex;flex-direction:column;gap:12px;margin:12px 0}.card{width:100%;padding:16px}main,.bar{padding-inline:14px}main{padding-block:16px}nav{width:100%}.brand small{font-size:11px;margin-left:6px}#action{order:-1}blockquote{font-size:17px}dialog button{width:100%!important}.bar button{padding-inline:10px}}
+</style></head>
+<body><header><div class="bar"><div class="brand">IZONE<small>WRITING DEMO</small></div><button id="reset">Làm lại demo</button></div></header>
+<main><div class="row"><h1>Mở thêm lượt phân tích đề</h1><nav aria-label="Đổi vai"><button id="teacher">Giảng viên</button><button id="student">Học viên</button></nav></div>
+<p class="muted">Tình huống mô phỏng · Dữ liệu mẫu trong tab này · Không tác động đến lớp thật</p>
+<div class="grid"><article class="card" id="source"><h2>Đề bài · School uniforms</h2>
+<blockquote lang="en">Some people believe that students should wear school uniforms. Others think students should choose what they wear. <strong>Discuss both views and give your own opinion.</strong></blockquote>
+<h2>Lịch sử phân tích đề</h2>
+<details open><summary>Lần 3 · Thiếu quan điểm thứ hai</summary><em>I will discuss the benefits of uniforms and give my opinion.</em><p>Bạn đã nêu ý kiến cá nhân nhưng chưa bàn lý do học sinh muốn tự chọn trang phục.</p></details>
+<details><summary>Lần 2 · Chưa đủ yêu cầu</summary><em>I will explain why uniforms save money and make students equal.</em><p>Đây là hai lý do ủng hộ cùng một quan điểm. Đề còn yêu cầu thảo luận ý kiến đối lập và nêu lập trường.</p></details>
+<details><summary>Lần 1 · Mới xác định chủ đề</summary><em>This essay is about school uniforms.</em><p>Hãy đọc câu cuối và xác định các nhiệm vụ cần thực hiện.</p></details>
+<div id="log"></div></article>
+<section class="card" id="action" tabindex="-1">
+<div class="row"><strong>Minh An</strong><small>Lớp mẫu 6–7 · Task 2</small></div>
+<div id="status" class="state" role="status"></div>
+<button class="link" id="inspect">Xem đề và lịch sử ↓</button>
+<div id="coach"><label for="hint"><b>Gợi ý cho học viên</b> <small>(tùy chọn)</small></label>
+<textarea maxlength="450" id="hint" placeholder="Em thử nêu lý do của nhóm muốn tự chọn trang phục nhé."></textarea>
+<small id="saved">Chỉ dùng thông tin giả để thực hành.</small></div>
+<div id="message" hidden><b>Lời nhắn của giảng viên</b><p id="note"></p></div>
+<div id="answer" hidden><b>Em cần làm gì với đề này?</b>
+<label class="choice"><input type="radio" name="task" value="one"> Nêu lợi ích của đồng phục và cho biết ý kiến của mình.</label>
+<label class="choice"><input type="radio" name="task" value="both"> Bàn cả hai quan điểm về trang phục và nêu ý kiến cá nhân.</label>
+</div>
+<button class="primary" id="next"></button><p class="muted" id="tip"></p>
+</section></div><footer class="muted">Bài tập tình huống dành cho giảng viên. Tên nút và số lượt trên từng bài thật có thể khác. Không nhập dữ liệu học viên thật.</footer></main>
+<dialog id="dialog" aria-labelledby="dialogtitle"><h2 id="dialogtitle"></h2><p id="detail"></p><div class="row"><button id="cancel">Hủy</button><button class="primary" id="confirm"></button></div></dialog>
+<script src="case.js"></script><script src="ui.js"></script></body></html>
