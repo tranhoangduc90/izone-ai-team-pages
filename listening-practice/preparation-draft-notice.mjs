@@ -154,9 +154,14 @@ export function createPreparationResolver({app,signal,q,selections,draftNotice,c
    if(!active(data))return;
    comparing=false;
    clearDraft();
+   // A newly opened tab has no input history. Return to the answer
+   // the learner just compared, with the existing enabled-field fallback.
+   const compared=source==='saved'?choices[0]:choices[source];
+   const restore=remember(data.stage==='fill'?0:compared.findIndex((value,i)=>value!==pair.saved[i]));
    if(source==='saved'){
     device.discard(records);
     notify('Đã dùng bản trên máy chủ.');
+    restore();
     return;
    }
    const value=choices[source];
@@ -164,6 +169,7 @@ export function createPreparationResolver({app,signal,q,selections,draftNotice,c
    else display({...data,answers:value});
    device.remember(data,value,records);
    draftNotice.changed();
+   restore();
    void saveDraft();
   });
  }
@@ -185,8 +191,8 @@ export function preparationAnswerFocus(app,signal){
  app.addEventListener('input',event=>{
   if(event.target.matches(selector))last=event.target;
  },{capture:true,signal});
- return ()=>{
-  const index=Array.from(app.querySelectorAll(selector)).indexOf(last);
+ return preferred=>{
+  const index=preferred??Array.from(app.querySelectorAll(selector)).indexOf(last);
   return ()=>{
    if(signal.aborted)return;
    const fields=Array.from(app.querySelectorAll(selector));

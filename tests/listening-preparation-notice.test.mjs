@@ -636,3 +636,18 @@ test('avoid spurious storage access',()=>{
  d.remember(phrase,'saved');d.confirm(phrase);
  assert.deepEqual(warnings,[]);
 });
+for(const source of ['local','saved'])test('reopen Mini focuses changed fourth answer: '+source,t=>{
+ const {open}=fixture(),device=open({tab:'fresh'});
+ open().remember(match,['A','B','C','F']);
+ const {app,state,resolver}=scenario(t,match,device);
+ const [field]=app.querySelectorAll();
+ const focus=[];
+ app.querySelectorAll=()=>[1,2,3,4].map(n=>({...field,focus:()=>focus.push(n)}));
+ state.data=match;
+ resolver.offerRecovery(match);
+ assert.deepEqual(focus,[]);
+ app.dialog.children[source==='local'?2:3].children[2].onclick();
+ assert.deepEqual(focus,[4]);
+ assert.equal(state.scrolled,true);
+ assert.equal(state.writes,source==='local'?1:0);
+});
