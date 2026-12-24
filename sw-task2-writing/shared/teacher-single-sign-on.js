@@ -87,7 +87,12 @@
   if(match.login&&match.product.identity){
    const body=JSON.parse(options?.body||'{}');
    await login(match.product.id,body.credential,body.remember!==false);
-   return original(input,{...options,method:'GET',body:undefined,credentials:'include'});
+   // A successful identity login advances the generation once.
+   const ticket=version+1;
+   requireCurrent(ticket);
+   const permission=await original(input,{...options,method:'GET',body:undefined,credentials:'include'});
+   requireCurrent(ticket);
+   return permission;
   }
   // Xác nhận tài khoản chung trước lần đọc đầu, tránh dùng cookie riêng của tài khoản cũ.
   let missingSharedSession=false;

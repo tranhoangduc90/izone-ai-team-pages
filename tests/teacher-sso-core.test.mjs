@@ -360,3 +360,39 @@ for(const action of ['login','logout']){
   assert.deepEqual(events,[]);
  });
 }
+
+for(const key of ['izone:teacher-sso-login','izone:teacher-sso-logout']){
+ test('identity permission read ignores delayed response after '+key,async()=>{
+  const {box,calls,listeners}=setup((url,options)=>{
+   if(options.method==='GET')listeners.get('storage')({key});
+   return response(200);
+  });
+  await assert.rejects(box.fetch(origin+'/api/handout67/v1/teacher/session',{method:'POST',body:'{}'}),/Phiên giảng viên/);
+  assert.deepEqual(calls.map(c=>c.options.method),['POST','GET']);
+ });
+}
+for(const action of ['login','logout']){
+ for(const status of [200,401,500]){
+  test('only approved '+action+' status '+status+' triggers shared notification',async()=>{
+   const {box,calls}=setup(()=>response(calls.length===1?status:200));
+   const events=[];
+   box.localStorage.setItem=k=>events.push(k);
+   const path=origin+'/reading-practice-api/api/teacher/'+action;
+   assert.equal((await box.fetch(path,{method:'POST'})).status,status);
+   const accepted=status===200||(status===401&&action==='logout');
+   assert.deepEqual(calls.map(c=>c.url),accepted?[path,origin+(action==='login'?'/reading-practice-api/api/teacher/shared-session':'/teacher-session-api/v1/logout')]:[path]);
+   assert.deepEqual(events,accepted?['izone:teacher-sso-'+action]:[]);
+  });
+ }
+ test('failed shared '+action+' is never announced or retried',async()=>{
+  const {box,calls}=setup(()=>response(calls.length===1?200:500));
+  box.localStorage.setItem=()=>assert.fail('broadcast');
+  await assert.rejects(box.fetch(origin+'/reading-practice-api/api/teacher/'+action,{method:'POST'}),action==='login'?/chưa lưu được phiên/:/Chưa đăng xuất hết/);
+  assert.equal(calls.length,2);
+ });
+}
+test('direct shared logout failure stays unconfirmed',async()=>{
+ const {box,calls}=setup(()=>response(500));
+ await assert.rejects(box.IzoneTeacherSso.logout(),/Chưa đăng xuất hết/);
+ assert.deepEqual(calls.map(c=>c.url),[origin+'/teacher-session-api/v1/logout']);
+});
