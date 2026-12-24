@@ -32,11 +32,15 @@ test('remove private content without collapsing the page during navigation',()=>
       createElement(tag){assert.equal(tag,'div');return placeholder;}},
     querySelector(selector){assert.equal(selector,'.teacher-banner');return this.banner;},
     replaceChildren(...nodes){this.children=nodes;}};
-  clearTeacherResult(root);assert.equal(root.children,undefined);
+  clearTeacherResult(root);assert.deepEqual(root.children,[]);
   root.banner=true;clearTeacherResult(root);
   assert.deepEqual(root.children,[placeholder]);
   assert.equal(placeholder.style.marginTop,'17px');
   assert.equal(placeholder.style.height,'1411px');
+  assert.equal(placeholder.className,'pending-teacher-result');
+  root.banner=null;root.firstElementChild=placeholder;
+  clearTeacherResult(root);assert.deepEqual(root.children,[placeholder]);
+  root.banner=true;
   root.clientHeight=0;clearTeacherResult(root);
   assert.equal(placeholder.style.height,'0px');
   assert.equal(placeholder['aria-busy'],'true');

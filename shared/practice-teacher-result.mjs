@@ -18,8 +18,12 @@ export function createTeacherResultScope(product, readSubmission) {
 // material. Rendering the result, login or error replaces it in one step.
 export function clearTeacherResult(root) {
   const banner=root.querySelector('.teacher-banner');
-  if (!banner) return;
+  if (!banner) {
+    if (root.firstElementChild?.className!=='pending-teacher-result') root.replaceChildren();
+    return;
+  }
   const placeholder=root.ownerDocument.createElement('div');
+  placeholder.className='pending-teacher-result';
   // The first banner margin collapses through #app. Keep its computed value.
   placeholder.style.marginTop=root.ownerDocument.defaultView.getComputedStyle(banner).marginTop;
   // The container still provides its padding while the placeholder is shown.

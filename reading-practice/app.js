@@ -1031,7 +1031,9 @@ window.addEventListener('beforeunload',()=>{resultView.close();pause('closed',fa
 window.addEventListener('storage',event=>{
  if(teacherReads?.changed(event.key)&&location.pathname.endsWith('/teacher.html')){
   try{sessionStorage.removeItem('reading-teacher-token');}catch{}
-  resultCache.clear();db={students:{}};identity=null;app.replaceChildren();teacherScreen();return;
+  resultCache.clear();db={students:{}};identity=null;
+  // teacherScreen clears results synchronously, preserving the reading position.
+  teacherScreen();return;
  }
  if(event.key!==checkpointKey||!event.newValue||!current())return;
  try{const fresh=JSON.parse(event.newValue);if(fresh.attemptId!==current().id||fresh.lease?.id!==lease?.id){lastTick=0;current().status='paused';current().pauseReason='conflict';lease=null;observeReadingTimer('paused','conflict');navigate('resume');}}catch{}
