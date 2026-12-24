@@ -50,7 +50,23 @@ test('Writing Homework · chỉ thu ô đang sửa khi thiếu chiều cao', asy
           await input.press('Control+End');
           await page.keyboard.insertText('x');
           await paint();
-          assert.ok(await input.evaluate(e => e.scrollHeight-e.scrollTop-e.clientHeight<2));
+          // The browser can leave padding below the caret. Hit-test the
+          // actual line centre, not distance from the end of the scroll box.
+          const visible = () => input.evaluate(e => {
+            const at = e.selectionDirection==='backward' ? e.selectionStart : e.selectionEnd;
+            const line = e.value.slice(0,at).split('\n').length-1;
+            const css = getComputedStyle(e), r = e.getBoundingClientRect();
+            const y = r.top + e.clientTop + parseFloat(css.paddingTop)
+              + (line + 0.5)*parseFloat(css.lineHeight) - e.scrollTop;
+            return document.elementFromPoint(r.left + r.width/2,y) === e;
+          });
+          assert.ok(await visible(), 'last line '+width);
+          await input.blur();
+          await paint();
+          await input.evaluate(e => { e.setSelectionRange(155,173,'backward'); e.focus(); });
+          await paint();
+          assert.ok(await visible(), 'refocused selection '+width);
+          assert.deepEqual((await snapshot()).slice(3),[155,173,'backward',321]);
           await input.evaluate(e => { e.value=e.value.slice(0,-1); e.setSelectionRange(9,23,'backward'); });
         }
         await size(740);

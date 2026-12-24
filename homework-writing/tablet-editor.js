@@ -14,7 +14,9 @@
       '.student-layout:not(.lesson3-student-layout) .editor-card textarea.writing-area:read-write'
     );
     const visible = height();
-    if (width !== innerWidth || !editable || visible > resting) {
+    // Blurring to switch paragraphs may leave the keyboard open.
+    // Remember the unoccluded height until the viewport widens or rotates.
+    if (width !== innerWidth || visible > resting) {
       width = innerWidth;
       resting = visible;
     }
