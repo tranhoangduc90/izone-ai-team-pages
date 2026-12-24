@@ -8,7 +8,7 @@ const [{renderGradingStatus},{listeningSnapshotPosition}]=await Promise.all([
    return {listeningSnapshotPosition:a=>a.audioPosition||0};
  })
 ]);
-const {practiceRecovery}=await import('../shared/practice-recovery-v1.mjs?v=1');
+const {practiceRecovery,observePracticeDraft,savePracticeDraft}=await import('../shared/practice-recovery-v1.mjs?v=2');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -106,11 +106,12 @@ async function prepareReset(){
    await queue;
    if(identity?.bindingId!==me||current()?.id!==id)return;
    if(current().status==='paused'){
-    const local=snapshot(),oldLease=lease;
+    const local=snapshot(),oldLease=lease,observed=observePracticeDraft(localStorage,cacheKey());
     const value=await request('/resume',{owner:TAB,attemptId:id,operationId:crypto.randomUUID(),
       ...(a.route?{variant:a.route.variant}:{}),...(oldLease&&oldLease.id===current().leaseId?{recovery:{lease:oldLease,snapshot:local}}:{})});
     if(identity?.bindingId!==me)return;
-    apply(value);persist(false);
+    apply(value);
+    if(!persist(false,value.lease?.id?{...observed,attemptId:current()?.id,leaseId:value.lease.id}:undefined))return;
     if(!value.lease)return backToWork();
    }
    clearPendingOperation();
@@ -332,10 +333,18 @@ function showAnnotationBackup(){
 }
 function cacheKey(){return `listening-practice67-draft:${identity?.bindingId}`;}
 function snapshot(){const a=current();return{phase:a.phase||'listening',audioPosition:listeningSnapshotPosition(a,LESSON),answers:a.answers,flags:a.flags,notes:a.notes,annotations:a.annotations,scroll:a.scroll,activeQuestion:a.activeQuestion,tab:a.tab,mobilePane:a.mobilePane||'passage',notesOpen:!!a.notesOpen,highlighted:a.highlighted,sequence:a.sequence,activeMs:Math.round(activeMs)};}
-function persist(schedule=true){
+function persist(schedule=true,grant){
  // After a tab handoff the new owner keeps the draft. Operation receipts stay in sessionStorage.
  if(!current()||!lease?.id)return true;
- try{current().sequence++;localStorage.setItem(cacheKey(),JSON.stringify({attemptId:current().id,lease,snapshot:snapshot(),remainingMs:current().remainingMs,pendingOperation}));lastSave=performance.now();
+ try{
+  const a=current(),sequence=a.sequence+1;
+  const draft={attemptId:a.id,lease,snapshot:{...snapshot(),sequence},remainingMs:a.remainingMs,pendingOperation};
+  const scope={product:'listening',bindingId:identity.bindingId,studentRef:identity.studentRef,attemptId:a.id};
+  if(!savePracticeDraft(localStorage,cacheKey(),draft,scope,TAB,grant)){
+   clearTimeout(debounce);lastTick=0;a.status='paused';a.pauseReason='conflict';lease=null;
+   stopAudio();setActivating(false);closeModal();navigate('resume');return false;
+  }
+  a.sequence=sequence;lastSave=performance.now();
   if(schedule&&route==='exercise'&&current().status==='running'){clearTimeout(debounce);debounce=setTimeout(()=>sendPulse(),500);}return true;
  }catch{stopAudio();saveError=true;lastTick=0;if(current())current().status='paused';showStorageError();return false;}
 }
@@ -380,7 +389,7 @@ async function sendPulse(){
  clearTimeout(debounce);
  return serial(async()=>{
   if(route!=='exercise'||current()?.status!=='running'||bufferingCheck)return;
-  lastPulse=performance.now();consumeTime();rememberScroll();persist(false);
+  lastPulse=performance.now();consumeTime();rememberScroll();if(!persist(false))return;
   const id=current().id,proof=lease,draft=structuredClone(snapshot());
   try{let response=await request('/pulse'+(serverCapabilities.compactPulseAck?'?ack=compact-v1':''),{attemptId:id,lease:proof,snapshot:draft});
    if(current()?.id!==id||lease?.id!==proof.id)return;
@@ -419,8 +428,12 @@ async function perform(action,payload){
  if(action==='resume'&&current()?.route)payload.variant=current().route.variant;
  const op=pendingOperation?.action===action?pendingOperation:{action,payload:{operationId:crypto.randomUUID(),...payload}};pendingOperation=op;
  const clearActivity=action==='submit'?showActivity('Đang gửi bài…'):null;
- try{sessionStorage.setItem(`listening-operation:${identity.bindingId}`,JSON.stringify(op));persist(false);
- await serial(async()=>{const response=await confirmOperation(action,op);clearPendingOperation();apply(response,{preserve:!!response.attempts.at(-1)?.progressRecovery});persist(false);lastPulse=performance.now();
+ try{sessionStorage.setItem(`listening-operation:${identity.bindingId}`,JSON.stringify(op));if(!persist(false))return;
+ const observed=action==='submit'?undefined:observePracticeDraft(localStorage,cacheKey());
+ await serial(async()=>{const response=await confirmOperation(action,op);clearPendingOperation();apply(response,{preserve:!!response.attempts.at(-1)?.progressRecovery});
+  const grant=response.lease?.id&&observed?{...observed,leaseId:response.lease.id,attemptId:current()?.id}:undefined;
+  if(!persist(false,grant))return;
+  lastPulse=performance.now();
   if(current()?.status==='submitted'){lastTick=0;await loadResult(current().no);}else if(response.lease){
    // Đề mở sau ACK tạo lượt. Gửi mốc kích hoạt cùng lúc mở đề, không chờ thêm ACK để chạy giờ.
    const id=current().id,proof=lease;current().status='running';lastTick=0;activating=true;busy=false;navigate('exercise');
@@ -580,7 +593,7 @@ function reviewRecoveryAnnotations(attemptId,local){
 }
 function pause(reason='manual',shouldRender=true){
  const a=current();if(!a||a.status!=='running'||a.owner!==TAB)return;
- consumeTime();stopAudio();observeListeningAudio('paused',journalPauseReason(reason));setActivating(false);rememberScroll();persist(false);const input={attemptId:a.id,lease,snapshot:snapshot()};
+ consumeTime();stopAudio();observeListeningAudio('paused',journalPauseReason(reason));setActivating(false);rememberScroll();if(!persist(false))return;const input={attemptId:a.id,lease,snapshot:snapshot()};
  a.status='paused';a.pauseReason=reason;lastTick=0;clearTimeout(debounce);closeModal();
  if(navigator.onLine)serial(async()=>{try{
   if(current()?.id!==input.attemptId||lease?.id!==input.lease.id)return;
@@ -593,7 +606,7 @@ function pause(reason='manual',shouldRender=true){
  }catch(e){notify(e.message);}});
  if(shouldRender&&!saveError)navigate('resume');
 }
-function finish(method){if(busy||activating||!lease?.id||!current()||!['running','paused'].includes(current().status))return;consumeTime();rememberScroll();stopAudio();lastTick=0;persist(false);perform('submit',{attemptId:current().id,lease,snapshot:snapshot(),method});}
+function finish(method){if(busy||activating||!lease?.id||!current()||!['running','paused'].includes(current().status))return;consumeTime();rememberScroll();stopAudio();lastTick=0;if(!persist(false))return;perform('submit',{attemptId:current().id,lease,snapshot:snapshot(),method});}
 function reset(variant){if(busy||activating)return;consumeTime();stopAudio();rememberScroll();lastTick=0;const a=current();perform('reset',{attemptId:a.id,owner:TAB,...(variant?{variant}:{}),...(['running','paused'].includes(a.status)&&lease?{lease,snapshot:snapshot()}:{} )});}
 let resultRead=0,clearResultRetry;
 async function loadResult(no){

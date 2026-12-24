@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {practiceRecovery} from '../shared/practice-recovery-v1.mjs';
+import {practiceRecovery,observePracticeDraft,savePracticeDraft} from '../shared/practice-recovery-v1.mjs';
 const source=fs.readFileSync(new URL('../listening-practice/app.js',import.meta.url),'utf8');
 const section=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start)));
 // Chạy hàm UI thật, API giả chỉ tại biên mạng. Bảo vệ lượt hiện có khi người dùng bấm Tiếp tục.
 function harness(error,routesAvailable=false){
- const requests=[],session=new Map(),local=new Map(),a={id:'attempt-1',status:'paused',sequence:1},context=vm.createContext({practiceRecovery,
-  routesAvailable,navigator:{onLine:true},identity:{bindingId:'binding-1'},TAB:'tab-1',lease:{id:'lease-1'},current:()=>a,
-  persist(){},stopLocal(){},notify(){},showActivity:()=>()=>{},clearTimeout(){},crypto:{randomUUID:()=> 'operation-1'},serial:fn=>fn(),
+ const requests=[],session=new Map(),local=new Map(),a={id:'attempt-1',status:'paused',sequence:1},context=vm.createContext({practiceRecovery,observePracticeDraft,savePracticeDraft,
+  cacheKey:()=>'draft',routesAvailable,navigator:{onLine:true},identity:{bindingId:'binding-1'},TAB:'tab-1',lease:{id:'lease-1'},current:()=>a,
+  persist(){return true;},stopLocal(){},notify(){},showActivity:()=>()=>{},clearTimeout(){},crypto:{randomUUID:()=> 'operation-1'},serial:fn=>fn(),
   sessionStorage:{setItem:(k,v)=>session.set(k,v),removeItem:k=>session.delete(k)},localStorage:{getItem:k=>local.get(k)||null},
   begin(){throw new Error('Unexpected begin');},request:async(path,body)=>{requests.push({path,body});throw error;}
  });
@@ -40,8 +40,8 @@ test('Nộp gặp timeout vẫn giữ mã thao tác để đối chiếu/chống
 
 test('Rời màn khi đang chờ kích hoạt audio vẫn cho Tiếp tục đúng lượt và giữ nháp',()=>{
  const a={id:'attempt-1',status:'running',owner:'tab-1',remainingMs:550000,answers:{21:'B'},notes:'nháp đang nghe'},buttons=[{disabled:true},{disabled:true}],requests=[];
- const context=vm.createContext({practiceRecovery,current:()=>a,TAB:'tab-1',navigator:{onLine:true},document:{querySelectorAll:()=>buttons},isOnline:()=>true,
-  consumeTime(){},stopAudio(){},observeListeningAudio(){},journalPauseReason:r=>r,rememberScroll(){},persist(){},snapshot:()=>({answers:a.answers,notes:a.notes}),clearTimeout(){},closeModal(){},serial(){},navigate(){},
+ const context=vm.createContext({practiceRecovery,observePracticeDraft,savePracticeDraft,current:()=>a,TAB:'tab-1',navigator:{onLine:true},document:{querySelectorAll:()=>buttons},isOnline:()=>true,
+  consumeTime(){},stopAudio(){},observeListeningAudio(){},journalPauseReason:r=>r,rememberScroll(){},persist(){return true;},snapshot:()=>({answers:a.answers,notes:a.notes}),clearTimeout(){},closeModal(){},serial(){},navigate(){},
   perform:(action,input)=>requests.push({action,input}),sessionStorage:{getItem:()=>null},localStorage:{getItem:()=>null},cacheKey:()=> 'fixture-cache',identity:{bindingId:'binding-1'}});
  vm.runInContext('let activating=true,lease={id:"lease-1"},lastTick=0,debounce,saveError=false,pendingOperation=null;\n'+section('function setActivating(','async function sendPulse(')+'\n'+section('function resume(){','function pause(')+'\n'+section('function pause(','function finish('),context);
  vm.runInContext("pause('leave',false);resume();",context);
@@ -59,7 +59,7 @@ test('Nháp 201 mục giữ bản sao đầy đủ và chỉ gửi phần tô s�
  const copy=new Map([['draft',JSON.stringify(original)]]),requests=[];
  const notice={},confirmButton={},checkboxList={addEventListener(){}};
  let confirm;
- const context=vm.createContext({practiceRecovery,navigator:{onLine:true},current:()=>a,TAB:'tab-1',TextEncoder,
+ const context=vm.createContext({practiceRecovery,observePracticeDraft,savePracticeDraft,navigator:{onLine:true},current:()=>a,TAB:'tab-1',TextEncoder,
   localStorage:{getItem:key=>copy.get(key),setItem:(key,value)=>copy.set(key,value)},cacheKey:()=> 'draft',
   modal:{querySelector(selector){return selector==='ol'?checkboxList:selector==='[data-recovery-status]'?notice:confirmButton;},
    querySelectorAll(){return annotations.slice(0,200).map((_,i)=>({value:String(i)}));}},
@@ -85,8 +85,8 @@ test('persist, pulse and read-ahead use the same side of the boundary',async()=>
  const a={id:'attempt',route:{clock:'audio-v1',variant:'parts34'},sequence:1,
           phase:'listening',remainingMs:80000,answers:{},annotations:[{note:'keep'}]};
  const local=new Map();
- const context=vm.createContext({practiceRecovery,current:()=>a,cacheKey:()=>'draft',listeningSnapshotPosition,
-   localStorage:{setItem:(k,v)=>local.set(k,v)},activeMs:29999.6,pendingOperation:null,
+ const context=vm.createContext({practiceRecovery,observePracticeDraft,savePracticeDraft,current:()=>a,cacheKey:()=>'draft',listeningSnapshotPosition,
+   identity:{bindingId:'demo',studentRef:'student'},TAB:'tab',localStorage:{getItem:k=>local.get(k)??null,setItem:(k,v)=>local.set(k,v)},activeMs:29999.6,pendingOperation:null,
    lease:{id:'lease'},LESSON:{readAheadMs:30000},performance:{now:()=>100}});
  vm.runInContext(section('const inReadAhead=', 'const attemptTotal=')+
    section('function snapshot()', 'function showStorageError()')+
@@ -110,7 +110,7 @@ test('missing optional clock file does not block the existing student or teacher
  const load=async path=>{
    if(path.includes('recovery-clock.mjs'))throw Error('asset unavailable');
    if(path.includes('grading-status.mjs'))return {renderGradingStatus:()=>42};
-   if(path==='../shared/practice-recovery-v1.mjs?v=1')return {practiceRecovery};
+   if(path==='../shared/practice-recovery-v1.mjs?v=2')return {practiceRecovery,observePracticeDraft,savePracticeDraft};
    throw Error('unexpected asset');
  };
  const code=prelude.replaceAll('import(', 'load(');

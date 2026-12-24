@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {practiceRecovery} from '../shared/practice-recovery-v1.mjs';
+import {practiceRecovery,observePracticeDraft,savePracticeDraft} from '../shared/practice-recovery-v1.mjs';
 
 for(const skill of ['reading','listening']){
  const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
@@ -10,7 +10,7 @@ for(const skill of ['reading','listening']){
  function setup(){
   const a={id:'one',leaseId:'mine',sequence:5,status:'paused',remainingMs:1000};
   const data={attemptId:'one',lease:{id:'mine'},snapshot:{sequence:10,notes:'new',activeMs:7},remainingMs:900};
-  const ctx={practiceRecovery,current:()=>a,identity:{bindingId:'demo'},cacheKey:()=>'demo',
+  const ctx={practiceRecovery,observePracticeDraft,savePracticeDraft,TAB:'tab',current:()=>a,identity:{bindingId:'demo',studentRef:'student'},cacheKey:()=>'demo',
    snapshot:()=>({sequence:a.sequence}),lease:{id:'mine'},sessionStorage:{getItem:()=>null},
    localStorage:{getItem:()=>JSON.stringify(data),setItem:(key,value)=>ctx.writes.push(JSON.parse(value))},
    writes:[],performance:{now:()=>1},emitReadingJournal(){},observeReadingTimer(){},hasAnnotationBackup:()=>true,
@@ -47,7 +47,8 @@ for(const skill of ['reading','listening']){
  });
  for(const change of ['attempt','lease','revoked','closed','noProof','unchanged']){
   test(skill+' delayed pulse failure with '+change,async()=>{
-   const {a,ctx}=setup();
+   const {a,ctx,data}=setup();
+   data.snapshot.sequence=a.sequence;
    a.status='running';
    const errors=[],notices=[];
    if(change==='noProof')ctx.lease=null;
@@ -107,7 +108,8 @@ for(const skill of ['reading','listening']){
  for(const mode of ['manual','timeout']){
   test(skill+' '+mode+' requires a current lease before finishing',()=>{
    for(const proof of [null,{}, {id:''},{id:'mine'}]){
-    const {ctx,a}=setup(),sent=[];
+    const {ctx,a,data}=setup(),sent=[];
+    data.snapshot.sequence=a.sequence;
     a.status=mode==='timeout'?'running':'paused';
     Object.assign(ctx,{lease:proof,busy:false,activating:false,consumeTime(){},rememberScroll(){},stopAudio(){},
      perform:(action,payload)=>sent.push([action,payload])});

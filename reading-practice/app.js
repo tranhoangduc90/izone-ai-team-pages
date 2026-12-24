@@ -1,7 +1,7 @@
 (async () => {
 'use strict';
 const {renderGradingStatus}=await import('../shared/grading-status.mjs?v=1');
-const {practiceRecovery}=await import('../shared/practice-recovery-v1.mjs?v=1');
+const {practiceRecovery,observePracticeDraft,savePracticeDraft}=await import('../shared/practice-recovery-v1.mjs?v=2');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -253,10 +253,18 @@ function showAnnotationBackup(){
  }catch{notify('Chưa đọc được bản Highlight/Note trên thiết bị.');}
 }
 function snapshot(){const a=current();return{answers:a.answers,flags:a.flags,notes:a.notes,annotations:a.annotations,scroll:a.scroll,activeQuestion:a.activeQuestion,tab:a.tab,mobilePane:a.mobilePane||'passage',notesOpen:!!a.notesOpen,highlighted:a.highlighted,sequence:a.sequence,activeMs:Math.round(activeMs)};}
-function persist(schedule=true){
+function persist(schedule=true,grant){
  // After a tab handoff the new owner keeps the draft. Operation receipts stay in sessionStorage.
  if(!current()||!lease?.id)return true;
- try{current().sequence++;localStorage.setItem(cacheKey(),JSON.stringify({attemptId:current().id,lease,snapshot:snapshot(),remainingMs:current().remainingMs,pendingOperation}));lastSave=performance.now();
+ try{
+  const a=current(),sequence=a.sequence+1;
+  const draft={attemptId:a.id,lease,snapshot:{...snapshot(),sequence},remainingMs:a.remainingMs,pendingOperation};
+  const scope={product:'reading',bindingId:identity.bindingId,studentRef:identity.studentRef,attemptId:a.id};
+  if(!savePracticeDraft(localStorage,cacheKey(),draft,scope,TAB,grant)){
+   clearTimeout(debounce);lastTick=0;a.status='paused';a.pauseReason='conflict';lease=null;
+   observeReadingTimer('paused','conflict');closeModal();navigate('resume');return false;
+  }
+  a.sequence=sequence;lastSave=performance.now();
   if(schedule&&route==='exercise'&&current().status==='running'){clearTimeout(debounce);debounce=setTimeout(()=>sendPulse(),500);}return true;
  }catch{saveError=true;lastTick=0;if(current())current().status='paused';observeReadingTimer('paused','storage');showStorageError();return false;}
 }
@@ -302,7 +310,7 @@ async function sendPulse(){
  clearTimeout(debounce);
  return serial(async()=>{
   if(route!=='exercise'||current()?.status!=='running')return;
-  consumeTime();rememberScroll();persist(false);
+  consumeTime();rememberScroll();if(!persist(false))return;
   const id=current().id,proof=lease,draft=structuredClone(snapshot());
   try{let response=await request('/pulse'+(serverCapabilities.compactPulseAck?'?ack=compact-v1':''),{attemptId:id,lease:proof,snapshot:draft});
    if(current()?.id!==id||lease?.id!==proof.id)return;
@@ -325,11 +333,15 @@ async function perform(action,payload){
  const generation=resumeGeneration,staleResume=()=>action==='resume'&&generation!==resumeGeneration;
  const op=pendingOperation?.action===action?pendingOperation:{action,payload:{operationId:crypto.randomUUID(),...payload}};pendingOperation=op;
  const clearActivity=action==='submit'?showActivity('Đang gửi bài…'):null;
- try{sessionStorage.setItem(`reading-operation:${identity.bindingId}`,JSON.stringify(op));persist(false);
+ try{sessionStorage.setItem(`reading-operation:${identity.bindingId}`,JSON.stringify(op));if(!persist(false))return;
+ const observed=action==='submit'?undefined:observePracticeDraft(localStorage,cacheKey());
  await serial(async()=>{
   const response=await request(`/${action}`,op.payload);clearPendingOperation();
   if(staleResume())return;
-  apply(response);persist(false);lastPulse=performance.now();
+  apply(response);
+  const grant=response.lease?.id&&observed?{...observed,leaseId:response.lease.id,attemptId:current()?.id}:undefined;
+  if(!persist(false,grant))return;
+  lastPulse=performance.now();
   if(current()?.status==='submitted'){lastTick=0;await loadResult(current().no);}else if(response.lease){
    // Đề mở sau ACK tạo lượt. Gửi mốc kích hoạt cùng lúc mở đề, không chờ thêm ACK để chạy giờ.
    const id=current().id,proof=lease;current().status='running';lastTick=performance.now();activating=true;busy=false;observeReadingTimer('running','user');navigate('exercise');
@@ -432,7 +444,7 @@ function pause(reason='manual',shouldRender=true){
  });
  if(shouldRender&&!saveError)navigate('resume');
 }
-function finish(method){if(busy||activating||!lease?.id||!current()||!['running','paused'].includes(current().status))return;consumeTime();rememberScroll();lastTick=0;persist(false);perform('submit',{attemptId:current().id,lease,snapshot:snapshot(),method});}
+function finish(method){if(busy||activating||!lease?.id||!current()||!['running','paused'].includes(current().status))return;consumeTime();rememberScroll();lastTick=0;if(!persist(false))return;perform('submit',{attemptId:current().id,lease,snapshot:snapshot(),method});}
 function reset(){if(busy||activating)return;consumeTime();rememberScroll();lastTick=0;const a=current();perform('reset',{attemptId:a.id,owner:TAB,...(['running','paused'].includes(a.status)&&lease?{lease,snapshot:snapshot()}:{} )});}
 let resultRead=0,clearResultRetry;
 async function loadResult(no){
