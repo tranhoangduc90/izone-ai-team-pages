@@ -102,3 +102,16 @@ for(const first of [true,false]){
   assert.equal(read(),'Đã lưu tiến độ.');
  });
 }
+for(const when of ['edit','save']){
+ test('leaving after confirmation before next '+when+' does not touch the detached notice',()=>{
+  const {status,read,remove}=setup();
+  status.failed();
+  status.saved(status.capture());
+  if(when==='save')status.changed();
+  const prior=read();
+  remove();
+  if(when==='edit')status.changed();
+  else status.saved(status.capture());
+  assert.equal(read(),prior);
+ });
+}
