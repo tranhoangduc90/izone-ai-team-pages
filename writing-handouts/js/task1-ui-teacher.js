@@ -798,6 +798,7 @@ function clearTeacherLogin() {
   if ($("teacher-detail").open) $("teacher-detail").close();
   clearTimeout(state.pollTimer);
   for (const id of ["teacher-students", "teacher-summary", "teacher-reconciliation-list", "teacher-class", "teacher-detail-content"]) $(id).replaceChildren();
+  $("teacher-class").add(new Option("Tất cả lớp", ""));
   $("teacher-reconciliation").hidden = true;
   $("teacher-dashboard").hidden = true;
   $("teacher-login").hidden = false;authView.signedOut();
