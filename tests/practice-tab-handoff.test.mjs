@@ -358,3 +358,66 @@ for(const product of ['reading','listening']){
   assert.deepEqual([...map],before);
  });
 }
+
+for(const mode of ['wrongTab','lost','noLease','laterCopy','foreign']){
+ test('failed storage retry: '+mode,()=>{
+  const {storage,draft,backup,map,identity}=comparisonFixture('reading');
+  const scope={product:'reading',...identity,attemptId:'one'};
+  map.clear();
+  if(mode==='laterCopy')backup.save({...draft,snapshot:{sequence:10}});
+  if(mode==='noLease')delete draft.lease;
+  const failed={key:'main',scope,raw:JSON.stringify(draft),tabId:'old'};
+  const prior=[...map];
+  const result=retryPracticeDraft(storage,failed,mode==='foreign'?{...scope,studentRef:'z'}:scope,mode==='wrongTab'?'other':'old',null);
+  assert.equal(result,mode==='lost'?'separate':false);
+  if(mode==='lost'){
+   assert.equal(map.has('main'),false);
+   assert.deepEqual(backup.candidates(),[draft]);
+  }else assert.deepEqual([...map],prior);
+ });
+}
+const readSource=readFileSync(new URL('../reading-practice/app.js',import.meta.url),'utf8');
+const retrySource=readSource.match(/async function retryPendingOperation\([^]*?\n}/)[0];
+for(const mode of ['pending','busy','changing','generation','switched','replaced','lateError','error','blank','nullOp','nullPayload','noOwner','nullLatest','beginInvalid','beginEmpty','beginExisting','running','lost','foodSubmit','foodReset','zero','fraction','missingId','emptyBinding','submitted']){
+ test('Reading Continue event order: '+mode,async()=>{
+  const events=[],record=x=>()=>events.push(x);
+  const op=mode==='nullOp'?null:{action:mode.startsWith('begin')?'begin':mode==='foodSubmit'?'submit':'reset',
+   payload:mode==='nullPayload'?null:{operationId:mode==='blank'?' ':'original',attemptId:mode.startsWith('begin')?undefined:'A'}};
+  const latest={id:'A',status:'paused',no:1};
+  const state={identity:{bindingId:'b'},attempts:[latest]};
+  if(mode==='beginEmpty')state.attempts=[];
+  if(mode==='noOwner')delete state.identity;
+  if(['nullLatest','beginInvalid'].includes(mode))state.attempts=[null];
+  if(mode==='running')latest.status='running';
+  if(mode==='missingId')latest.id=' ';
+  if(['zero','fraction','submitted'].includes(mode)){
+   latest.status='submitted';latest.no=mode==='zero'?0:mode==='fraction'?1.1:1;
+  }
+  if(mode==='lost')latest.id='B';
+  const ctx={identity:{bindingId:mode==='emptyBinding'?' ':'b'},pendingOperation:op,readingStatusPending:mode==='pending',
+   busy:mode==='busy',changingStudent:mode==='changing',resumeGeneration:1,
+   LESSON:{code:mode.startsWith('food')?'food':'normal'},FROZEN_FOOD_CODE:'food',
+   notify:x=>events.push(x),apply:record('apply'),recoverLocal:record('recover'),navigate:record('navigate'),
+   resume:record('resume'),perform:(a,p)=>events.push([a,p]),loadResult:n=>events.push(n),clearPendingOperation:record('clear'),
+   request:async path=>{
+    events.push([path,ctx.readingStatusPending]);
+    if(['generation','lateError'].includes(mode))ctx.resumeGeneration++;
+    if(mode==='switched')ctx.identity=null;
+    if(mode==='replaced')ctx.pendingOperation={};
+    if(['error','lateError'].includes(mode))throw Error('offline');
+    return state;
+   }};
+  vm.runInNewContext(retrySource,ctx);
+  await ctx.retryPendingOperation(op);
+  const noRead=['pending','busy','changing','blank','nullOp','nullPayload','emptyBinding'].includes(mode);
+  const expected=noRead?[]:[['/state',true]];
+  if(['blank','nullOp','nullPayload','emptyBinding','zero','fraction','missingId','noOwner','nullLatest','beginInvalid'].includes(mode))
+   expected.push('Chưa xác nhận được lượt làm bài. Giữ thẻ này mở và thử Tiếp tục khi kết nối ổn định.');
+  if(mode==='error')expected.push('offline');
+  if(mode==='lost'||mode==='submitted')expected.push('clear','apply','recover',mode==='lost'?'navigate':1);
+  if(mode==='foodReset')expected.push('clear','resume');
+  if(['running','foodSubmit','beginEmpty','beginExisting'].includes(mode))expected.push([op.action,op.payload]);
+  assert.deepEqual(events,expected);
+  assert.equal(ctx.readingStatusPending,mode==='pending');
+ });
+}

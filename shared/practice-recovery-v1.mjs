@@ -144,6 +144,7 @@ export function savePracticeDraft(storage,key,draft,scope,tabId,grant,confirmed)
 export function retryPracticeDraft(storage,failed,scope,tabId,lease) {
   if (backupPrefix(scope)!==backupPrefix(failed.scope)||tabId!==failed.tabId) return false;
   const draft=JSON.parse(failed.raw);
+  if (!validId(draft?.lease?.id)) return false;
   if (lease?.id===draft.lease?.id) return savePracticeDraft(storage,failed.key,draft,scope,tabId) ? 'current' : 'separate';
   return practiceBackup(storage,scope,tabId).save(draft) ? 'separate' : false;
 }
