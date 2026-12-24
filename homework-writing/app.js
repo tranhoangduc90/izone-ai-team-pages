@@ -1154,9 +1154,11 @@ function setupPublicationHistory(root,data,role,id,gen){
   const select=root.querySelector('#publication-history');if(!select)return;
   const target=root.querySelector('#publication-history-content');let request=0,review;
   select.onchange=async()=>{
-    const wanted=select.value,at=++request;if(!wanted){review?.destroy();review=null;target.innerHTML='';return;}
+    const wanted=select.value,at=++request;
+    review?.destroy();review=null;
+    target.textContent=wanted?'Đang tải bản nhận xét…':'';
+    if(!wanted)return;
     try{const value=await api('/'+role+'/submissions/'+encodeURIComponent(id)+'/publications/'+encodeURIComponent(wanted));if(gen!==generation||at!==request||!target.isConnected)return;
-      review?.destroy();review=null;
       const practiceStudentFeedback=role==='student'&&practice01Writing(data.assignment);
       target.innerHTML='<h3>Bản đã trả '+value.publication_version+'</h3>'+resultHtml(value.result,true,practiceStudentFeedback);
       // Mỗi snapshot là một vùng độc lập, kể cả quan hệ ARIA giữa tab và panel.
@@ -1166,7 +1168,7 @@ function setupPublicationHistory(root,data,role,id,gen){
       if((role==='teacher'&&integratedTeacherExperience(data.assignment))||
         integratedPublishedFeedback(data.assignment,role))review=mountIntegratedReview(target,{taskOne:subjectId(data.assignment.id),result:value.result,practiceFeedback:practiceStudentFeedback,showStudentKeepBadge:practiceStudentFeedback||(role==='student'&&lesson3Experience(data.assignment))});
       else setupFeedbackCards(target);
-    }catch(e){if(gen===generation&&at===request){review?.destroy();review=null;target.textContent=e.message;}}
+    }catch(e){if(gen===generation&&at===request&&target.isConnected){review?.destroy();review=null;target.textContent=e.message;}}
   };
 }
 function reviewDirty() {
