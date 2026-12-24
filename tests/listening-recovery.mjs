@@ -33,9 +33,11 @@ test('Tiếp tục không tự phát lại Reset cũ còn lưu trong phiên củ
 }
 test('Nộp gặp timeout vẫn giữ mã thao tác để đối chiếu/chống nộp trùng',async()=>{
  const h=harness(Object.assign(new Error('timeout'),{code:'NETWORK'}));
- await vm.runInContext("perform('submit',{attemptId:'attempt-1'})",h.context);assert.equal(h.session.size,1);
+ await vm.runInContext("perform('submit',{attemptId:'attempt-1',lease:{id:'lease-1'},snapshot:{sequence:5,answers:{3:'demo'}}})",h.context);assert.equal(h.session.size,1);
+ const original=structuredClone(h.requests[0].body);
  vm.runInContext('resume()',h.context);await new Promise(resolve=>setImmediate(resolve));
  assert.deepEqual(h.requests.map(r=>r.path),['/submit','/submit']);assert.equal(h.requests[0].body.operationId,h.requests[1].body.operationId);
+ assert.deepEqual(structuredClone(h.requests[1].body),original);
 });
 
 test('Rời màn khi đang chờ kích hoạt audio vẫn cho Tiếp tục đúng lượt và giữ nháp',()=>{

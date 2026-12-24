@@ -222,3 +222,17 @@ test('confirmed reset for the old attempt is not pending on the new one',()=>{
  assert.equal(save(grant(),old.pendingOperation),true);
  assert.equal(map.size,1);
 });
+for(const ack of [undefined,{action:'reset'},{action:'reset',payload:null}]){
+ test('incomplete reset confirmation '+JSON.stringify(ack)+' retains the original receipt',()=>{
+  const {map,seed,save,grant,scope,draft,storage,backup}=fixture();
+  seed('earlier','foreign',5);
+  const old=JSON.parse(map.get('draft'));
+  old.pendingOperation={action:'reset',payload:{operationId:'prior',attemptId:'earlier'}};
+  map.set('draft',JSON.stringify(old));
+  draft.pendingOperation=null;
+  assert.equal(save(grant(),ack),true);
+  assert.deepEqual(JSON.parse(map.get('draft')),draft);
+  assert.deepEqual(practiceBackup(storage,{...scope,attemptId:'earlier'},'tab').candidates(),[old]);
+  assert.deepEqual(backup.candidates(),[]);
+ });
+}

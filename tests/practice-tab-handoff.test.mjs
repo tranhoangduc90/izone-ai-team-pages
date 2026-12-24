@@ -193,4 +193,30 @@ for(const skill of ['reading','listening']){
   assert.deepEqual(a.answers,{});
   assert.equal(ctx.writes.length,0);
  });
+if(skill==='reading'){
+ for(const scenario of ['submit','reset','submitted','frozen','otherOwner']){
+  test('Reading explicit Continue preserves the original request: '+scenario,async()=>{
+   const {ctx}=setup(),events=[];
+   const action=['reset','frozen'].includes(scenario)?'reset':'submit';
+   const op={action,payload:{operationId:'original',attemptId:'one',lease:{id:'mine'},snapshot:{answers:{3:'demo'},sequence:5}}};
+   const original=structuredClone(op);
+   Object.assign(ctx,{pendingOperation:op,busy:false,changingStudent:false,readingStatusPending:false,resumeGeneration:2,
+    LESSON:{code:scenario==='frozen'?'food':'normal'},FROZEN_FOOD_CODE:'food',
+    request:async path=>{
+     events.push(path);
+     return {identity:{bindingId:scenario==='otherOwner'?'other':'demo'},
+      attempts:[{id:'one',no:1,status:scenario==='submitted'?'submitted':'paused'}]};
+    },notify:message=>events.push(message),apply(){},recoverLocal(){},
+    clearPendingOperation:()=>{ctx.pendingOperation=null;},
+    resume:()=>events.push('resume'),loadResult:no=>events.push('result'+no),
+    perform:(action,payload)=>events.push(structuredClone({action,payload}))});
+   vm.runInNewContext(method('retryPendingOperation'),ctx);
+   assert.deepEqual(events,[]);
+   await ctx.retryPendingOperation(op);
+   const expected=scenario==='otherOwner'?[]:[scenario==='submitted'?'result1':scenario==='frozen'?'resume':original];
+   assert.deepEqual(events,['/state',...expected]);
+   assert.deepEqual(op,original);
+  });
+ }
+}
 }
