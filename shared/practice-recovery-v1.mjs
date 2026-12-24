@@ -193,7 +193,7 @@ export function practiceComparison(storage,product,identity,attempt) {
 }
 
 export function showPracticeComparison(root,product,context) {
-  const anchor=root.querySelector('.resume-card h2');
+  const anchor=root.querySelector('.resume-card [data-action="resume"],.resume-card [data-action="check-network"]');
   if (!anchor) return;
   const initial=context();
   const {identity,attempt}=initial;
@@ -217,9 +217,9 @@ export function showPracticeComparison(root,product,context) {
   const unavailable='Chưa đọc được nháp trên thiết bị. Giữ thẻ này mở và kiểm tra quyền lưu của trình duyệt.';
   try {if (!read()) return;} catch {anchor.after(el('p',unavailable));return;}
   const box=el('details'),summary=el('summary','Đối chiếu nháp trên thiết bị'),body=el('div');
-  box.className='note';
-  box.style.cssText='min-width:0;max-width:100%;overflow-wrap:anywhere;margin:12px 0';
-  summary.style.cssText='cursor:pointer;font-weight:600;padding:10px 0';
+  box.className='practice-draft-comparison';
+  box.style.cssText='min-width:0;max-width:100%;overflow-wrap:anywhere;margin:4px 0';
+  summary.style.cssText='cursor:pointer;font-weight:600;padding:8px 0;line-height:22px';
   body.style.cssText='max-height:45vh;overflow:auto;white-space:pre-wrap;user-select:text;-webkit-user-select:text';
   body.tabIndex=0;
   function appendDraft(label,data){

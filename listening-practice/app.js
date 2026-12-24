@@ -8,7 +8,7 @@ const [{renderGradingStatus},{listeningSnapshotPosition}]=await Promise.all([
    return {listeningSnapshotPosition:a=>a.audioPosition||0};
  })
 ]);
-const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,deferPracticeResume,practicePauseGuard}=await import('../shared/practice-recovery-v1.mjs?v=11');
+const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,deferPracticeResume,practicePauseGuard}=await import('../shared/practice-recovery-v1.mjs?v=12');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -319,6 +319,7 @@ async function changeStudent(){
  resultView.close();
  if(current()&&!persist(false))return;
  changingStudent=true;
+ resultRead++;
  try{
   pause('identity',false);await queue;
   if(!classroomBinding&&(await courseIdentity.forget()).status!=='empty'){notify('Chưa đổi được người học. Bài và nháp vẫn được giữ.');return;}
@@ -654,10 +655,14 @@ function finish(method){if(busy||activating||!lease?.id||!current()||!['running'
 function reset(variant){if(busy||activating)return;consumeTime();stopAudio();rememberScroll();lastTick=0;const a=current();perform('reset',{attemptId:a.id,owner:TAB,...(variant?{variant}:{}),...(['running','paused'].includes(a.status)&&lease?{lease,snapshot:snapshot()}:{} )});}
 let resultRead=0,clearResultRetry;
 async function loadResult(no){
+ if(changingStudent)return;
  clearResultRetry?.();clearResultRetry=null;
  const a=record()?.attempts.find(a=>a.no===+no);if(!a)return;
- const owner=identity?.bindingId,token=sessionToken,hash=location.hash,read=++resultRead;
- const currentRead=()=>read===resultRead&&owner===identity?.bindingId&&token===sessionToken&&hash===location.hash;
+ const sameOwner=practicePauseGuard(identity,LESSON),target=a.id,latest=current()?.id;
+ const token=sessionToken,hash=location.hash,read=++resultRead;
+ const currentRead=()=>!changingStudent&&read===resultRead&&sameOwner(identity,LESSON)&&
+  token===sessionToken&&hash===location.hash&&current()?.id===latest&&
+  record()?.attempts.find(item=>item.no===+no)?.id===target;
  if(a.status==='submitted'&&(a.detailsLoaded===false||!resultCache.has(a.id))){
   const clearActivity=showActivity('Đã nộp · Đang mở kết quả');
   try{

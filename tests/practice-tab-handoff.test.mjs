@@ -543,9 +543,9 @@ for(const skill of ['reading','listening']){
  test(skill+' ignores Continue throughout an account switch, including a second click',async()=>{
   const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
   let release,forgot=0,queued=0;
-  const ctx={changingStudent:false,resumeGeneration:0,app:{querySelector:()=>null},resultView:{close(){}},
-    current:()=>({status:'paused'}),persist:()=>true,pause(){},classroomBinding:false,
-    queue:new Promise(r=>{release=r;}),courseIdentity:{forget:async()=>{forgot++;return {status:'pending'};}},notify(){}};
+  const ctx={changingStudent:false,resultRead:0,resumeGeneration:0,app:{querySelector:()=>null},resultView:{close(){}},
+    current:()=>({status:'paused'}),persist:()=>true,pause(...args){assert.deepEqual(args,['identity',false]);},classroomBinding:false,
+    queue:new Promise(r=>{release=r;}),courseIdentity:{forget:async()=>{forgot++;return {status:'pending'};}},notify(message){assert.match(message,/Chưa đổi được người học/);}};
   for(const start of ['async function changeStudent(){','function resume(){']){
    const i=src.indexOf(start);
    vm.runInNewContext(src.slice(i,src.indexOf('\n}',i)+2),ctx);
@@ -644,4 +644,41 @@ for(const mode of ['missing','different-id','same-id-new-content']){
   assert.equal(backup.save(next),false);
   assert.deepEqual([...map],before);
  });
+}
+
+for(const skill of ['reading','listening']){
+ const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
+ const read=src.match(/async function loadResult\(no\)\{[^]*?\n}/)[0];
+ const change=src.match(/async function changeStudent\(\)\{[^]*?\n}/)[0];
+ for(const mode of ['history','switch','failed-switch','studentRef','bindingId','classCode','assignmentId','lesson','code','latest','target','hash','token','late-error']){
+  test(skill+' delayed historical result: '+mode,async()=>{
+   const events=[],attempts=[{id:'old',no:1,status:'submitted'},{id:'latest',no:2,status:'submitted'}];
+   let release,finish;
+   const pending=new Promise(r=>{release=r;}),forget=new Promise(r=>{finish=r;});
+   const ctx={practicePauseGuard,identity:{studentRef:'s',bindingId:'b',classCode:'c',assignmentId:'x'},
+    LESSON:{lesson:8,code:'eight'},record:()=>({attempts}),current:()=>attempts.at(-1),
+    location:{hash:'#history'},sessionToken:'token',resultRead:0,clearResultRetry:null,resultCache:new Map(),
+    changingStudent:false,resumeGeneration:0,app:{querySelector:()=>null},resultView:{close(){}},resume(){},
+    persist:()=>true,pause(){},queue:Promise.resolve(),classroomBinding:false,courseIdentity:{forget:()=>forget},notify(){},
+    AuthoredUI:{correctPublishedExplanationLabels:x=>x},showActivity:(msg,flag)=>{if(flag===false)events.push('retry');return ()=>{};},
+    request:async path=>{events.push(path);await pending;if(mode==='late-error')throw Error();return {definition:{mcq:[]}};},
+    apply:()=>events.push('apply'),navigate:path=>events.push(path)};
+   vm.runInNewContext(read+'\n'+change,ctx);
+   const load=ctx.loadResult(1);
+   let switching;
+   if(['switch','failed-switch','late-error'].includes(mode)){
+    switching=ctx.changeStudent();await Promise.resolve();await ctx.loadResult(1);
+    if(mode==='failed-switch'){finish({status:'pending'});await switching;}
+   }else if(mode==='latest')attempts[1].id='other';
+   else if(mode==='target')attempts[0].id='other';
+   else if(mode==='hash')ctx.location.hash='#new';
+   else if(mode==='token')ctx.sessionToken='new';
+   else if(mode==='lesson'||mode==='code')ctx.LESSON[mode]='new';
+   else if(mode!=='history')ctx.identity[mode]='new';
+   release();await load;
+   finish({status:'pending'});await switching;
+   assert.deepEqual(events,mode==='history'?['/result/old','apply','result?attempt=1']:['/result/old']);
+   assert.equal(ctx.resultCache.size,mode==='history'?1:0);
+  });
+ }
 }
