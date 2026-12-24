@@ -651,3 +651,35 @@ for(const source of ['local','saved'])test('reopen Mini focuses changed fourth a
  assert.equal(state.scrolled,true);
  assert.equal(state.writes,source==='local'?1:0);
 });
+
+test('second Mini draft focuses its own first difference', t => {
+ const {app,state,resolver}=scenario(t,match,{
+  read:()=>[
+   {value:['F','B','C','']},
+   {value:['A','B','C','F']}
+  ],
+  remember(){}
+ });
+ state.data=match;
+ const [field]=app.querySelectorAll(),focus=[];
+ app.querySelectorAll=()=>[1,2,3,4].map(n=>({
+  ...field,focus:()=>focus.push(n)
+ }));
+ resolver.offerRecovery(match);
+ app.dialog.children[3].children[2].onclick();
+ assert.deepEqual(state.shown.answers,['A','B','C','F']);
+ assert.deepEqual(focus,[4]);
+});
+
+import {getEventListeners} from 'node:events';
+
+test('abort listener detaches before close', t => {
+  const {app, signal, run} = scenario(t);
+  run();
+  let count;
+  app.dialog.close = () => {
+    count = getEventListeners(signal.signal, 'abort').length;
+  };
+  signal.abort();
+  assert.equal(count, 0);
+});
