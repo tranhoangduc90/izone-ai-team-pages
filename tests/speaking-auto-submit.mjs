@@ -9,6 +9,11 @@ import { lessons as journey } from './fixtures/speaking-journey-lessons.mjs';
 // Giữ các bài 2–10 của bộ tự nộp và ngưỡng riêng của từng phần từ bài 11.
 const catalog = [...lessons, ...journey.filter(l => l.n >= 11).map(({ n, ...lesson }) => ({ ...lesson, number: n }))];
 
+// Biến thể -clone bài 13 vẫn có hai phần chính nhưng không yêu cầu phần bổ trợ.
+const original13 = catalog.find(l => l.number === 13);
+const cloneCode = original13.code + '-clone';
+catalog.push({ ...original13, file: original13.file + '?assignmentCode=' + cloneCode, code: cloneCode, practice: 0, variant: '-clone' });
+
 // Trang thật, API giả tại ranh giới mạng: bắt nộp thiếu, mất phản hồi và retry vô hạn.
 // Không gửi bài/AI/Docs thật. Chống trùng transaction được kiểm riêng ở PostgreSQL.
 const { chromium } = await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href);
@@ -39,10 +44,15 @@ async function run(name, lesson, width, task, prepare = () => {}) {
   try {
     await task({ page, context, fixture, record, open, completed, sent, waiting, retryVisible });
     assert.ok(fixture.requests.some(r => r.path === '/assignment/roster' && r.body.assignmentCode === lesson.code), 'Thiếu đúng mã bài trong yêu cầu danh sách lớp');
+    if (lesson.code === cloneCode) {
+      assert.equal(record.practice.size, 0);
+      assert.equal(fixture.requests.some(r => r.path === '/doctor/list'), false);
+      assert.equal(await page.locator('#doctor-section').isVisible(), false);
+    }
     assert.deepEqual(errors, []); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-    results.push({ name: `L${lesson.number}/${width}: ${name}`, outcome: 'passed' });
+    results.push({ name: `L${lesson.number}${lesson.variant ?? ""}/${width}: ${name}`, outcome: 'passed' });
   } catch (error) {
-    results.push({ name: `L${lesson.number}/${width}: ${name}`, outcome: 'failed', error: error.message });
+    results.push({ name: `L${lesson.number}${lesson.variant ?? ""}/${width}: ${name}`, outcome: 'failed', error: error.message });
     await page.screenshot({ path: join(output, `failed-${results.length}.png`), fullPage: true }).catch(() => {});
   } finally { await context.close(); await fixture.close(); }
 }
@@ -58,7 +68,7 @@ try {
       await completed(); assert.equal(sent().length, 1);
       if (lesson.number === 8) await page.locator('#completion-card').screenshot({ path: join(output, `success-${width}.png`) });
     });
-    for (const target of [...lesson.parts.map(part => ({ part })), ...(lesson.number >= 4 ? [1, 2].map(slot => ({ slot })) : [])]) {
+    for (const target of [...lesson.parts.map(part => ({ part })), ...Array.from({ length: lesson.practice ?? (lesson.number >= 4 ? 2 : 0) }, (_, i) => ({ slot: i + 1 }))]) {
       await run(`phần cuối ${target.part || 'bổ trợ ' + target.slot} mới nộp`, lesson, 390, async ({ page, open, completed, sent }) => {
         await open(); await settle(); assert.equal(sent().length, 0);
         await page.locator(`#${target.part || 'practice-' + target.slot}-confirm`).click(); await completed(); assert.equal(sent().length, 1);
@@ -75,7 +85,7 @@ try {
       assert.match(await page.locator('#submit-status-title').innerText(), /Đang nộp/);
       assert.equal(await page.locator('#submit-homework').isVisible(), false); assert.equal(await page.locator('#change-student').isDisabled(), true);
       assert.equal(await page.locator(`#${lesson.parts[0]}-link`).isDisabled(), true);
-      await page.locator('#ready-submit-card').screenshot({ path: join(output, `sending-L${lesson.number}.png`) }); release(); await completed();
+      await page.locator('#ready-submit-card').screenshot({ path: join(output, `sending-L${lesson.number}${lesson.variant ?? ""}.png`) }); release(); await completed();
     });
     await run('mất mạng trước ghi, đọc lại rồi thử sau 15 giây', lesson, 390, async ({ page, open, completed, sent, waiting }) => {
       let attempts = 0; await page.route('**/__api/finish', route => ++attempts === 1 ? route.abort('connectionfailed') : route.continue());

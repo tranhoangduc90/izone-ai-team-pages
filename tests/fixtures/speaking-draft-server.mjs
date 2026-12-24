@@ -26,6 +26,7 @@ export async function startFixture(root, options = {}) {
   const requests = [];
   let failOpen = false;
   let openCount = 0;
+  const practiceCount = lesson => lesson.practice ?? (lesson.number >= 4 ? 2 : 0);
   function record(lesson, ref) {
     const key = `${lesson.code}:${ref}`;
     if (!records.has(key)) {
@@ -39,7 +40,7 @@ export async function startFixture(root, options = {}) {
             question_count: 3, analysis_status: 'done',
           });
         }
-        if (lesson.number >= 4) for (const slot of [1, 2]) {
+        for (let slot = 1; slot <= practiceCount(lesson); slot++) {
           if ((slot === 1 || options.seedAll || options.submitted) && !(options.missingLast && slot === 2)) practice.set(slot, {
             slot, exercise_id: `exercise-${slot}`, share_url: share(10 + slot),
             status: options.status || 'rejected', analysis_status: 'done',
@@ -78,7 +79,7 @@ export async function startFixture(root, options = {}) {
           title: 'Bài kiểm thử · dữ liệu giả', assignmentCode: lesson.code, classCode: 'IC2304', assignmentStatus: 'open',
           students: learners.map((student_ref, index) => ({ student_ref, name: `Hồ sơ thử ${index + 1}` })),
           parts: lesson.parts.map((part_key, index) => ({ part_key, min_questions: lesson.mins?.[index] ?? (lesson.number === 10 ? 1 : lesson.number === 8 ? [6, 6, 1][index] : lesson.number === 7 ? 4 : lesson.number === 6 ? [0, 2, 1][index] : lesson.number >= 4 && part_key === 'freestyle' ? 1 : 3) })),
-          requiredPracticeCount: lesson.number >= 4 ? 2 : 0, doctorEnabled: lesson.number !== 3,
+          requiredPracticeCount: practiceCount(lesson), doctorEnabled: lesson.number !== 3,
         } };
         else if (path === '/session/start-selected') data = { session: {
           accessToken: `${lesson.code}:${ref}`, classCode: 'IC2304', studentRef: ref,
