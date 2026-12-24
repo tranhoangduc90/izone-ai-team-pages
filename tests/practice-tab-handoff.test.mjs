@@ -184,4 +184,13 @@ for(const skill of ['reading','listening']){
   assert.equal(ctx.writes.length,0);
   assert.deepEqual(a.answers,{});
  });
+ test(skill+' non-writable attempt with a lease never edits in memory',()=>{
+  const {ctx,a}=setup();
+  a.answers={};
+  Object.assign(ctx,{writable:()=>false});
+  vm.runInNewContext(src.split('\n').find(line=>line.startsWith('function saveAnswer(')),ctx);
+  ctx.saveAnswer({dataset:{answer:'3'},value:'stale'});
+  assert.deepEqual(a.answers,{});
+  assert.equal(ctx.writes.length,0);
+ });
 }

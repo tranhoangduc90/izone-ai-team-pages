@@ -118,8 +118,12 @@ export function savePracticeDraft(storage,key,draft,scope,tabId,grant,confirmed)
       practiceDraftTarget(previous,observed,draft,handoff)!=='separate') {
     const saved=previous===null?null:JSON.parse(previous);
     const pending=saved?.pendingOperation;
-    if(pending && JSON.stringify(pending)!==JSON.stringify(draft.pendingOperation) &&
-        (!validId(pending.payload?.operationId) || JSON.stringify(pending)!==JSON.stringify(confirmed))) {
+    const sameAttempt=saved?.attemptId===draft.attemptId;
+    const retained=sameAttempt && JSON.stringify(pending)===JSON.stringify(draft.pendingOperation);
+    const resolved=validId(pending?.payload?.operationId) &&
+      (sameAttempt || confirmed?.payload?.attemptId===saved.attemptId) &&
+      JSON.stringify(pending)===JSON.stringify(confirmed);
+    if(pending && !retained && !resolved) {
       // This tab has no receipt for that operation. Keep the original snapshot
       // with it. Discovery is manual; backups are never an automatic retry queue.
       const owner={...scope,attemptId:saved.attemptId};

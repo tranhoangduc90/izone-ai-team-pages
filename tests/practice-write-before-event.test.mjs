@@ -175,3 +175,50 @@ test('unknown operation payload survives the next ordinary write',()=>{
   assert.deepEqual(backup.candidates(),[old]);
  }
 });
+test('scope and tab checks run before any key is written',()=>{
+ const {map,storage,scope,draft}=fixture();
+ for(const [value,tab] of [[{...draft,attemptId:'different'},'tab'],[draft,''],[null,'tab']]){
+  assert.throws(()=>savePracticeDraft(storage,'draft',value,scope,tab),/^Error: PRACTICE_DRAFT_SCOPE$/);
+ }
+ assert.equal(map.size,0);
+});
+test('invalid grant and absent stored lease stay distinguishable',()=>{
+ const {storage,scope,draft,grant}=fixture();
+ const saved=JSON.stringify({attemptId:'old',snapshot:{sequence:3}});
+ assert.equal(practiceDraftTarget(saved,saved,draft,true),'handoff');
+ assert.throws(()=>savePracticeDraft(storage,'draft',{...draft,lease:null},scope,'tab',grant()),/PRACTICE_BACKUP_CONFLICT/);
+});
+test('receipt archive collision leaves the primary untouched',()=>{
+ const {map,seed,draft,save}=fixture();
+ seed('old','mine',5);
+ const old=JSON.parse(map.get('draft'));
+ old.pendingOperation=draft.pendingOperation;
+ const before=JSON.stringify(old);
+ map.set('draft',before);
+ draft.pendingOperation=null;
+ assert.equal(save(),true);
+ map.set('draft',before);
+ old.snapshot.notes='changed';
+ const newer=JSON.stringify(old);
+ map.set('draft',newer);
+ assert.throws(()=>save(),/PRACTICE_RECEIPT_CONFLICT/);
+ assert.equal(map.get('draft'),newer);
+});
+test('a receipt in another attempt never releases the original',()=>{
+ const {seed,map,grant,save,storage,scope,draft}=fixture();
+ seed('earlier','foreign',5);
+ const old=JSON.parse(map.get('draft'));
+ old.pendingOperation=structuredClone(draft.pendingOperation);
+ map.set('draft',JSON.stringify(old));
+ assert.equal(save(grant(),draft.pendingOperation),true);
+ assert.deepEqual(practiceBackup(storage,{...scope,attemptId:'earlier'},'tab').candidates(),[old]);
+});
+test('confirmed reset for the old attempt is not pending on the new one',()=>{
+ const {map,seed,save,grant}=fixture();
+ seed('earlier','foreign',5);
+ const old=JSON.parse(map.get('draft'));
+ old.pendingOperation={action:'reset',payload:{operationId:'approved',attemptId:'earlier'}};
+ map.set('draft',JSON.stringify(old));
+ assert.equal(save(grant(),old.pendingOperation),true);
+ assert.equal(map.size,1);
+});
