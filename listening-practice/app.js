@@ -8,6 +8,7 @@ const [{renderGradingStatus},{listeningSnapshotPosition}]=await Promise.all([
    return {listeningSnapshotPosition:a=>a.audioPosition||0};
  })
 ]);
+const {practiceRecovery}=await import('../shared/practice-recovery-v1.mjs?v=1');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -332,7 +333,8 @@ function showAnnotationBackup(){
 function cacheKey(){return `listening-practice67-draft:${identity?.bindingId}`;}
 function snapshot(){const a=current();return{phase:a.phase||'listening',audioPosition:listeningSnapshotPosition(a,LESSON),answers:a.answers,flags:a.flags,notes:a.notes,annotations:a.annotations,scroll:a.scroll,activeQuestion:a.activeQuestion,tab:a.tab,mobilePane:a.mobilePane||'passage',notesOpen:!!a.notesOpen,highlighted:a.highlighted,sequence:a.sequence,activeMs:Math.round(activeMs)};}
 function persist(schedule=true){
- if(!current())return true;
+ // After a tab handoff the new owner keeps the draft. Operation receipts stay in sessionStorage.
+ if(!current()||!lease?.id)return true;
  try{current().sequence++;localStorage.setItem(cacheKey(),JSON.stringify({attemptId:current().id,lease,snapshot:snapshot(),remainingMs:current().remainingMs,pendingOperation}));lastSave=performance.now();
   if(schedule&&route==='exercise'&&current().status==='running'){clearTimeout(debounce);debounce=setTimeout(()=>sendPulse(),500);}return true;
  }catch{stopAudio();saveError=true;lastTick=0;if(current())current().status='paused';showStorageError();return false;}
@@ -386,7 +388,7 @@ async function sendPulse(){
    if(response.attempts.at(-1)?.status!=='submitted'&&(current().status!=='running'||route!=='exercise'))return;
    apply(response,{preserve:true});activeMs=Math.max(activeMs,current().usedMs-leaseBaseline);savedStatus('Đã lưu trên máy chủ');
    if(current().status==='submitted'){lastTick=0;await loadResult(current().no);}
-  }catch(e){stopLocal(e.code,e.message);notify(e.message);}
+  }catch(e){if(current()?.id!==id||!proof?.id||lease?.id!==proof.id)return;stopLocal(e.code,e.message);notify(e.message);}
  }).finally(()=>pulsePending=false);
 }
 function savedStatus(text){const el=document.querySelector('.autosave-status');if(el)el.textContent=text;}
@@ -542,8 +544,8 @@ function resume(){
  const a=current();if(!a)return begin();
  let recovery;
  try{const local=JSON.parse(localStorage.getItem(cacheKey()));
-  if(local?.attemptId===a.id&&local.lease&&local.lease.id===a.leaseId&&local.snapshot.sequence>=a.sequence){
-   recovery={snapshot:local.snapshot,lease:local.lease};
+  recovery=practiceRecovery(a,local);
+  if(recovery){
    if(!fitsRecovery(a.id,recovery)){
     reviewRecoveryAnnotations(a.id,local);
     return;
@@ -996,7 +998,8 @@ document.addEventListener('submit',async event=>{
 function recoverLocal(){
  const a=current();try{pendingOperation=JSON.parse(sessionStorage.getItem(`listening-operation:${identity.bindingId}`)||'null');}catch{pendingOperation=null;}if(!a||!['running','paused'].includes(a.status))return;
  try{const local=JSON.parse(localStorage.getItem(cacheKey()));
-  if(local?.attemptId===a.id&&local.lease?.id===a.leaseId&&local.snapshot.sequence>=a.sequence){Object.assign(a,local.snapshot);a.remainingMs=Math.min(a.remainingMs,local.remainingMs);lease=local.lease;activeMs=local.snapshot.activeMs;pendingOperation=pendingOperation||local.pendingOperation||null;}
+  const recovery=practiceRecovery(a,local);
+  if(recovery){Object.assign(a,recovery.snapshot);a.remainingMs=Math.min(a.remainingMs,local.remainingMs);lease=local.lease;activeMs=local.snapshot.activeMs;pendingOperation=pendingOperation||local.pendingOperation||null;}
   else{lease=null;activeMs=0;}
   a.status='paused';a.owner=null;
  }catch{saveError=true;showStorageError();}

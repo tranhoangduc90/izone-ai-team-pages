@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+import {practiceRecovery} from '../shared/practice-recovery-v1.mjs';
+
+for(const skill of ['reading','listening']){
+ const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
+ const method=name=>src.match(new RegExp('(?:async )?function '+name+'\\([^]*?\\n}'))[0];
+ function setup(){
+  const a={id:'one',leaseId:'mine',sequence:5,status:'paused',remainingMs:1000};
+  const data={attemptId:'one',lease:{id:'mine'},snapshot:{sequence:10,notes:'new',activeMs:7},remainingMs:900};
+  const ctx={practiceRecovery,current:()=>a,identity:{bindingId:'demo'},cacheKey:()=>'demo',
+   snapshot:()=>({sequence:a.sequence}),lease:{id:'mine'},sessionStorage:{getItem:()=>null},
+   localStorage:{getItem:()=>JSON.stringify(data),setItem:(key,value)=>ctx.writes.push(JSON.parse(value))},
+   writes:[],performance:{now:()=>1},emitReadingJournal(){},observeReadingTimer(){},hasAnnotationBackup:()=>true,
+   showStorageError(){throw Error('unexpected storage error')},pendingOperation:{action:'submit'}};
+  vm.runInNewContext(method('persist')+'\n'+method('recoverLocal'),ctx);
+  return {a,data,ctx};
+ }
+ test(skill+' revoked tab leaves draft and receipt intact',()=>{
+  const {ctx,a}=setup();
+  for(const lease of [null,{}, {id:''}]){
+   ctx.lease=lease;
+   assert.equal(ctx.persist(false),true);
+   assert.equal(a.sequence,5);
+   assert.equal(ctx.writes.length,0);
+   assert.equal(ctx.pendingOperation.action,'submit');
+  }
+ });
+ test(skill+' owned tab saves the next sequence and pending receipt',()=>{
+  const {ctx}=setup();
+  assert.equal(ctx.persist(false),true);
+  assert.equal(ctx.writes[0].snapshot.sequence,6);
+  assert.equal(ctx.writes[0].pendingOperation.action,'submit');
+ });
+ test(skill+' restore requires a real lease on both sides',()=>{
+  for(const valid of [true,false]){
+   const {ctx,data,a}=setup();
+   if(!valid){delete a.leaseId;delete data.lease.id}
+   ctx.recoverLocal();
+   assert.equal(a.sequence,valid?10:5);
+   assert.equal(a.notes,valid?'new':undefined);
+   assert.equal(ctx.lease?.id,valid?'mine':undefined);
+  }
+ });
+}
