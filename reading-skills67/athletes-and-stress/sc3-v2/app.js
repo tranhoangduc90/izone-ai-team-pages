@@ -53,6 +53,11 @@ const done=list=>list.filter(t=>val(t.id)).length;
 function showDialog(title,body,actions=''){
  modal.classList.remove('cards');
  modal.innerHTML=`<div class="dialog-head"><h2 id="dialog-title">${title}</h2>${btn('close','Đóng','quiet')}</div><div class="dialog-body">${body}</div>${actions?'<div class="dialog-footer">'+actions+'</div>':''}`;
+ if($('#annotation-note')&&$('#warning[data-draft-limit]')){
+  const hint=document.createElement('p');
+  hint.className='draft-limit-hint';hint.textContent=warning;
+  $('#annotation-note').before(hint);
+ }
  if(!modal.open)modal.showModal();
  modal.scrollTop=0
 }
@@ -74,6 +79,7 @@ function render(){
  <section class="pane" id="work"><nav id="steps" aria-label="Chọn câu hỏi">${tabs.map(k=>btn('unit'+k,isNaN(+k)?label(k):k,'stage','aria-label="'+label(k)+'"')).join('')}<span id="counter"></span></nav><div id="work-scroll" class="pane-scroll"></div></section></div>
  <footer class="lesson-footer"><div class="progress" id="progress"></div><span id="status" role="status"></span><span id="follow"></span><div class="footer-actions">${btn('more','Thêm ⋯','quiet more')}${btn('tools','Công cụ','quiet')}${demo?btn('history','Lịch sử','quiet'):''}${btn('check','Rà soát','quiet')}${btn('submit','Nộp bài','primary')}</div></footer></section>`;
 
+ remote.placeWarning();
  $('#study').classList.toggle('keywords-step',ph===0);
  if(!view&&!remote?.teacher)stop=AthletesAnnotations.mount({passage:$('#study'),dialog:modal,showDialog,getAnnotations:()=>record.notes,saveAnnotations:notes=>{record.notes=notes;return save()}});
 

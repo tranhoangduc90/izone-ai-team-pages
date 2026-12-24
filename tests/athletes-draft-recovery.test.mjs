@@ -63,7 +63,9 @@ for(const bytes of [255999,256000]){
 for(const [name,notes] of [['count',anchors(501)],['bytes',sized(256001)]]){
  test(name+' rejection does not wedge next draft',async()=>{
   const f=fixture();await f.open();f.save(notes);await f.fire();
-  assert.ok(f.ctx.warning);assert.equal(f.server.revision,0);
+  assert.match(f.ctx.warning,name==='count'?/500 dấu và ghi chú.*bỏ bớt/:/256\.000 byte.*rút ngắn/);
+  assert.doesNotMatch(f.ctx.warning,/Mất kết nối|thử lại/);
+  assert.equal(f.server.revision,0);
   const calls=f.calls.length;
   await f.online();assert.equal(f.calls.length,calls);
   f.save(anchors(2));await f.fire();
@@ -75,7 +77,9 @@ for(const [name,notes] of [['count',anchors(501)],['bytes',sized(256001)]]){
   const other=fixture(cache,{...structuredClone(state),context:'b'});
   assert.equal((await other.open()).notes.length,0);assert.equal(cache.size,1);
   const f=fixture(cache);assert.equal((await f.open()).notes.length,notes.length);
-  assert.ok(f.ctx.warning);assert.equal(f.server.revision,0);
+  assert.match(f.ctx.warning,name==='count'?/500 dấu và ghi chú.*bỏ bớt/:/256\.000 byte.*rút ngắn/);
+  assert.doesNotMatch(f.ctx.warning,/Mất kết nối|thử lại/);
+  assert.equal(f.server.revision,0);
   f.save(anchors(4));await f.fire();assert.equal(f.server.notes.length,4);assert.equal(cache.size,0);
  });
 }

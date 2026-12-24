@@ -56,3 +56,14 @@ dialog.cards[open]{display:flex;flex-direction:column}
 .rc-item .sc-coach strong{display:block}
 .rc-item .sc-coach summary{cursor:pointer;width:fit-content;color:#135245;font-weight:700;padding:6px 0}
 .rc-item .sc-coach summary:focus-visible{outline:2px solid #21588b;outline-offset:3px}
+
+/* Only an unsaved over-limit draft needs an in-view reminder during editing. */
+#warning[data-draft-limit],.draft-limit-hint{
+ padding:6px 10px;background:#fff4f4;color:#a42135;font-weight:600;
+ font-size:15px;line-height:1.35;flex-shrink:0;overflow-wrap:anywhere
+}
+@media(max-width:800px){
+ #app .lesson:has(>#warning[data-draft-limit]){overflow:clip}
+ #warning[data-draft-limit]{position:sticky;top:0;z-index:3}
+ .lesson:has(>#warning[data-draft-limit]) :is(input,textarea,select,mark,button){scroll-margin-top:110px}
+}

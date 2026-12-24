@@ -3,11 +3,25 @@ window.scRemote=(()=>{
  let version,token,revision,cache,dirty,timer,pending,writing,teacher,busy=false;
  const uid=()=>crypto.randomUUID();
  const bridge=window.parent.ReadingNativeUi;
- let context;
+ let context,limitMessage='';
  async function api(path,data){return bridge.call(path,data,context)}
+ function placeWarning(){
+  const box=$('#warning');
+  if(!box)return;
+  const study=$('#study');
+  if(study&&limitMessage&&study.previousElementSibling!==box)study.before(box);
+  if(study&&!limitMessage&&box.hasAttribute('data-draft-limit'))$('.mobile-nav').before(box);
+  box.toggleAttribute('data-draft-limit',!!limitMessage);
+  if(box.textContent!==warning)box.textContent=warning;
+ }
  function report(e){
-  warning=e?({LESSON_VERSION_CHANGED:'Phiên bản bài đã đổi. Giữ nguyên trang này và báo giáo viên để đối chiếu nháp.',DRAFT_REVISION_CONFLICT:'Tab khác đã lưu bài. Sao chép phần vừa sửa trước khi mở lại.',NO_CHANGE:'Hãy thay đổi câu trả lời trước khi nộp lại.',DENIED:'Phiên đã hết hạn. Vui lòng vào lại.',WAITING:'Đang chấm lượt trước.',CHECK_REQUIRED:'Hãy Check rồi tiếp tục từng câu.'}[e.message]||'Mất kết nối hoặc chưa lưu được. Giữ trang mở và thử lại.'):'';
-  if($('#warning'))$('#warning').textContent=warning;
+  limitMessage=e?.message==='SC3_NOTE_LIMIT'
+   ? 'Chưa lưu lên máy chủ. Tối đa 500 dấu và ghi chú. Hãy bỏ bớt dấu không cần để tự lưu lại.'
+   : e?.message==='DRAFT_TOO_LARGE'
+   ? 'Chưa lưu lên máy chủ. Nháp vượt 256.000 byte. Hãy rút ngắn ghi chú hoặc câu trả lời để tự lưu lại.'
+   : '';
+  warning=limitMessage||(e?({LESSON_VERSION_CHANGED:'Phiên bản bài đã đổi. Giữ nguyên trang này và báo giáo viên để đối chiếu nháp.',DRAFT_REVISION_CONFLICT:'Tab khác đã lưu bài. Sao chép phần vừa sửa trước khi mở lại.',NO_CHANGE:'Hãy thay đổi câu trả lời trước khi nộp lại.',DENIED:'Phiên đã hết hạn. Vui lòng vào lại.',WAITING:'Đang chấm lượt trước.',CHECK_REQUIRED:'Hãy Check rồi tiếp tục từng câu.'}[e.message]||'Mất kết nối hoặc chưa lưu được. Giữ trang mở và thử lại.'):'');
+  placeWarning();
   if(deck?.editing&&modal.querySelector('.rc-save'))updateCorrection();
  }
  function retain(){
@@ -163,5 +177,5 @@ window.scRemote=(()=>{
   if(!a.cards)return showDialog('Lượt '+a.no,'<p>'+a.score+'/4 đáp án đúng · '+(['queued','processing'].includes(a.status)?'Đang chấm.':'Phần nhận xét cần kiểm tra.')+' Xem lại trong Lịch sử.</p>');
   update();feedback(i)
  }
- return {enter,save,check,submit,show,report,leave:()=>run(()=>bridge.leave()),get teacher(){return teacher}}
+ return {enter,save,check,submit,show,report,placeWarning,leave:()=>run(()=>bridge.leave()),get teacher(){return teacher}}
 })();
