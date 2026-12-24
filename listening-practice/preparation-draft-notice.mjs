@@ -77,6 +77,7 @@ export function choosePreparationDraft(app,pair,signal,choose){
  dialog.style.cssText='width:min(92vw,32rem);max-height:80dvh;overflow:auto;margin:auto;overflow-wrap:anywhere';
  dialog.setAttribute('aria-label','Đối chiếu bản nháp');
  const heading=document.createElement('h2');
+ heading.tabIndex=-1;heading.autofocus=true;
  heading.textContent='Bạn muốn dùng bản nào?';
  const note=document.createElement('p');
  note.textContent='Hai bản khác nhau. Bài đang tạm dừng lưu cho đến khi bạn chọn.';

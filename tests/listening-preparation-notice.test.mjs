@@ -185,6 +185,8 @@ for(const stage of [fill,mini])for(const local of [true,false]){
   assert.equal(resolver.busy(),true);
   const dlg=app.dialog;
   assert.equal(dlg.open,true);
+  assert.equal(dlg.children[0].tabIndex,-1);
+  assert.equal(dlg.children[0].autofocus,true);
   const [device,server]=dlg.children.slice(2);
   assert.equal(device.children[1].textContent,stage===fill?'local':'1. A · 2. B · 3. C · 4. D');
   assert.equal(server.children[1].textContent,stage===fill?'a':'1. A · 2. B · 3. C · 4. Chưa chọn');
@@ -222,4 +224,47 @@ for(const abort of [true,false])test('stale choice ignored after '+(abort?'close
  app.dialog.children[2].children[2].onclick();
  assert.equal(state.writes,0);
  resolver.reset();assert.equal(resolver.busy(),false);
+});
+const phraseState={stage:'fill',index:1,revision:1,typed:'saved'};
+test('stage switch and absent audio',()=>{
+ const base={...phraseState,audio:{id:'x'}};
+ assert.equal(compare({...base,stage:'mini'},base,'saved'),null);
+ assert.equal(compare(phraseState,base,'saved'),null);
+ assert.equal(compare(base,phraseState,'saved'),null);
+ assert.equal(compare(phraseState,phraseState,'saved').same,true);
+});
+test('reject array coercion',()=>{
+ const answers=['A','B','C','D'],mini={...phraseState,stage:'mini',answers};
+ assert.throws(()=>compare(mini,mini,[['A'],'B','C','D']),/bốn câu/);
+});
+function setupChoice(field){
+ const controller=new AbortController(),app={append(d){this.dialog=d}};
+ const noop=()=>{};
+ const resolver=createPreparationResolver({app,signal:controller.signal,q:s=>s==='[data-word]'?field:null,clearDraft:noop,adopt:noop,active:()=>true,draftNotice:{saved:noop,capture:noop}});
+ return {controller,app,resolver};
+}
+test('missing field',()=>{
+ const {resolver}=setupChoice(null);
+ assert.throws(()=>resolver.compareReply(phraseState,phraseState),/cụm đã lưu/);
+});
+test('dialog and choice',t=>{
+ const old=globalThis.document;
+ t.after(()=>{if(old)globalThis.document=old;else delete globalThis.document});
+ let closes=0;
+ globalThis.document={createElement(tag){return {tag,children:[],style:{},attrs:{},listeners:{},setAttribute(k,v){this.attrs[k]=v},append(...a){this.children.push(...a)},addEventListener(k,f){this.listeners[k]=f},showModal(){this.open=true},close(){closes++;this.open=false},remove(){}}}};
+ const field={value:''}, {app,resolver,controller}=setupChoice(field);
+ resolver.compareReply(phraseState,phraseState);
+ const d=app.dialog;
+ assert.equal(d.tag,'dialog');assert.equal(d.className,'card card-pad study-card');
+ assert.match(d.style.cssText,/overflow:auto/);
+ assert.equal(d.attrs['aria-label'],'Đối chiếu bản nháp');
+ const [h,p,a,b]=d.children;
+ assert.deepEqual([h.tag,h.textContent,p.tag,p.textContent],['h2','Bạn muốn dùng bản nào?','p','Hai bản khác nhau. Bài đang tạm dừng lưu cho đến khi bạn chọn.']);
+ for(const [box,title,value,action] of [[a,'Trên thiết bị này','Chưa nhập','Lưu bản đang gõ'],[b,'Trên máy chủ','saved','Dùng bản đã lưu']]){
+  const [label,body,button]=box.children;
+  assert.deepEqual([box.tag,box.className,label.tag,label.textContent,body.tag,body.style.whiteSpace,body.textContent,button.tag,button.type,button.className,button.textContent],['section','study-tip','strong',title,'p','pre-wrap',value,'button','button','study-choice',action]);
+ }
+ const cancel=new Event('cancel',{cancelable:true});d.listeners.cancel(cancel);assert.ok(cancel.defaultPrevented);
+ b.children[2].onclick();assert.equal(field.value,'saved');
+ controller.abort();assert.equal(closes,1);
 });
