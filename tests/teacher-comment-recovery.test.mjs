@@ -7,17 +7,15 @@ const selection={start:2,end:4,quote:'cd'};
 function setup(){
   const recovery=createCommentRecovery();
   let applied=null;
-  const make=(value,thread)=>({value,closest:selector=>{
-    assert.equal(selector,'.teacher-comment-thread');
-    return thread?{dataset:{threadRef:thread}}:null;
-  }});
-  const note=make(' original '),reply=make('reply','r1');
+  const note={value:' original '},reply={value:'reply'};
   const root={querySelectorAll:s=>{
     assert.equal(s,'.teacher-comment-composer textarea, .teacher-comment-reply textarea');
     return [note,reply];
   }};
-  const bind=(section='intro',field='sentence',text='abcdef',range=selection)=>
+  const bind=(section='intro',field='sentence',text='abcdef',range=selection,thread='r1')=>{
     recovery.register(note,section,field,text,()=>range,value=>{applied=value;});
+    recovery.register(reply,section,[field,thread],text,()=>thread,()=>{});
+  };
   bind();
   const keep=()=>recovery.keep(root,'A','act',learner);
   const restore=(teacher='A',activity='act',student=learner)=>recovery.recover(root,teacher,activity,student);
@@ -42,12 +40,12 @@ test('different owner, class, activity, student or attempt cannot consume the or
 });
 test('never move a quote to a changed passage, section, field or reply thread',()=>{
   const h=setup();h.keep();h.clear();
-  const old=h.reply.closest;
-  h.reply.closest=()=>({dataset:{threadRef:'r2'}});
   for (const args of [['body'],['intro','next'],['intro','sentence','changed']]){
     h.bind(...args);assert.equal(h.restore(),false);
   }
-  h.bind();h.reply.closest=old;assert.ok(h.restore());
+  h.bind('intro','sentence','abcdef',selection,'r2');
+  assert.ok(h.restore());assert.equal(h.reply.value,'');
+  h.bind();assert.ok(h.restore());assert.equal(h.reply.value,'reply');
 });
 test('skip unavailable inputs, absent selection and blank values',()=>{
   for(const prop of ['disabled','readOnly']){
@@ -56,7 +54,7 @@ test('skip unavailable inputs, absent selection and blank values',()=>{
   }
   const h=setup();h.bind('intro','sentence','abcdef',null);h.reply.value='  ';
   assert.equal(h.keep(),false);
-  h.bind();h.note.value=' ';h.reply.closest=()=>null;h.reply.value='unknown';
+  h.bind();h.note.value=' ';h.bind('intro','sentence','abcdef',selection,null);h.reply.value='unknown';
   assert.equal(h.keep(),false);
 });
 test('keep local edits and keep the tab boundary',()=>{
@@ -76,7 +74,7 @@ test('never cache drafts for an unverified, incomplete or read-only owner',()=>{
 });
 test('thread references cannot collide with section and field identifiers',()=>{
   const h=setup();
-  h.reply.closest=()=>({dataset:{threadRef:'["intro","sentence"]'}});
+  h.bind('intro','sentence','abcdef',selection,'["intro","sentence"]');
   assert.equal(h.keep(),true);h.clear();
   assert.equal(h.restore(),true);
   assert.equal(h.note.value,' original ');assert.equal(h.reply.value,'reply');
@@ -89,4 +87,10 @@ test('remove the session key once the last draft is recovered',t=>{
     const ids=remove.mock.calls.map(c=>c.arguments[0]);
     assert.ok(ids.includes(JSON.stringify(['A','C1','act','S1','attempt1'])));
   } finally {remove.mock.restore();}
+});
+
+test('ignore unbound inputs even when they claim to belong to a thread',()=>{
+  const h=setup();
+  const root={querySelectorAll:()=>[{value:'unsent',closest:()=>({dataset:{threadRef:'r1'}})}]};
+  assert.equal(h.recovery.keep(root,'A','act',learner),false);
 });

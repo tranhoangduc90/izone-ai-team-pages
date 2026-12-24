@@ -22,18 +22,17 @@ export function createCommentRecovery() {
     for (const input of root.querySelectorAll('.teacher-comment-composer textarea, .teacher-comment-reply textarea')) {
       if (input.disabled || input.readOnly) continue;
       const field = fields.get(input);
-      const thread = input.closest('.teacher-comment-thread')?.dataset.threadRef;
-      if (!field && !thread) continue;
-      const key = field ? field.key : 'reply:' + thread;
+      if (!field) continue;
+      const key = field.key;
       if (!restore) {
         if (!input.value.trim()) continue;
-        const selected = field?.read();
-        if (field && !selected) continue;
-        bucket.set(key, {body:input.value, selected, text:field?.text});
+        const selected = field.read();
+        if (!selected) continue;
+        bucket.set(key, {body:input.value, selected, text:field.text});
       } else {
         const saved = bucket.get(key);
-        if (!saved || input.value || saved.text !== field?.text) continue;
-        field?.apply(saved.selected);
+        if (!saved || input.value || saved.text !== field.text) continue;
+        field.apply(saved.selected);
         input.value = saved.body;
         bucket.delete(key);
       }

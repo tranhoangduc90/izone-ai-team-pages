@@ -280,11 +280,18 @@ function renderTeacherResponseField(responseColumn, student, definition, field) 
   });
 
   for (const thread of fieldThreads) {
-    threads.append(createTeacherCommentThreadCard(thread, {
+    const card = createTeacherCommentThreadCard(thread, {
       allowStatus: true,
       onReply: async (item, body) => { if (!state.authenticated || state.loginGeneration !== generation) return; requireFinishedComposer(); await state.api.replyTeacherComment(item.threadRef, body); if (sameDetail()) await reloadSelectedStudent({ omitReplyThread: item.threadRef }); },
       onStatus: async (item, status) => { if (!state.authenticated || state.loginGeneration !== generation) return; requireFinishedComposer(); await state.api.setTeacherCommentStatus(item.threadRef, status); if (sameDetail()) await reloadSelectedStudent(); },
-    }));
+    });
+    const reply = card.querySelector(".teacher-comment-reply textarea");
+    if (reply && thread.threadRef) {
+      const send = reply.form.querySelector('button[type="submit"]');
+      recovery.register(reply, definition.key, [field.key, thread.threadRef], responseText,
+        () => send.disabled ? null : thread.threadRef, () => {});
+    }
+    threads.append(card);
   }
   const empty = document.createElement("p"); empty.className = "muted teacher-comment-empty"; empty.textContent = responseText ? "Bôi đen một đoạn trong bài để thêm comment." : "Học viên chưa viết ô này.";
   empty.hidden = fieldThreads.length > 0;
