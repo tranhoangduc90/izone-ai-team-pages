@@ -19,7 +19,7 @@ export function coverage(state,duration,persist){
 }
 
 // Mỗi lần mở phần ôn có trình phát và hàng đợi riêng. Máy chủ giữ bước, chấm và giới hạn thời gian.
-import {createPreparationResolver,preparationDraftNotice,preparationNoticeMarkup,showPreparationAudioFailure,clearPreparationAudioFailure} from './preparation-draft-notice.mjs?v=7';
+import {sameHiddenDraft,updateMiniSelections,createPreparationResolver,preparationDraftNotice,preparationNoticeMarkup,showPreparationAudioFailure,clearPreparationAudioFailure} from './preparation-draft-notice.mjs?v=8';
 export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,clock,ready,notify,cancel}){
  const esc=ui.esc;
  const memory=new Map(),progress={};
@@ -107,11 +107,12 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
  }
  const draftNotice=preparationDraftNotice(()=>q('[data-study-notice]'));
  const resolver=createPreparationResolver({
-  app,signal,q,selections:()=>selections(),draftNotice,display,saveDraft,
+  app,signal,q,selections:()=>selections(),draftNotice,saveDraft,
+  display:()=>updateMiniSelections(app,s,()=>s.checks?miniFeedback():listenStatus()),
   clearDraft:()=>clearTimeout(draftTimer),adopt:data=>{s=data;},
   active:data=>live()&&s===data,inspect:()=>void requestStep('inspect',{},true,true)
  });
- function requestStep(action,payload={},quiet=false,retryDraft=false){
+ function requestStep(action,payload={},quiet=false,retryDraft=false,onHide=false){
   if(resolver.busy()&&!retryDraft&&action!=='inspect')return Promise.resolve();
   const sent=draftNotice.capture(),canSend=resolver.guard(action);
   if(!live()||blocking&&action!=='inspect')return Promise.resolve();
@@ -119,6 +120,7 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
   if(!quiet){clearTimeout(draftTimer);halt();blocking=true;}
   async function send(){
    if(!canSend())return;
+   if(onHide&&sameHiddenDraft(s,payload,s.checks?undefined:progress.listened||[]))return;
    if(resolver.busy()&&!retryDraft&&action!=='inspect')return;
    if(!live()||action!=='inspect'&&(stage!==s?.stage||index!==s?.index))return;
    const started=performance.now();
@@ -279,10 +281,10 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
    }
    return Array.from(app.querySelectorAll('.study-exam select'),e=>e.value);
  };
- function saveDraft(){
+ function saveDraft(onHide=false){
   if(!live()||!s||blocking)return;
-  if(s.stage==='fill'&&q('[data-word]'))return requestStep('draft',{text:q('[data-word]').value},true);
-  if(s.stage==='mini'&&!s.complete&&selections().length===4)return requestStep('draft',{answers:selections(),seek:player?.currentTime||0},true);
+  if(s.stage==='fill'&&q('[data-word]'))return requestStep('draft',{text:q('[data-word]').value},true,false,onHide);
+  if(s.stage==='mini'&&!s.complete&&selections().length===4)return requestStep('draft',{answers:selections(),seek:player?.currentTime||0},true,false,onHide);
  }
  function scheduleDraft(){
   draftNotice.changed();
@@ -430,7 +432,7 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
  }
  app.addEventListener('click',onClick,{signal});
  app.addEventListener('input',e=>{if(e.target.matches('[data-word]'))scheduleDraft();},{signal});
- document.addEventListener('visibilitychange',()=>{if(document.hidden){halt();void saveDraft();}else updateTime();},{signal});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){halt();clearTimeout(draftTimer);void saveDraft(true);}else updateTime();},{signal});
  let lastWidth=window.innerWidth;
  window.addEventListener('resize',()=>{
   app.querySelectorAll('.study-exam select').forEach(el=>el.refreshLabel?.());
@@ -442,7 +444,7 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
   lastWidth=window.innerWidth;
  },{signal});
  window.addEventListener('online',()=>{if(live())void saveDraft();},{signal});
- window.addEventListener('pagehide',()=>{halt();void saveDraft();},{signal});
+ window.addEventListener('pagehide',()=>{halt();clearTimeout(draftTimer);void saveDraft(true);},{signal});
  clockTimer=setInterval(updateTime,200);
  app.innerHTML='<section class="card card-pad" role="status">Đang mở phần chuẩn bị…</section>';
  void requestStep('inspect');

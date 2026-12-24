@@ -131,7 +131,7 @@ export function createPreparationResolver({app,signal,q,selections,draftNotice,c
     if(data.stage==='fill'){
      q('[data-word]').value=pair.saved;
      draftNotice.saved(draftNotice.capture());
-    }else display();
+    }else{display();draftNotice.saved(draftNotice.capture());}
    }else void saveDraft();
    restore();
   });
@@ -170,4 +170,23 @@ export function preparationAnswerFocus(app,signal){
     target.scrollIntoView({block:'nearest'});
   };
  };
+}
+
+export function sameHiddenDraft(state,payload,listened){
+ if(state.stage==='fill')return typeof payload.text==='string'&&payload.text===state.typed;
+ if(state.stage!=='mini'||!Array.isArray(payload.answers)||payload.answers.length!==4)return false;
+ return payload.seek===(state.seek??0)&&JSON.stringify(payload.answers)===JSON.stringify(state.answers)&&
+  (listened===undefined||JSON.stringify(listened)===JSON.stringify(state.listened??[]));
+}
+
+// Applying an answer must not restart audio or rebuild the exercise.
+export function updateMiniSelections(app,data,refresh){
+ const fields=Array.from(app.querySelectorAll('.study-exam select'));
+ if(fields.length===4){
+  fields.forEach((field,i)=>{
+   field.value=data.answers[i];
+   field.refreshLabel?.();
+  });
+ }
+ refresh();
 }

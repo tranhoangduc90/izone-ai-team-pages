@@ -205,7 +205,7 @@ for(const stage of [fill,mini])for(const local of [true,false]){
   assert.equal(state.scrolled,true);
   assert.equal(field.value,local||stage!==fill?'local':'a');
   assert.equal(state.render,Number(!local&&stage===mini));
-  assert.equal(state.confirmed,Number(!local&&stage===fill));
+  assert.equal(state.confirmed,Number(!local));
  });
 }
 test('equal latest response needs no dialog or write',t=>{
@@ -334,3 +334,34 @@ for(const step of [fill,mini])for(const same of [true,false]){
   assert.equal(resolver.guard('draft')(),true);
  });
 }
+import {sameHiddenDraft,updateMiniSelections} from '../listening-practice/preparation-draft-notice.mjs';
+test('closing a clean step skips only identical drafts, including listening progress',()=>{
+ assert.equal(sameHiddenDraft(fill,{text:'a'}),true);
+ assert.equal(sameHiddenDraft(fill,{text:'b'}),false);
+ assert.equal(sameHiddenDraft({...fill,typed:undefined},{}),false);
+ const p={answers:[...mini.answers],seek:0};
+ assert.equal(sameHiddenDraft(mini,p,[]),true);
+ assert.equal(sameHiddenDraft(mini,p),true);
+ assert.equal(sameHiddenDraft(mini,{...p,seek:3}),false);
+ assert.equal(sameHiddenDraft({...mini,seek:3},p),false);
+ assert.equal(sameHiddenDraft({...mini,seek:3},{...p,seek:3}),true);
+ assert.equal(sameHiddenDraft(mini,p,[[0,2]]),false);
+ assert.equal(sameHiddenDraft({...mini,listened:[[0,2]]},p,[[0,2]]),true);
+ assert.equal(sameHiddenDraft({...mini,listened:[[0,2]]},p,[]),false);
+ assert.equal(sameHiddenDraft(mini,{...p,answers:['A','B','C','F']}),false);
+ assert.equal(sameHiddenDraft({...mini,stage:'summary'},p),false);
+ assert.equal(sameHiddenDraft({...mini,answers:[]},{answers:[],seek:0}),false);
+ assert.equal(sameHiddenDraft({...mini,answers:null},{answers:null,seek:0}),false);
+});
+test('use existing Mini controls, refresh labels and respect one-question correction mode',()=>{
+ let seen=[],refresh=0;
+ const fields=Array.from({length:4},()=>({refreshLabel(){seen.push(this.value);}}));
+ const app={querySelectorAll:key=>{assert.equal(key,'.study-exam select');return fields;}};
+ updateMiniSelections(app,mini,()=>refresh++);
+ assert.deepEqual(seen,mini.answers);
+ fields.length=1;
+ fields[0].value='F';
+ updateMiniSelections(app,mini,()=>refresh++);
+ assert.equal(fields[0].value,'F');
+ assert.equal(refresh,2);
+});
