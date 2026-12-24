@@ -25,8 +25,10 @@ for(const product of ['reading','listening']) {
 }
 test('remove private content without collapsing the page during navigation',()=>{
   const placeholder={style:{},setAttribute(key,value){this[key]=value;}};
-  const root={offsetHeight:1451,ownerDocument:{
-      defaultView:{getComputedStyle(node){assert.equal(node,root.banner);return {marginTop:'17px'};}},
+  const root={clientHeight:1451,ownerDocument:{
+      defaultView:{getComputedStyle(node){
+        if(node===root)return {paddingTop:'4px',paddingBottom:'36px'};
+        assert.equal(node,root.banner);return {marginTop:'17px'};}},
       createElement(tag){assert.equal(tag,'div');return placeholder;}},
     querySelector(selector){assert.equal(selector,'.teacher-banner');return this.banner;},
     replaceChildren(...nodes){this.children=nodes;}};
@@ -34,7 +36,9 @@ test('remove private content without collapsing the page during navigation',()=>
   root.banner=true;clearTeacherResult(root);
   assert.deepEqual(root.children,[placeholder]);
   assert.equal(placeholder.style.marginTop,'17px');
-  assert.equal(placeholder.style.height,'1451px');
+  assert.equal(placeholder.style.height,'1411px');
+  root.clientHeight=0;clearTeacherResult(root);
+  assert.equal(placeholder.style.height,'0px');
   assert.equal(placeholder['aria-busy'],'true');
   assert.equal(placeholder['aria-label'],'Đang mở kết quả');
 });

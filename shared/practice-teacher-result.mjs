@@ -22,7 +22,10 @@ export function clearTeacherResult(root) {
   const placeholder=root.ownerDocument.createElement('div');
   // The first banner margin collapses through #app. Keep its computed value.
   placeholder.style.marginTop=root.ownerDocument.defaultView.getComputedStyle(banner).marginTop;
-  placeholder.style.height=root.offsetHeight+'px';
+  // The container still provides its padding while the placeholder is shown.
+  const style=root.ownerDocument.defaultView.getComputedStyle(root);
+  const padding=parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
+  placeholder.style.height=Math.max(0,root.clientHeight-padding)+'px';
   placeholder.setAttribute('aria-busy','true');
   placeholder.setAttribute('aria-label','Đang mở kết quả');
   root.replaceChildren(placeholder);
