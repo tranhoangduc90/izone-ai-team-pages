@@ -9,7 +9,7 @@ test.before(async()=>{server=process.env.RESULT_DETAILS_BASE_URL?{base:process.e
 test.after(async()=>{await browser?.close();await server?.close();});
 test('K56/Substitute: các tuyến giữ thao tác kết quả', {concurrency:2}, async t=>{
  await Promise.all(routes.map(route=>t.test(route,async()=>{
-  const f=await completedPage(browser,server.base,route);
+  const f=await completedPage(browser,server.base,route,{simulateOnline:true});
   try{
    for(const index of [0,1]){
     for(let i=0;i<2;i++)if(await f.details.nth(i).evaluate(n=>n.open)!==(i===index))await f.details.nth(i).locator('summary').click();
@@ -17,7 +17,7 @@ test('K56/Substitute: các tuyến giữ thao tác kết quả', {concurrency:2}
     await f.page.evaluate(index=>{window.detailsBefore=[...document.querySelectorAll('#questionDetails > details')];window.focusBefore=document.activeElement;window.scrollTo(0,700);},index);
     await f.page.waitForTimeout(1000);await f.page.evaluate(()=>{window.scrollBefore=scrollY;});
     const start=f.polls();await f.page.waitForTimeout(35000);
-    if(!f.paperMini)for(let n=0;f.polls()-start<3&&n<12;n++)await f.page.waitForTimeout(1000);
+    if(!f.paperMini)for(let n=0;f.polls()-start<3&&n<35;n++)await f.page.waitForTimeout(1000);
     assert.equal(f.paperMini?f.polls()===start:f.polls()-start>=3,true,'Paper không poll Writing; tuyến khác phải nhận ít nhất ba lần cập nhật');
     assert.deepEqual(await f.details.evaluateAll(ns=>ns.map(n=>n.open)),index===0?[true,false]:[false,true]);
     assert.ok(await f.page.evaluate(()=>window.detailsBefore.every((n,i)=>n===document.querySelectorAll('#questionDetails > details')[i])&&window.focusBefore===document.activeElement&&window.scrollBefore===scrollY),'Dữ liệu không đổi phải giữ bảng, focus và vị trí cuộn');

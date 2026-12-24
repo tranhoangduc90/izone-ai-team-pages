@@ -17,10 +17,7 @@ export function registerExamShell({build,assets,hashes,assetBuildId}){
    request.searchParams.set('examBuild',assetBuildId);
    await cache.put(url(asset),await verify(await fetch(request,{cache:'reload'}),asset));
   }));
-  // V5 and this release share identical bytes at every common asset URL.
-  const previous=build+'-83de55ff1fa228efa2e77671adf3518ad1e71b48f59e2e055a1655759558263e';
-  const preceding=build+'-404d6ea5492fa9df10a5aad8221ddcd058d54ea29a82a02440642b5868c3b825';
-  if(await caches.has(previous)||await caches.has(preceding))await self.skipWaiting();
+  // Activate only through the existing tab check, or after the old clients close.
  })()));
  self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
  self.addEventListener('message',event=>{
