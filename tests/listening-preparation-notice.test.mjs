@@ -162,7 +162,12 @@ test('only the current draft retry opens comparison',()=>{
 });
 import {createPreparationResolver} from '../listening-practice/preparation-draft-notice.mjs';
 function scenario(t,stage=fill){
- const field={value:'local'},signal=new AbortController(),state={writes:0,inspect:0,render:0,confirmed:0,cleared:0},app={addEventListener(){},querySelectorAll(){return [];},append(d){this.dialog=d;}};
+ const field={value:'local'},signal=new AbortController(),state={writes:0,inspect:0,render:0,confirmed:0,cleared:0},app={addEventListener(){},querySelectorAll(){return [{
+  focus(){state.focused=state.render;},
+  ownerDocument:{defaultView:{innerHeight:500}},
+  getBoundingClientRect:()=>({top:490,bottom:530}),
+  scrollIntoView(){state.scrolled=true;}
+ }];},append(d){this.dialog=d;}};
  const original=globalThis.document;
  globalThis.document={createElement(tag){return {tag,style:{},children:[],setAttribute(){},append(...n){this.children.push(...n);},addEventListener(){},close(){this.open=false;},showModal(){this.open=true;},remove(){this.removed=true;}};}};
  t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document;});
@@ -196,6 +201,8 @@ for(const stage of [fill,mini])for(const local of [true,false]){
   assert.equal(resolver.busy(),false);
   assert.equal(state.writes,local?1:0);
   assert.equal(state.cleared,3);
+  assert.equal(state.focused,state.render);
+  assert.equal(state.scrolled,true);
   assert.equal(field.value,local||stage!==fill?'local':'a');
   assert.equal(state.render,Number(!local&&stage===mini));
   assert.equal(state.confirmed,Number(!local&&stage===fill));
