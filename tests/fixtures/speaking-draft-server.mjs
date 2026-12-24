@@ -21,6 +21,7 @@ export const share = index => `https://chatgpt.com/share/00000000-0000-4000-8000
 
 export async function startFixture(root, options = {}) {
   root = resolve(root);
+  const catalog = options.catalog ?? lessons;
   const records = new Map();
   const requests = [];
   let failOpen = false;
@@ -58,8 +59,8 @@ export async function startFixture(root, options = {}) {
         const body = raw ? JSON.parse(raw) : {};
         const path = url.pathname.slice('/__api'.length);
         requests.push({ path, body });
-        const lesson = lessons.find(item => item.code === body.assignmentCode)
-          || lessons.find(item => body.accessToken?.startsWith(item.code + ':')) || lessons[4];
+        const lesson = catalog.find(item => item.code === body.assignmentCode)
+          || catalog.find(item => body.accessToken?.startsWith(item.code + ':')) || catalog[4];
         const ref = body.studentRef || learners[0];
         const current = record(lesson, ref);
         let data;
@@ -76,7 +77,7 @@ export async function startFixture(root, options = {}) {
         else if (path === '/assignment/roster') data = { assignment: {
           title: 'Bài kiểm thử · dữ liệu giả', assignmentCode: lesson.code, classCode: 'IC2304', assignmentStatus: 'open',
           students: learners.map((student_ref, index) => ({ student_ref, name: `Hồ sơ thử ${index + 1}` })),
-          parts: lesson.parts.map((part_key, index) => ({ part_key, min_questions: lesson.number === 10 ? 1 : lesson.number === 8 ? [6, 6, 1][index] : lesson.number === 7 ? 4 : lesson.number === 6 ? [0, 2, 1][index] : lesson.number >= 4 && part_key === 'freestyle' ? 1 : 3 })),
+          parts: lesson.parts.map((part_key, index) => ({ part_key, min_questions: lesson.mins?.[index] ?? (lesson.number === 10 ? 1 : lesson.number === 8 ? [6, 6, 1][index] : lesson.number === 7 ? 4 : lesson.number === 6 ? [0, 2, 1][index] : lesson.number >= 4 && part_key === 'freestyle' ? 1 : 3) })),
           requiredPracticeCount: lesson.number >= 4 ? 2 : 0, doctorEnabled: lesson.number !== 3,
         } };
         else if (path === '/session/start-selected') data = { session: {

@@ -4,17 +4,22 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve, join } from 'node:path';
 import { startFixture, learners, lessons } from './fixtures/speaking-draft-server.mjs';
 
+import { lessons as journey } from './fixtures/speaking-journey-lessons.mjs';
+
+// Giữ các bài 2–10 của bộ tự nộp và ngưỡng riêng của từng phần từ bài 11.
+const catalog = [...lessons, ...journey.filter(l => l.n >= 11).map(({ n, ...lesson }) => ({ ...lesson, number: n }))];
+
 // Trang thật, API giả tại ranh giới mạng: bắt nộp thiếu, mất phản hồi và retry vô hạn.
 // Không gửi bài/AI/Docs thật. Chống trùng transaction được kiểm riêng ở PostgreSQL.
 const { chromium } = await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href);
 const root = resolve(process.env.SPEAKING_PAGES_ROOT || fileURLToPath(new URL('../', import.meta.url)));
 const output = process.env.SPEAKING_EVIDENCE_DIR; assert.ok(output); await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.SPEAKING_BROWSER_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true });
-const results = [], selected = lessons.filter(l => !process.env.SPEAKING_LESSONS || process.env.SPEAKING_LESSONS.split(',').includes(String(l.number)));
+const results = [], selected = catalog.filter(l => !process.env.SPEAKING_LESSONS || process.env.SPEAKING_LESSONS.split(',').includes(String(l.number)));
 const settle = () => new Promise(r => setTimeout(r, 100));
 async function run(name, lesson, width, task, prepare = () => {}) {
   if (process.env.SPEAKING_CASE && !name.includes(process.env.SPEAKING_CASE)) return;
-  const fixture = await startFixture(root, { status: 'accepted', seedAll: true, emptyDraftReads: true });
+  const fixture = await startFixture(root, { catalog, status: 'accepted', seedAll: true, emptyDraftReads: true });
   const record = fixture.record(lesson, learners[0]); prepare(record);
   const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce' });
   const page = await context.newPage(); page.setDefaultTimeout(6000); page.on('dialog', d => d.accept());
@@ -33,6 +38,7 @@ async function run(name, lesson, width, task, prepare = () => {}) {
   const retryVisible = () => page.locator('#submit-homework').waitFor({ state: 'visible' });
   try {
     await task({ page, context, fixture, record, open, completed, sent, waiting, retryVisible });
+    assert.ok(fixture.requests.some(r => r.path === '/assignment/roster' && r.body.assignmentCode === lesson.code), 'Thiếu đúng mã bài trong yêu cầu danh sách lớp');
     assert.deepEqual(errors, []); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     results.push({ name: `L${lesson.number}/${width}: ${name}`, outcome: 'passed' });
   } catch (error) {
@@ -61,7 +67,7 @@ try {
       }, r => { if (target.part) r.links.get(target.part).check_status = 'rejected'; else r.practice.get(target.slot).status = 'rejected'; });
     }
   }
-  for (const lesson of selected.filter(l => [2, 3, 4, 8].includes(l.number))) {
+  for (const lesson of selected.filter(l => [2, 3, 4, 8].includes(l.number) || l.number >= 11)) {
     await run('đang nộp khóa sửa và đổi người', lesson, 390, async ({ page, open, completed }) => {
       let release; const gate = new Promise(r => { release = r; });
       await page.route('**/__api/finish', async route => { await gate; await route.continue(); });
