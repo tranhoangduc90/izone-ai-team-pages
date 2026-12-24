@@ -115,3 +115,9 @@ for(const when of ['edit','save']){
   assert.equal(read(),prior);
  });
 }
+test('typing before any confirmation leaves an empty notice hidden',()=>{
+ const empty={firstChild:null,textContent:''};
+ const status=preparationDraftNotice(()=>empty);
+ status.changed();
+ assert.equal(empty.textContent,'');
+});
