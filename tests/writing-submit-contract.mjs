@@ -20,7 +20,7 @@ function harness(app,{lost=false,resultError=false}={}) {
   const form={dataset:{},querySelectorAll:()=>[],addEventListener:(_e,fn)=>{c.handler=fn;},dispatchEvent:()=>{}};
   const elements={writingView:form,submitWriting:{},viewResult:{},writingTaskTabs:{children:[{click(){}}]}};
   const ack={accepted:true,grading:{status:'processing',ready:false}},saved={writing:{submitted:true,accepted:true}};
-  const c=vm.createContext({state,elements,console,CustomEvent:class{},twoTaskWriting:false,
+  const c=vm.createContext({state,elements,console,offline:null,listeningInterruption:null,CustomEvent:class{},twoTaskWriting:false,
     demoMode:sub?'exam':'',serverGradingMode:sub,classCode:'FIXTURE',promptVersion:'fixture',writingMinutes:30,
     writingConfig:{tasks:[{id:'task2',minimumWords:0,label:'Task 2'}]},writingPlanning:{flush:async()=>{}},
     writingSaveTimer:0,writingRetryTimer:0,writingForceSaveTimer:0,
@@ -54,7 +54,7 @@ for(const app of apps) {
     assert.equal(h.state.writingSubmitted,true);assert.equal(h.calls(),1);assert.equal(h.reads(),1);
   });
   test(app+': phản hồi muộn không áp sang học viên mới',async()=>{
-    const h=harness(app),a=h.submit();await new Promise(r=>setImmediate(r));h.state.studentRef='fixture-b';h.release();await a;
+    const h=harness(app),a=h.submit();await new Promise(r=>setImmediate(r));assert.equal(h.calls(),1);h.state.studentRef='fixture-b';h.release();await a;
     assert.equal(h.state.writingSubmitted,false);
   });
 }
