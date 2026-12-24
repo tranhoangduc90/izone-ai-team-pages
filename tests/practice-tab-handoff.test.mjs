@@ -621,3 +621,27 @@ for(const mode of ['identity-null','local-null','operation-null','payload-null',
  else {assert.deepEqual(notices,[incompleteStateNotice]);assert.deepEqual(events,['identity-null','operation-null','payload-null','numeric-binding'].includes(mode)?[]:['state']);}
  assert.equal(ctx.readingStatusPending,false);
 });
+
+test('empty backup rejects a malformed first edit without consuming the slot',()=>{
+ const {backup,draft,map}=backupBoundaryFixture();
+ for(const invalid of [{...draft,lease:null},{...draft,snapshot:{sequence:-1}}]){
+  assert.equal(backup.save(invalid),false);
+  assert.equal(map.size,0);
+ }
+ assert.equal(backup.save(draft),true);
+});
+for(const mode of ['missing','different-id','same-id-new-content']){
+ test('newer backup cannot overwrite an unresolved receipt: '+mode,()=>{
+  const {backup,draft,map}=backupBoundaryFixture();
+  draft.pendingOperation={action:'submit',payload:{operationId:'old',answers:{3:'one'}}};
+  assert.equal(backup.save(draft),true);
+  const before=[...map],next=structuredClone(draft);
+  next.snapshot.sequence++;
+  next.snapshot.answers[3]='two';
+  if(mode==='missing')delete next.pendingOperation;
+  if(mode==='different-id')next.pendingOperation.payload.operationId='new';
+  if(mode==='same-id-new-content')next.pendingOperation.payload.answers[3]='two';
+  assert.equal(backup.save(next),false);
+  assert.deepEqual([...map],before);
+ });
+}
