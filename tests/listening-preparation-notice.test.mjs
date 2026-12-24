@@ -365,3 +365,10 @@ test('use existing Mini controls, refresh labels and respect one-question correc
  assert.equal(fields[0].value,'F');
  assert.equal(refresh,2);
 });
+test('Mini refresh tolerates ordinary controls without a label hook',()=>{
+ const fields=[{},{refreshLabel:null},{},{}];
+ let refresh=0;
+ updateMiniSelections({querySelectorAll:()=>fields},mini,()=>refresh++);
+ assert.deepEqual(fields.map(f=>f.value),mini.answers);
+ assert.equal(refresh,1);
+});
