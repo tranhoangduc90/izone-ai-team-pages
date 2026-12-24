@@ -1,5 +1,5 @@
 import {createCommentRecovery} from "./teacher-comment-recovery.mjs?v=1";
-import {createRosterReader} from "./teacher-roster-reader.mjs?v=1";
+import {createRosterReader, guardTeacherAction} from "./teacher-roster-reader.mjs?v=1";
 import {createTeacherAuthState} from "../../shared/teacher-auth-state.js?v=20261026-startup1";
 import { createTeacherApi } from "./api.js?rev=20260920-server-session-v1&startup=20261026-v2";
 import { classQuery, resolveClassRef } from "./class-selection.js";
@@ -21,7 +21,7 @@ const authView=createTeacherAuthState({panel:$("teacher-login"),notice:$("teache
 const loginPreference = createTeacherLoginPreference(() => window.localStorage);
 const state = { authenticated: false, api: null, sessionClient: null, manifest: null, activitySlug: "", students: [], pollTimer: null,
   selectedStudent: null, detailRequestId: 0, focusSection: "", pending: [], canManage: false, draftResults: new Map(),
-  requestedClass: "", classQueryResolved: false, classQueryError: "", reconciliationSearches: new Map(), loginGeneration: 0 };
+  requestedClass: "", classQueryResolved: false, classQueryError: "", reconciliationSearches: new Map(), loginGeneration: 0, classGeneration: 0 };
 
 function teacherDefinitions() {
   const dynamic = sectionDefinitions(state.manifest);
@@ -286,6 +286,8 @@ function renderTeacherResponseField(responseColumn, student, definition, field) 
   actions.append(cancel, submit); composer.append(selectedQuote, input, actions, feedback);
   let selected = null;
   const generation = state.loginGeneration;
+  const sameDetail = () => state.authenticated && state.loginGeneration === generation &&
+    state.selectedStudent?.sessionRef === student.sessionRef;
   recovery.register(input, definition.key, field.key, responseText,
     () => submit.disabled ? null : selected,
     restored => {
@@ -316,8 +318,9 @@ function renderTeacherResponseField(responseColumn, student, definition, field) 
         body,
         requestId: createRequestId(),
       });
-      await reloadSelectedStudent({ discardComposer: true });
+      if (sameDetail()) await reloadSelectedStudent({ discardComposer: true });
     } catch (error) {
+      if (!sameDetail()) return;
       submit.disabled = false; submit.textContent = "Comment";
       feedback.dataset.state = "error"; feedback.textContent = error.message || "Chưa lưu được comment. Bài có thể vừa thay đổi; hãy bôi lại đoạn chữ.";
       showDashboardError(feedback.textContent);
@@ -327,8 +330,8 @@ function renderTeacherResponseField(responseColumn, student, definition, field) 
   for (const thread of fieldThreads) {
     threads.append(createTeacherCommentThreadCard(thread, {
       allowStatus: true,
-      onReply: async (item, body) => { if (!state.authenticated || state.loginGeneration !== generation) return; requireFinishedComposer(); await state.api.replyTeacherComment(item.threadRef, body); await reloadSelectedStudent({ omitReplyThread: item.threadRef }); },
-      onStatus: async (item, status) => { if (!state.authenticated || state.loginGeneration !== generation) return; requireFinishedComposer(); await state.api.setTeacherCommentStatus(item.threadRef, status); await reloadSelectedStudent(); },
+      onReply: async (item, body) => { if (!state.authenticated || state.loginGeneration !== generation) return; requireFinishedComposer(); await state.api.replyTeacherComment(item.threadRef, body); if (sameDetail()) await reloadSelectedStudent({ omitReplyThread: item.threadRef }); },
+      onStatus: async (item, status) => { if (!state.authenticated || state.loginGeneration !== generation) return; requireFinishedComposer(); await state.api.setTeacherCommentStatus(item.threadRef, status); if (sameDetail()) await reloadSelectedStudent(); },
     }));
   }
   const empty = document.createElement("p"); empty.className = "muted teacher-comment-empty"; empty.textContent = responseText ? "Bôi đen một đoạn trong bài để thêm comment." : "Học viên chưa viết ô này.";
@@ -486,6 +489,7 @@ function showStudentDetail(student, focusSection = "") {
 // Mỗi hồ sơ tạm giữ kết quả tìm riêng theo UUID; chỉ ghép UUID được chọn sau xác nhận.
 // Sau ghi, tải lại trạng thái thật để bỏ hồ sơ đã xử lý; lỗi vẫn giữ hồ sơ trong hàng chờ.
 function renderReconciliation() {
+  const current = guardTeacherAction(state, () => $("teacher-class").value);
   const panel = $("teacher-reconciliation"); const root = $("teacher-reconciliation-list"); root.replaceChildren();
   panel.hidden = !state.pending.length;
   const pendingRefs = new Set(state.pending.map(item => item.studentRef));
@@ -507,16 +511,19 @@ function renderReconciliation() {
     input.addEventListener("input", () => { searchState.query = input.value; });
     const search = document.createElement("button"); search.type = "button"; search.className = "secondary"; search.textContent = "Tìm trong database";
     const runSearch = async () => {
+      if (!current()) return;
       const query = input.value.trim(); searchState.query = query;
       if (query.length < 2) { searchState.message = "Nhập ít nhất hai ký tự."; renderReconciliation(); return; }
       search.disabled = true; search.textContent = "Đang tìm…";
       try {
         const result = await state.api.searchOfficialStudents(query, item.studentRef);
+        if (!current()) return;
         searchState.results = result.data.students || [];
         searchState.selectedRef = "";
         searchState.message = searchState.results.length ? `Tìm thấy ${searchState.results.length} hồ sơ.` : "Không tìm thấy hồ sơ phù hợp.";
         renderReconciliation();
       } catch (error) {
+        if (!current()) return;
         searchState.message = error.message || "Chưa thể tìm hồ sơ.";
         renderReconciliation();
       }
@@ -535,24 +542,24 @@ function renderReconciliation() {
     const actions = document.createElement("span"); actions.className = "actions";
     const reset = document.createElement("button"); reset.type = "button"; reset.className = "secondary"; reset.textContent = "Đặt lại mã";
     reset.addEventListener("click", async () => {
-      if (reset.disabled) return;
+      if (!current() || reset.disabled) return;
       reset.disabled = true;
-      try { const result = await state.api.resetProvisionalCode(item.studentRef); alert(`Mã mới của ${item.displayName}: ${result.data.accessCode}\nMã chỉ hiển thị lần này.`); }
-      catch (error) { showDashboardError(error.message); }
+      try { const result = await state.api.resetProvisionalCode(item.studentRef); if (!current()) return; alert(`Mã mới của ${item.displayName}: ${result.data.accessCode}\nMã chỉ hiển thị lần này.`); }
+      catch (error) { if (current()) showDashboardError(error.message); }
       finally { reset.disabled = false; }
     });
     const match = document.createElement("button"); match.type = "button"; match.className = "primary"; match.textContent = "Ghép hồ sơ"; match.disabled = !select.value;
     select.addEventListener("change", () => { searchState.selectedRef = select.value; match.disabled = !select.value; });
     match.addEventListener("click", async () => {
-      if (!select.value) return;
+      if (!current() || !select.value) return;
       const candidate = searchState.results.find(result => result.studentRef === select.value);
       if (!candidate || !confirm(`Ghép hồ sơ “${candidate.displayName}” với bài làm tạm “${item.displayName}”?`)) return;
-      try { await state.api.reconcileProvisional(item.studentRef, candidate.studentRef); await refresh(); } catch (error) { showDashboardError(error.message); }
+      try { await state.api.reconcileProvisional(item.studentRef, candidate.studentRef); if (current()) await refresh(); } catch (error) { if (current()) showDashboardError(error.message); }
     });
     const remove = document.createElement("button"); remove.type = "button"; remove.className = "danger-button"; remove.textContent = "Xóa hồ sơ tạm";
     remove.addEventListener("click", async () => {
-      if (!confirm(`Xóa hồ sơ tạm “${item.displayName}” khỏi web app? Lịch sử kỹ thuật cũ vẫn được giữ để tránh mất dữ liệu.`)) return;
-      try { await state.api.deleteProvisional(item.studentRef); state.reconciliationSearches.delete(item.studentRef); await refresh(); } catch (error) { showDashboardError(error.message); }
+      if (!current() || !confirm(`Xóa hồ sơ tạm “${item.displayName}” khỏi web app? Lịch sử kỹ thuật cũ vẫn được giữ để tránh mất dữ liệu.`)) return;
+      try { await state.api.deleteProvisional(item.studentRef); if (!current()) return; state.reconciliationSearches.delete(item.studentRef); await refresh(); } catch (error) { if (current()) showDashboardError(error.message); }
     });
     actions.append(reset, match, remove); row.append(title, searchGroup, searchMessage, select, actions); root.append(row);
   }
@@ -700,6 +707,7 @@ async function init() {
     state.api = createTeacherApi(config.apiBase || "");
     $("teacher-title").textContent = state.manifest.activity?.title || "Theo dõi bài làm";
     $("teacher-class").addEventListener("change", () => {
+      state.classGeneration += 1;
       state.students = []; state.pending = []; state.canManage = false;
       state.detailRequestId += 1;
       for (const id of ["teacher-students", "teacher-summary", "teacher-reconciliation-list"]) $(id).replaceChildren();
@@ -709,9 +717,10 @@ async function init() {
       void refresh();
     });
     $("teacher-export").addEventListener("click", async () => {
-      const button = $("teacher-export"); if (button.disabled) return; button.disabled = true;
-      try { const blob = await state.api.exportProgress(state.activitySlug, $("teacher-class").value); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `${state.activitySlug}-progress.csv`; link.click(); URL.revokeObjectURL(url); }
-      catch (error) { showDashboardError(error.message); }
+      const current = guardTeacherAction(state, () => $("teacher-class").value);
+      const button = $("teacher-export"); if (!current() || button.disabled) return; button.disabled = true;
+      try { const blob = await state.api.exportProgress(state.activitySlug, $("teacher-class").value); if (!current()) return; const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `${state.activitySlug}-progress.csv`; link.click(); URL.revokeObjectURL(url); }
+      catch (error) { if (current()) showDashboardError(error.message); }
       finally { button.disabled = false; }
     });
     const detail = $("teacher-detail");

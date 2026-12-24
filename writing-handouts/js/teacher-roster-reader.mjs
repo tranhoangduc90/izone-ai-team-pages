@@ -22,3 +22,12 @@ export function createRosterReader(state, selectedClass) {
     };
   };
 }
+
+// Actions outlive polling, but never a change of account, lesson or class.
+export function guardTeacherAction(state, selectedClass) {
+  const {loginGeneration, activitySlug, classGeneration} = state;
+  const classRef = selectedClass();
+  return () => state.authenticated && state.loginGeneration === loginGeneration &&
+    state.activitySlug === activitySlug && state.classGeneration === classGeneration &&
+    selectedClass() === classRef;
+}

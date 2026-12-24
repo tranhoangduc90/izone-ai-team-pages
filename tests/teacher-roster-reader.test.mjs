@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createRosterReader} from '../writing-handouts/js/teacher-roster-reader.mjs';
+import {createRosterReader, guardTeacherAction} from '../writing-handouts/js/teacher-roster-reader.mjs';
 
 function setup() {
   const calls=[];
@@ -41,4 +41,23 @@ test('late failure cannot clear a newer result',async()=>{
   h.select('102');const fresh=h.begin();
   await assert.rejects(pending,/late/);
   assert.equal(old.active(),false);assert.equal(fresh.active(),true);
+});
+
+test('late teacher actions cannot cross logout, login, lesson or class including A-B-A',()=>{
+  let selected='A';
+  const state={authenticated:true,loginGeneration:4,activitySlug:'lesson',classGeneration:0};
+  const current=guardTeacherAction(state,()=>selected);
+  assert.equal(current(),true);
+  for (const [key,value] of Object.entries({authenticated:false,loginGeneration:5,activitySlug:'other',classGeneration:2})) {
+    const old=state[key];
+    state[key]=value;
+    assert.equal(current(),false,key);
+    state[key]=old;
+  }
+  selected='B';
+  assert.equal(current(),false);
+  selected='A';
+  state.classGeneration+=2;
+  assert.equal(current(),false);
+  assert.equal(guardTeacherAction(state,()=>selected)(),true);
 });
