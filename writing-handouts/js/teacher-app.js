@@ -1,3 +1,4 @@
+import {createRosterReader} from "./teacher-roster-reader.mjs?v=1";
 import {createTeacherAuthState} from "../../shared/teacher-auth-state.js?v=20261026-startup1";
 import { createTeacherApi } from "./api.js?rev=20260920-server-session-v1&startup=20261026-v2";
 import { classQuery, resolveClassRef } from "./class-selection.js";
@@ -539,15 +540,16 @@ function renderReconciliation() {
   }
 }
 
+const beginRoster = createRosterReader(state, () => $("teacher-class").value);
 async function refresh() {
   clearTimeout(state.pollTimer);
   if (!state.authenticated) return;
-  const loginGeneration = state.loginGeneration;
+  const request = beginRoster();
+  const {selectedClassRef} = request;
   try {
-    const selectedClassRef = $("teacher-class").value;
-    const result = await state.api.liveActivity(state.activitySlug, selectedClassRef);
-    const pendingResult = await state.api.provisionalStudents(state.activitySlug, $("teacher-class").value);
-    if (loginGeneration !== state.loginGeneration) return;
+    const data = await request.read(false);
+    if (!data || !request.active()) return;
+    const {result, pendingResult} = data;
     state.students = result.data.students || [];
     state.canManage = result.data.permissions?.canManage === true;
     state.pending = pendingResult.data.students || [];
@@ -581,7 +583,7 @@ async function refresh() {
       if (updated) await loadStudentDetail({ ...state.selectedStudent, ...updated });
     }
   } catch (error) {
-    if (loginGeneration !== state.loginGeneration) return;
+    if (!request.active()) return;
     const authFailure = teacherAuthFailure(error.status);
     if (authFailure) {
       clearTeacherLogin();
@@ -593,10 +595,11 @@ async function refresh() {
     if ($("teacher-dashboard").hidden) {
       showLoginError("Đã đăng nhập nhưng chưa thể tải dữ liệu lớp. Hệ thống sẽ tự thử lại.");
     } else {
+      if (!state.students.length) $("teacher-updated").textContent = "Đang chờ tải lại lớp";
       showDashboardError("Chưa thể cập nhật dữ liệu lớp. Hệ thống sẽ tự thử lại.");
     }
   }
-  state.pollTimer = setTimeout(refresh, 5_000);
+  if (request.active()) state.pollTimer = setTimeout(refresh, 5_000);
 }
 
 async function handleCredential(response) {
@@ -659,6 +662,11 @@ async function init() {
     state.api = createTeacherApi(config.apiBase || "");
     $("teacher-title").textContent = state.manifest.activity?.title || "Theo dõi bài làm";
     $("teacher-class").addEventListener("change", () => {
+      state.students = []; state.pending = []; state.canManage = false;
+      state.detailRequestId += 1;
+      for (const id of ["teacher-students", "teacher-summary", "teacher-reconciliation-list"]) $(id).replaceChildren();
+      $("teacher-reconciliation").hidden = true;
+      $("teacher-updated").textContent = "Đang tải lớp…";
       state.classQueryError = "";
       void refresh();
     });
