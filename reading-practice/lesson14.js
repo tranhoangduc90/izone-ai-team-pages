@@ -78,6 +78,7 @@ export function show14({app,data,request,active,save,go,back}){
  }
  function draw(next,state={}){
   clearTimeout(debounce);body.replaceChildren();msg.replaceChildren();actions.replaceChildren();
+  if(page!==next&&root.getBoundingClientRect().top<0)root.scrollIntoView({block:'start'});
   page=next;d={page,card:0,answer:'',evidence:[],missing:'',...state};
   const n=Object.keys(data.outcome).length;
   title.textContent='Reading thực chiến · Buổi 14';clock.textContent='';
@@ -95,9 +96,11 @@ export function show14({app,data,request,active,save,go,back}){
     for(const [kind,text] of [['first','Tự đúng'],['guided','Đúng sau gợi ý'],['reviewed','Đã xem chữa'],[undefined,'Chưa xong']])
      body.append(el('div',text+' · '+items.filter(x=>data.outcome[x]===kind).length));
    }
+   const reviews=el('details');reviews.append(el('summary','Xem lại câu đã chữa'));
    for(const [id,sol] of Object.entries(data.solved)){
-    const info=el('details');info.append(el('summary',data.items[id].prompt),el('p',sol.answer+' · '+sol.explanation));body.append(info)
+    const info=el('details');info.append(el('summary',data.items[id].prompt),el('p',sol.answer+' · '+sol.explanation));reviews.append(info)
    }
+   if(reviews.children.length>1)body.append(reviews);
    body.append(el('p','Điểm ôn được tách riêng. Bài chính chưa bắt đầu.'));
    actions.append(button('Vào màn chuẩn bị',go));return;
   }
