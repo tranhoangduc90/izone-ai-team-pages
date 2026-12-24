@@ -190,11 +190,15 @@ export function showPracticeComparison(root,product,context) {
   const initial=context();
   const {identity,attempt}=initial;
   const owner=[identity?.bindingId,identity?.studentRef,identity?.classCode,attempt?.id,identity?.assignmentId];
-  function read() {
+  function activeContext() {
     const now=context();
     if (!now.visible||now.identity?.bindingId!==owner[0]||now.identity?.studentRef!==owner[1]||
         now.identity?.classCode!==owner[2]||now.attempt?.id!==owner[3]||now.identity?.assignmentId!==owner[4]) return null;
-    return practiceComparison(window.localStorage,product,now.identity,now.attempt);
+    return ['paused','running'].includes(now.attempt.status)?now:null;
+  }
+  function read() {
+    const now=activeContext();
+    return now&&practiceComparison(window.localStorage,product,now.identity,now.attempt);
   }
   const el=(name,text)=>{
     const node=document.createElement(name);
@@ -216,7 +220,18 @@ export function showPracticeComparison(root,product,context) {
     data.annotations.forEach((note,i)=>lines.push('Ghi chú '+(i+1)+' · '+note));
     body.append(el('p',lines.join('\n')||'Chưa nhập câu trả lời hoặc ghi chú.'));
   }
+  // Check only the live identity while open. Do not read storage or
+  // replace selected text on an unchanged frame.
+  let generation=0;
+  function guard(opened) {
+    if (opened!==generation||!box.open||!box.isConnected) return;
+    let current;
+    try {current=activeContext();} catch {current=null;}
+    if (!current) {body.replaceChildren();box.remove();return;}
+    window.requestAnimationFrame(()=>guard(opened));
+  }
   box.addEventListener('toggle',()=>{
+    generation++;
     body.replaceChildren();
     if (!box.open||!box.isConnected) return;
     let result;
@@ -225,6 +240,8 @@ export function showPracticeComparison(root,product,context) {
     body.append(el('p','Chỉ xem. Bạn có thể chọn và sao chép phần muốn giữ. Bài vẫn tạm dừng.'));
     appendDraft(result.stored?'Bản chính trên thiết bị':'Bản đang mở',result.main);
     result.copies.forEach((draft,i)=>appendDraft('Nháp riêng '+(i+1),draft));
+    box.scrollIntoView({block:'nearest'});
+    guard(generation);
   });
   box.append(summary,body);
   anchor.after(box);

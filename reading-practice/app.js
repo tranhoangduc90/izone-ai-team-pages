@@ -1,7 +1,7 @@
 (async () => {
 'use strict';
 const {renderGradingStatus}=await import('../shared/grading-status.mjs?v=1');
-const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison}=await import('../shared/practice-recovery-v1.mjs?v=4');
+const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison}=await import('../shared/practice-recovery-v1.mjs?v=5');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -217,6 +217,8 @@ async function autoLoginRemembered(){
 }
 let changingStudent=false,resumeGeneration=0;
 async function changeStudent(){
+ const comparison=app.querySelector('.resume-card details[open]');
+ if(comparison)comparison.open=false;
  if(changingStudent)return;
  resultView.close();
  if(current()&&!persist(false))return;

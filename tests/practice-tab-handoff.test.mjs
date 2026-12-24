@@ -336,8 +336,9 @@ for(const product of ['reading','listening']){
   t.after(()=>{[globalThis.document,globalThis.window]=old;});
   let box;
   const root={querySelector:()=>({after:n=>{box=n;}})};
-  globalThis.window={localStorage:storage};
-  globalThis.document={createElement:name=>({name,style:{},isConnected:true,children:[],
+  let frame;
+  globalThis.window={localStorage:storage,requestAnimationFrame:fn=>{frame=fn;}};
+  globalThis.document={createElement:name=>({name,style:{},isConnected:true,children:[],scrollIntoView(){},
    append(...nodes){this.children.push(...nodes);},replaceChildren(){this.children=[];},
    addEventListener(name,fn){this[name]=fn;},remove(){this.isConnected=false;}})};
   for(const change of [{visible:false},{identity:{...identity,classCode:'different'}},{identity:{...identity,bindingId:'other'}},
@@ -352,7 +353,10 @@ for(const product of ['reading','listening']){
    assert.match(text,/Câu 3 · A/);assert.match(text,/Câu 3 · B/);
    assert.ok(text.includes('<b>mine</b>'));assert.ok(!text.includes('secret'));
    box.open=false;box.toggle();assert.equal(body.children.length,0);
-   context={...context,...change};box.open=true;box.toggle();
+   box.open=true;box.toggle();
+   const original=body.children[0];
+   frame();assert.equal(body.children[0],original);
+   context={...context,...change};frame();
    assert.equal(box.isConnected,false);assert.equal(body.children.length,0);
   }
   assert.deepEqual([...map],before);
