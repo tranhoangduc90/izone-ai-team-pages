@@ -742,6 +742,7 @@ function apply(value){
  if(target)jumpTo(target);
 }
 function failure(error){
+ if(!entryCurrent())return;
  const blocked=draft9?.saveBlock(error.message);
  if(blocked){
   rosterBlock=blocked;conflict=true;outlineWritingAccessLost=true;
@@ -852,7 +853,7 @@ async function poll(){
     if(lesson8&&!fashionTargetReady)renderFashionTransfer();
    }
   }
- }catch(error){if(epoch===generation){if(verifiedOpening&&[401,403].includes(error.status))handoutAccessLost();else note('Kết nối đang gián đoạn. Bài đã gửi vẫn được giữ; trang sẽ kiểm lại.');}}
+ }catch(error){if(epoch===generation&&entryCurrent()){if(verifiedOpening&&[401,403].includes(error.status))handoutAccessLost();else note('Kết nối đang gián đoạn. Bài đã gửi vẫn được giữ; trang sẽ kiểm lại.');}}
  finally{if(epoch===generation)schedulePoll();}
 }
 async function openHandout(classRef,selectedStudent,isCurrent,ticket){
@@ -1074,7 +1075,7 @@ $('read-latest').addEventListener('click',async()=>{
  if(busy||editingLocked)return;
  const epoch=generation,ref=state.ref;keepDraft();busy=true;editingLocked=true;mutationVersion++;
  fieldControls().forEach(el=>el.disabled=true);
- try{const result=await api.read(ref);if(epoch!==generation||ref!==state.ref)return;dirty={};conflict=false;busy=false;apply(result.session);note('');$('read-latest').hidden=true;$('restore-draft').hidden=false;$('save-state').textContent='Đã đọc bản mới từ máy chủ';}
+ try{const result=await api.read(ref);if(epoch!==generation||ref!==state.ref||!entryCurrent())return;dirty={};conflict=false;busy=false;apply(result.session);note('');$('read-latest').hidden=true;$('restore-draft').hidden=false;$('save-state').textContent='Đã đọc bản mới từ máy chủ';}
  catch(error){if(epoch===generation&&ref===state.ref)failure(error);}
  finally{if(epoch===generation&&ref===state.ref){busy=false;editingLocked=false;fieldControls().forEach(el=>{el.disabled=conflict||!canChangeField(el.dataset.field);});}}
 });
@@ -1163,13 +1164,13 @@ $('workspace').addEventListener('submit',async event=>{
  editingLocked=true;button.disabled=true;form.elements.body.disabled=true;mutationVersion++;
  fieldControls().forEach(el=>el.disabled=true);status.dataset.state='pending';status.textContent='Đang lưu bài và gửi trả lời…';
  try{
-  if(!await flush()||epoch!==generation||ref!==state.ref){status.dataset.state='error';status.textContent='Chưa lưu được bài; lời trả lời vẫn giữ. Hãy xử lý kết nối rồi thử lại.';return;}
+  if(!await flush()||epoch!==generation||ref!==state.ref||!entryCurrent()){status.dataset.state='error';status.textContent='Chưa lưu được bài; lời trả lời vẫn giữ. Hãy xử lý kết nối rồi thử lại.';return;}
   busy=true;mutationVersion++;
   const result=await api.thread(ref,{action:'reply',threadRef:form.dataset.threadReply,body,requestId:form.dataset.replyId,bodyIndex:bodyIndexOf(state.commentThreads?.find(t=>t.ref===form.dataset.threadReply)?.field)??undefined});if(epoch!==generation||ref!==state.ref||!entryCurrent())return;
   form.elements.body.value='';delete form.dataset.replyId;delete form.dataset.replyBody;
   apply({...result.session,responses:{...result.session.responses,...dirty}});message('Đã lưu trả lời trong cùng luồng trao đổi.');
  }
- catch(e){if(epoch===generation){status.dataset.state='error';status.textContent=e.status===401?'Phiên hết hạn. Lời trả lời vẫn được giữ.':'Chưa gửi được; lời trả lời được giữ để thử lại.';}}
+ catch(e){if(epoch===generation&&entryCurrent()){status.dataset.state='error';status.textContent=e.status===401?'Phiên hết hạn. Lời trả lời vẫn được giữ.':'Chưa gửi được; lời trả lời được giữ để thử lại.';}}
  finally{if(epoch===generation){busy=false;editingLocked=false;button.disabled=false;form.elements.body.disabled=false;fieldControls().forEach(el=>{el.disabled=conflict||!canChangeField(el.dataset.field);});schedulePoll();}}
 });
 window.addEventListener('pagehide',()=>{if(student&&Object.keys(dirty).length)keepDraft();});
@@ -1194,13 +1195,13 @@ function openInline(button){
   inFlight=true;editingLocked=true;controls.forEach(b=>b.disabled=true);
   fieldControls().forEach(el=>el.disabled=true);
   try{
-   if(!await flush()||epoch!==generation||ref!==state.ref){status.textContent='Chưa lưu được bản nháp đang làm. Nội dung chỉnh vẫn giữ; hãy kiểm kết nối hoặc đọc bản mới.';return;}
+   if(!await flush()||epoch!==generation||ref!==state.ref||!entryCurrent()){status.textContent='Chưa lưu được bản nháp đang làm. Nội dung chỉnh vẫn giữ; hãy kiểm kết nối hoặc đọc bản mới.';return;}
    busy=true;mutationVersion++;
    if(!requestBody||requestBody.value!==value)requestBody={field,value,baseVersion:state.version,requestId:crypto.randomUUID()};
    const result=await api.edit(ref,requestBody);
    if(epoch===generation&&ref===state.ref&&entryCurrent()){apply({...result.session,responses:{...result.session.responses,...dirty}});note('');message(isPrepared(lesson)&&planFields(lesson).includes(field)?'Đã đổi kế hoạch. Hãy chốt lại idea; bài và lịch sử cũ vẫn được giữ.':state.ideaPolicy?.depth?.length?'Đã lưu. Em hãy Check lại phần vừa sửa và các bước phụ thuộc.':'Đã lưu thay đổi. Nội dung đã đồng bộ; trạng thái thông qua được giữ.');}
   }catch(error){
-   if(epoch===generation&&ref===state.ref)status.textContent=error.status===409?'Bài đã thay đổi. Nội dung chỉnh vẫn ở đây; hãy sao chép rồi hủy để đọc bản mới.':error.status===401?'Phiên đã hết hạn. Giữ nội dung chỉnh và đăng nhập lại.':'Chưa xác nhận được kết quả lưu. Bạn có thể thử lại; nội dung nhập được giữ.';
+   if(epoch===generation&&ref===state.ref&&entryCurrent())status.textContent=error.status===409?'Bài đã thay đổi. Nội dung chỉnh vẫn ở đây; hãy sao chép rồi hủy để đọc bản mới.':error.status===401?'Phiên đã hết hạn. Giữ nội dung chỉnh và đăng nhập lại.':'Chưa xác nhận được kết quả lưu. Bạn có thể thử lại; nội dung nhập được giữ.';
   }finally{
    inFlight=false;
    if(epoch===generation&&ref===state.ref){busy=false;editingLocked=false;controls.forEach(b=>b.disabled=false);fieldControls().forEach(el=>{el.disabled=conflict||!canChangeField(el.dataset.field);});schedulePoll();}

@@ -265,6 +265,7 @@ test('Lesson 9 writing before restore keeps the earlier draft for comparison onl
  const key=h.run('draftKey()');
  h.storage.set(key,JSON.stringify(earlier));
  h.run("dirty={idea2:'New'};keepDraft();dirty.idea2='Updated';keepDraft()");
+ assert.equal(h.el('restore-draft').hidden,true);
  assert.deepEqual(JSON.parse(h.storage.get(key)).changes,{idea2:'Updated'});
  const old=()=>draft9.earlierDrafts(h.context.localStorage,key,h.run('state'),'owner');
  assert.deepEqual(old(),[earlier]);
@@ -294,3 +295,27 @@ test('Lesson 9 ignores late Check after owner change and removes earlier compari
  assert.equal(h.el('restore-draft').hidden,true);
  assert.equal(h.run('active9()'),false);
 });
+
+for(const mode of ['save','poll']){
+ test('Lesson 9 invalidated owner wins over late '+mode+' failure',async()=>{
+  const draft9=await import('../shared/lesson9-draft.mjs');
+  const started=deferred(),reply=deferred();
+  let current=true;
+  const request=()=>{started.resolve();return reply.promise;};
+  const h=fixture({save:request,read:request},{activity:'lesson9',number:9},
+    {verifiedDocsStudent:'owner',openingHost:{},draft9,isCurrent:()=>current});
+  h.run("Object.assign(state,{activity:'lesson9',classRef:'class',studentRef:'owner',version:2})");
+  if(mode==='save')h.run("dirty={idea1:'Draft'};keepDraft()");
+  const removed=[];
+  for(const id of ['earlier9-preview','compare-earlier9'])h.el(id).remove=()=>removed.push(id);
+  const pending=h.run(mode==='save'?'flush()':'poll()');
+  await started.promise;
+  current=false;
+  reply.reject(Object.assign(new Error(mode==='save'?'LESSON9_ROSTER_REMOVED':'NETWORK'),{status:mode==='save'?403:503}));
+  await pending;
+  assert.deepEqual(removed,['earlier9-preview','compare-earlier9']);
+  assert.match(h.el('connection-note').textContent,/Phiên không còn quyền/);
+  assert.equal(h.run('rosterBlock'),null);
+  if(mode==='save')assert.equal(JSON.parse(h.storage.get(h.run('draftKey()'))).changes.idea1,'Draft');
+ });
+}
