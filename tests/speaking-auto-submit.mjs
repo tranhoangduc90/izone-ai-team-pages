@@ -62,6 +62,8 @@ try {
       const proofPart = lesson.number === 6 ? lesson.parts[1] : lesson.parts[0];
       const first = record.links.get(proofPart); first.question_count = 0; first.evidence = { acceptanceBasis: 'chatbot_completion', recoveryId: 'fixture' };
       await open(); await completed(); assert.equal(sent().length, 1); assert.equal(sent()[0].body.manualSubmit, undefined);
+      // The receipt may arrive before the final draft read releases the request lock.
+      await page.locator('#change-student:enabled').waitFor({ state: 'visible', timeout: 2000 });
       assert.equal(await page.locator('#change-student').isDisabled(), false, 'Nộp xong vẫn đổi người được');
       assert.match(await page.locator(`#${proofPart}-result`).innerText(), /Chatbot đã xác nhận/);
       await page.reload(); await page.locator('#homework-content').waitFor({state:'visible'});
@@ -137,6 +139,17 @@ try {
     for (const width of (lesson.number === 13 ? [390, 768, 1440] : [390])) await run('đổi người trong thời gian chờ không nộp phiên cũ', lesson, width, async ({ page, open, waiting, fixture }) => {
       let attempts = 0; await page.route('**/__api/finish', route => { attempts++; return route.abort('connectionfailed'); });
       await open(); await waiting(); await page.locator('#change-student').click();
+      await page.locator('#class-select:enabled').waitFor({state:'visible'});
+      if (lesson.number >= 4) {
+        const slots = lesson.practice ?? 2;
+        for (const key of [...Array.from({length:slots}, (_,i) => 'practice-'+(i+1)), 'extra']) {
+          const select = page.locator('#'+key+'-exercise');
+          assert.deepEqual(await select.evaluate(el => Array.from(el.options,o => [o.value,o.text])), [['','Đang tải danh sách…']]);
+          assert.equal(await page.locator('#'+key+'-link').inputValue(), '');
+          assert.equal(await page.locator('#'+key+'-open').getAttribute('href'), null);
+        }
+        if (slots) assert.equal(await page.locator('#doctor-sync').textContent(),'Đang tải danh sách bài tập của bạn…');
+      }
       await page.locator('#class-select').selectOption('IC2304'); await page.locator('#student-select').selectOption(learners[1]);
       await page.locator('#open-homework').click(); await page.locator('#homework-content').waitFor({ state: 'visible' });
       await page.clock.fastForward(120_000); await settle(); assert.equal(attempts, 1);

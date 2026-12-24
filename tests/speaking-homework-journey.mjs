@@ -27,6 +27,11 @@ for(const lesson of lessons.filter(l=>!process.env.SPEAKING_LESSON_FILTER||proce
   const context=await browser.newContext({viewport:{width,height:1000}}),page=await context.newPage();
   page.setDefaultTimeout(15000);
   console.log(`Speaking journey: Lesson ${lesson.n}, ${width}px`);
+  async function checkIdentity(){
+    await page.waitForFunction(()=>document.activeElement?.matches('#identity-confirmed'));
+    const identity=await page.locator('#identity-confirmed').innerText();
+    assert.match(identity,/Học viên mẫu/);assert.match(identity,/LOPMAU/);
+  }
   const errors=[],requests=[],drafts=new Map();page.on('console',m=>{if(m.type()==='error')console.error(m.text());});let links=[],practice=[],submitted=false;
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('https://ducizone.ddns.net/mapping-api/api/student-identity/resolve', route => route.fulfill({json:{ok:true,status:'unique',identity:{authority:'erp-contact',id:'12345'},aliases:[{classId:'111',classCode:'LOPMAU',studentRef:ref,studentName:'Học viên mẫu'}]}}));
@@ -58,7 +63,7 @@ for(const lesson of lessons.filter(l=>!process.env.SPEAKING_LESSON_FILTER||proce
   });
   await page.goto(origin+'/speaking-homework/'+lesson.file+'?class=LOPMAU');
   await page.locator('#class-select').selectOption('LOPMAU');await page.waitForFunction(()=>!document.getElementById('student-select').disabled||!document.getElementById('reload-roster').hidden);assert.equal(await page.locator('#student-select').isDisabled(),false,JSON.stringify({message:await page.locator('#identity-message').innerText(),errors,requests}));await page.locator('#student-select').selectOption(ref);await page.locator('#open-homework').click();
-  await page.waitForFunction(()=>document.activeElement?.matches('#lesson-hero h1'));
+  await checkIdentity();
   await page.evaluate(()=>document.fonts.ready);
   assert.match(await page.locator('body').evaluate(el=>getComputedStyle(el).fontFamily),/Source Sans 3/);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
@@ -79,12 +84,14 @@ for(const lesson of lessons.filter(l=>!process.env.SPEAKING_LESSON_FILTER||proce
   }
   async function confirm(key,input,value){
     await input.fill(value);
+    const review=page.locator('#'+key+'-card').getByRole('button',{name:'Xem lại hoặc thay đổi link',exact:true});
+    if(await review.isVisible())await review.click();
     await page.locator('#'+key+'-confirm[aria-disabled="false"]').click();
   }
   for(const [i,part] of lesson.parts.entries()){
     const card=page.locator('#'+part+'-card');
     const {input,help}=await startEntry(part,card);
-    await input.fill('nhap');await help.click();await page.locator('#share-guide-dialog').waitFor({state:'visible'});await page.keyboard.press('Escape');
+    await input.fill('nhap');await help.click();await page.getByRole('dialog',{name:'Hướng dẫn bằng ảnh',exact:true}).waitFor({state:'visible'});await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Cách lấy link Share');assert.equal(await input.inputValue(),'nhap');
     const before=requests.filter(r=>r.path==='/checks/request').length;
     await input.fill('https://chatgpt.com/c/private');
@@ -98,7 +105,7 @@ for(const lesson of lessons.filter(l=>!process.env.SPEAKING_LESSON_FILTER||proce
       const saved=page.waitForResponse(r=>r.url().endsWith('/drafts')&&r.request().postDataJSON().slot===part&&r.request().postDataJSON().links?.length===0);
       await input.fill('');assert.equal((await saved).ok(),true);
       assert.equal(await input.inputValue(),'');assert.equal(await page.locator('#completion-card').isVisible(),false);
-      await page.reload();await page.waitForFunction(()=>document.activeElement?.matches('#lesson-hero h1'));
+      await page.reload();await checkIdentity();
       await startEntry(part,card);assert.equal(await input.inputValue(),'');
       await confirm(part,input,share(i+1));await card.getByText('Đã xác nhận hội thoại',{exact:true}).waitFor();
     }
