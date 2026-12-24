@@ -331,3 +331,32 @@ test('Pending direct restore reports false if another tab changes the account',a
  assert.equal(await restoring,false);
  assert.equal(calls.length,1);
 });
+
+for(const product of ['reading','listening']){
+ for(const [action,status,hold] of [['logout',200,1],['logout',401,1],['login',200,1],['logout',200,2],['login',200,2]]){
+  test(product+' stale '+action+' '+status+' step '+hold+' cannot change shared identity',async()=>{
+   const events=[];
+   const {box,calls,listeners}=setup(()=>{
+    if(calls.length===hold)listeners.get('storage')({key:'izone:teacher-sso-login'});
+    return response(calls.length===1?status:200);
+   });
+   box.localStorage.setItem=key=>events.push(key);
+   await assert.rejects(box.fetch(origin+'/'+product+'-practice-api/api/teacher/'+action,{method:'POST'}),/Phiên giảng viên/);
+   assert.equal(calls.length,hold);
+   assert.deepEqual(events,[]);
+  });
+ }
+}
+for(const action of ['login','logout']){
+ test('shared '+action+' never announces an expired response',async()=>{
+  const events=[];
+  const {box,calls,listeners}=setup(()=>{
+   listeners.get('storage')({key:'izone:teacher-sso-logout'});
+   return response(200);
+  });
+  box.localStorage.setItem=key=>events.push(key);
+  await assert.rejects(box.IzoneTeacherSso[action]('handout67','fake'),/Phiên giảng viên/);
+  assert.equal(calls.length,1);
+  assert.deepEqual(events,[]);
+ });
+}
