@@ -15,7 +15,8 @@ const exercises=[1,2,3].map(n=>({exercise_id:`exercise-${n}`,title:'Bài mẫu '
 const server=createServer(async(req,res)=>{try{
   const url=new URL(req.url,'http://localhost');const path=resolve(root,'.'+url.pathname);
   if(!path.startsWith(root))throw Error('Outside root');
-  res.writeHead(200,{'Content-Type':({'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.woff2':'font/woff2','.png':'image/png'})[extname(path)]||'application/octet-stream'});res.end(await readFile(path));
+  const content=await readFile(path);
+  res.writeHead(200,{'Content-Type':({'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.woff2':'font/woff2','.png':'image/png'})[extname(path)]||'application/octet-stream'});res.end(content);
 }catch{res.writeHead(404);res.end();}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin='http://127.0.0.1:'+server.address().port;
