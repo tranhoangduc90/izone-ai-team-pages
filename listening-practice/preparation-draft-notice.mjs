@@ -83,12 +83,14 @@ export function choosePreparationDraft(app,pair,signal,choose){
  note.textContent='Hai bản khác nhau. Bài đang tạm dừng lưu cho đến khi bạn chọn.';
  dialog.append(heading,note);
  const finish=()=>{dialog.close();dialog.remove();signal.removeEventListener('abort',finish);};
- for(const [source,title,action] of [['local','Trên thiết bị này','Lưu bản đang gõ'],['saved','Trên máy chủ','Dùng bản đã lưu']]){
+ const options=pair.alternatives?pair.alternatives.map((value,i)=>[i,'Nháp trên thiết bị'+(pair.alternatives.length>1?' '+(i+1):''),'Dùng và lưu nháp này',value]):
+  [['local','Trên thiết bị này','Lưu bản đang gõ',pair.local]];
+ options.push(['saved','Trên máy chủ','Dùng bản đã lưu',pair.saved]);
+ for(const [source,title,action,value] of options){
   const box=document.createElement('section');
   box.className='study-tip';
   const label=document.createElement('strong'),text=document.createElement('p'),button=document.createElement('button');
   label.textContent=title;
-  const value=pair[source];
   text.style.whiteSpace='pre-wrap';
   text.textContent=Array.isArray(value)?value.map((v,i)=>(i+1)+'. '+(v||'Chưa chọn')).join(' · '):value||'Chưa nhập';
   button.type='button';button.className='study-choice';button.textContent=action;
@@ -100,7 +102,7 @@ export function choosePreparationDraft(app,pair,signal,choose){
  app.append(dialog);dialog.showModal();
 }
 
-export function createPreparationResolver({app,signal,q,selections,draftNotice,clearDraft,adopt,active,display,saveDraft,inspect}){
+export function createPreparationResolver({app,signal,q,selections,draftNotice,clearDraft,adopt,active,display,saveDraft,inspect,device,notify}){
  const remember=preparationAnswerFocus(app,signal);
  let comparing=false,batch={};
  // A queued answer belongs to the state that produced it. Never let an
@@ -117,6 +119,7 @@ export function createPreparationResolver({app,signal,q,selections,draftNotice,c
   clearDraft();
   adopt(data);
   if(pair.same){
+   device?.confirm(data);
    comparing=false;
    draftNotice.saved(draftNotice.capture());
    return true;
@@ -128,6 +131,7 @@ export function createPreparationResolver({app,signal,q,selections,draftNotice,c
    comparing=false;
    clearDraft();
    if(source==='saved'){
+    device?.forgetCurrent(data);
     if(data.stage==='fill'){
      q('[data-word]').value=pair.saved;
      draftNotice.saved(draftNotice.capture());
@@ -137,6 +141,32 @@ export function createPreparationResolver({app,signal,q,selections,draftNotice,c
   });
   return true;
  }
+ function offerRecovery(data){
+  const records=device.read(data);
+  if(!records.length)return;
+  const choices=[];
+  for(const {value} of records)if(!choices.some(item=>JSON.stringify(item)===JSON.stringify(value)))choices.push(value);
+  comparing=true;
+  batch={};
+  clearDraft();
+  const pair={saved:data.stage==='fill'?data.typed:data.answers,alternatives:choices};
+  choosePreparationDraft(app,pair,signal,source=>{
+   if(!active(data))return;
+   comparing=false;
+   clearDraft();
+   if(source==='saved'){
+    device.discard(records);
+    notify('Đã dùng bản trên máy chủ.');
+    return;
+   }
+   const value=choices[source];
+   if(data.stage==='fill')q('[data-word]').value=value;
+   else display({...data,answers:value});
+   if(device.remember(data,value))device.discard(records);
+   draftNotice.changed();
+   void saveDraft();
+  });
+ }
  function inspectFailedDraft(){
   if(comparing)return;
   clearDraft();
@@ -144,7 +174,7 @@ export function createPreparationResolver({app,signal,q,selections,draftNotice,c
   inspect();
  }
 
- return {guard,compareReply,inspectFailedDraft,busy:()=>comparing,reset(){comparing=false;}};
+ return {offerRecovery,guard,compareReply,inspectFailedDraft,busy:()=>comparing,reset(){comparing=false;}};
 }
 
 // A retry button can disappear on confirmation. Remember the edited answer
@@ -182,6 +212,10 @@ export function sameHiddenDraft(state,payload,listened){
 // Applying an answer must not restart audio or rebuild the exercise.
 export function updateMiniSelections(app,data,refresh){
  const fields=Array.from(app.querySelectorAll('.study-exam select'));
+ if(fields.length===1&&data.guided&&data.checks){
+  const i=data.feedback.findIndex(item=>!item.ok&&!item.seen);
+  if(i>=0){fields[0].value=data.answers[i];fields[0].refreshLabel?.();return;}
+ }
  if(fields.length===4){
   fields.forEach((field,i)=>{
    field.value=data.answers[i];
@@ -196,4 +230,90 @@ export function updateMiniSelections(app,data,refresh){
 export function preparationSeek(player,state){
  if(player?.readyState>0&&!player.error)return player.currentTime;
  return state.seek??0;
+}
+
+// A page writes only its own slot. Keep older slots until the learner
+// compares them after a successful inspection for this exact owner and step.
+export function preparationKey(owner,s){
+ if(!owner||!s||!['fill','mini'].includes(s.stage))return null;
+ const parts=[owner.binding,owner.student,owner.classCode,owner.lesson,owner.attempt,s.audio?.sha256];
+ if(!parts.every(v=>typeof v==='string'&&v.trim()))return null;
+ if(!Number.isSafeInteger(s.index)||s.index<0||!Number.isSafeInteger(s.revision)||s.revision<0)return null;
+ if(s.stage==='mini'&&(s.complete||s.score===4||!Number.isSafeInteger(s.checks)||s.checks<0))return null;
+ return 'listening:preparation:v1:'+JSON.stringify([...parts,owner.assignment??null,s.stage,s.index,!!s.guided,s.checks??0,s.checked??[]])+':';
+}
+
+function usable(s,value){
+ if(s.stage==='fill')return typeof value==='string'&&value.length<=140;
+ if(!Array.isArray(value)||value.length!==4)return false;
+ const focus=s.feedback?.findIndex(x=>!x.ok&&!x.seen);
+ return value.every((v,i)=>{
+  if(typeof v!=='string'||!/^[A-F]?$/.test(v))return false;
+  if(!s.checks)return true;
+  const locked=s.guided?i!==focus:!!s.feedback?.[i]?.ok;
+  return !locked||v===s.answers[i];
+ });
+}
+const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+export function preparationDeviceDraft(owner,notify,storage=()=>window.localStorage){
+ let warned=false;
+ function warn(){
+  if(warned)return;
+  warned=true;
+  notify('Không giữ được nháp trên thiết bị. Hãy giữ thẻ mở cho đến khi lưu xong.');
+ }
+ function slot(s){
+  const key=preparationKey(owner,s);
+  return key&&owner.tab?key+owner.tab:null;
+ }
+ function remember(s,value){
+  try{
+   const id=slot(s);
+   if(!id||!usable(s,value))return warn();
+   storage().setItem(id,JSON.stringify({id,value,revision:s.revision}));
+   return true;
+  }catch{warn();}
+ }
+ function discard(items){
+  try{
+   const store=storage();
+   for(const {key,raw} of items)if(store.getItem(key)===raw)store.removeItem(key);
+  }catch{warn();}
+ }
+ function confirm(s){
+  try{
+   const key=slot(s);
+   if(!key)return;
+   const raw=storage().getItem(key);
+   if(!raw)return;
+   const entry=JSON.parse(raw);
+   if(entry.id===key&&entry.revision<=s.revision&&equal(entry.value,s.stage==='fill'?s.typed:s.answers))discard([{key,raw}]);
+  }catch{warn();}
+ }
+ function read(s){
+  const found=[];
+  try{
+   const prefix=preparationKey(owner,s);
+   if(!prefix||!slot(s))return found;
+   const store=storage();
+   for(let i=0;i<store.length;i++){
+    const key=store.key(i);
+    if(!key?.startsWith(prefix))continue;
+    const raw=store.getItem(key);
+    let entry;
+    try{entry=JSON.parse(raw);}catch{continue;}
+    if(entry?.id!==key||!Number.isSafeInteger(entry.revision)||entry.revision<0||
+       entry.revision>s.revision||!usable(s,entry.value))continue;
+    if(!equal(entry.value,s.stage==='fill'?s.typed:s.answers))found.push({key,raw,value:entry.value});
+   }
+  }catch{warn();}
+  return found;
+ }
+ function forgetCurrent(s){
+  try{
+   const key=slot(s);
+   if(key)discard([{key,raw:storage().getItem(key)}]);
+  }catch{warn();}
+ }
+ return {remember,confirm,read,discard,forgetCurrent};
 }

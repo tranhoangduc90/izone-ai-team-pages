@@ -19,8 +19,8 @@ export function coverage(state,duration,persist){
 }
 
 // Mỗi lần mở phần ôn có trình phát và hàng đợi riêng. Máy chủ giữ bước, chấm và giới hạn thời gian.
-import {preparationSeek,sameHiddenDraft,updateMiniSelections,createPreparationResolver,preparationDraftNotice,preparationNoticeMarkup,showPreparationAudioFailure,clearPreparationAudioFailure} from './preparation-draft-notice.mjs?v=9';
-export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,clock,ready,notify,cancel}){
+import {preparationDeviceDraft,preparationSeek,sameHiddenDraft,updateMiniSelections,createPreparationResolver,preparationDraftNotice,preparationNoticeMarkup,showPreparationAudioFailure,clearPreparationAudioFailure} from './preparation-draft-notice.mjs?v=10';
+export function mountPreparation({owner,app,hero,identityBar,footer,ui,request,clip,clock,ready,notify,cancel}){
  const esc=ui.esc;
  const memory=new Map(),progress={};
  let listen,playback;
@@ -106,9 +106,11 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
   else show('<section class="card card-pad">'+button('Thử lại','retry')+'</section>','Chuẩn bị bài nghe',esc(message),'LISTENING THỰC CHIẾN');
  }
  const draftNotice=preparationDraftNotice(()=>q('[data-study-notice]'));
+ const device=preparationDeviceDraft(owner,notify);
  const resolver=createPreparationResolver({
+  device,notify,
   app,signal,q,selections:()=>selections(),draftNotice,saveDraft,
-  display:()=>updateMiniSelections(app,s,()=>s.checks?miniFeedback():listenStatus()),
+  display:(value=s)=>updateMiniSelections(app,value,()=>s.checks?miniFeedback():listenStatus()),
   clearDraft:()=>clearTimeout(draftTimer),adopt:data=>{
    s=data;
    if(data.stage==='mini'&&!data.checks){
@@ -120,6 +122,11 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
   },
   active:data=>live()&&s===data,inspect:()=>void requestStep('inspect',{},true,true)
  });
+ app.addEventListener('input',event=>{
+  if(!live()||!s)return;
+  if(event.target.matches('[data-word]'))device.remember(s,event.target.value);
+  else if(event.target.matches('.study-exam select'))device.remember(s,selections());
+ },{capture:true,signal});
  function requestStep(action,payload={},quiet=false,retryDraft=false,onHide=false){
   if(resolver.busy()&&!retryDraft&&action!=='inspect')return Promise.resolve();
   const sent=draftNotice.capture(),canSend=resolver.guard(action);
@@ -155,7 +162,10 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
    if(data.resynced)notify('Tiến độ vừa được cập nhật. Đã mở bước gần nhất.');
    if(quiet&&!moved&&!data.resynced){
     if(action==='heard')heardUpdate();
-    if(action==='draft')draftNotice.saved(sent);
+    if(action==='draft'){
+     if(sent===draftNotice.capture())device.confirm(data);
+     draftNotice.saved(sent);
+    }
     return;
    }
    if(!moved&&data.stage==='mini'&&['check','ack'].includes(action)&&!data.resynced){
@@ -167,6 +177,7 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
    }
    display();
    if(moved)window.scrollTo(0,0);
+   if(moved&&action==='inspect')resolver.offerRecovery(data);
    if(action==='pick')(q('[data-study="next"]')||q('[data-result]'))?.scrollIntoView({block:'nearest'});
   }
   queue=queue.then(send).catch(error=>{

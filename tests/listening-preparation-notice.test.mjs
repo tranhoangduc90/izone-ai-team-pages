@@ -382,3 +382,87 @@ test('do not turn absent audio into a seek back to zero',()=>{
  assert.equal(preparationSeek({readyState:4,currentTime:21},state),21);
  assert.equal(preparationSeek({readyState:2,error:{code:3},currentTime:0},state),17);
 });
+import {preparationDeviceDraft,preparationKey} from '../listening-practice/preparation-draft-notice.mjs';
+const owner={binding:'b',student:'s',classCode:'c',lesson:'l',attempt:'before-first',assignment:'a',tab:'tab1'};
+const phrase={...fill,audio:{sha256:'v1'},typed:'saved'};
+const match={...mini,audio:phrase.audio};
+function fixture(){
+ const map=new Map(),warnings=[];
+ const storage={get length(){return map.size;},key:i=>[...map.keys()][i],getItem:k=>map.get(k)??null,
+  setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};
+ const open=(changes={})=>preparationDeviceDraft({...owner,...changes},msg=>warnings.push(msg),()=>storage);
+ return {map,warnings,open,storage};
+}
+test('store edits immediately, reopen only in identical scope',()=>{
+ const {open,map}=fixture(),writer=open();
+ assert.equal(writer.remember(phrase,'a'),true);
+ writer.remember(phrase,'latest');
+ writer.confirm({...phrase,revision:3,typed:'a'});
+ assert.equal(map.size,1);
+ assert.equal(open({tab:'new'}).read(phrase)[0].value,'latest');
+ for(const field of ['binding','student','classCode','lesson','attempt','assignment'])
+  assert.deepEqual(open({[field]:'other'}).read(phrase),[]);
+ for(const change of [{stage:'mini'},{index:2},{audio:{sha256:'v2'}},{guided:true},{revision:1},{checked:['A']}])
+  assert.deepEqual(writer.read({...phrase,...change}),[]);
+ assert.deepEqual(writer.read({...phrase,typed:'latest'}),[]);
+ writer.confirm({...phrase,revision:1,typed:'latest'});
+ assert.equal(map.size,1);
+ writer.confirm({...phrase,revision:3,typed:'latest'});
+ assert.equal(map.size,0);
+});
+test('no mixed tabs, no stale deletion, manual selection only',()=>{
+ const {open,map}=fixture(),a=open(),b=open({tab:'two'});
+ a.remember(phrase,'one');b.remember(phrase,'two');
+ const items=b.read(phrase);
+ assert.deepEqual(items.map(x=>x.value),['one','two']);
+ a.remember(phrase,'three');
+ b.discard(items);
+ assert.equal(map.size,1);assert.equal(a.read(phrase)[0].value,'three');
+ b.forgetCurrent(phrase);assert.equal(map.size,1);
+ a.forgetCurrent(phrase);assert.equal(map.size,0);
+});
+test('missing owner or incomplete step cannot open or write a draft',()=>{
+ const {open,map}=fixture();
+ for(const field of ['binding','student','classCode','lesson','attempt','tab']){
+  for(const v of ['',null,42]){
+   const d=open({[field]:v});
+   d.remember(phrase,'x');assert.deepEqual(d.read(phrase),[]);
+  }
+ }
+ for(const patch of [{revision:-1},{revision:0.5},{index:-1},{index:0.5},{stage:'compare'},{audio:null}])
+  assert.equal(preparationKey(owner,{...phrase,...patch}),null);
+ for(const patch of [{score:4},{complete:true},{checks:-1},{checks:0.5}])
+  assert.equal(preparationKey(owner,{...match,...patch}),null);
+ assert.equal(preparationKey(owner,null),null);
+ assert.equal(preparationKey(null,match),null);
+ assert.equal(map.size,0);
+});
+test('Mini answer shape, correction locks, and empty choices',()=>{
+ const {open}=fixture(),d=open(),answer=['','B','C','D'];
+ assert.equal(d.remember(match,answer),true);
+ assert.deepEqual(d.read(match)[0].value,answer);
+ const corrected={...match,checks:1,answers:['A','B','C','D'],checked:['A','B','C','D'],feedback:[{ok:true},{ok:false},{ok:true},{ok:true}]};
+ for(const guided of [true,false]){
+  const s={...corrected,guided};
+  assert.equal(d.remember(s,answer),undefined);
+  assert.equal(d.remember(s,['A','F','C','D']),true);
+  assert.deepEqual(d.read(s)[0].value,['A','F','C','D']);
+  assert.deepEqual(d.read({...s,checks:2}),[]);
+ }
+ for(const v of [[],null,'ABCD',['G','','',''],[['A'],'','','']])assert.equal(d.remember(match,v),undefined);
+ assert.equal(d.remember(phrase,'x'.repeat(140)),true);
+ assert.equal(d.remember(phrase,'x'.repeat(141)),undefined);
+ assert.equal(d.remember(phrase,42),undefined);
+});
+test('corrupt or foreign slots stay unread, unavailable storage warns once',()=>{
+ const {open,map,warnings}=fixture(),d=open();
+ d.remember(phrase,'x');
+ const [k]=map.keys();
+ for(const row of ['bad','null',...[{id:'other',revision:1,value:'x'},{id:k,revision:-1,value:'x'},{id:k,revision:1.5,value:'x'},{id:k,revision:1,value:5}].map(v=>JSON.stringify(v))]){
+  map.set(k,row);assert.deepEqual(d.read(phrase),[]);
+ }
+ const blocked=preparationDeviceDraft(owner,m=>warnings.push(m),()=>{throw Error('storage unavailable');});
+ blocked.remember(phrase,'x');blocked.confirm(phrase);blocked.forgetCurrent(phrase);blocked.discard([]);
+ assert.deepEqual(blocked.read(phrase),[]);
+ assert.equal(warnings.length,1);assert.match(warnings[0],/giữ thẻ mở/);
+});
