@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {practiceRecovery,observePracticeDraft,savePracticeDraft} from '../shared/practice-recovery-v1.mjs';
+import {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft} from '../shared/practice-recovery-v1.mjs';
 
 for(const skill of ['reading','listening']){
  const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
@@ -138,6 +138,49 @@ for(const skill of ['reading','listening']){
   ctx.requestSubmit();
   assert.equal(dialogs.length,1);
  });
+ for(const mode of ['revoked','newer','current','quota','other','otherAttempt']){
+  test(skill+' retry after failed storage: '+mode,()=>{
+   const {ctx,a,data}=setup(),events=[],map=new Map();
+   data.snapshot.sequence=5;
+   map.set('demo',JSON.stringify(data));
+   let full=true;
+   Object.assign(ctx,{retryPracticeDraft,localStorage:{getItem:k=>map.get(k)??null,setItem(k,v){
+    if(full)throw Error('quota');
+    map.set(k,v);
+   }},stopAudio(){},snapshot:()=>({answers:{3:'A'}}),showStorageError:()=>events.push('storage'),
+    render:()=>events.push('render'),navigate:x=>events.push(x)});
+   assert.equal(ctx.persist(false),false);
+   assert.equal(ctx.saveError,true);
+   const failed=ctx.persist.failed;
+   assert.equal(JSON.parse(failed.raw).snapshot.answers[3],'A');
+   full=mode==='quota';
+   if(mode==='revoked'||mode==='newer'){
+    data.lease.id='another';
+    data.snapshot={sequence:6,answers:{3:'B'}};
+    map.set('demo',JSON.stringify(data));
+    if(mode==='revoked')ctx.lease=null;
+   }
+   if(mode==='other')ctx.identity={bindingId:'other',studentRef:'student'};
+   if(mode==='otherAttempt')a.id='second';
+   const before=map.get('demo');
+   vm.runInNewContext(method('retryStorage'),ctx);
+   ctx.retryStorage();
+   const blocked=['quota','other','otherAttempt'].includes(mode);
+   assert.deepEqual(events,['storage',blocked?'storage':mode==='current'?'render':'resume']);
+   if(mode!=='current')assert.equal(map.get('demo'),before);
+   if(blocked){
+    assert.equal(map.size,1);
+    assert.equal(ctx.persist.failed,failed);
+    assert.equal(ctx.saveError,true);
+    return;
+   }
+   assert.equal(ctx.saveError,false);assert.equal(ctx.persist.failed,null);
+   assert.equal(map.size,mode==='current'?1:2);
+   assert.equal(a.sequence,mode==='current'?6:5);
+   if(mode!=='current')assert.equal(ctx.lease,null);
+   assert.equal(JSON.parse([...map.values()].at(-1)).snapshot.answers[3],'A');
+  });
+ }
  for(const condition of ['newer','otherLease','otherAttempt','quota','owned']){
   test(skill+' answer before storage event: '+condition,()=>{
    const {ctx,a,data}=setup(),events=[],map=new Map();
@@ -194,6 +237,33 @@ for(const skill of ['reading','listening']){
   assert.equal(ctx.writes.length,0);
  });
 if(skill==='reading'){
+ for(const issue of ['binding','operation','attempt','unverified','missing','empty','noId','noStatus','noResult']){
+  test('Reading keeps pending reset on incomplete state: '+issue,async()=>{
+   const {ctx}=setup(),notices=[],writes=[];
+   const op={action:'reset',payload:{attemptId:'one',operationId:'original'}};
+   const saved={identity:{bindingId:'demo'},attempts:[{id:'one',status:'paused'}]};
+   if(issue==='binding'){ctx.identity={};saved.identity={};}
+   if(issue==='operation')delete op.payload.operationId;
+   if(issue==='attempt')delete op.payload.attemptId;
+   if(issue==='unverified')saved.identity={};
+   if(issue==='missing')delete saved.attempts;
+   if(issue==='empty')saved.attempts=[];
+   if(issue==='noId')delete saved.attempts[0].id;
+   if(issue==='noStatus')delete saved.attempts[0].status;
+   if(issue==='noResult')saved.attempts[0].status='submitted';
+   const record=()=>writes.push('changed');
+   Object.assign(ctx,{pendingOperation:op,busy:false,changingStudent:false,readingStatusPending:false,resumeGeneration:2,
+    LESSON:{code:'food'},FROZEN_FOOD_CODE:'food',request:async()=>saved,notify:x=>notices.push(x),
+    clearPendingOperation:record,resume:record,apply:record,perform:record,loadResult:record});
+   vm.runInNewContext(method('retryPendingOperation'),ctx);
+   await ctx.retryPendingOperation(op);
+   assert.equal(ctx.pendingOperation,op);
+   assert.deepEqual(writes,[]);
+   assert.equal(notices.length,1);
+   assert.match(notices[0],/Tiếp tục/);
+   assert.equal(ctx.readingStatusPending,false);
+  });
+ }
  for(const scenario of ['submit','reset','submitted','frozen','otherOwner']){
   test('Reading explicit Continue preserves the original request: '+scenario,async()=>{
    const {ctx}=setup(),events=[];

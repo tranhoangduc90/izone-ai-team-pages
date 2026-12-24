@@ -8,7 +8,7 @@ const [{renderGradingStatus},{listeningSnapshotPosition}]=await Promise.all([
    return {listeningSnapshotPosition:a=>a.audioPosition||0};
  })
 ]);
-const {practiceRecovery,observePracticeDraft,savePracticeDraft}=await import('../shared/practice-recovery-v1.mjs?v=2');
+const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft}=await import('../shared/practice-recovery-v1.mjs?v=3');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -342,13 +342,37 @@ function persist(schedule=true,grant,confirmed){
   const a=current(),sequence=a.sequence+1;
   const draft={attemptId:a.id,lease,snapshot:{...snapshot(),sequence},remainingMs:a.remainingMs,pendingOperation};
   const scope={product:'listening',bindingId:identity.bindingId,studentRef:identity.studentRef,attemptId:a.id};
-  if(!savePracticeDraft(localStorage,cacheKey(),draft,scope,TAB,grant,confirmed)){
+  const key=cacheKey();
+  let accepted;
+  try{accepted=savePracticeDraft(localStorage,key,draft,scope,TAB,grant,confirmed);}
+  catch(error){persist.failed={scope,tabId:TAB,key,raw:JSON.stringify(draft)};throw error;}
+  persist.failed=null;
+  if(!accepted){
    clearTimeout(debounce);lastTick=0;a.status='paused';a.pauseReason='conflict';lease=null;
    stopAudio();setActivating(false);closeModal();navigate('resume');return false;
   }
   a.sequence=sequence;lastSave=performance.now();
   if(schedule&&route==='exercise'&&current().status==='running'){clearTimeout(debounce);debounce=setTimeout(()=>sendPulse(),500);}return true;
  }catch{stopAudio();saveError=true;lastTick=0;if(current())current().status='paused';showStorageError();return false;}
+}
+function retryStorage(){
+ const a=current(),failed=persist.failed;
+ if(!failed){
+  saveError=false;
+  recoverLocal();
+  if(!saveError)render();
+  return;
+ }
+ try{
+  const scope={product:'listening',bindingId:identity.bindingId,studentRef:identity.studentRef,attemptId:a.id};
+  const result=retryPracticeDraft(localStorage,failed,scope,TAB,lease);
+  if(!result)return showStorageError();
+  persist.failed=null;saveError=false;
+  if(result==='separate'){
+   lease=null;a.status='paused';a.pauseReason='conflict';navigate('resume');return;
+  }
+  a.sequence=JSON.parse(failed.raw).snapshot.sequence;lastSave=performance.now();render();
+ }catch{saveError=true;showStorageError();}
 }
 function showStorageError(){app.innerHTML=`<section class="notice-panel card card-pad"><h1>Chưa lưu được bài trên thiết bị</h1><p>Đồng hồ đã dừng. Giữ nguyên tab và cho phép trình duyệt lưu dữ liệu để bảo toàn phần vừa nhập.</p>${btn('Thử lưu lại','retry-save')}</section>`;}
 function apply(response,{preserve=false}={}){
@@ -988,7 +1012,7 @@ document.addEventListener('click',event=>{
   'result-attempt':()=>loadResult(target.dataset.attempt),'check-network':async()=>{try{await request('/state');networkFailed=false;render();notify('Đã kết nối. Nhấn Tiếp tục để làm bài.');}catch(e){notify(e.message);}},
   'teacher-logout':teacherLogout,
   'teacher-result':()=>{location.hash=`submission=${target.dataset.submission}`;},
-  'retry-save':()=>{saveError=false;if(persist(false))render();}
+  'retry-save':retryStorage
  };
  actions[target.dataset.action]?.();document.querySelector('.homework-options[open]')?.removeAttribute('open');
 });

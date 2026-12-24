@@ -138,3 +138,12 @@ export function savePracticeDraft(storage,key,draft,scope,tabId,grant,confirmed)
   if (!practiceBackup(storage,scope,tabId).save(draft)) throw Error('PRACTICE_BACKUP_CONFLICT');
   return false;
 }
+
+// A storage failure can outlive the tab's write lease. Retry only the
+// captured edit, never a command, and never take over another tab's slot.
+export function retryPracticeDraft(storage,failed,scope,tabId,lease) {
+  if (backupPrefix(scope)!==backupPrefix(failed.scope)||tabId!==failed.tabId) return false;
+  const draft=JSON.parse(failed.raw);
+  if (lease?.id===draft.lease?.id) return savePracticeDraft(storage,failed.key,draft,scope,tabId) ? 'current' : 'separate';
+  return practiceBackup(storage,scope,tabId).save(draft) ? 'separate' : false;
+}
