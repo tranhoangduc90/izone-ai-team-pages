@@ -138,4 +138,39 @@ for(const skill of ['reading','listening']){
   ctx.requestSubmit();
   assert.equal(dialogs.length,1);
  });
+ for(const condition of ['newer','otherLease','otherAttempt','quota','owned']){
+  test(skill+' answer before storage event: '+condition,()=>{
+   const {ctx,a,data}=setup(),events=[],map=new Map();
+   if(condition!=='newer')data.snapshot.sequence=5;
+   if(condition==='otherLease')data.lease.id='foreign';
+   if(condition==='otherAttempt')data.attemptId='other';
+   const before=JSON.stringify(data);
+   map.set('demo',before);
+   Object.assign(a,{status:'running',answers:{}});
+   Object.assign(ctx,{localStorage:{getItem:k=>map.get(k)??null,setItem(k,value){
+    if(condition==='quota')throw new Error('quota');
+    map.set(k,value);
+   }},writable:()=>a.status==='running',consumeTime(){},stopAudio(){},setActivating(){},
+    snapshot:()=>({answers:a.answers}),debounce:null,clearTimeout,route:'prep',
+    savedStatus:()=>events.push('saved'),updateProgress(){},closeModal(){},
+    navigate:screen=>events.push(screen),showStorageError:()=>events.push('storage')});
+   vm.runInNewContext(src.split('\n').find(line=>line.startsWith('function saveAnswer(')),ctx);
+   ctx.saveAnswer({dataset:{answer:'3'},value:'unconfirmed'});
+   assert.equal(a.answers[3],'unconfirmed');
+   assert.equal(a.sequence,condition==='owned'?6:5);
+   assert.deepEqual(events,[condition==='owned'?'saved':condition==='quota'?'storage':'resume']);
+   if(condition==='owned'){
+    assert.equal(JSON.parse(map.get('demo')).snapshot.answers[3],'unconfirmed');
+    return;
+   }
+   assert.equal(map.get('demo'),before);
+   assert.equal(a.status,'paused');
+   if(condition==='quota'){assert.equal(map.size,1);return;}
+   assert.equal(ctx.lease,null);
+   assert.equal(map.size,2);
+   const backup=JSON.parse([...map.values()][1]);
+   assert.equal(backup.snapshot.answers[3],'unconfirmed');
+   assert.equal(backup.pendingOperation.action,'submit');
+  });
+ }
 }

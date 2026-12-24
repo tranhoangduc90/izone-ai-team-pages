@@ -253,14 +253,14 @@ function showAnnotationBackup(){
  }catch{notify('Chưa đọc được bản Highlight/Note trên thiết bị.');}
 }
 function snapshot(){const a=current();return{answers:a.answers,flags:a.flags,notes:a.notes,annotations:a.annotations,scroll:a.scroll,activeQuestion:a.activeQuestion,tab:a.tab,mobilePane:a.mobilePane||'passage',notesOpen:!!a.notesOpen,highlighted:a.highlighted,sequence:a.sequence,activeMs:Math.round(activeMs)};}
-function persist(schedule=true,grant){
+function persist(schedule=true,grant,confirmed){
  // After a tab handoff the new owner keeps the draft. Operation receipts stay in sessionStorage.
  if(!current()||!lease?.id)return true;
  try{
   const a=current(),sequence=a.sequence+1;
   const draft={attemptId:a.id,lease,snapshot:{...snapshot(),sequence},remainingMs:a.remainingMs,pendingOperation};
   const scope={product:'reading',bindingId:identity.bindingId,studentRef:identity.studentRef,attemptId:a.id};
-  if(!savePracticeDraft(localStorage,cacheKey(),draft,scope,TAB,grant)){
+  if(!savePracticeDraft(localStorage,cacheKey(),draft,scope,TAB,grant,confirmed)){
    clearTimeout(debounce);lastTick=0;a.status='paused';a.pauseReason='conflict';lease=null;
    observeReadingTimer('paused','conflict');closeModal();navigate('resume');return false;
   }
@@ -340,7 +340,7 @@ async function perform(action,payload){
   if(staleResume())return;
   apply(response);
   const grant=response.lease?.id&&observed?{...observed,leaseId:response.lease.id,attemptId:current()?.id}:undefined;
-  if(!persist(false,grant))return;
+  if(!persist(false,grant,op))return;
   lastPulse=performance.now();
   if(current()?.status==='submitted'){lastTick=0;await loadResult(current().no);}else if(response.lease){
    // Đề mở sau ACK tạo lượt. Gửi mốc kích hoạt cùng lúc mở đề, không chờ thêm ACK để chạy giờ.
@@ -1019,7 +1019,7 @@ document.addEventListener('change',event=>{
 document.addEventListener('input',event=>{const input=event.target;if(input.dataset.answer&&input.type==='text')saveAnswer(input);if(input.id==='notes'&&writable()){current().notes=input.value;consumeTime();persist();}});
 document.addEventListener('focusin',event=>{const n=event.target.dataset?.answer;if(n&&writable()){current().activeQuestion=+n;persist();updateProgress();}});
 document.addEventListener('scroll',event=>{if(['passage-scroll','question-scroll'].includes(event.target.id))rememberScroll();},true);
-function saveAnswer(input){if(!writable())return;current().answers[input.dataset.answer]=input.value;consumeTime();persist();savedStatus('Đã giữ trên thiết bị · đang lưu');updateProgress();}
+function saveAnswer(input){if(!writable())return;current().answers[input.dataset.answer]=input.value;consumeTime();if(!persist())return;savedStatus('Đã giữ trên thiết bị · đang lưu');updateProgress();}
 document.addEventListener('submit',async event=>{
  if(event.target.id!=='login-form')return;event.preventDefault();const button=document.querySelector('#login-submit');button.disabled=true;
  try{const id=document.querySelector('#student-select').value,classCode=document.querySelector('#class-select').value;

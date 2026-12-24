@@ -105,7 +105,7 @@ export function observePracticeDraft(storage,key) {
 // Only pass a grant following a confirmed begin/resume/reset. Ordinary saves
 // must stay on the same lease and advance the existing sequence.
 // The primary key stays readable by already open pages.
-export function savePracticeDraft(storage,key,draft,scope,tabId,grant) {
+export function savePracticeDraft(storage,key,draft,scope,tabId,grant,confirmed) {
   const raw=JSON.stringify(draft);
   const previous=storage.getItem(key);
   const handoff=grant!==undefined && grant.key===key && grant.leaseId===draft.lease?.id &&
@@ -113,6 +113,18 @@ export function savePracticeDraft(storage,key,draft,scope,tabId,grant) {
   const observed=grant===undefined?previous:grant.raw;
   if ((grant===undefined || handoff) &&
       practiceDraftTarget(previous,observed,draft,handoff)!=='separate') {
+    const saved=previous===null?null:JSON.parse(previous);
+    const pending=saved?.pendingOperation;
+    if(pending && JSON.stringify(pending)!==JSON.stringify(draft.pendingOperation) &&
+        (!validId(pending.payload?.operationId) || pending.action!==confirmed?.action ||
+         pending.payload.operationId!==confirmed?.payload?.operationId)) {
+      // This tab has no receipt for that operation. Keep the original snapshot
+      // with it. Discovery is manual; backups are never an automatic retry queue.
+      const owner={...scope,attemptId:saved.attemptId};
+      const archive=practiceBackup(storage,owner,tabId+':receipt:'+pending.payload?.operationId);
+      if(!archive.save(saved)) throw Error('PRACTICE_RECEIPT_CONFLICT');
+      if(storage.getItem(key)!==previous) throw Error('PRACTICE_DRAFT_CHANGED');
+    }
     storage.setItem(key,raw);
     return true;
   }

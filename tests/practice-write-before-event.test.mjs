@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {observePracticeDraft,savePracticeDraft,practiceBackup} from '../shared/practice-recovery-v1.mjs';
+import {practiceDraftTarget,observePracticeDraft,savePracticeDraft,practiceBackup} from '../shared/practice-recovery-v1.mjs';
 
 function fixture(){
  const map=new Map();
@@ -9,7 +9,7 @@ function fixture(){
  const scope={product:'reading',bindingId:'binding',studentRef:'student',attemptId:'old'};
  const draft={attemptId:'old',lease:{id:'mine'},snapshot:{sequence:6,notes:'old'},
   pendingOperation:{action:'submit',payload:{operationId:'receipt'}}};
- const save=grant=>savePracticeDraft(storage,'draft',draft,scope,'tab',grant);
+ const save=(grant,confirmed)=>savePracticeDraft(storage,'draft',draft,scope,'tab',grant,confirmed);
  const backup=practiceBackup(storage,scope,'tab');
  const seed=(attemptId,lease,sequence)=>map.set('draft',JSON.stringify({attemptId,lease:{id:lease},snapshot:{sequence,notes:'new'}}));
  const grant=()=>({...observePracticeDraft(storage,'draft'),attemptId:draft.attemptId,leaseId:draft.lease.id});
@@ -71,4 +71,45 @@ test('handoff cannot displace a newer draft of the same attempt',()=>{
  const {seed,save,grant}=fixture();
  seed('old','other',10);
  assert.equal(save(grant()),false);
+});
+for(const result of ['other','unconfirmed','differentAction','same','retained']){
+ test('prior pending submission: '+result,()=>{
+  const {seed,map,save,draft,backup}=fixture();
+  seed('old','mine',5);
+  const previous=JSON.parse(map.get('draft'));
+  previous.pendingOperation=structuredClone(draft.pendingOperation);
+  map.set('draft',JSON.stringify(previous));
+  const ack=result==='unconfirmed'?undefined:structuredClone(draft.pendingOperation);
+  if(result==='other')ack.payload.operationId='other';
+  if(result==='differentAction')ack.action='reset';
+  if(result!=='retained')draft.pendingOperation=null;
+  assert.equal(save(undefined,ack),true);
+  assert.deepEqual(backup.candidates(),['same','retained'].includes(result)?[]:[previous]);
+  assert.deepEqual(JSON.parse(map.get('draft')),draft);
+ });
+}
+test('preserve unresolved receipt on equal sequence handoff',()=>{
+ const {map,seed,grant,save,backup}=fixture();
+ seed('old','foreign',6);
+ const previous=JSON.parse(map.get('draft'));
+ previous.pendingOperation={action:'submit',payload:{operationId:'other'}};
+ map.set('draft',JSON.stringify(previous));
+ assert.equal(save(grant()),true);
+ assert.deepEqual(backup.candidates(),[previous]);
+});
+test('bad draft and stored data cannot grant ownership',()=>{
+ const record={attemptId:'a',lease:{id:'lease'},snapshot:{sequence:0}};
+ const raw=JSON.stringify(record);
+ assert.equal(practiceDraftTarget(null,null,record),'current');
+ for(const invalid of [null,{}, {...record,attemptId:' '},{...record,lease:null},{...record,snapshot:null},
+  ...[-1,1.5,'3',2**53].map(sequence=>({...record,snapshot:{sequence}}))]){
+  assert.equal(practiceDraftTarget(null,null,invalid),'separate');
+  if(invalid?.lease===null)continue;
+  const str=JSON.stringify(invalid);
+  assert.equal(practiceDraftTarget(str,str,record,true),'separate');
+ }
+ assert.equal(practiceDraftTarget('{','{',record,true),'separate');
+ assert.equal(practiceDraftTarget(raw,raw,{...record,lease:{id:'foreign'}}),'separate');
+ assert.equal(practiceDraftTarget(raw,raw,{...record,lease:{id:'foreign'}},true),'handoff');
+ assert.equal(practiceDraftTarget(raw,raw,{...record,snapshot:{sequence:1}}),'current');
 });
