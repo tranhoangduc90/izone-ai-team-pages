@@ -65,3 +65,28 @@ test('keep local edits and keep the tab boundary',()=>{
   h.clear();assert.equal(createCommentRecovery().recover(h.root,'A','act',learner),false);
   assert.equal(h.restore(),true);
 });
+
+test('never cache drafts for an unverified, incomplete or read-only owner',()=>{
+  const h=setup();
+  for(const args of [['','act',learner],['  ','act',learner],['A','',learner],
+    ['A','act',{...learner,readOnly:true}],['','',{classRef:'',studentRef:'',sessionRef:''}],
+    ...Object.keys(learner).map(k=>['A','act',{...learner,[k]:null}])]){
+    assert.equal(h.recovery.keep(h.root,...args),false);
+  }
+});
+test('thread references cannot collide with section and field identifiers',()=>{
+  const h=setup();
+  h.reply.closest=()=>({dataset:{threadRef:'["intro","sentence"]'}});
+  assert.equal(h.keep(),true);h.clear();
+  assert.equal(h.restore(),true);
+  assert.equal(h.note.value,' original ');assert.equal(h.reply.value,'reply');
+});
+test('remove the session key once the last draft is recovered',t=>{
+  const h=setup();h.keep();h.clear();
+  const remove=t.mock.method(Map.prototype,'delete');
+  try {
+    assert.equal(h.restore(),true);
+    const ids=remove.mock.calls.map(c=>c.arguments[0]);
+    assert.ok(ids.includes(JSON.stringify(['A','C1','act','S1','attempt1'])));
+  } finally {remove.mock.restore();}
+});
