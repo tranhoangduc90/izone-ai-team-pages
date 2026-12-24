@@ -92,6 +92,7 @@ for(const skill of ['reading','listening']){
     assert.equal(journal[0][1].attemptMatches,!['absent','otherAttempt'].includes(kind));
     assert.equal(journal[0][1].remainingMs,match?900:1000);
    }
+   ctx.changingStudent=false;
    vm.runInNewContext(method('resume'),ctx);
    ctx.resume();
    if(kind==='overLimit'){
@@ -342,7 +343,7 @@ for(const product of ['reading','listening']){
   globalThis.document={createElement:name=>({name,style:{},isConnected:true,children:[],scrollIntoView(){},
    append(...nodes){this.children.push(...nodes);},replaceChildren(){this.children=[];},
    addEventListener(name,fn){this[name]=fn;},remove(){this.isConnected=false;}})};
-  for(const change of [{visible:false},{identity:{...identity,classCode:'different'}},{identity:{...identity,bindingId:'other'}},
+  for(const change of [{lesson:{lesson:9}},{lesson:{code:'other'}},{visible:false},{identity:{...identity,classCode:'different'}},{identity:{...identity,bindingId:'other'}},
     {identity:{...identity,studentRef:'other'}},{attempt:{...attempt,id:'new'}}]){
    let context={identity,attempt,visible:true};
    showPracticeComparison(root,product,()=>context);
@@ -491,12 +492,12 @@ test('pause owner captured by value',()=>{
 });
 for(const skill of ['reading','listening']){
  const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
- for(const phase of ['before','after','unchanged','class','failed']){
+ for(const phase of ['before','after','unchanged','class','lesson','code','switch','failed']){
   test(skill+' pause response and account change: '+phase,async()=>{
    const events=[],a={id:'one',owner:'tab',status:'running'};
    let release,queue=Promise.resolve();
    const gate=new Promise(resolve=>{release=resolve;});
-   const ctx={practicePauseGuard,deferPracticeResume,identity:{bindingId:'b',studentRef:'s',classCode:'demo'},
+   const ctx={changingStudent:false,LESSON:{lesson:8,code:'demo'},practicePauseGuard,deferPracticeResume,identity:{bindingId:'b',studentRef:'s',classCode:'demo'},
     current:()=>a,TAB:'tab',lease:{id:'lease'},debounce:0,clearTimeout,navigator:{onLine:true},
     route:'resume',saveError:false,busy:false,consumeTime(){},stopAudio(){},observeListeningAudio(){},
     journalPauseReason(){},setActivating(){},rememberScroll(){},snapshot:()=>({}),closeModal(){},
@@ -506,7 +507,10 @@ for(const skill of ['reading','listening']){
    vm.runInNewContext(src.slice(src.indexOf('function pause(reason='),src.indexOf('function finish(')),ctx);
    ctx.pause();ctx.resume.afterPause();ctx.resume.afterPause();
    if(phase!=='before')await Promise.resolve();
-   if(phase==='class')ctx.identity.classCode='other';
+   if(phase==='lesson')ctx.LESSON.lesson=9;
+   else if(phase==='code')ctx.LESSON.code='other';
+   else if(phase==='switch')ctx.changingStudent=true;
+   else if(phase==='class')ctx.identity.classCode='other';
    else if(phase!=='unchanged')ctx.identity.studentRef='other';
    release();await queue;await Promise.resolve();
    assert.deepEqual(events,phase==='unchanged'?['persist','pause','apply','persist','resume']:
@@ -533,4 +537,27 @@ for(const field of ['studentRef','classCode','assignmentId']){
    else {assert.equal(events.length,1);assert.match(events[0],/Tiếp tục/);}
   });
  }
+}
+
+for(const skill of ['reading','listening']){
+ test(skill+' ignores Continue throughout an account switch, including a second click',async()=>{
+  const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
+  let release,forgot=0,queued=0;
+  const ctx={changingStudent:false,resumeGeneration:0,app:{querySelector:()=>null},resultView:{close(){}},
+    current:()=>({status:'paused'}),persist:()=>true,pause(){},classroomBinding:false,
+    queue:new Promise(r=>{release=r;}),courseIdentity:{forget:async()=>{forgot++;return {status:'pending'};}},notify(){}};
+  for(const start of ['async function changeStudent(){','function resume(){']){
+   const i=src.indexOf(start);
+   vm.runInNewContext(src.slice(i,src.indexOf('\n}',i)+2),ctx);
+  }
+  const changing=ctx.changeStudent();
+  ctx.resume.afterPause=()=>queued++;
+  ctx.resume();ctx.resume();
+  await ctx.changeStudent();
+  assert.equal(ctx.changingStudent,true);
+  assert.equal(queued,0);
+  release();await changing;
+  assert.equal(forgot,1);
+  assert.equal(ctx.changingStudent,false);
+ });
 }

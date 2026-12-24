@@ -197,10 +197,11 @@ export function showPracticeComparison(root,product,context) {
   if (!anchor) return;
   const initial=context();
   const {identity,attempt}=initial;
+  const sameLesson=lessonGuard(initial.lesson);
   const owner=[identity?.bindingId,identity?.studentRef,identity?.classCode,attempt?.id,identity?.assignmentId];
   function activeContext() {
     const now=context();
-    if (!now.visible||now.identity?.bindingId!==owner[0]||now.identity?.studentRef!==owner[1]||
+    if (!now.visible||!sameLesson(now.lesson)||now.identity?.bindingId!==owner[0]||now.identity?.studentRef!==owner[1]||
         now.identity?.classCode!==owner[2]||now.attempt?.id!==owner[3]||now.identity?.assignmentId!==owner[4]) return null;
     return ['paused','running'].includes(now.attempt.status)?now:null;
   }
@@ -273,9 +274,14 @@ export function deferPracticeResume(resume,task,read) {
 
 // A pause acknowledgement must not restore the previous identity before
 // a deferred Continue checks it. Compare captured values, not object identity.
-export function practicePauseGuard(identity) {
+function lessonGuard(lesson) {
+  const code=lesson?.code,number=lesson?.lesson;
+  return current=>current?.code===code&&current?.lesson===number;
+}
+export function practicePauseGuard(identity,lesson) {
+  const sameLesson=lessonGuard(lesson);
   const {bindingId,studentRef,classCode,assignmentId}=identity??{};
-  return current=>validId(bindingId)&&validId(studentRef)&&
+  return (current,activeLesson)=>sameLesson(activeLesson)&&validId(bindingId)&&validId(studentRef)&&
     current?.bindingId===bindingId&&current.studentRef===studentRef&&
     current.classCode===classCode&&current.assignmentId===assignmentId;
 }
