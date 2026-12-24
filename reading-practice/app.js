@@ -432,7 +432,7 @@ function pause(reason='manual',shouldRender=true){
  });
  if(shouldRender&&!saveError)navigate('resume');
 }
-function finish(method){if(busy||activating||!current()||!['running','paused'].includes(current().status))return;consumeTime();rememberScroll();lastTick=0;persist(false);perform('submit',{attemptId:current().id,lease,snapshot:snapshot(),method});}
+function finish(method){if(busy||activating||!lease?.id||!current()||!['running','paused'].includes(current().status))return;consumeTime();rememberScroll();lastTick=0;persist(false);perform('submit',{attemptId:current().id,lease,snapshot:snapshot(),method});}
 function reset(){if(busy||activating)return;consumeTime();rememberScroll();lastTick=0;const a=current();perform('reset',{attemptId:a.id,owner:TAB,...(['running','paused'].includes(a.status)&&lease?{lease,snapshot:snapshot()}:{} )});}
 let resultRead=0,clearResultRetry;
 async function loadResult(no){
@@ -1045,7 +1045,7 @@ window.addEventListener('storage',event=>{
   teacherScreen();return;
  }
  if(event.key!==checkpointKey||!event.newValue||!current())return;
- try{const fresh=JSON.parse(event.newValue);if(fresh.attemptId!==current().id||fresh.lease?.id!==lease?.id){lastTick=0;current().status='paused';current().pauseReason='conflict';lease=null;observeReadingTimer('paused','conflict');navigate('resume');}}catch{}
+ try{const fresh=JSON.parse(event.newValue);if(fresh.attemptId!==current().id||fresh.lease?.id!==lease?.id){lastTick=0;current().status='paused';current().pauseReason='conflict';lease=null;closeModal();observeReadingTimer('paused','conflict');navigate('resume');}}catch{}
 });
 modal.addEventListener('cancel',()=>modalAction=null);
 modal.addEventListener('close',()=>observeReadingDialog(modal,readingModalKind,'closed'));

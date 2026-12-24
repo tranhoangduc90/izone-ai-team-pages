@@ -104,4 +104,23 @@ for(const skill of ['reading','listening']){
    }
   });
  }
+ for(const mode of ['manual','timeout']){
+  test(skill+' '+mode+' requires a current lease before finishing',()=>{
+   for(const proof of [null,{}, {id:''},{id:'mine'}]){
+    const {ctx,a}=setup(),sent=[];
+    a.status=mode==='timeout'?'running':'paused';
+    Object.assign(ctx,{lease:proof,busy:false,activating:false,consumeTime(){},rememberScroll(){},stopAudio(){},
+     perform:(action,payload)=>sent.push([action,payload])});
+    vm.runInNewContext(src.split('\n').find(line=>line.startsWith('function finish(')),ctx);
+    ctx.finish(mode);
+    assert.equal(sent.length,proof?.id?1:0);
+    assert.equal(ctx.writes.length,sent.length);
+    if(sent.length){
+     assert.equal(sent[0][0],'submit');
+     assert.equal(sent[0][1].lease,proof);
+     assert.equal(sent[0][1].method,mode);
+    }
+   }
+  });
+ }
 }

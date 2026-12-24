@@ -593,7 +593,7 @@ function pause(reason='manual',shouldRender=true){
  }catch(e){notify(e.message);}});
  if(shouldRender&&!saveError)navigate('resume');
 }
-function finish(method){if(busy||activating||!current()||!['running','paused'].includes(current().status))return;consumeTime();rememberScroll();stopAudio();lastTick=0;persist(false);perform('submit',{attemptId:current().id,lease,snapshot:snapshot(),method});}
+function finish(method){if(busy||activating||!lease?.id||!current()||!['running','paused'].includes(current().status))return;consumeTime();rememberScroll();stopAudio();lastTick=0;persist(false);perform('submit',{attemptId:current().id,lease,snapshot:snapshot(),method});}
 function reset(variant){if(busy||activating)return;consumeTime();stopAudio();rememberScroll();lastTick=0;const a=current();perform('reset',{attemptId:a.id,owner:TAB,...(variant?{variant}:{}),...(['running','paused'].includes(a.status)&&lease?{lease,snapshot:snapshot()}:{} )});}
 let resultRead=0,clearResultRetry;
 async function loadResult(no){
@@ -1023,7 +1023,7 @@ window.addEventListener('storage',event=>{
  }
 
  if(event.key!==checkpointKey||!event.newValue||!current())return;
- try{const fresh=JSON.parse(event.newValue);if(fresh.attemptId!==current().id||fresh.lease?.id!==lease?.id){stopAudio();setActivating(false);lastTick=0;current().status='paused';current().pauseReason='conflict';lease=null;navigate('resume');}}catch{}
+ try{const fresh=JSON.parse(event.newValue);if(fresh.attemptId!==current().id||fresh.lease?.id!==lease?.id){stopAudio();setActivating(false);lastTick=0;current().status='paused';current().pauseReason='conflict';lease=null;closeModal();navigate('resume');}}catch{}
 });
 modal.addEventListener('cancel',()=>modalAction=null);
 window.ReadingInteractionBridge={annotationLimit:()=>annotationLimit,annotationFeedback:notify,
