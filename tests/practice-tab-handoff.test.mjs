@@ -506,7 +506,7 @@ test('pause owner captured by value',()=>{
 });
 for(const skill of ['reading','listening']){
  const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
- for(const phase of ['before','after','unchanged','class','lesson','code','switch','failed']){
+ for(const phase of ['before','after','unchanged','class','lesson','code','switch','failed','cleared','offline']){
   test(skill+' pause response and account change: '+phase,async()=>{
    const events=[],a={id:'one',owner:'tab',status:'running'};
    let release,queue=Promise.resolve();
@@ -519,9 +519,15 @@ for(const skill of ['reading','listening']){
     apply:()=>events.push('apply'),resume:()=>events.push('resume'),notify:()=>events.push('notify'),
     serial:fn=>(queue=queue.then(fn)),request:async()=>{events.push('pause');await gate;if(phase==='failed')throw Error();return {};}};
    vm.runInNewContext(src.slice(src.indexOf('function pause(reason='),src.indexOf('function finish(')),ctx);
+   if(phase==='offline'){
+    ctx.navigator.onLine=false;ctx.pause();
+    assert.equal(ctx.resume.afterPause,undefined);
+    assert.deepEqual(events,['persist']);return;
+   }
    ctx.pause();ctx.resume.afterPause();ctx.resume.afterPause();
    if(phase!=='before')await Promise.resolve();
-   if(phase==='lesson')ctx.LESSON.lesson=9;
+   if(phase==='cleared')ctx.identity=null;
+   else if(phase==='lesson')ctx.LESSON.lesson=9;
    else if(phase==='code')ctx.LESSON.code='other';
    else if(phase==='switch')ctx.changingStudent=true;
    else if(phase==='class')ctx.identity.classCode='other';
@@ -664,7 +670,7 @@ for(const skill of ['reading','listening']){
  const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
  const read=src.match(/async function loadResult\(no\)\{[^]*?\n}/)[0];
  const change=src.match(/async function changeStudent\(\)\{[^]*?\n}/)[0];
- for(const mode of ['history','missing-target','empty-history','switch','failed-switch','studentRef','bindingId','classCode','assignmentId','lesson','code','latest','target','hash','token','late-error']){
+ for(const mode of ['history','overlap','missing-target','empty-history','switch','failed-switch','studentRef','bindingId','classCode','assignmentId','lesson','code','latest','target','hash','token','late-error']){
   test(skill+' delayed historical result: '+mode,async()=>{
    const events=[],attempts=[{id:'first',no:1,status:'submitted'},{id:'old',no:2,status:'submitted'},{id:'latest',no:3,status:'submitted'}];
    let release,finish;
@@ -680,7 +686,11 @@ for(const skill of ['reading','listening']){
    vm.runInNewContext(read+'\n'+change,ctx);
    const load=ctx.loadResult('2');
    let switching;
-   if(['switch','failed-switch','late-error'].includes(mode)){
+   if(mode==='overlap'){
+    const second=ctx.loadResult('2');
+    finish({status:'pending'});await ctx.changeStudent();
+    release();await second;
+   }else if(['switch','failed-switch','late-error'].includes(mode)){
     switching=ctx.changeStudent();await Promise.resolve();await ctx.loadResult('2');
     if(mode==='failed-switch'){finish({status:'pending'});await switching;}
    }else if(mode==='latest')attempts[2].id='other';
@@ -693,7 +703,7 @@ for(const skill of ['reading','listening']){
    else if(mode!=='history')ctx.identity[mode]='new';
    release();await load;
    finish({status:'pending'});await switching;
-   assert.deepEqual(events,mode==='history'?['/result/old','apply','result?attempt=2']:['/result/old']);
+   assert.deepEqual(events,mode==='history'?['/result/old','apply','result?attempt=2']:mode==='overlap'?['/result/old','/result/old']:['/result/old']);
    assert.equal(ctx.resultCache.size,mode==='history'?1:0);
   });
  }
@@ -737,6 +747,47 @@ for(const skill of ['reading','listening']){
    if(['progress','silent'].includes(mode))expected.push('resume');
    assert.deepEqual(events,['attempt','empty','lease','revoked'].includes(mode)?[]:
     mode==='failure'?['notify offline','resume']:expected);
+  });
+ }
+}
+
+for(const skill of ['reading','listening']){
+ const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
+ const change=src.match(/async function changeStudent\(\)\{[^]*?\n}/)[0];
+ for(const mode of ['save-error','empty','classroom','no-review']){
+  test(skill+' switch cleanup: '+mode,async()=>{
+   const events=[],comparison={open:true},identity={studentRef:'old'};
+   const ctx={identity,changingStudent:false,resumeGeneration:0,resultRead:1,sessionToken:'old',studentId:'old',
+    app:{querySelector:selector=>selector==='.resume-card details[open]'?comparison:null},resume(){},
+    current:()=>({status:'paused'}),resultView:{close:()=>events.push('close')},
+    persist:schedule=>{events.push('save '+schedule);return mode!=='save-error';},
+    pause:()=>events.push('pause'),queue:Promise.resolve(),classroomBinding:mode==='classroom',
+    courseIdentity:{forget:async()=>{events.push('forget');return {status:'empty'};}},
+    sessionStorage:{removeItem:key=>events.push('remove '+key)},SESSION:'session',
+    stopListeningJournal:()=>events.push('journal'),clearReadingJournal:()=>events.push('journal'),
+    window:mode==='no-review'?{}:{ListeningReview:{reset:()=>events.push('reset')}},
+    clearListeningAudioMemory:()=>events.push('audio'),resultCache:{clear:()=>events.push('cache')},
+    navigate:route=>events.push(route)};
+   vm.runInNewContext(change,ctx);
+   ctx.resume.afterPause=()=>{};
+   await ctx.changeStudent();
+   assert.equal(ctx.resume.afterPause,undefined);
+   assert.equal(comparison.open,false);assert.equal(ctx.changingStudent,false);
+   const expected=['close','save false'];
+   if(mode==='save-error'){
+    assert.equal(ctx.identity,identity);assert.equal(ctx.sessionToken,'old');assert.equal(ctx.studentId,'old');
+   }else{
+    expected.push('pause');
+    if(mode!=='classroom')expected.push('forget');
+    expected.push('remove session','journal');
+    if(skill==='listening'){
+     if(mode!=='no-review')expected.push('reset');
+     expected.push('audio','cache');
+    }
+    expected.push('login');
+    assert.equal(ctx.identity,null);assert.equal(ctx.sessionToken,'');assert.equal(ctx.studentId,'');
+   }
+   assert.deepEqual(events,expected);
   });
  }
 }
