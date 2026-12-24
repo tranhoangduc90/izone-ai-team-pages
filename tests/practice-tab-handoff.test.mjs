@@ -561,3 +561,63 @@ for(const skill of ['reading','listening']){
   assert.equal(ctx.changingStudent,false);
  });
 }
+
+function backupBoundaryFixture(){
+ const scope={product:'reading',bindingId:'b',studentRef:'s',attemptId:'a'},map=new Map();
+ const storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k),get length(){return map.size},key:i=>[...map.keys()][i]};
+ const draft={attemptId:'a',lease:{id:'l'},snapshot:{sequence:1,answers:{3:'one'}}};
+ return{scope,map,storage,draft,backup:practiceBackup(storage,scope,'t')};
+}
+test('direct backup rejects incomplete tab before any storage read',()=>{
+ const {scope}=backupBoundaryFixture();const storage={getItem(){throw Error('read');}};
+ for(const tab of [undefined,null,'',' ',3])assert.throws(()=>practiceBackup(storage,scope,tab),{name:'TypeError',message:'Invalid tab'});
+});
+test('direct backup rejects another attempt without writing',()=>{
+ const {map,backup,draft}=backupBoundaryFixture();assert.equal(backup.save({...draft,attemptId:'foreign'}),false);assert.equal(map.size,0);
+});
+test('identical backup save is idempotent without storage write',()=>{
+ const {storage,backup,draft}=backupBoundaryFixture();assert.equal(backup.save(draft),true);
+ storage.setItem=()=>{throw Error('must not rewrite');};assert.equal(backup.save(structuredClone(draft)),true);
+});
+for(const receipt of [false,true])test('advance same backup with identical receipt '+receipt,()=>{
+ const {backup,draft}=backupBoundaryFixture();if(receipt)draft.pendingOperation={action:'submit',payload:{operationId:'op'}};
+ assert.equal(backup.save(draft),true);const next=structuredClone(draft);next.snapshot.sequence=2;next.snapshot.answers[3]='two';
+ assert.equal(backup.save(next),true);assert.deepEqual(backup.candidates(),[next]);
+});
+for(const mode of ['exact','other-attempt','different-bytes','foreign-slot'])test('release requires exact bytes and attempt '+mode,()=>{
+ const {map,storage,scope,backup,draft}=backupBoundaryFixture();assert.equal(backup.save(draft),true);
+ const key='practice-backup-v1:'+JSON.stringify([scope.product,scope.bindingId,scope.studentRef,scope.attemptId])+':t';
+ const confirmed=structuredClone(draft);
+ if(['other-attempt','foreign-slot'].includes(mode))confirmed.attemptId='other';
+ if(mode==='different-bytes')confirmed.snapshot.answers[3]='new';
+ if(mode==='foreign-slot')map.set(key,JSON.stringify(confirmed));
+ const before=[...map];
+ assert.equal(backup.release(confirmed),mode==='exact');
+ if(mode==='exact')assert.equal(storage.getItem(key),null);else assert.deepEqual([...map],before);
+});
+
+const incompleteStateNotice='Chưa xác nhận được lượt làm bài. Giữ thẻ này mở và thử Tiếp tục khi kết nối ổn định.';
+for(const mode of ['identity-null','local-null','operation-null','payload-null','saved-null','saved-identity-null','saved-attempts-missing','begin-null-latest','numeric-binding','running','paused-no-number','frozen-submit','pending-during-request'])test('retry distinguishing boundary '+mode,async()=>{
+ const owner={bindingId:'b',studentRef:'s',classCode:'c',assignmentId:'x'},events=[],notices=[];
+ const operation=mode==='operation-null'?null:{action:mode==='begin-null-latest'?'begin':'submit',payload:mode==='payload-null'?null:{attemptId:'a',operationId:'op'}};
+ const saved={identity:{...owner},attempts:[{id:'a',status:mode==='running'?'running':'paused',no:1}]};
+ if(mode==='paused-no-number')delete saved.attempts[0].no;
+ if(mode==='begin-null-latest')saved.attempts=[null];
+ if(mode==='saved-identity-null')saved.identity=null;
+ if(mode==='saved-attempts-missing')delete saved.attempts;
+ const ctx={
+  identity:mode==='identity-null'?null:mode==='numeric-binding'?{...owner,bindingId:4}:owner,
+  busy:false,changingStudent:false,readingStatusPending:false,resumeGeneration:1,pendingOperation:operation,
+  LESSON:{code:mode==='frozen-submit'?'food':'normal'},FROZEN_FOOD_CODE:'food',
+  request:async()=>{events.push('state');assert.equal(ctx.readingStatusPending,true);if(mode==='local-null')ctx.identity=null;return mode==='saved-null'?null:saved;},
+  notify:m=>notices.push(m),perform:(action,payload)=>events.push({action,payload}),
+  clearPendingOperation:()=>events.push('clear'),apply:()=>events.push('apply'),recoverLocal:()=>events.push('recover'),
+  loadResult:()=>events.push('result'),navigate:()=>events.push('navigate'),resume:()=>events.push('resume')};
+ vm.runInNewContext(retrySource,ctx);
+ await ctx.retryPendingOperation(operation);
+ const good=['running','paused-no-number','frozen-submit','pending-during-request'].includes(mode);
+ if(good){assert.deepEqual(events,['state',operation]);assert.deepEqual(notices,[]);}
+ else if(mode==='local-null'){assert.deepEqual(events,['state']);assert.deepEqual(notices,[]);}
+ else {assert.deepEqual(notices,[incompleteStateNotice]);assert.deepEqual(events,['identity-null','operation-null','payload-null','numeric-binding'].includes(mode)?[]:['state']);}
+ assert.equal(ctx.readingStatusPending,false);
+});
