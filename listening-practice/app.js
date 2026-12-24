@@ -62,11 +62,13 @@ async function launchStudy(resetMode=false){
  try{
   const initial=await request('/pre-homework',{...scope,action:'inspect',guided:true});
   if(!live())return;
-  const {mountPreparation}=initial.guided?await import('./guided-preparation.mjs?v=20261218-1'):
-    await import('./listening-preparation.mjs?v=20261217-1');
+  const {mountPreparation}=initial.guided?await import('./guided-preparation.mjs?v=20261218-1&notice=20261224-13'):
+    await import('./listening-preparation.mjs?v=20261217-1&notice=20261224-12');
   let first=initial;
   if(!live())return;
   stopStudy=mountPreparation({
+    owner:{binding:identity.bindingId,student:identity.studentRef,classCode:identity.classCode,
+     assignment:identity.assignmentId,lesson:requestedLesson,tab:TAB,attempt:old?old.id:'before-first'},
     app,hero,identityBar,footer,ui:AuthoredUI,clock:timeLabel,notify,cancel:old?backToWork:null,
     request:(body,signal)=>{
       if(first&&body.action==='inspect'){const data=first;first=null;return Promise.resolve(data);}
