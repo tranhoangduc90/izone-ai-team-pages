@@ -682,3 +682,45 @@ for(const skill of ['reading','listening']){
   });
  }
 }
+
+for(const skill of ['reading','listening']){
+ const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
+ const pauseSource=src.slice(src.indexOf('function pause(reason='),src.indexOf('function finish('));
+ for(const mode of ['attempt','empty','lease','revoked','route','status','saveError','busy','failure','submitted','progress','silent']){
+  test(skill+' pause completion while context changes: '+mode,async()=>{
+   const events=[],a={id:'one',owner:'tab',status:'running'};
+   let release,queue,active=a;
+   const gate=new Promise(r=>{release=r;});
+   const ctx={changingStudent:false,LESSON:{lesson:8,code:'demo'},practicePauseGuard,deferPracticeResume,
+    identity:{bindingId:'b',studentRef:'s',classCode:'demo'},current:()=>active,TAB:'tab',lease:{id:'lease'},
+    debounce:0,clearTimeout,navigator:{onLine:true},route:'resume',saveError:false,busy:false,
+    consumeTime(){},stopAudio(){},observeListeningAudio(){},journalPauseReason(){},setActivating(){},
+    rememberScroll(){},snapshot:()=>({}),closeModal(){},observeReadingTimer(){},lastTick:0,
+    navigate:route=>events.push('view '+route),persist:schedule=>{events.push('save '+schedule);return true;},
+    apply:(_,options)=>{events.push('apply '+options?.preserve);
+     if(mode==='submitted'){a.status='submitted';a.no=2;}
+     if(mode==='progress'||mode==='silent')a.progressRecovery=true;},
+    loadResult:no=>events.push('result '+no),resume:()=>events.push('resume'),notify:msg=>events.push('notify '+msg),
+    serial:fn=>(queue=Promise.resolve().then(fn)),
+    request:async()=>{await gate;if(mode==='failure')throw Error('offline');return {};}};
+   vm.runInNewContext(pauseSource,ctx);
+   ctx.pause('manual',mode!=='silent');ctx.resume.afterPause();
+   await Promise.resolve();
+   events.length=0;
+   if(mode==='attempt')a.id='two';
+   if(mode==='empty')active=null;
+   if(mode==='lease')ctx.lease={id:'other'};
+   if(mode==='revoked')ctx.lease=null;
+   if(mode==='route')ctx.route='login';
+   if(mode==='status')a.status='running';
+   if(mode==='saveError'||mode==='busy')ctx[mode]=true;
+   release();await queue;await Promise.resolve();
+   const expected=['apply true','save false'];
+   if(mode==='submitted')expected.push('result 2');
+   if(mode==='progress'&&skill==='listening')expected.push('view resume');
+   if(['progress','silent'].includes(mode))expected.push('resume');
+   assert.deepEqual(events,['attempt','empty','lease','revoked'].includes(mode)?[]:
+    mode==='failure'?['notify offline','resume']:expected);
+  });
+ }
+}
