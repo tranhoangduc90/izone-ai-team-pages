@@ -134,13 +134,18 @@ try {
       await page.route('**/__api/doctor/list', route => route.fulfill({ status: 503, json: { ok: false } }));
       await open(); await completed(); assert.equal(sent().length, 1);
     });
-    await run('đổi người trong thời gian chờ không nộp phiên cũ', lesson, 390, async ({ page, open, waiting, fixture }) => {
+    for (const width of (lesson.number === 13 ? [390, 768, 1440] : [390])) await run('đổi người trong thời gian chờ không nộp phiên cũ', lesson, width, async ({ page, open, waiting, fixture }) => {
       let attempts = 0; await page.route('**/__api/finish', route => { attempts++; return route.abort('connectionfailed'); });
       await open(); await waiting(); await page.locator('#change-student').click();
       await page.locator('#class-select').selectOption('IC2304'); await page.locator('#student-select').selectOption(learners[1]);
       await page.locator('#open-homework').click(); await page.locator('#homework-content').waitFor({ state: 'visible' });
       await page.clock.fastForward(120_000); await settle(); assert.equal(attempts, 1);
       assert.equal(fixture.requests.findLast(r => r.path === '/session/start-selected').body.studentRef, learners[1]);
+      for (const key of lesson.parts) assert.equal(await page.locator(`#${key}-link`).inputValue(), '');
+      for (let slot = 1; slot <= (lesson.practice ?? (lesson.number >= 4 ? 2 : 0)); slot++) {
+        assert.equal(await page.locator(`#practice-${slot}-link`).inputValue(), '');
+        assert.equal(await page.locator(`#practice-${slot}-exercise`).inputValue(), '');
+      }
       assert.equal(await page.locator('#completion-card').isVisible(), false);
     });
     await run('phản hồi draft cũ về sau receipt không làm lùi trạng thái', lesson, 390, async ({ page, record, open, completed }) => {
