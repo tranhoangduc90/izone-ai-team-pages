@@ -315,3 +315,22 @@ test('no focus after closing and fallback when visual viewport is absent',()=>{
  restore();c.abort();restore();
  assert.equal(focused,1);assert.equal(scrolled,0);
 });
+for(const step of [fill,mini])for(const same of [true,false]){
+ test('queued intermediate draft cannot inherit new '+step.stage+' revision, identical='+same,t=>{
+  const {resolver,app,run,state}=scenario(t,step);
+  const queued=resolver.guard('draft'),read=resolver.guard('inspect');
+  assert.equal(queued(),true);
+  const remote={...step,revision:12};
+  if(same){
+   if(step===fill)remote.typed='local';
+   else remote.answers=['A','B','C','D'];
+  }
+  run(remote);
+  if(!same)app.dialog.children[2].children[2].onclick();
+  assert.equal(state.writes,same?0:1);
+  assert.equal(resolver.busy(),false);
+  assert.equal(queued(),false);
+  assert.equal(read(),true);
+  assert.equal(resolver.guard('draft')(),true);
+ });
+}

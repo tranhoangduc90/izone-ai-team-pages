@@ -102,11 +102,18 @@ export function choosePreparationDraft(app,pair,signal,choose){
 
 export function createPreparationResolver({app,signal,q,selections,draftNotice,clearDraft,adopt,active,display,saveDraft,inspect}){
  const remember=preparationAnswerFocus(app,signal);
- let comparing=false;
+ let comparing=false,batch={};
+ // A queued answer belongs to the state that produced it. Never let an
+ // intermediate answer borrow the revision returned by a later inspection.
+ function guard(action){
+  const captured=batch;
+  return ()=>action!=='draft'||captured===batch;
+ }
  function compareReply(before,data){
   const local=before.stage==='fill'?q('[data-word]')?.value:selections();
   const pair=comparePreparationDraft(before,data,local);
   if(!pair){comparing=false;return false;}
+  batch={};
   clearDraft();
   adopt(data);
   if(pair.same){
@@ -137,7 +144,7 @@ export function createPreparationResolver({app,signal,q,selections,draftNotice,c
   inspect();
  }
 
- return {compareReply,inspectFailedDraft,busy:()=>comparing,reset(){comparing=false;}};
+ return {guard,compareReply,inspectFailedDraft,busy:()=>comparing,reset(){comparing=false;}};
 }
 
 // A retry button can disappear on confirmation. Remember the edited answer

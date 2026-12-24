@@ -1,5 +1,5 @@
 // Mỗi lần mở phần ôn có trình phát và hàng đợi riêng. Máy chủ giữ bước, chấm và giới hạn thời gian.
-import {createPreparationResolver,preparationDraftNotice,preparationNoticeMarkup,showPreparationAudioFailure,clearPreparationAudioFailure} from './preparation-draft-notice.mjs?v=6';
+import {createPreparationResolver,preparationDraftNotice,preparationNoticeMarkup,showPreparationAudioFailure,clearPreparationAudioFailure} from './preparation-draft-notice.mjs?v=7';
 export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,clock,ready,notify,cancel}){
  const esc=ui.esc;
  const button=(t,k,cls='',disabled=false)=>`<button type="button" class="button ${cls}" data-study="${k}" ${disabled?'disabled':''}>${t}</button>`;
@@ -50,11 +50,12 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
  });
  function requestStep(action,payload={},quiet=false,retryDraft=false){
   if(resolver.busy()&&!retryDraft&&action!=='inspect')return Promise.resolve();
-  const sent=draftNotice.capture();
+  const sent=draftNotice.capture(),canSend=resolver.guard(action);
   if(!live()||blocking&&action!=='inspect')return Promise.resolve();
   const stage=s?.stage,index=s?.index;
   if(!quiet){clearTimeout(draftTimer);halt();blocking=true;}
   async function send(){
+   if(!canSend())return;
    if(resolver.busy()&&!retryDraft&&action!=='inspect')return;
    if(!live()||action!=='inspect'&&(stage!==s?.stage||index!==s?.index))return;
    const started=performance.now();
