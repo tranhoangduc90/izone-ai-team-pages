@@ -1,0 +1,67 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createCommentRecovery} from '../writing-handouts/js/teacher-comment-recovery.mjs';
+
+const learner={studentRef:'S1',classRef:'C1',sessionRef:'attempt1'};
+const selection={start:2,end:4,quote:'cd'};
+function setup(){
+  const recovery=createCommentRecovery();
+  let applied=null;
+  const make=(value,thread)=>({value,closest:selector=>{
+    assert.equal(selector,'.teacher-comment-thread');
+    return thread?{dataset:{threadRef:thread}}:null;
+  }});
+  const note=make(' original '),reply=make('reply','r1');
+  const root={querySelectorAll:s=>{
+    assert.equal(s,'.teacher-comment-composer textarea, .teacher-comment-reply textarea');
+    return [note,reply];
+  }};
+  const bind=(section='intro',field='sentence',text='abcdef',range=selection)=>
+    recovery.register(note,section,field,text,()=>range,value=>{applied=value;});
+  bind();
+  const keep=()=>recovery.keep(root,'A','act',learner);
+  const restore=(teacher='A',activity='act',student=learner)=>recovery.recover(root,teacher,activity,student);
+  const clear=()=>{note.value=reply.value='';};
+  return {note,reply,root,bind,keep,restore,clear,recovery,applied:()=>applied};
+}
+test('restore once to correct recipient without trimming',()=>{
+  const h=setup(); assert.equal(h.keep(),true);h.clear();
+  assert.equal(h.restore(),true);
+  assert.equal(h.note.value,' original ');assert.equal(h.reply.value,'reply');
+  assert.deepEqual(h.applied(),selection);h.clear();assert.equal(h.restore(),false);
+});
+test('different owner, class, activity, student or attempt cannot consume the original',()=>{
+  const h=setup();h.keep();h.clear();
+  for(const args of [['B'],['A','other'],[' '],['A','act',null],
+    ...Object.keys(learner).flatMap(k=>['other','',' ',1].map(v=>['A','act',{...learner,[k]:v}])),
+    ['A','act',{...learner,readOnly:true}]]) {
+    assert.equal(h.restore(...args),false);assert.equal(h.applied(),null);
+    assert.equal(h.reply.value,'');assert.equal(h.note.value,'');
+  }
+  assert.ok(h.restore());
+});
+test('never move a quote to a changed passage, section, field or reply thread',()=>{
+  const h=setup();h.keep();h.clear();
+  const old=h.reply.closest;
+  h.reply.closest=()=>({dataset:{threadRef:'r2'}});
+  for (const args of [['body'],['intro','next'],['intro','sentence','changed']]){
+    h.bind(...args);assert.equal(h.restore(),false);
+  }
+  h.bind();h.reply.closest=old;assert.ok(h.restore());
+});
+test('skip unavailable inputs, absent selection and blank values',()=>{
+  for(const prop of ['disabled','readOnly']){
+    const h=setup();h.note[prop]=h.reply[prop]=true;assert.equal(h.keep(),false);
+    h.clear();assert.equal(h.restore(),false);
+  }
+  const h=setup();h.bind('intro','sentence','abcdef',null);h.reply.value='  ';
+  assert.equal(h.keep(),false);
+  h.bind();h.note.value=' ';h.reply.closest=()=>null;h.reply.value='unknown';
+  assert.equal(h.keep(),false);
+});
+test('keep local edits and keep the tab boundary',()=>{
+  const h=setup();h.keep();h.note.value=h.reply.value='new';
+  assert.equal(h.restore(),false);assert.equal(h.note.value,'new');
+  h.clear();assert.equal(createCommentRecovery().recover(h.root,'A','act',learner),false);
+  assert.equal(h.restore(),true);
+});
