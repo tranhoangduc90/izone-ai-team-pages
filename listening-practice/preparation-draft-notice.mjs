@@ -33,3 +33,20 @@ export function preparationDraftNotice(findNotice) {
   }
  };
 }
+
+// Audio and draft replies arrive independently. Neither owns the other retry.
+export function preparationNoticeMarkup(){
+ return '<p class="small" data-study-notice role="status"></p><p class="small" data-study-audio role="status" hidden></p>';
+}
+export function showPreparationAudioFailure(q,link){
+ const audio=q('[data-study-audio]');
+ if(!audio)return;
+ audio.innerHTML='Chưa tải được audio. '+link('Thử lại','reload-audio');
+ audio.hidden=false;
+}
+export function clearPreparationAudioFailure(q){
+ const audio=q('[data-study-audio]');
+ if(!audio)return;
+ audio.hidden=true;
+ audio.textContent='';
+}

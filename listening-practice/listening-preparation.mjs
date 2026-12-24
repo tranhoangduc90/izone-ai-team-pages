@@ -1,5 +1,5 @@
 // Mỗi lần mở phần ôn có trình phát và hàng đợi riêng. Máy chủ giữ bước, chấm và giới hạn thời gian.
-import {preparationDraftNotice} from './preparation-draft-notice.mjs?v=2';
+import {preparationDraftNotice,preparationNoticeMarkup,showPreparationAudioFailure,clearPreparationAudioFailure} from './preparation-draft-notice.mjs?v=3';
 export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,clock,ready,notify,cancel}){
  const esc=ui.esc;
  const button=(t,k,cls='',disabled=false)=>`<button type="button" class="button ${cls}" data-study="${k}" ${disabled?'disabled':''}>${t}</button>`;
@@ -25,7 +25,7 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
   app.innerHTML=hero(kicker,title,subtitle)+identityBar()+`<div class="listening-study">${body}${cancel?'<div class="study-exit">'+link('Quay lại lượt cũ','cancel')+'</div>':''}</div>`+footer();
  };
  const countDown=()=>`<span>Còn <strong data-study-clock>${clock(s.remainingMs)}</strong></span>`;
- const msg=()=>'<p class="small" data-study-notice role="status"></p>';
+ const msg=preparationNoticeMarkup;
  function updateTime(){
   if(!live()||!s||!deadline||!q('[data-study-clock]'))return;
   const ms=Math.max(0,deadline-performance.now());
@@ -111,7 +111,7 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
    let fallback=false;
    function showFailure(){
      if(!ok())return;
-     q('[data-study-notice]').innerHTML='Chưa tải được audio. '+link('Thử lại','reload-audio');
+     showPreparationAudioFailure(q,link);
    }
    async function load(backup){
     fallback=backup;
@@ -126,7 +126,7 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
       p.onloadedmetadata=()=>{
         if(!ok())return;
         if(mini&&s.seek>0)p.currentTime=Math.min(s.seek,p.duration);
-        const note=q('[data-study-notice]');if(note)note.textContent='';
+        clearPreparationAudioFailure(q);
         const play=q('[data-study="play"]');if(play)play.disabled=false;
       };
       p.src=blobUrl;

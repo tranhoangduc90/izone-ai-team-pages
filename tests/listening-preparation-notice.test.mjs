@@ -70,3 +70,35 @@ for(const before of [true,false]){
   assert.equal(read(),'Audio');
  });
 }
+import {preparationNoticeMarkup,showPreparationAudioFailure,clearPreparationAudioFailure} from '../listening-practice/preparation-draft-notice.mjs';
+test('independent retry targets, absent audio stays invisible',()=>{
+ assert.match(preparationNoticeMarkup(),/data-study-notice role="status"><\/p><p class="small" data-study-audio role="status" hidden><\/p>/);
+ const missing=()=>null;
+ showPreparationAudioFailure(missing,()=>{throw Error('unmounted');});
+ clearPreparationAudioFailure(missing);
+});
+for(const first of [true,false]){
+ test('audio and draft errors resolve independently, audio first: '+first,()=>{
+  const {status,node,read}=setup();
+  const audio={hidden:true,set innerHTML(value){this.textContent=value;}};
+  const q=key=>key==='[data-study-audio]'?audio:node;
+  const fail=()=>showPreparationAudioFailure(q,(text,action)=>text+' '+action);
+  if(first)fail();
+  status.failed();
+  if(!first)fail();
+  assert.equal(audio.hidden,false);
+  assert.equal(audio.textContent,'Chưa tải được audio. Thử lại reload-audio');
+  assert.equal(read(),'error');
+  if(first){
+   status.saved(status.capture());
+   assert.equal(audio.hidden,false);
+   assert.match(audio.textContent,/reload-audio/);
+  }
+  clearPreparationAudioFailure(q);
+  assert.equal(audio.hidden,true);
+  assert.equal(audio.textContent,'');
+  assert.equal(read(),first?'Đã lưu tiến độ.':'error');
+  if(!first)status.saved(status.capture());
+  assert.equal(read(),'Đã lưu tiến độ.');
+ });
+}
