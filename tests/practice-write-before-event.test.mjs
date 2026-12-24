@@ -13,7 +13,7 @@ function fixture(){
  const backup=practiceBackup(storage,scope,'tab');
  const seed=(attemptId,lease,sequence)=>map.set('draft',JSON.stringify({attemptId,lease:{id:lease},snapshot:{sequence,notes:'new'}}));
  const grant=()=>({...observePracticeDraft(storage,'draft'),attemptId:draft.attemptId,leaseId:draft.lease.id});
- return {map,seed,draft,save,grant,backup};
+ return {map,seed,draft,save,grant,backup,scope,storage};
 }
 for(const [attempt,lease,seq] of [['new','mine',1],['old','new',1],['old','mine',10],['old','mine',6]]){
  test('preserve both before event '+[attempt,lease,seq],()=>{
@@ -112,4 +112,66 @@ test('bad draft and stored data cannot grant ownership',()=>{
  assert.equal(practiceDraftTarget(raw,raw,{...record,lease:{id:'foreign'}}),'separate');
  assert.equal(practiceDraftTarget(raw,raw,{...record,lease:{id:'foreign'}},true),'handoff');
  assert.equal(practiceDraftTarget(raw,raw,{...record,snapshot:{sequence:1}}),'current');
+});
+test('do not accept a grant for a different key even when the lease matches',()=>{
+ const {map,seed,grant,save}=fixture();
+ seed('old','mine',5);
+ const before=map.get('draft');
+ assert.equal(save({...grant(),key:'elsewhere'}),false);
+ assert.equal(map.get('draft'),before);
+});
+test('unchanged operation does not create an archive',()=>{
+ const {map,seed,draft,save}=fixture();
+ seed('old','mine',5);
+ const old=JSON.parse(map.get('draft'));
+ old.pendingOperation=draft.pendingOperation;
+ map.set('draft',JSON.stringify(old));
+ assert.equal(save(),true);
+ assert.equal(map.size,1);
+});
+test('reject an incomplete owner before touching storage',()=>{
+ for(const field of ['product','bindingId','studentRef','attemptId']){
+  const {map,save,scope}=fixture();
+  delete scope[field];
+  assert.throws(()=>save(),/Missing draft scope/);
+  assert.equal(map.size,0);
+ }
+});
+test('never drop unconfirmed submission when archival races a newer primary',()=>{
+ const {map,save,seed,storage}=fixture();
+ seed('old','mine',5);
+ const prior=JSON.parse(map.get('draft'));
+ prior.pendingOperation={action:'submit',payload:{operationId:'prior'}};
+ map.set('draft',JSON.stringify(prior));
+ const set=storage.setItem;
+ storage.setItem=(key,value)=>{
+  set(key,value);
+  if(key.endsWith(':receipt:prior'))seed('other','new',10);
+ };
+ assert.throws(()=>save(),/PRACTICE_DRAFT_CHANGED/);
+ assert.equal(JSON.parse(map.get('draft')).snapshot.sequence,10);
+ assert.deepEqual(JSON.parse([...map.values()][1]),prior);
+});
+test('same operation id with different payload is not proof of receipt',()=>{
+ const {seed,save,draft,map,backup}=fixture();
+ seed('old','mine',5);
+ const old=JSON.parse(map.get('draft'));
+ old.pendingOperation=structuredClone(draft.pendingOperation);
+ old.pendingOperation.payload.method='manual';
+ map.set('draft',JSON.stringify(old));
+ const ack=structuredClone(draft.pendingOperation);
+ draft.pendingOperation=null;
+ assert.equal(save(undefined,ack),true);
+ assert.deepEqual(backup.candidates(),[old]);
+});
+test('unknown operation payload survives the next ordinary write',()=>{
+ for(const pending of [{action:'submit'},{action:'submit',payload:{operationId:'old-op'}}]){
+  const {seed,save,map,backup}=fixture();
+  seed('old','mine',5);
+  const old=JSON.parse(map.get('draft'));
+  old.pendingOperation=pending;
+  map.set('draft',JSON.stringify(old));
+  assert.equal(save(undefined,{action:'submit'}),true);
+  assert.deepEqual(backup.candidates(),[old]);
+ }
 });

@@ -1019,7 +1019,7 @@ document.addEventListener('change',event=>{
 document.addEventListener('input',event=>{const input=event.target;if(input.dataset.answer&&input.type==='text')saveAnswer(input);if(input.id==='notes'&&writable()){current().notes=input.value;consumeTime();persist();}});
 document.addEventListener('focusin',event=>{const n=event.target.dataset?.answer;if(n&&writable()){current().activeQuestion=+n;persist();updateProgress();}});
 document.addEventListener('scroll',event=>{if(['passage-scroll','question-scroll'].includes(event.target.id))rememberScroll();},true);
-function saveAnswer(input){if(!writable())return;current().answers[input.dataset.answer]=input.value;consumeTime();if(!persist())return;savedStatus('Đã giữ trên thiết bị · đang lưu');updateProgress();}
+function saveAnswer(input){if(!writable()||!lease?.id)return;current().answers[input.dataset.answer]=input.value;consumeTime();if(!persist())return;savedStatus('Đã giữ trên thiết bị · đang lưu');updateProgress();}
 document.addEventListener('submit',async event=>{
  if(event.target.id!=='login-form')return;event.preventDefault();const button=document.querySelector('#login-submit');button.disabled=true;
  try{const id=document.querySelector('#student-select').value,classCode=document.querySelector('#class-select').value;

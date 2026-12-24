@@ -173,4 +173,15 @@ for(const skill of ['reading','listening']){
    assert.equal(backup.pendingOperation.action,'submit');
   });
  }
+ test(skill+' never advertise a save after lease revocation',()=>{
+  const {ctx,a}=setup();
+  a.answers={};
+  const events=[];
+  Object.assign(ctx,{lease:null,writable:()=>true,consumeTime(){},savedStatus:()=>events.push('saved'),updateProgress:()=>events.push('progress')});
+  vm.runInNewContext(src.split('\n').find(line=>line.startsWith('function saveAnswer(')),ctx);
+  ctx.saveAnswer({dataset:{answer:'3'},value:'stale'});
+  assert.deepEqual(events,[]);
+  assert.equal(ctx.writes.length,0);
+  assert.deepEqual(a.answers,{});
+ });
 }
