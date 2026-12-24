@@ -14,24 +14,24 @@ export function createCommentRecovery() {
     fields.set(input, {key:JSON.stringify([section,field]), text, read, apply});
   }
 
-  function transfer(root, owner, activity, student, restore) {
+  function transfer(inputs, owner, activity, student, restore) {
     const id = scope(owner, activity, student);
     if (!id) return false;
     const bucket = drafts.get(id) || new Map();
     let changed = false;
-    for (const input of root.querySelectorAll('.teacher-comment-composer textarea, .teacher-comment-reply textarea')) {
+    for (const input of inputs) {
       if (input.disabled || input.readOnly) continue;
       const field = fields.get(input);
       if (!field) continue;
-      const key = field.key;
+      const key = JSON.stringify([field.key,field.text]);
       if (!restore) {
         if (!input.value.trim()) continue;
         const selected = field.read();
         if (!selected) continue;
-        bucket.set(key, {body:input.value, selected, text:field.text});
+        bucket.set(key, {body:input.value, selected});
       } else {
         const saved = bucket.get(key);
-        if (!saved || input.value || saved.text !== field.text) continue;
+        if (!saved || input.value) continue;
         field.apply(saved.selected);
         input.value = saved.body;
         bucket.delete(key);
@@ -42,9 +42,16 @@ export function createCommentRecovery() {
     else drafts.delete(id);
     return changed;
   }
+  const editors = root => root.querySelectorAll('.teacher-comment-composer textarea, .teacher-comment-reply textarea');
+  // Preserve only detached replies. A retained DOM node is still the source
+  // of truth, including edits or an intentional deletion after this refresh.
+  function beforeRefresh(root, owner, activity, student) {
+    const replies = [...root.querySelectorAll('.teacher-comment-reply textarea')];
+    return () => transfer(replies.filter(input => !input.isConnected), owner, activity, student, false);
+  }
   return {
-    register,
-    keep: (root, owner, activity, student) => transfer(root, owner, activity, student, false),
-    recover: (root, owner, activity, student) => transfer(root, owner, activity, student, true)
+    register, beforeRefresh,
+    keep: (root, owner, activity, student) => transfer(editors(root), owner, activity, student, false),
+    recover: (root, owner, activity, student) => transfer(editors(root), owner, activity, student, true)
   };
 }

@@ -94,3 +94,27 @@ test('ignore unbound inputs even when they claim to belong to a thread',()=>{
   const root={querySelectorAll:()=>[{value:'unsent',closest:()=>({dataset:{threadRef:'r1'}})}]};
   assert.equal(h.recovery.keep(root,'A','act',learner),false);
 });
+
+test('polling keeps only detached replies, keyed by the original text across multiple edits',()=>{
+  const h=setup();
+  const root={querySelectorAll:selector=>{
+    assert.equal(selector,'.teacher-comment-reply textarea');
+    return [h.reply];
+  }};
+  const before=()=>h.recovery.beforeRefresh(root,'A','act',learner);
+  h.reply.isConnected=true;
+  assert.equal(before()(),false);
+  const save=before();
+  h.reply.isConnected=false;
+  assert.equal(save(),true);
+  h.clear();
+  h.bind('intro','sentence','changed');
+  assert.equal(h.restore(),false);
+  h.reply.value='second';
+  assert.equal(before()(),true);
+  h.clear();h.bind();assert.equal(h.restore(),true);
+  assert.equal(h.reply.value,'reply');assert.equal(h.note.value,'');
+  h.clear();h.bind('intro','sentence','changed');assert.equal(h.restore(),true);
+  assert.equal(h.reply.value,'second');
+  h.reply.readOnly=true;assert.equal(before()(),false);
+});

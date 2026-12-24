@@ -248,14 +248,6 @@ function hasActiveCommentComposer() { return Boolean($("teacher-detail").querySe
 function hasTeacherCommentDraft() {
   return hasActiveCommentComposer() || [...$("teacher-detail").querySelectorAll(".teacher-comment-composer textarea, .teacher-comment-reply textarea")].some(input => input.value.trim());
 }
-function replyDrafts(omitThread) {
-  return new Map([...$("teacher-detail").querySelectorAll(".teacher-comment-thread")].filter(card => card.dataset.threadRef !== omitThread).map(card => [card.dataset.threadRef, card.querySelector("textarea")?.value || ""]).filter(([, text]) => text.trim()));
-}
-function restoreReplyDrafts(drafts) {
-  for (const card of $("teacher-detail").querySelectorAll(".teacher-comment-thread")) {
-    const input = card.querySelector("textarea"); if (input && drafts.has(card.dataset.threadRef)) input.value = drafts.get(card.dataset.threadRef);
-  }
-}
 function requireFinishedComposer() {
   if (hasActiveCommentComposer()) throw new Error("Hãy gửi hoặc hủy comment đang soạn trước; bản nháp đang được giữ.");
 }
@@ -449,7 +441,10 @@ async function loadStudentDetail(student, { omitReplyThread, discardComposer = f
   ]);
   if (requestId !== state.detailRequestId || !$("teacher-detail").open) return;
   if (hasActiveCommentComposer() && !discardComposer) return;
-  const drafts = $("teacher-detail").dataset.commentContext === commentContext(student) ? replyDrafts(omitReplyThread) : new Map();
+  const dialog = $("teacher-detail");
+  if (!omitReplyThread && !discardComposer &&
+      dialog.querySelector(".teacher-comment-reply textarea:focus, .teacher-comment-reply textarea[readonly]")) return;
+  const keepDetached = recovery.beforeRefresh(dialog, owner, state.activitySlug, state.selectedStudent);
   const session = sessionResult.status === "fulfilled"
     ? (sessionResult.value.data.session || sessionResult.value.data)
     : {};
@@ -464,7 +459,7 @@ async function loadStudentDetail(student, { omitReplyThread, discardComposer = f
     ? `Bài đang hiển thị từ dữ liệu tổng hợp; tạm thời chưa tải được ${unavailable.join(" và ")}.`
     : "";
   renderStudentDetail(state.selectedStudent, { error });
-  restoreReplyDrafts(drafts);
+  keepDetached();
   if (!error && state.authenticated &&
       state.students.some(row => row.studentRef === student.studentRef &&
         row.classRef === student.classRef && row.sessionRef === student.sessionRef) &&
