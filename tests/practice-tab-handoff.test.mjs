@@ -338,9 +338,11 @@ for(const product of ['reading','listening']){
   t.after(()=>{[globalThis.document,globalThis.window]=old;});
   let box;
   const anchor={isConnected:true,after:n=>{box=n;}};
-  const root={querySelector:()=>anchor};
-  let frame;
-  globalThis.window={localStorage:storage,requestAnimationFrame:fn=>{frame=fn;}};
+  let mounts=0;
+  const root={querySelector:()=>{mounts++;return anchor;}};
+  let nextFrame;
+  const frame=()=>{const run=nextFrame;nextFrame=null;assert.equal(typeof run,'function');run();};
+  globalThis.window={localStorage:storage,requestAnimationFrame:fn=>{nextFrame=fn;}};
   globalThis.document={createElement:name=>({name,style:{},isConnected:true,children:[],scrollIntoView(){},
    append(...nodes){this.children.push(...nodes);},replaceChildren(){this.children=[];},
    addEventListener(name,fn){this[name]=fn;},remove(){this.isConnected=false;}})};
@@ -351,7 +353,9 @@ for(const product of ['reading','listening']){
    const pending={identity,attempt,visible:true,switching:true};
    anchor.isConnected=true;
    showPracticeComparison(root,product,()=>pending);
+   const mounted=mounts;
    for(let i=0;i<8;i++)frame();
+   assert.equal(mounts,mounted);
    assert.equal(reads,0);
    assert.equal(box,undefined);
    pending.switching=false;
@@ -364,6 +368,15 @@ for(const product of ['reading','listening']){
     box.isConnected=false;
    }else assert.equal(box,undefined);
   }
+  // A click may arrive before the next animation frame hides the summary.
+  const switching={identity,attempt,visible:true,switching:false};
+  showPracticeComparison(root,product,()=>switching);
+  const beforeToggle=reads;
+  switching.switching=true;
+  box.open=true;box.toggle();
+  assert.equal(box.children[1].children.length,0);
+  assert.equal(reads,beforeToggle);
+  box.isConnected=false;frame();
   for(const change of [{lesson:{lesson:9}},{lesson:{code:'other'}},{visible:false},{identity:{...identity,classCode:'different'}},{identity:{...identity,bindingId:'other'}},
     {identity:{...identity,studentRef:'other'}},{attempt:{...attempt,id:'new'}}]){
    let context={identity,attempt,visible:true};
@@ -656,15 +669,15 @@ for(const mode of ['identity-null','local-null','operation-null','payload-null',
   identity:mode==='identity-null'?null:mode==='numeric-binding'?{...owner,bindingId:4}:owner,
   busy:false,changingStudent:false,readingStatusPending:false,resumeGeneration:1,pendingOperation:operation,
   LESSON:{code:mode==='frozen-submit'?'food':'normal'},FROZEN_FOOD_CODE:'food',
-  request:async()=>{events.push('state');assert.equal(ctx.readingStatusPending,true);if(mode==='local-null')ctx.identity=null;return mode==='saved-null'?null:saved;},
+  request:async()=>{events.push('state');assert.equal(ctx.readingStatusPending,true);if(mode==='local-null')ctx.identity=null;if(mode==='pending-during-request')ctx.pendingOperation={...operation};return mode==='saved-null'?null:saved;},
   notify:m=>notices.push(m),perform:(action,payload)=>events.push({action,payload}),
   clearPendingOperation:()=>events.push('clear'),apply:()=>events.push('apply'),recoverLocal:()=>events.push('recover'),
   loadResult:()=>events.push('result'),navigate:()=>events.push('navigate'),resume:()=>events.push('resume')};
  vm.runInNewContext(retrySource,ctx);
  await ctx.retryPendingOperation(operation);
- const good=['running','paused-no-number','frozen-submit','pending-during-request'].includes(mode);
+ const good=['running','paused-no-number','frozen-submit'].includes(mode);
  if(good){assert.deepEqual(events,['state',operation]);assert.deepEqual(notices,[]);}
- else if(mode==='local-null'){assert.deepEqual(events,['state']);assert.deepEqual(notices,[]);}
+ else if(mode==='local-null'||mode==='pending-during-request'){assert.deepEqual(events,['state']);assert.deepEqual(notices,[]);}
  else {assert.deepEqual(notices,[incompleteStateNotice]);assert.deepEqual(events,['identity-null','operation-null','payload-null','numeric-binding'].includes(mode)?[]:['state']);}
  assert.equal(ctx.readingStatusPending,false);
 });
@@ -781,12 +794,12 @@ for(const skill of ['reading','listening']){
 for(const skill of ['reading','listening']){
  const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
  const change=src.match(/async function changeStudent\(\)\{[^]*?\n}/)[0];
- for(const mode of ['save-error','rejected','empty','classroom','no-review']){
+ for(const mode of ['save-error','rejected','empty','no-attempt','classroom','no-review']){
   test(skill+' switch cleanup: '+mode,async()=>{
    const events=[],comparison={open:true},identity={studentRef:'old'};
    const ctx={identity,changingStudent:false,resumeGeneration:0,resultRead:1,sessionToken:'old',studentId:'old',
     app:{querySelector:selector=>selector==='.resume-card details[open]'?comparison:null},resume(){},
-    current:()=>({status:'paused'}),resultView:{close:()=>events.push('close')},
+    current:()=>mode==='no-attempt'?null:({status:'paused'}),resultView:{close:()=>events.push('close')},
     persist:schedule=>{events.push('save '+schedule);return mode!=='save-error';},
     pause:()=>events.push('pause'),queue:Promise.resolve(),classroomBinding:mode==='classroom',
     notify:msg=>events.push(msg),
@@ -801,7 +814,7 @@ for(const skill of ['reading','listening']){
    await ctx.changeStudent();
    assert.equal(ctx.resume.afterPause,undefined);
    assert.equal(comparison.open,false);assert.equal(ctx.changingStudent,false);
-   const expected=['close','save false'];
+   const expected=mode==='no-attempt'?['close']:['close','save false'];
    if(mode==='save-error'||mode==='rejected'){
     if(mode==='rejected')expected.push('pause','forget','Chưa đổi được người học. Bài và nháp vẫn được giữ.');
     assert.equal(ctx.identity,identity);assert.equal(ctx.sessionToken,'old');assert.equal(ctx.studentId,'old');
