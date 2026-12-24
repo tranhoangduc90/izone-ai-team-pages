@@ -123,4 +123,17 @@ for(const skill of ['reading','listening']){
    }
   });
  }
+ test(skill+' stale Enter cannot reopen a submit dialog',()=>{
+  const {ctx}=setup(),dialogs=[];
+  Object.assign(ctx,{total:()=>4,countAnswered:()=>2,openModal:title=>dialogs.push(title)});
+  vm.runInNewContext(src.match(/function requestSubmit\(\) \{[^]*?\n  \}/)[0],ctx);
+  for(const proof of [null,{}, {id:''}]){
+   ctx.lease=proof;
+   ctx.requestSubmit();
+   assert.equal(dialogs.length,0);
+  }
+  ctx.lease={id:'mine'};
+  ctx.requestSubmit();
+  assert.equal(dialogs.length,1);
+ });
 }

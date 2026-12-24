@@ -731,6 +731,7 @@ function requestReset() {
   }
 
 function requestSubmit() {
+    if(!lease?.id)return;
     const blank=total()-countAnswered(current());
     openModal('Nộp bài Listening?',`<p>Bạn đã trả lời <strong>${total()-blank}/${total()} câu</strong>${blank?` và còn <strong>${blank} câu trống</strong>`:''}.</p><p>Sau khi nộp, bạn có thể xem điểm, đáp án và bằng chứng. Muốn làm tiếp một lượt mới, hãy dùng Reset.</p>`,'Nộp bài',()=>finish('manual'));
   }
