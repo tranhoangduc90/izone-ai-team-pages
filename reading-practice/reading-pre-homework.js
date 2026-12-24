@@ -1,3 +1,4 @@
+import {show14,gloss14} from './lesson14.js?v=2412a';
 const create = (tag,text='',className='') => Object.assign(document.createElement(tag),{textContent:text,className});
 const action = (text,className,click) => {
  const node=create('button',text,className);
@@ -48,7 +49,7 @@ export function createPreHomeworkUi({request,app,identity,frozen=()=>false}) {
   if(!refresh&&requestInFlight)return requestInFlight;
   const generation=sessionGeneration;
   const pending=request('/pre-homework').catch(error=>{
-   if(!frozen()&&error.status===404&&!error.code)return {needsSupport:false};
+   if(identity()?.code!=='67-practice-reading_c21_t1_full_test'&&!frozen()&&error.status===404&&!error.code)return {needsSupport:false};
    throw error;
   }).then(data=>{
    if(scope()!==binding||generation!==sessionGeneration||pending!==requestInFlight)return null;
@@ -136,6 +137,11 @@ export function createPreHomeworkUi({request,app,identity,frozen=()=>false}) {
  }
  function showSaved(go,force,focus=false){
   if(!saved?.needsSupport){entryPassed=true;go();return;}
+  if(saved.lesson14){
+   const binding=scope(),generation=sessionGeneration;
+   show14({app,data:saved,request,active:()=>binding===scope()&&generation===sessionGeneration,
+    save:v=>saved=v,go:()=>beginLesson(saved,go),back:force&&identity()?.attemptId?go:null});return;
+  }
   renderIntroduction(saved,go,force,focus);
  }
  function renderIntroduction(data,go,force,focus=false){
@@ -188,6 +194,7 @@ export function createPreHomeworkUi({request,app,identity,frozen=()=>false}) {
   const binding=scope();
   lessonState().then(data=>{
    if(!target.isConnected||!binding||scope()!==binding||!data?.needsSupport||!data.glossary)return;
+   if(data.lesson14)return gloss14(app,data.glossary,showTooltip,closeTooltip);
    const entries=Object.entries(data.glossary);
    if(!entries.length)return;
    for(const paragraph of target.querySelectorAll('.cbt-passage-paragraph p')){

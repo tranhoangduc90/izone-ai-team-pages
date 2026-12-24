@@ -325,7 +325,7 @@ async function perform(action,payload){
  });}catch(e){
   if(staleResume())return;
   if(['ANNOTATION_LIMIT','DRAFT_TOO_LARGE','INVALID_DRAFT'].includes(e.code))clearPendingOperation();
-  if(['PRE_HOMEWORK_REQUIRED','FROZEN_PRE_HOMEWORK_REQUIRED','PRE_HOMEWORK_STATUS_UNAVAILABLE'].includes(e.code)&&['begin','reset'].includes(action)){
+  if(['PRE_HOMEWORK_REQUIRED','FROZEN_PRE_HOMEWORK_REQUIRED','READING14_PRE_REQUIRED','PRE_HOMEWORK_STATUS_UNAVAILABLE'].includes(e.code)&&['begin','reset'].includes(action)){
    clearPendingOperation();
    if(action==='reset'&&current()?.status==='running')pause('manual',false);
    if(saveError)return;
@@ -571,13 +571,13 @@ function robotsPrep() {
  app.innerHTML=hero('BUỔI 9 · CHUẨN BỊ LÀM BÀI','Robots and us','Dành 20 phút tập trung cho một passage. Nhớ lại cách làm trước khi bắt đầu.')+identityBar()+`<div class="meta-row section"><span><strong>Cam 20 · Test 3 · Passage 3</strong></span><span>14 câu · 27–40</span><span>20 phút</span></div><section class="card"><div class="section-heading"><h2><span class="step-number">01</span>Nhắc nhanh phương pháp</h2><span class="pill">Đọc trong 30 giây</span></div><div class="method-grid lesson9-methods"><section><h3>Matching Names</h3><ul><li>Nén phát biểu, giữ chi tiết phân biệt để dựng <strong>radar</strong>.</li><li>Định vị tên, rồi đọc ý quanh tên; tránh nhầm người nói.</li><li>Đối chiếu ý, không chỉ ghép từ giống nhau. Một tên có thể dùng nhiều lần.</li></ul></section><section><h3>Matching Sentence Endings</h3><ul><li>Đọc đầu câu và xác định <strong>quan hệ giữa hai người</strong>.</li><li>Tìm đủ quan điểm của cả hai, rồi chọn vế khớp nghĩa.</li><li>Đọc lại cả câu hoàn chỉnh để kiểm logic.</li></ul></section><section><h3>Multiple Choice</h3><ul><li>Đọc câu hỏi, định vị; chưa nhìn A–D.</li><li>Tự nén ý cần tìm rồi mới đối chiếu lựa chọn.</li><li>Loại ý sai đối tượng, sai quan hệ hoặc thiếu căn cứ.</li></ul></section></div></section><div class="prep-bottom"><section><h3>Trước khi bắt đầu</h3><p class="muted">Nếu đóng bài, chuyển tab hoặc mất mạng, đồng hồ dừng. Khi quay lại, bạn dùng tiếp thời gian còn lại.</p><p class="small muted">Reset tạo lượt mới; lịch sử và kết quả lượt cũ vẫn được giữ.</p></section><section>${a?.status==='submitted'?btn('Xem kết quả lần '+a.no,'show-result')+textBtn('Reset và làm lại từ đầu','request-reset'):btn('Bắt đầu làm bài →','begin')}</section></div>`+footer();
 }
 
-const preparationLessons=new Set(['67-practice-reading_c19_t4_p2_deep_sea_mining',FROZEN_FOOD_CODE]);
+const preparationLessons=new Set(['67-practice-reading_c19_t4_p2_deep_sea_mining',FROZEN_FOOD_CODE,'67-practice-reading_c21_t1_full_test']);
 let preparationUi,preparationLoading;
 function practiceSupport() {
  if(!preparationLessons.has(LESSON.code)||!identity)return Promise.resolve(null);
  if(preparationUi)return Promise.resolve(preparationUi);
  if(!preparationLoading){
-  preparationLoading=import('./reading-pre-homework.js?v=20261217-frozen1')
+  preparationLoading=import('./reading-pre-homework.js?v=2412a')
    .then(mod=>preparationUi=mod.createPreHomeworkUi({request,app,
     identity:()=>identity&&({...identity,attemptId:current()?.id,code:LESSON.code}),
     frozen:()=>LESSON.code===FROZEN_FOOD_CODE}))
