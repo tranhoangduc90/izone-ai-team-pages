@@ -8,7 +8,7 @@ const [{renderGradingStatus},{listeningSnapshotPosition}]=await Promise.all([
    return {listeningSnapshotPosition:a=>a.audioPosition||0};
  })
 ]);
-const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,deferPracticeResume,practicePauseGuard}=await import('../shared/practice-recovery-v1.mjs?v=13');
+const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,deferPracticeResume,practicePauseGuard}=await import('../shared/practice-recovery-v1.mjs?v=14');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -322,7 +322,11 @@ async function changeStudent(){
  resultRead++;
  try{
   pause('identity',false);await queue;
-  if(!classroomBinding&&(await courseIdentity.forget()).status!=='empty'){notify('Chưa đổi được người học. Bài và nháp vẫn được giữ.');return;}
+  if(!classroomBinding){
+   let forgotten;
+   try{forgotten=await courseIdentity.forget();}catch{forgotten=null;}
+   if(forgotten?.status!=='empty'){notify('Chưa đổi được người học. Bài và nháp vẫn được giữ.');return;}
+  }
   try{sessionStorage.removeItem(SESSION);}catch{}
   stopListeningJournal();window.ListeningReview?.reset();clearListeningAudioMemory();resultCache.clear();
   sessionToken='';studentId='';identity=null;navigate('login');

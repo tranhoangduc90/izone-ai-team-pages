@@ -205,6 +205,19 @@ export function showPracticeComparison(root,product,context) {
         now.identity?.classCode!==owner[2]||now.attempt?.id!==owner[3]||now.identity?.assignmentId!==owner[4]) return null;
     return ['paused','running'].includes(now.attempt.status)?now:null;
   }
+  // An online event may replace the entire pause screen during a switch.
+  // Restore only a still-mounted screen for the same owner after a denial.
+  if (initial.switching) {
+    const waitForSwitch=()=>{
+      if (!anchor.isConnected) return;
+      const now=activeContext();
+      if (!now) return;
+      if (now.switching) window.requestAnimationFrame(waitForSwitch);
+      else showPracticeComparison(root,product,context);
+    };
+    window.requestAnimationFrame(waitForSwitch);
+    return;
+  }
   function read() {
     const now=activeContext();
     return now&&!now.switching&&practiceComparison(window.localStorage,product,now.identity,now.attempt);

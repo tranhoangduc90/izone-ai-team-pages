@@ -337,7 +337,8 @@ for(const product of ['reading','listening']){
   const before=[...map],old=[globalThis.document,globalThis.window];
   t.after(()=>{[globalThis.document,globalThis.window]=old;});
   let box;
-  const root={querySelector:()=>({after:n=>{box=n;}})};
+  const anchor={isConnected:true,after:n=>{box=n;}};
+  const root={querySelector:()=>anchor};
   let frame;
   globalThis.window={localStorage:storage,requestAnimationFrame:fn=>{frame=fn;}};
   globalThis.document={createElement:name=>({name,style:{},isConnected:true,children:[],scrollIntoView(){},
@@ -346,9 +347,23 @@ for(const product of ['reading','listening']){
   let reads=0;
   const get=storage.getItem.bind(storage);
   storage.getItem=k=>{reads++;return get(k);};
-  showPracticeComparison(root,product,()=>({identity,attempt,visible:true,switching:true}));
-  assert.equal(reads,0);
-  assert.equal(box,undefined);
+  for(const outcome of ['detached','different','denied']){
+   const pending={identity,attempt,visible:true,switching:true};
+   anchor.isConnected=true;
+   showPracticeComparison(root,product,()=>pending);
+   for(let i=0;i<8;i++)frame();
+   assert.equal(reads,0);
+   assert.equal(box,undefined);
+   pending.switching=false;
+   if(outcome==='detached')anchor.isConnected=false;
+   if(outcome==='different')pending.identity={...identity,studentRef:'other'};
+   frame();
+   if(outcome==='denied'){
+    assert.equal(box.name,'details');
+    assert.equal(box.children[1].children.length,0);
+    box.isConnected=false;
+   }else assert.equal(box,undefined);
+  }
   for(const change of [{lesson:{lesson:9}},{lesson:{code:'other'}},{visible:false},{identity:{...identity,classCode:'different'}},{identity:{...identity,bindingId:'other'}},
     {identity:{...identity,studentRef:'other'}},{attempt:{...attempt,id:'new'}}]){
    let context={identity,attempt,visible:true};
@@ -766,7 +781,7 @@ for(const skill of ['reading','listening']){
 for(const skill of ['reading','listening']){
  const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
  const change=src.match(/async function changeStudent\(\)\{[^]*?\n}/)[0];
- for(const mode of ['save-error','empty','classroom','no-review']){
+ for(const mode of ['save-error','rejected','empty','classroom','no-review']){
   test(skill+' switch cleanup: '+mode,async()=>{
    const events=[],comparison={open:true},identity={studentRef:'old'};
    const ctx={identity,changingStudent:false,resumeGeneration:0,resultRead:1,sessionToken:'old',studentId:'old',
@@ -774,7 +789,8 @@ for(const skill of ['reading','listening']){
     current:()=>({status:'paused'}),resultView:{close:()=>events.push('close')},
     persist:schedule=>{events.push('save '+schedule);return mode!=='save-error';},
     pause:()=>events.push('pause'),queue:Promise.resolve(),classroomBinding:mode==='classroom',
-    courseIdentity:{forget:async()=>{events.push('forget');return {status:'empty'};}},
+    notify:msg=>events.push(msg),
+    courseIdentity:{forget:async()=>{events.push('forget');if(mode==='rejected')throw Error('offline');return {status:'empty'};}},
     sessionStorage:{removeItem:key=>events.push('remove '+key)},SESSION:'session',
     stopListeningJournal:()=>events.push('journal'),clearReadingJournal:()=>events.push('journal'),
     window:mode==='no-review'?{}:{ListeningReview:{reset:()=>events.push('reset')}},
@@ -786,7 +802,8 @@ for(const skill of ['reading','listening']){
    assert.equal(ctx.resume.afterPause,undefined);
    assert.equal(comparison.open,false);assert.equal(ctx.changingStudent,false);
    const expected=['close','save false'];
-   if(mode==='save-error'){
+   if(mode==='save-error'||mode==='rejected'){
+    if(mode==='rejected')expected.push('pause','forget','Chưa đổi được người học. Bài và nháp vẫn được giữ.');
     assert.equal(ctx.identity,identity);assert.equal(ctx.sessionToken,'old');assert.equal(ctx.studentId,'old');
    }else{
     expected.push('pause');
