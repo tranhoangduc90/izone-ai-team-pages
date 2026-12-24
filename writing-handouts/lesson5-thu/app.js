@@ -779,7 +779,10 @@ function failure(error){
    hint.className='error';
    hint.setAttribute('role','alert');
    hint.style.cssText='display:block;font-size:14px;line-height:1.35;font-weight:400';
-   hint.textContent=help;
+   hint.textContent=stored
+    ?(blocked==='removed'?'Đã rời danh sách lớp. Nhờ giảng viên kiểm tra.':'Chờ kiểm tra lớp. Thử mở lại sau.')
+      +' Nháp ở máy này. Khi có quyền, mở Docs cá nhân để khôi phục.'
+    :help;
    field.after(hint);
    field.setAttribute('aria-describedby',hint.id);
    const rect=hint.getBoundingClientRect();
