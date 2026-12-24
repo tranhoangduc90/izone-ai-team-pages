@@ -123,11 +123,18 @@ export function savePracticeDraft(storage,key,draft,scope,tabId,grant,confirmed)
     const resolved=validId(pending?.payload?.operationId) &&
       (sameAttempt || confirmed?.payload?.attemptId===saved.attemptId) &&
       JSON.stringify(pending)===JSON.stringify(confirmed);
-    if(pending && !retained && !resolved) {
-      // This tab has no receipt for that operation. Keep the original snapshot
-      // with it. Discovery is manual; backups are never an automatic retry queue.
+    const keepReceipt=pending && !retained && !resolved;
+    // A confirmed lease transfer does not mean that an older answer was
+    // incorporated. Keep the exact bytes, including annotations and flags.
+    const keepEdit=handoff && sameAttempt && saved.lease?.id!==draft.lease?.id &&
+      ['answers','notes','annotations','flags'].some(k=>JSON.stringify(saved.snapshot[k])!==JSON.stringify(draft.snapshot[k]));
+    if(keepReceipt || keepEdit) {
+      // Keep the original snapshot
+      // for manual review. Backups are never an automatic retry queue.
       const owner={...scope,attemptId:saved.attemptId};
-      const archive=practiceBackup(storage,owner,tabId+':receipt:'+pending.payload?.operationId);
+      if(!validId(saved.lease?.id))throw Error('PRACTICE_DRAFT_CONFLICT');
+      const suffix=keepReceipt?':receipt:'+pending.payload?.operationId:':edit:'+saved.lease.id+':'+saved.snapshot.sequence;
+      const archive=practiceBackup(storage,owner,tabId+suffix);
       if(!archive.save(saved)) throw Error('PRACTICE_RECEIPT_CONFLICT');
       if(storage.getItem(key)!==previous) throw Error('PRACTICE_DRAFT_CHANGED');
     }

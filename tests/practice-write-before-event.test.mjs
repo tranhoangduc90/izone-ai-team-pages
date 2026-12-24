@@ -49,7 +49,9 @@ test('confirmed handoff and normal writes',()=>{
   if(prev)seed(...prev);
   assert.equal(save(prev&&prev[1]==='foreign'?grant():undefined),true);
   assert.deepEqual(JSON.parse(map.get('draft')),draft);
-  assert.equal(map.size,1);
+  const transferred=prev?.[0]==='old'&&prev[1]==='foreign';
+  assert.equal(map.size,transferred?2:1);
+  if(transferred)assert.equal(JSON.parse([...map.values()][1]).snapshot.notes,'new');
  }
 });
 test('same grant cannot roll back sequence',()=>{
@@ -236,3 +238,25 @@ for(const ack of [undefined,{action:'reset'},{action:'reset',payload:null}]){
   assert.deepEqual(backup.candidates(),[]);
  });
 }
+
+for(const field of ['answers','notes','annotations','flags','scroll','same']){
+ test('rotated lease preserves changed student content: '+field,()=>{
+  const {map,save,grant,draft,backup}=fixture();
+  draft.pendingOperation=null;
+  const old=structuredClone(draft);
+  old.lease.id='oldLease';
+  if(field!=='same')old.snapshot[field]=({answers:{4:'A'},annotations:[{note:'mine'}],notes:'different',flags:[1],scroll:35})[field];
+  map.set('draft',JSON.stringify(old));
+  assert.equal(save(grant()),true);
+  assert.deepEqual(JSON.parse(map.get('draft')),draft);
+  assert.deepEqual(backup.candidates(),['scroll','same'].includes(field)?[]:[old]);
+ });
+}
+test('no primary replacement when separate edit cannot be retained',()=>{
+ const {map,storage,seed,grant,save}=fixture();
+ seed('old','other',6);
+ const before=map.get('draft');
+ storage.setItem=()=>{throw Error('quota');};
+ assert.throws(()=>save(grant()),/quota/);
+ assert.equal(map.get('draft'),before);
+});
