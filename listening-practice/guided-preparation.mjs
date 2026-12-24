@@ -118,6 +118,7 @@ export function mountPreparation({owner,app,hero,identityBar,footer,ui,request,c
     progress.listened=data.listened||[];
     const combined=coverage(progress,data.edges[4],()=>{});
     for(const [start,end] of coverageBefore)combined.add(start,end);
+    if(player)renderListeningProgress();
    }
   },
   active:data=>live()&&s===data,inspect:()=>void requestStep('inspect',{},true,true)
@@ -313,6 +314,9 @@ export function mountPreparation({owner,app,hero,identityBar,footer,ui,request,c
   if(!player||s.checks)return;
   const ranges=player.played;
   for(let j=0;j<ranges.length;j++)listen.add(ranges.start(j),ranges.end(j));
+  renderListeningProgress();
+ }
+ function renderListeningProgress(){
   const ready=listen.done(),answered=selections().filter(Boolean).length;
   const gap=q('[data-study="gap"]');
   gap.hidden=ready||!player.paused;
