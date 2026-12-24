@@ -1,5 +1,5 @@
 // Mỗi lần mở phần ôn có trình phát và hàng đợi riêng. Máy chủ giữ bước, chấm và giới hạn thời gian.
-import {createPreparationResolver,preparationDraftNotice,preparationNoticeMarkup,showPreparationAudioFailure,clearPreparationAudioFailure} from './preparation-draft-notice.mjs?v=5';
+import {createPreparationResolver,preparationDraftNotice,preparationNoticeMarkup,showPreparationAudioFailure,clearPreparationAudioFailure} from './preparation-draft-notice.mjs?v=6';
 export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,clock,ready,notify,cancel}){
  const esc=ui.esc;
  const button=(t,k,cls='',disabled=false)=>`<button type="button" class="button ${cls}" data-study="${k}" ${disabled?'disabled':''}>${t}</button>`;

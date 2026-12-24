@@ -162,7 +162,7 @@ test('only the current draft retry opens comparison',()=>{
 });
 import {createPreparationResolver} from '../listening-practice/preparation-draft-notice.mjs';
 function scenario(t,stage=fill){
- const field={value:'local'},signal=new AbortController(),state={writes:0,inspect:0,render:0,confirmed:0,cleared:0},app={append(d){this.dialog=d;}};
+ const field={value:'local'},signal=new AbortController(),state={writes:0,inspect:0,render:0,confirmed:0,cleared:0},app={addEventListener(){},querySelectorAll(){return [];},append(d){this.dialog=d;}};
  const original=globalThis.document;
  globalThis.document={createElement(tag){return {tag,style:{},children:[],setAttribute(){},append(...n){this.children.push(...n);},addEventListener(){},close(){this.open=false;},showModal(){this.open=true;},remove(){this.removed=true;}};}};
  t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document;});
@@ -238,7 +238,7 @@ test('reject array coercion',()=>{
  assert.throws(()=>compare(mini,mini,[['A'],'B','C','D']),/bốn câu/);
 });
 function setupChoice(field){
- const controller=new AbortController(),app={append(d){this.dialog=d}};
+ const controller=new AbortController(),app={addEventListener(){},querySelectorAll(){return [];},append(d){this.dialog=d}};
  const noop=()=>{};
  const resolver=createPreparationResolver({app,signal:controller.signal,q:s=>s==='[data-word]'?field:null,clearDraft:noop,adopt:noop,active:()=>true,draftNotice:{saved:noop,capture:noop}});
  return {controller,app,resolver};
@@ -267,4 +267,44 @@ test('dialog and choice',t=>{
  const cancel=new Event('cancel',{cancelable:true});d.listeners.cancel(cancel);assert.ok(cancel.defaultPrevented);
  b.children[2].onclick();assert.equal(field.value,'saved');
  controller.abort();assert.equal(closes,1);
+});
+import {preparationAnswerFocus} from '../listening-practice/preparation-draft-notice.mjs';
+test('return to the same answer after replacing controls and scroll only if obscured',()=>{
+ const signal=new AbortController().signal;
+ const focused=[],scrolled=[];
+ let listener;
+ const view={innerHeight:850,visualViewport:{offsetTop:20,height:490}};
+ function field(n,top,disabled=false){
+  return {matches:s=>s==='[data-word],.study-exam select',disabled,ownerDocument:{defaultView:view},
+   focus:opts=>focused.push([n,opts]),getBoundingClientRect:()=>({top,bottom:top+30}),scrollIntoView:opts=>scrolled.push([n,opts])};
+ }
+ let fields=[field(1,10),field(2,30)];
+ const app={addEventListener(name,fn,opts){assert.equal(name,'input');assert.deepEqual(opts,{capture:true,signal});listener=fn;},
+  querySelectorAll:s=>{assert.equal(s,'[data-word],.study-exam select');return fields;}};
+ const remember=preparationAnswerFocus(app,signal);
+ listener({target:fields[1]});
+ listener({target:{matches:()=>false}});
+ const restore=remember();
+ fields=[field(3,19),field(4,480)];
+ restore();
+ assert.deepEqual(focused,[[4,{preventScroll:true}]]);
+ assert.deepEqual(scrolled,[]);
+ fields=[field(5,20),field(6,481)];
+ restore();
+ fields=[field(7,19),field(8,200,true)];
+ restore();
+ assert.deepEqual(scrolled,[[6,{block:'nearest'}],[7,{block:'nearest'}]]);
+ fields=[field(9,20,true)];
+ restore();
+ fields=[];
+ restore();
+ assert.equal(focused.length,3);
+});
+test('no focus after closing and fallback when visual viewport is absent',()=>{
+ const c=new AbortController();
+ let focused=0,scrolled=0;
+ const app={addEventListener(){},querySelectorAll(){return [{focus(){focused++;},getBoundingClientRect:()=>({top:0,bottom:20}),ownerDocument:{defaultView:{innerHeight:20}},scrollIntoView(){scrolled++;}}];}};
+ const restore=preparationAnswerFocus(app,c.signal)();
+ restore();c.abort();restore();
+ assert.equal(focused,1);assert.equal(scrolled,0);
 });

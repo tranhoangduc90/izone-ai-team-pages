@@ -101,6 +101,7 @@ export function choosePreparationDraft(app,pair,signal,choose){
 }
 
 export function createPreparationResolver({app,signal,q,selections,draftNotice,clearDraft,adopt,active,display,saveDraft,inspect}){
+ const remember=preparationAnswerFocus(app,signal);
  let comparing=false;
  function compareReply(before,data){
   const local=before.stage==='fill'?q('[data-word]')?.value:selections();
@@ -114,6 +115,7 @@ export function createPreparationResolver({app,signal,q,selections,draftNotice,c
    return true;
   }
   comparing=true;
+  const restore=remember();
   choosePreparationDraft(app,pair,signal,source=>{
    if(!active(data))return;
    comparing=false;
@@ -124,6 +126,7 @@ export function createPreparationResolver({app,signal,q,selections,draftNotice,c
      draftNotice.saved(draftNotice.capture());
     }else display();
    }else void saveDraft();
+   restore();
   });
   return true;
  }
@@ -135,4 +138,29 @@ export function createPreparationResolver({app,signal,q,selections,draftNotice,c
  }
 
  return {compareReply,inspectFailedDraft,busy:()=>comparing,reset(){comparing=false;}};
+}
+
+// A retry button can disappear on confirmation. Remember the edited answer
+// before opening the dialog, including selects recreated by Mini Listening.
+export function preparationAnswerFocus(app,signal){
+ const selector='[data-word],.study-exam select';
+ let last;
+ app.addEventListener('input',event=>{
+  if(event.target.matches(selector))last=event.target;
+ },{capture:true,signal});
+ return ()=>{
+  const index=Array.from(app.querySelectorAll(selector)).indexOf(last);
+  return ()=>{
+   if(signal.aborted)return;
+   const fields=Array.from(app.querySelectorAll(selector));
+   const target=fields[index]&&!fields[index].disabled?fields[index]:fields.find(field=>!field.disabled);
+   if(!target)return;
+   target.focus({preventScroll:true});
+   const rect=target.getBoundingClientRect();
+   const viewport=target.ownerDocument.defaultView;
+   const top=viewport.visualViewport?.offsetTop??0;
+   if(rect.top<top||rect.bottom>top+(viewport.visualViewport?.height??viewport.innerHeight))
+    target.scrollIntoView({block:'nearest'});
+  };
+ };
 }
