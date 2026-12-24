@@ -111,6 +111,7 @@ export async function completedPage(browser,base,routeName,{simulateOnline=false
   const next={...session,classCode:nextClass,className:nextClass,studentRef:nextId,studentName:payload.studentName,attemptToken:nextToken,clientRunId:nextRun,testGrades:{listening:structuredClone(payload.result.listening),reading:structuredClone(payload.result.reading),writing:{grading:{ready:true,status:'ready',tasks:[]}}}};
   if(substitute)next._substitute={...session._substitute,classCode:nextClass,studentRef:nextId,attemptToken:nextToken,clientRunId:nextRun};
   const nextKeys=substitute?[keys[0],`izone-test:${slug}:${nextClass}:server-grade:state-v2:${epoch}:${nextId}:${nextRun}`]:[`izone-test:${slug}:${nextClass}`,`izone-test:${slug}:${nextClass}:cbt`];
+  if(paperMini&&attempt)nextKeys.push(nextKeys[0]+':paper:login');
   // Chuẩn bị một phiên server giả khác, giữ nguyên các namespace cũ để phát hiện trộn.
   await context.addInitScript(({nextKeys,next,slug})=>{
    if(!next._substitute){
