@@ -147,6 +147,17 @@ function revokeResultView(){
 
 let explanationAttempt=null,explanationNumber=14,explanationTrigger=null;
 let teacherGoogleScript;
+let teacherReads,clearTeacherResult;
+if(location.pathname.endsWith('/teacher.html')){
+ try{
+  const {createTeacherResultScope,clearTeacherResult:clearResult}=await import('../shared/practice-teacher-result.mjs?v=1');
+  clearTeacherResult=clearResult;
+  teacherReads=createTeacherResultScope('reading',()=>new URLSearchParams(location.hash.slice(1)).get('submission')||routeParams.get('submission'));
+ }catch{
+  app.textContent='Chưa tải được màn xem kết quả. Hãy tải lại trang.';
+  return;
+ }
+}
 const student=()=>({name:identity?.name});
 const record=()=>db.students[studentId];
 const current=()=>record()?.attempts.at(-1);
@@ -491,35 +502,44 @@ function render(){
  if(route==='login'&&!app.querySelector('[data-action="change-student"]'))app.insertAdjacentHTML('beforeend',textBtn('Đổi người học','change-student'));
 }
 async function teacherScreen(afterLogin=false){
- const submissionId=new URLSearchParams(location.hash.slice(1)).get('submission')||routeParams.get('submission');
+ const {submissionId,current:stillViewing}=teacherReads.begin();
+ closeModal();modal.replaceChildren();closeExplanation();explanationDialog.replaceChildren();
+ clearTeacherResult(app);
  if(!submissionId){app.innerHTML='<section class="card card-pad"><h1>Mở bài từ link kết quả</h1><p>Giảng viên mở link trong tài liệu homework của học viên.</p></section>';return;}
- try{const response=await request(`/teacher/result/${encodeURIComponent(submissionId)}`,undefined,true);apply(response);resultCache.set(response.attempt.id,response);MCQ=response.definition.mcq;
+ try{const response=await request(`/teacher/result/${encodeURIComponent(submissionId)}`,undefined,true);if(!stillViewing())return;apply(response);resultCache.set(response.attempt.id,response);MCQ=response.definition.mcq;
   const a=response.attempt;app.innerHTML='<div class="teacher-banner">Giảng viên xem bài · Chỉ xem '+textBtn('Đăng xuất','teacher-logout')+'</div>'+hero(`BUỔI ${LESSON.lesson} · KẾT QUẢ READING`,LESSON.title,`${escape(identity.name)} · ${escape(identity.classCode)} · Lần làm ${a.no}`)+`<section class="card card-pad"><h2>${a.finalScore}/${total()} câu đúng</h2><p>${completionCopy(a)}</p><p>Bắt đầu: ${dateLabel(a.startedAt)} · Nộp bài: ${dateLabel(a.completedAt)}</p><p>${a.method==='timeout'?'Hệ thống thu bài khi hết giờ':'Học viên chủ động nộp bài'} · ${a.no-1} lần reset trước lượt này</p></section>`+teacherHistory(response,a)+resultTable(a)+`<section class="card card-pad"><h3>Ghi chú học viên</h3><p style="white-space:pre-wrap">${escape(a.notes||'Chưa có ghi chú.')}</p></section>`+footer();
- }catch(e){if(e.code!=='TEACHER_LOGIN_REQUIRED'){app.innerHTML=`<section class="card card-pad"><h1>Chưa mở được kết quả</h1><p>${escape(e.message)}</p>${e.code==='ACCESS_DENIED'?btn('Đăng xuất và đổi tài khoản','teacher-logout'):''}</section>`;return;}
+ }catch(e){if(!stillViewing())return;if(e.code!=='TEACHER_LOGIN_REQUIRED'){app.innerHTML=`<section class="card card-pad"><h1>Chưa mở được kết quả</h1><p>${escape(e.message)}</p>${e.code==='ACCESS_DENIED'?btn('Đăng xuất và đổi tài khoản','teacher-logout'):''}</section>`;return;}
   app.innerHTML=hero(`BUỔI ${LESSON.lesson} · GIẢNG VIÊN`,'Đăng nhập để xem kết quả','Dùng tài khoản Google đã có quyền lớp.')+'<section class="card card-pad"><label class="teacher-login-remember"><input id="teacher-remember" type="checkbox" checked> Tự đăng nhập Google trên thiết bị này</label><div id="google-signin"></div><p id="teacher-error" role="status"></p></section>';
   if(afterLogin)document.querySelector('#teacher-error').textContent='Trình duyệt chưa giữ được phiên. Hãy cho phép cookie cho trang này rồi đăng nhập lại.';
-  const config=await request('/config');if(!config.googleClientId){document.querySelector('#teacher-error').textContent='Chưa cấu hình đăng nhập Google.';return;}
+  let config;try{config=await request('/config');}catch(error){if(stillViewing())document.querySelector('#teacher-error').textContent=error.message;return;}if(!stillViewing())return;if(!config.googleClientId){document.querySelector('#teacher-error').textContent='Chưa cấu hình đăng nhập Google.';return;}
   try{
    if(!window.google?.accounts?.id){
     teacherGoogleScript ||= new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.onload=resolve;script.onerror=()=>{teacherGoogleScript=null;reject(new Error('Không tải được đăng nhập Google. Hãy tải lại trang để thử lại.'));};document.head.append(script);});
-    await teacherGoogleScript;
+    await teacherGoogleScript;if(!stillViewing())return;
    }
-   google.accounts.id.initialize({client_id:config.googleClientId,callback:async response=>{try{
-    await request('/teacher/login',{credential:response.credential,remember:document.querySelector('#teacher-remember').checked},true);
+   google.accounts.id.initialize({client_id:config.googleClientId,callback:async response=>{if(!stillViewing())return;try{
+    await request('/teacher/login',{credential:response.credential,remember:document.querySelector('#teacher-remember').checked},true);if(!stillViewing())return;
     try{sessionStorage.removeItem('reading-teacher-token');}catch{}
     await teacherScreen(true);
-   }catch(error){const status=document.querySelector('#teacher-error');if(status)status.textContent=error.message;}}});
+   }catch(error){if(!stillViewing())return;const status=document.querySelector('#teacher-error');if(status)status.textContent=error.message;}}});
    google.accounts.id.renderButton(document.querySelector('#google-signin'),{theme:'outline',size:'large',text:'signin_with'});
-  }catch(error){document.querySelector('#teacher-error').textContent=error.message;}
+  }catch(error){if(stillViewing())document.querySelector('#teacher-error').textContent=error.message;}
  }
 }
 async function teacherLogout(){
+ const {current:stillViewing}=teacherReads.begin();
+ closeModal();modal.replaceChildren();closeExplanation();explanationDialog.replaceChildren();
+ resultCache.clear();db={students:{}};identity=null;
+ app.textContent='Đang đăng xuất…';
  try{
-  await request('/teacher/logout',{},true);
+  await request('/teacher/logout',{},true);if(!stillViewing())return;
   try{sessionStorage.removeItem('reading-teacher-token');localStorage.setItem('reading-teacher-logout',crypto.randomUUID());}catch{}
-  window.google?.accounts?.id?.disableAutoSelect();resultCache.clear();db={students:{}};identity=null;
+  window.google?.accounts?.id?.disableAutoSelect();
   await teacherScreen();
- }catch(error){notify(error.message);}
+ }catch(error){
+  if(!stillViewing())return;
+  app.textContent='Chưa xác nhận được đăng xuất. Hãy tải lại trang để kiểm tra phiên trước khi rời máy.';
+ }
 }
 function teacherHistory(response,selected){
  return '<section class="section"><h2>Lịch sử làm bài</h2><p class="small muted">Lần hoàn thành đầu tiên: '+(response.firstCompleted||'Chưa có')+'</p><div class="history">'+response.attempts.map(a=>a.status==='submitted'?`<button type="button" data-action="teacher-result" data-submission="${a.submissionId}" class="${a.id===selected.id?'selected':''}">Lần ${a.no}<span>${a.finalScore}/${total()} · Đã nộp</span></button>`:`<details class="card card-pad"><summary>Lần ${a.no} · ${a.status==='reset'?'Đã reset':'Chưa nộp'} · ${countAnswered(a)}/${total()} đã nhập</summary><p>Bắt đầu: ${dateLabel(a.startedAt)} · Còn ${timeLabel(a.remainingMs)}</p><div class="table-wrap"><table><thead><tr><th>Câu</th><th>Bài làm đã lưu</th></tr></thead><tbody>${Object.keys(KEY).map(n=>`<tr><td>${n}</td><td>${escape(a.answers[n]||'—')}</td></tr>`).join('')}</tbody></table></div><p style="white-space:pre-wrap">${escape(a.notes||'Chưa có ghi chú.')}</p></details>`).join('')+'</div></section>';
@@ -1015,9 +1035,11 @@ document.addEventListener('visibilitychange',()=>{if(readingJournalScope)emitRea
 window.addEventListener('pagehide',()=>{resultView.close();pause('closed',false);});
 window.addEventListener('beforeunload',()=>{resultView.close();pause('closed',false);});
 window.addEventListener('storage',event=>{
- if(event.key==='reading-teacher-logout'&&location.pathname.endsWith('/teacher.html')){
+ if(teacherReads?.changed(event.key)&&location.pathname.endsWith('/teacher.html')){
   try{sessionStorage.removeItem('reading-teacher-token');}catch{}
-  resultCache.clear();db={students:{}};identity=null;app.replaceChildren();teacherScreen();return;
+  resultCache.clear();db={students:{}};identity=null;
+  // teacherScreen clears results synchronously, preserving the reading position.
+  teacherScreen();return;
  }
  if(event.key!==checkpointKey||!event.newValue||!current())return;
  try{const fresh=JSON.parse(event.newValue);if(fresh.attemptId!==current().id||fresh.lease?.id!==lease?.id){lastTick=0;current().status='paused';current().pauseReason='conflict';lease=null;observeReadingTimer('paused','conflict');navigate('resume');}}catch{}
