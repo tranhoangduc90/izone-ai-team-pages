@@ -44,6 +44,44 @@ const lesson6=lesson.activity==='lesson6';
 const lesson7=lesson.activity==='lesson7';
 const lesson8=lesson.activity==='lesson8';
 const lesson9=lesson.activity==='lesson9';
+const draft9=lesson9&&verifiedOpening?writingHandoff.draft9:null;
+let rosterBlock=null;
+let owned9=null,entryRevoked9=false;
+function showEarlier9(){
+ if(!draft9||!active9())return;
+ const anchor=$('restore-draft');
+ if(!anchor?.after)return;
+ const entries=draft9.earlierDrafts(draftStorage(),draftKey(),state,writingHandoff.verifiedDocsStudent);
+ let button=document.getElementById('compare-earlier9');
+ if(!entries.length){button?.remove();return;}
+ if(button)return;
+ button=document.createElement('button');
+ button.type='button';button.className='secondary';button.id='compare-earlier9';
+ button.textContent='Đối chiếu nháp cũ';
+ button.addEventListener('click',()=>{
+  if(!active9())return;
+  const drafts=draft9.earlierDrafts(draftStorage(),draftKey(),state,writingHandoff.verifiedDocsStudent);
+  if(!drafts.length)return;
+  const previous=document.getElementById('earlier9-preview');
+  if(previous){previous.remove();return;}
+  const panel=document.createElement('section');panel.id='earlier9-preview';
+  panel.textContent='Bạn đã viết thêm. Hãy so nháp cũ với bài hiện tại và chép phần cần giữ. Việc xem không thay đổi bài.';
+  button.after(panel);
+  for(const draft of drafts.reverse()){
+   const preview=document.createElement('pre');
+   preview.style.whiteSpace='pre-wrap';preview.style.overflowWrap='anywhere';
+   preview.textContent=new Date(draft.savedAt).toLocaleString('vi-VN')+'\n'+Object.entries(draft.changes||draft.responses).map(([key,text])=>(labels[key]||key)+' · '+text).join('\n');
+   panel.append(preview);
+  }
+ });
+ anchor.after(button);
+}
+function scope9(){
+ return draft9?.lesson9Scope(state,writingHandoff.verifiedDocsStudent);
+}
+function active9(){
+ return !entryRevoked9&&scope9()&&(!writingHandoff.isCurrent||writingHandoff.isCurrent());
+}
 const sharePractice=lesson.activity==='lesson4'||lesson6||lesson8;
 const lesson5=lesson.activity==='lesson5';
 const fixedOutlineWritingBar=lesson.activity==='lesson3'&&outline&&writingHandoff?.fixedWritingBar===true;
@@ -633,7 +671,29 @@ function focusSection(key){const el=$('step-'+key)||$(key);if(el){el.scrollIntoV
 
 function message(text){clearTimeout(toastTimer);$('toast').textContent=text;$('toast').hidden=false;toastTimer=setTimeout(()=>{$('toast').hidden=true;},6000);}
 function note(text){$('connection-note').textContent=text;$('connection-note').hidden=!text;}
+// A different remembered identity alone does not revoke this tab.
+// Only the verified entry can invalidate its own session.
+if(draft9){
+ const recheck=()=>{if(state?.ref&&!entryRevoked9)entryCurrent();};
+ for(const event of ['storage','focus','pageshow','visibilitychange'])window.addEventListener(event,recheck,true);
+}
+function entryCurrent(){
+ if(!draft9||active9())return true;
+ handoutAccessLost();
+ return false;
+}
 function handoutAccessLost(){
+ if(draft9){
+  generation++;clearTimeout(pollTimer);clearTimeout(saveTimer);api.setToken('');
+  entryRevoked9=true;outlineWritingAccessLost=true;conflict=true;owned9=null;
+  for(const id of ['earlier9-preview','compare-earlier9'])$(id)?.remove?.();
+  $('restore-draft').hidden=true;$('read-latest').hidden=true;
+  syncFixedWritingBar(false);
+  const workspace=$('workspace');
+  for(const node of workspace.querySelectorAll?.('.layout,.context')||[])node.hidden=true;
+  note('Phiên không còn quyền mở dàn ý. Hãy mở lại từ Docs cá nhân của bạn.');
+  return;
+ }
  if(sharePractice){
   generation++;clearTimeout(pollTimer);clearTimeout(saveTimer);api.setToken('');
   window.dispatchEvent(new Event('reading67:access-revoked'));
@@ -654,10 +714,32 @@ function handoutAccessLost(){
  $('connection-note').append(link);
 }
 function show(view){for(const id of ['identity','confirm','workspace'])$(id).hidden=id!==view;window.scrollTo({top:0});}
-function draftKey(){return 'izone-handout67:draft:'+state.ref;}
+function draftKey(){
+ // Leave unverified older drafts untouched at their original key.
+ return 'izone-handout67:draft:'+state.ref+(draft9?':verified9':'');
+}
 function draftStorage(){return state.lesson5IdeaSource?sessionStorage:localStorage;}
-function readDraft(){return draftStorage().getItem(draftKey())||(state.lesson5IdeaSource?localStorage.getItem(draftKey()):null);}
-function keepDraft(){try{draftStorage().setItem(draftKey(),JSON.stringify({ref:state.ref,changes:{...dirty},responses:{...state.responses},savedAt:Date.now()}));return true;}catch{message('Thiết bị chưa giữ được nháp. Hãy sao chép nội dung trước khi đóng trang.');return false;}}
+function readDraft(){
+ if(draft9){
+  if(!active9())return null;
+  const raw=draftStorage().getItem(draftKey());
+  if(!raw)return null;
+  const previous=JSON.parse(raw);
+  if(previous?.ref!==state.ref)return null;
+  if(previous.owner!==scope9())return null;
+  return raw;
+ }
+ return draftStorage().getItem(draftKey())||(state.lesson5IdeaSource?localStorage.getItem(draftKey()):null);}
+function keepDraft(){try{
+ if(draft9&&!active9())return false;
+ // Check can fail before the learner restores a previous local draft.
+ if(draft9&&!Object.keys(dirty).length)return Boolean(readDraft());
+ const storage=draftStorage(),key=draftKey();
+ const raw=JSON.stringify({ref:state.ref,...(draft9?{owner:scope9(),version:state.version}:{}),changes:{...dirty},responses:{...state.responses},savedAt:Date.now()});
+ if(draft9)draft9.retainEarlier(storage,key,storage.getItem(key),owned9,scope9());
+ storage.setItem(key,raw);
+ if(draft9){owned9=raw;$('restore-draft').hidden=true;showEarlier9();}
+ return true;}catch{message('Thiết bị chưa giữ được nháp. Hãy sao chép nội dung trước khi đóng trang.');return false;}}
 function enqueue(action){const result=serial.then(action);serial=result.catch(()=>{});return result;}
 function apply(value){
  const target=finishJump(value);
@@ -666,6 +748,55 @@ function apply(value){
  if(target)jumpTo(target);
 }
 function failure(error){
+ if(!entryCurrent())return;
+ const blocked=draft9?.saveBlock(error.message);
+ if(blocked){
+  rosterBlock=blocked;conflict=true;outlineWritingAccessLost=true;
+  clearTimeout(saveTimer);
+  const changed=Object.keys(dirty).length>0;
+  const focused=document.activeElement;
+  const field=focused?.dataset?.field?focused:$('field-'+Object.keys(dirty).at(-1));
+  const stored=keepDraft();
+  fieldControls().forEach(el=>el.disabled=true);
+  $('read-latest').hidden=true;$('restore-draft').hidden=true;
+  const reason=blocked==='removed'?'Bạn không còn trong danh sách lớp. Hãy nhờ giảng viên kiểm tra.':'Đang chờ kiểm tra danh sách lớp. Hãy thử mở lại sau.';
+  const guidance=stored?'Nháp được giữ trên thiết bị. Khi có quyền, mở lại từ Docs cá nhân và chọn khôi phục nháp.':changed?'Hãy sao chép nội dung trước khi đóng trang.':'Đã tạm dừng thao tác trên bài.';
+  note(reason+' '+guidance);
+  $('save-state').textContent=blocked==='removed'?'Đã dừng lưu · Kiểm tra lớp':'Chờ kiểm tra lớp · Chưa lưu';
+  const help=reason+' '+guidance;
+  const checks=[...document.querySelectorAll('#workspace [data-check]')];
+  for(const check of checks){
+   check.disabled=true;
+   const warning=document.createElement('p');
+   warning.className='error';
+   warning.id='save-block-'+check.dataset.check;
+   warning.textContent=help;
+   check.setAttribute('aria-describedby',warning.id);
+   check.closest('.section-actions')?.after(warning);
+  }
+  const visible=checks.some(check=>{
+   const box=$('save-block-'+check.dataset.check)?.getBoundingClientRect?.();
+   return box&&box.height>0&&box.top>=0&&box.bottom<=window.innerHeight;
+  });
+  if(!visible&&field?.after){
+   // The field may be visible while Check is below the mobile viewport.
+   const hint=document.createElement('span');
+   hint.id='save-block-field';
+   hint.className='error';
+   hint.setAttribute('role','alert');
+   hint.style.cssText='display:block;font-size:14px;line-height:1.35;font-weight:400';
+   hint.textContent=stored
+    ?(blocked==='removed'?'Đã rời danh sách lớp. Nhờ giảng viên kiểm tra.':'Chờ kiểm tra lớp. Thử mở lại sau.')
+      +' Nháp ở máy này. Khi có quyền, mở Docs cá nhân để khôi phục.'
+    :help;
+   field.after(hint);
+   field.setAttribute('aria-describedby',hint.id);
+   const rect=hint.getBoundingClientRect();
+   if(rect.top<0||rect.bottom>window.innerHeight)message(help);
+  }else if(!visible)message(help);
+  if(fixedWritingBar)syncFixedWritingBar(false);
+  return;
+ }
 
  if(error.message==='IDEAS_REPEATED'||error.message==='EMPTY_RESPONSE'){
    note(error.message==='IDEAS_REPEATED'?'Em cần hai ý khác nhau. Hãy xem lại Ý 2.':'Em hãy điền đủ các ô bắt buộc trước khi Check.');
@@ -684,12 +815,13 @@ async function flush(){
  const epoch=generation;
  return enqueue(async()=>{
   if(epoch!==generation||!state.ref||conflict||!Object.keys(dirty).length)return !conflict;
+  if(!entryCurrent())return false;
   if(sharePractice&&!window.ReadingSharePractice.isAccepted())return false;
   const changes={...dirty};busy=true;saveInFlight=true;mutationVersion++;
   const requestId=crypto.randomUUID();
   try {
    const result=await api.save(state.ref,{baseVersion:state.version,requestId,responses:changes});
-   if(epoch!==generation)return false;
+   if(epoch!==generation||!entryCurrent())return false;
    state.version=result.session.version;
    for(const [key,value] of Object.entries(changes))if(dirty[key]===value)delete dirty[key];
    // Không render khi nhập để giữ con trỏ; đọc lại trạng thái nghiệp vụ khi không còn nháp.
@@ -707,7 +839,7 @@ async function flush(){
      }
     }
    }
-   if(!Object.keys(dirty).length){try{draftStorage().removeItem(draftKey());}catch{}note('');}
+   if(!Object.keys(dirty).length&&(!draft9||active9())){try{if(!draft9||draftStorage().getItem(draftKey())===owned9)draftStorage().removeItem(draftKey());owned9=null;}catch{}note('');}
    return true;
   }catch(error){if(epoch===generation)failure(error);return false;}
   finally{if(epoch===generation){busy=false;saveInFlight=false;}}
@@ -715,11 +847,12 @@ async function flush(){
 }
 function schedulePoll(){clearTimeout(pollTimer);if(!student)return;pollTimer=setTimeout(poll,4000);}
 async function poll(){
+ if(!entryCurrent())return;
  const epoch=generation,watermark=mutationVersion,ref=state.ref;
  try {
   if(!busy&&!conflict&&!featureDialog?.open&&!$('writing-check-dialog')&&!document.querySelector('.inline-edit-box')&&!hasReplyDraft()&&!Object.keys(dirty).length&&state.ref){
    const result=await api.read(ref,pollEtag);
-   if(epoch===generation&&watermark===mutationVersion&&ref===state.ref&&!busy&&!conflict&&!featureDialog?.open&&!$('writing-check-dialog')&&!document.querySelector('.inline-edit-box')&&!hasReplyDraft()&&!Object.keys(dirty).length&&result.session){
+   if(epoch===generation&&entryCurrent()&&watermark===mutationVersion&&ref===state.ref&&!busy&&!conflict&&!featureDialog?.open&&!$('writing-check-dialog')&&!document.querySelector('.inline-edit-box')&&!hasReplyDraft()&&!Object.keys(dirty).length&&result.session){
     if(JSON.stringify(result.session)!==JSON.stringify(state)){apply(result.session);note('');}
     pollEtag=result.etag;
    }
@@ -729,7 +862,7 @@ async function poll(){
     if(lesson8&&!fashionTargetReady)renderFashionTransfer();
    }
   }
- }catch(error){if(epoch===generation){if(verifiedOpening&&[401,403].includes(error.status))handoutAccessLost();else note('Kết nối đang gián đoạn. Bài đã gửi vẫn được giữ; trang sẽ kiểm lại.');}}
+ }catch(error){if(epoch===generation&&entryCurrent()){if(draft9?.saveBlock(error.message))failure(error);else if(verifiedOpening&&[401,403].includes(error.status))handoutAccessLost();else note('Kết nối đang gián đoạn. Bài đã gửi vẫn được giữ; trang sẽ kiểm lại.');}}
  finally{if(epoch===generation)schedulePoll();}
 }
 async function openHandout(classRef,selectedStudent,isCurrent,ticket){
@@ -753,6 +886,9 @@ async function startLesson5Verified(classRef,studentRef,isCurrent){
  return true;
 }
 function displayHandout(result){
+ rosterBlock=null;
+ owned9=null;entryRevoked9=false;
+ if(draft9){document.getElementById('earlier9-preview')?.remove();document.getElementById('compare-earlier9')?.remove();}
  outlineWritingAccessLost=false;
  if(lesson8){fashionTargetCheckedAt=0;fashionTargetReady=false;fashionTargetRead=null;fashionTransferRegion?.(null,false);}
  pendingJump=null;
@@ -780,7 +916,7 @@ function displayHandout(result){
    })},lesson.activity);
  }
  $('save-state').textContent='Đã mở bài từ máy chủ';
- try{$('restore-draft').hidden=!readDraft();}catch{$('restore-draft').hidden=true;}
+ try{$('restore-draft').hidden=!readDraft();showEarlier9();}catch{$('restore-draft').hidden=true;}
  schedulePoll();
 }
 async function enter({selection=null,pinned=false,transfer=null}={}){
@@ -948,11 +1084,27 @@ $('read-latest').addEventListener('click',async()=>{
  if(busy||editingLocked)return;
  const epoch=generation,ref=state.ref;keepDraft();busy=true;editingLocked=true;mutationVersion++;
  fieldControls().forEach(el=>el.disabled=true);
- try{const result=await api.read(ref);if(epoch!==generation||ref!==state.ref)return;dirty={};conflict=false;busy=false;apply(result.session);note('');$('read-latest').hidden=true;$('restore-draft').hidden=false;$('save-state').textContent='Đã đọc bản mới từ máy chủ';}
+ try{const result=await api.read(ref);if(epoch!==generation||ref!==state.ref||!entryCurrent())return;dirty={};conflict=false;busy=false;apply(result.session);note('');$('read-latest').hidden=true;$('restore-draft').hidden=false;$('save-state').textContent='Đã đọc bản mới từ máy chủ';}
  catch(error){if(epoch===generation&&ref===state.ref)failure(error);}
  finally{if(epoch===generation&&ref===state.ref){busy=false;editingLocked=false;fieldControls().forEach(el=>{el.disabled=conflict||!canChangeField(el.dataset.field);});}}
 });
-$('restore-draft').addEventListener('click',()=>{if(busy||editingLocked)return;try{const saved=JSON.parse(readDraft());for(const [field,value] of Object.entries(saved.changes||saved.responses)){const key=ORDER.find(k=>FIELDS[k].includes(field));if(typeof value==='string'&&canChangeField(field)&&state.responses[field]!==value){state.responses[field]=value;dirty[field]=value;}}render();$('restore-draft').hidden=true;if(Object.keys(dirty).length){keepDraft();void flush();}}catch{message('Chưa đọc được nháp trên thiết bị.');}});
+$('restore-draft').addEventListener('click',()=>{if(busy||editingLocked||rosterBlock)return;try{
+ const source=readDraft(),saved=JSON.parse(source);
+ if(draft9){
+  if(!saved||!active9())return;
+  const mode=draft9.disposition(saved,state,writingHandoff.verifiedDocsStudent);
+  if(mode==='hidden')return;
+  if(mode==='compare'){
+   note('Bản trên máy chủ có thể đã thay đổi. Hãy so nháp dưới đây với bài hiện tại và chép phần cần giữ. Bài chưa bị ghi đè.');
+   const preview=document.createElement('pre');
+   preview.style.whiteSpace='pre-wrap';preview.style.overflowWrap='anywhere';
+   preview.textContent=Object.entries(saved.changes||saved.responses).map(([key,text])=>(labels[key]||key)+' · '+text).join('\n');
+   $('connection-note').append(preview);
+   return;
+  }
+  owned9=source;
+ }
+ for(const [field,value] of Object.entries(saved.changes||saved.responses)){const key=ORDER.find(k=>FIELDS[k].includes(field));if(typeof value==='string'&&canChangeField(field)&&state.responses[field]!==value){state.responses[field]=value;dirty[field]=value;}}render();$('restore-draft').hidden=true;if(Object.keys(dirty).length){keepDraft();void flush();}}catch{message('Chưa đọc được nháp trên thiết bị.');}});
 $('workspace').addEventListener('input',event=>{
  const field=event.target.dataset.field,key=ORDER.find(k=>FIELDS[k].includes(field));if(!field||editingLocked||conflict||!canChangeField(field))return;
  if(supplementalField(state,field)){
@@ -1000,13 +1152,13 @@ $('workspace').addEventListener('click',async event=>{
  if(key==='outline'&&isOpinion(lesson)){const code=preparationError(state);if(code){checkFeedback.error({message:code==='AGREEMENT_SOLUTION_MISMATCH'?'Mức độ đồng ý và phương án ủng hộ chưa khớp. Đồng ý hoàn toàn tương ứng với '+solutionsFor(lesson)[0]+'; phản đối hoàn toàn tương ứng với '+solutionsFor(lesson)[1]+'. Đồng ý một phần được nghiêng về một trong hai phía.':'Hãy chọn mức độ đồng ý và phương án bạn ủng hộ trong danh sách.'},button);return;}}
  button.disabled=true;editingLocked=true;const epoch=generation;
  fieldControls().forEach(el=>el.disabled=true);
- if(!await flush()||epoch!==generation){if(epoch===generation){editingLocked=false;button.disabled=false;fieldControls().forEach(el=>{el.disabled=conflict||!canChangeField(el.dataset.field);});}return;}
+ if(!await flush()||epoch!==generation||!entryCurrent()){if(epoch===generation){editingLocked=false;button.disabled=Boolean(rosterBlock);fieldControls().forEach(el=>{el.disabled=conflict||!canChangeField(el.dataset.field);});}return;}
  busy=true;mutationVersion++;
  try {
   if(key)watchFirst(key);
   const result=swap?await api.edit(state.ref,{action:'swapBodies',baseVersion:state.version,requestId:crypto.randomUUID()}):key?await api.check(state.ref,{section:key,bodyIndex,baseVersion:state.version,requestId:crypto.randomUUID()}):next?await api.idea2(state.ref,bodyIndex):await api.vocabulary(state.ref,button.dataset.vocabRetry==='all'?'all':Number(button.dataset.vocabRetry),bodyIndex);
-  if(epoch!==generation)return;busy=false;apply(result.session);note('');if(swap)$('relation-title')?.focus({preventScroll:true});if(next)focusSection(bodyIndex?bodyKey(bodyIndex,'si2'):isWhole(lesson)?'si2':'b2');
- }catch(error){if(epoch===generation){failure(error);button.disabled=false;if(key)checkFeedback.error({message:error.message==='IDEAS_REPEATED'?'Ý 2 cần khác Ý 1. Em hãy nêu một đóng góp khác.':error.message==='EMPTY_RESPONSE'?'Em cần bổ sung nội dung còn thiếu.':'Chưa gửi được yêu cầu Check. Em hãy kiểm tra trạng thái đã lưu trước khi thử lại.'},button);}}
+  if(epoch!==generation||!entryCurrent())return;busy=false;apply(result.session);note('');if(swap)$('relation-title')?.focus({preventScroll:true});if(next)focusSection(bodyIndex?bodyKey(bodyIndex,'si2'):isWhole(lesson)?'si2':'b2');
+ }catch(error){if(epoch===generation&&entryCurrent()){failure(error);if(rosterBlock){button.disabled=true;return;}button.disabled=false;if(key)checkFeedback.error({message:error.message==='IDEAS_REPEATED'?'Ý 2 cần khác Ý 1. Em hãy nêu một đóng góp khác.':error.message==='EMPTY_RESPONSE'?'Em cần bổ sung nội dung còn thiếu.':'Chưa gửi được yêu cầu Check. Em hãy kiểm tra trạng thái đã lưu trước khi thử lại.'},button);}}
  finally{if(epoch===generation){busy=false;editingLocked=false;fieldControls().forEach(el=>{el.disabled=conflict||!canChangeField(el.dataset.field);});schedulePoll();}}
 });
 $('workspace').addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)&&event.target.dataset.threads){event.preventDefault();revealThreads(event.target.dataset.threads);}});
@@ -1021,13 +1173,13 @@ $('workspace').addEventListener('submit',async event=>{
  editingLocked=true;button.disabled=true;form.elements.body.disabled=true;mutationVersion++;
  fieldControls().forEach(el=>el.disabled=true);status.dataset.state='pending';status.textContent='Đang lưu bài và gửi trả lời…';
  try{
-  if(!await flush()||epoch!==generation||ref!==state.ref){status.dataset.state='error';status.textContent='Chưa lưu được bài; lời trả lời vẫn giữ. Hãy xử lý kết nối rồi thử lại.';return;}
+  if(!await flush()||epoch!==generation||ref!==state.ref||!entryCurrent()){status.dataset.state='error';status.textContent='Chưa lưu được bài; lời trả lời vẫn giữ. Hãy xử lý kết nối rồi thử lại.';return;}
   busy=true;mutationVersion++;
-  const result=await api.thread(ref,{action:'reply',threadRef:form.dataset.threadReply,body,requestId:form.dataset.replyId,bodyIndex:bodyIndexOf(state.commentThreads?.find(t=>t.ref===form.dataset.threadReply)?.field)??undefined});if(epoch!==generation||ref!==state.ref)return;
+  const result=await api.thread(ref,{action:'reply',threadRef:form.dataset.threadReply,body,requestId:form.dataset.replyId,bodyIndex:bodyIndexOf(state.commentThreads?.find(t=>t.ref===form.dataset.threadReply)?.field)??undefined});if(epoch!==generation||ref!==state.ref||!entryCurrent())return;
   form.elements.body.value='';delete form.dataset.replyId;delete form.dataset.replyBody;
   apply({...result.session,responses:{...result.session.responses,...dirty}});message('Đã lưu trả lời trong cùng luồng trao đổi.');
  }
- catch(e){if(epoch===generation){status.dataset.state='error';status.textContent=e.status===401?'Phiên hết hạn. Lời trả lời vẫn được giữ.':'Chưa gửi được; lời trả lời được giữ để thử lại.';}}
+ catch(e){if(epoch===generation&&entryCurrent()){status.dataset.state='error';status.textContent=e.status===401?'Phiên hết hạn. Lời trả lời vẫn được giữ.':'Chưa gửi được; lời trả lời được giữ để thử lại.';}}
  finally{if(epoch===generation){busy=false;editingLocked=false;button.disabled=false;form.elements.body.disabled=false;fieldControls().forEach(el=>{el.disabled=conflict||!canChangeField(el.dataset.field);});schedulePoll();}}
 });
 window.addEventListener('pagehide',()=>{if(student&&Object.keys(dirty).length)keepDraft();});
@@ -1052,13 +1204,13 @@ function openInline(button){
   inFlight=true;editingLocked=true;controls.forEach(b=>b.disabled=true);
   fieldControls().forEach(el=>el.disabled=true);
   try{
-   if(!await flush()||epoch!==generation||ref!==state.ref){status.textContent='Chưa lưu được bản nháp đang làm. Nội dung chỉnh vẫn giữ; hãy kiểm kết nối hoặc đọc bản mới.';return;}
+   if(!await flush()||epoch!==generation||ref!==state.ref||!entryCurrent()){status.textContent='Chưa lưu được bản nháp đang làm. Nội dung chỉnh vẫn giữ; hãy kiểm kết nối hoặc đọc bản mới.';return;}
    busy=true;mutationVersion++;
    if(!requestBody||requestBody.value!==value)requestBody={field,value,baseVersion:state.version,requestId:crypto.randomUUID()};
    const result=await api.edit(ref,requestBody);
-   if(epoch===generation&&ref===state.ref){apply({...result.session,responses:{...result.session.responses,...dirty}});note('');message(isPrepared(lesson)&&planFields(lesson).includes(field)?'Đã đổi kế hoạch. Hãy chốt lại idea; bài và lịch sử cũ vẫn được giữ.':state.ideaPolicy?.depth?.length?'Đã lưu. Em hãy Check lại phần vừa sửa và các bước phụ thuộc.':'Đã lưu thay đổi. Nội dung đã đồng bộ; trạng thái thông qua được giữ.');}
+   if(epoch===generation&&ref===state.ref&&entryCurrent()){apply({...result.session,responses:{...result.session.responses,...dirty}});note('');message(isPrepared(lesson)&&planFields(lesson).includes(field)?'Đã đổi kế hoạch. Hãy chốt lại idea; bài và lịch sử cũ vẫn được giữ.':state.ideaPolicy?.depth?.length?'Đã lưu. Em hãy Check lại phần vừa sửa và các bước phụ thuộc.':'Đã lưu thay đổi. Nội dung đã đồng bộ; trạng thái thông qua được giữ.');}
   }catch(error){
-   if(epoch===generation&&ref===state.ref)status.textContent=error.status===409?'Bài đã thay đổi. Nội dung chỉnh vẫn ở đây; hãy sao chép rồi hủy để đọc bản mới.':error.status===401?'Phiên đã hết hạn. Giữ nội dung chỉnh và đăng nhập lại.':'Chưa xác nhận được kết quả lưu. Bạn có thể thử lại; nội dung nhập được giữ.';
+   if(epoch===generation&&ref===state.ref&&entryCurrent())status.textContent=error.status===409?'Bài đã thay đổi. Nội dung chỉnh vẫn ở đây; hãy sao chép rồi hủy để đọc bản mới.':error.status===401?'Phiên đã hết hạn. Giữ nội dung chỉnh và đăng nhập lại.':'Chưa xác nhận được kết quả lưu. Bạn có thể thử lại; nội dung nhập được giữ.';
   }finally{
    inFlight=false;
    if(epoch===generation&&ref===state.ref){busy=false;editingLocked=false;controls.forEach(b=>b.disabled=false);fieldControls().forEach(el=>{el.disabled=conflict||!canChangeField(el.dataset.field);});schedulePoll();}
