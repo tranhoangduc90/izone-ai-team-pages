@@ -75,3 +75,24 @@ test('scroll room tracks visual-only reduction, even if the active field stays t
   h.resize(410,true);assert.equal(h.style.inset,'0px');
   h.resize(740,true);assert.equal(h.style.inset,undefined);
 });
+
+test('remember full height after expanding at the same width',()=>{
+  const h=setup();
+  h.context.innerWidth=801; h.resize(340,true); h.focus();
+  assert.equal(h.marked(),false);
+  h.resize(740,true); h.resize(400,true);
+  assert.equal(h.marked(),true);
+});
+test('unchanged viewport events do not remeasure a compact field or toggle its attribute',()=>{
+  const h=setup(); h.focus(); h.resize(340,true);
+  assert.equal(h.marked(),true);
+  h.field.offsetHeight=221;
+  let writes=0;
+  for (const name of ['setAttribute','removeAttribute']) {
+    const original=h.field[name];
+    h.field[name]=function(...args){writes++;return original.apply(this,args);};
+  }
+  for(let i=0;i<3;i++) h.resize(340,true);
+  assert.equal(h.marked(),true);
+  assert.equal(writes,0);
+});
