@@ -17,8 +17,11 @@ export function createTeacherResultScope(product, readSubmission) {
 // A blank placeholder keeps the document tall while removing all private
 // material. Rendering the result, login or error replaces it in one step.
 export function clearTeacherResult(root) {
-  if (!root.querySelector('.teacher-banner')) return;
+  const banner=root.querySelector('.teacher-banner');
+  if (!banner) return;
   const placeholder=root.ownerDocument.createElement('div');
+  // The first banner margin collapses through #app. Keep its computed value.
+  placeholder.style.marginTop=root.ownerDocument.defaultView.getComputedStyle(banner).marginTop;
   placeholder.style.height=root.offsetHeight+'px';
   placeholder.setAttribute('aria-busy','true');
   placeholder.setAttribute('aria-label','Đang mở kết quả');
