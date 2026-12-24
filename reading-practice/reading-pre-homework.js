@@ -227,7 +227,11 @@ export function createPreHomeworkUi({request,app,identity,frozen=()=>false}) {
      fragment.append(node.data.slice(start));node.replaceWith(fragment);
     }
    }
-  }).catch(()=>{/* Access to an existing attempt survives a transient support reader failure. */});
+  }).catch(()=>{
+   if(!target.isConnected||!binding||scope()!==binding||identity()?.code!=='67-practice-reading_c21_t1_full_test'||target.querySelector('.retry14'))return;
+   const retry=control('Thử tải lại chú giải','secondary',()=>{retry.remove();decorate()});
+   retry.classList.add('retry14');target.prepend(retry);
+  });
  }
  return {mounted,decorate,clear};
 }

@@ -33,6 +33,7 @@ export function show14({app,data,request,active,save,go,back}){
    if(!live())return;
    uncertain=false;
    if(!value.lesson14){location.reload();return}
+   if(!Number.isInteger(value.rev)||value.rev<data.rev||value.version!==data.version){location.reload();return}
    mount(value);busy=false;body.inert=actions.inert=false;resume();
   }catch{if(live()){busy=false;msg.replaceChildren('Chưa đọc được tiến độ. ',button('Thử lại',refresh))}}
  }
@@ -47,7 +48,7 @@ export function show14({app,data,request,active,save,go,back}){
    try{
     const value=await request('/pre-homework/'+action,{version:data.version,op,rev:data.rev,...fields});
     if(!live())return;
-    if(value.rev<data.rev)return;
+    if(!value.lesson14||!Number.isInteger(value.rev)||value.rev<data.rev||value.version!==data.version)throw Error('PRE_CHANGED');
     mount(value);
     if(after){busy=false;body.inert=actions.inert=false}
     if(value.done){draw('summary');return}
@@ -69,6 +70,7 @@ export function show14({app,data,request,active,save,go,back}){
  function resume(){
   clearInterval(timer);timer=setInterval(tick,1000);
   if(data.done)return draw('summary');
+  if(!data.until)return draw('intro');
   const draft=data.draft||{};
   draw(draft.page||'cards',draft);
  }
