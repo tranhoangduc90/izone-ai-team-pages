@@ -4,7 +4,7 @@ import {setupRichReview} from './rich-review.js';
 import {mountIntegratedReview,equalReview,locateRevision} from './integrated-review.js?subject=2&space=6&v=20261211-q51-review-parity';
 import {basicSubmissionError} from './submission-check.js';
 import {vietnameseWritingError} from './submission-language.js';
-import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentViewHtml, teacherListHtml, teacherReviewHtml, operatorViewHtml, operatorLibraryHtml, operatorReviewHtml } from './views.js?subject=2&space=4&young=13&v=20261211-traffic-labels&prior=20261208-feedback-notation&googlebudget=1&q51Review=20261211-parity';
+import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentViewHtml, teacherListHtml, teacherReviewHtml, operatorViewHtml, operatorLibraryHtml, operatorReviewHtml } from './views.js?subject=2&space=4&young=13&v=20261211-traffic-labels&prior=20261208-feedback-notation&googlebudget=1&q51Review=20261211-parity&tablet=1';
 import { setupLoginForm } from './login-form.js';
 import { draftKey, loadBackup, saveBackup, flushBackups, listBackups } from './drafts.js';
 import { setupFeedbackCards } from './feedback-cards.js?v=20261208-feedback-notation';

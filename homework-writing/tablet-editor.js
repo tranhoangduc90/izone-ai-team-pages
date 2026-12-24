@@ -12,7 +12,7 @@
   function sync() {
     const field = document.activeElement;
     const editable = field?.matches(
-      '.student-layout:not(.lesson3-student-layout) .editor-card textarea.writing-area:read-write'
+      '.student-layout:is(:not(.lesson3-student-layout),[data-tablet-writing]) .editor-card textarea.writing-area:read-write'
     );
     const visible = height();
     // Blurring to switch paragraphs may leave the keyboard open.
@@ -26,7 +26,7 @@
       editorHeight = field.offsetHeight + (footer?.offsetHeight ?? 0);
     }
     const reduced = editable && width > 800 && width <= 1000 &&
-      visible < Math.max(resting, innerHeight) && visible < editorHeight &&
+      visible < Math.max(resting, innerHeight) && (visible < editorHeight || visible < innerHeight) &&
       (!viewport || viewport.scale === 1);
     const next = reduced ? field : null;
     if (marked !== next) {

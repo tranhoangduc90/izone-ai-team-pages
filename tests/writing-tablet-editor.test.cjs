@@ -17,7 +17,7 @@ function setup({width=820,visual=true,footer=true}={}) {
   };
   const field={offsetHeight:480,attrs:new Set(),value:'synthetic Fast Food',
     selectionStart:3,selectionEnd:8,selectionDirection:'backward',scrollTop:91,
-    matches(selector){assert.equal(selector,'.student-layout:not(.lesson3-student-layout) .editor-card textarea.writing-area:read-write');return !this.locked&&!this.lesson3;},
+    matches(selector){assert.equal(selector,'.student-layout:is(:not(.lesson3-student-layout),[data-tablet-writing]) .editor-card textarea.writing-area:read-write');return !this.locked&&!this.lesson3;},
     closest(selector){assert.equal(selector,'.editor-card');return {style,querySelector:s=>{assert.equal(s,'.editor-bottom');return footer?{offsetHeight:65}:null;}};},
     setAttribute(k,v){assert.equal(v,'');this.attrs.add(k);},removeAttribute(k){this.attrs.delete(k);}};
   vm.runInNewContext(source,context);
@@ -31,8 +31,8 @@ test('width boundary and height equality, restoration, stable selection',()=>{
   for(const width of [800,801,820,999,1000,1001]) {
     const h=setup({width});h.focus();assert.equal(h.marked(),false);
     const original=[h.field.value,h.field.selectionStart,h.field.selectionEnd,h.field.selectionDirection,h.field.scrollTop];
-    h.resize(545);assert.equal(h.marked(),false);
-    h.resize(544);assert.equal(h.marked(),width>800&&width<=1000);
+    h.resize(545,true);assert.equal(h.marked(),false);
+    h.resize(544,true);assert.equal(h.marked(),width>800&&width<=1000);
     h.resize(340);h.emit('w','resize');assert.equal(h.marked(),width>800&&width<=1000);
     h.resize(740);assert.equal(h.marked(),false);
     assert.deepEqual([h.field.value,h.field.selectionStart,h.field.selectionEnd,h.field.selectionDirection,h.field.scrollTop],original);
@@ -95,4 +95,9 @@ test('unchanged viewport events do not remeasure a compact field or toggle its a
   for(let i=0;i<3;i++) h.resize(340,true);
   assert.equal(h.marked(),true);
   assert.equal(writes,0);
+});
+test('visual keyboard can cover a shorter final field when page scroll is exhausted',()=>{
+  const h=setup(); h.field.offsetHeight=170; h.focus();
+  h.resize(340); assert.equal(h.style.inset,'400px');
+  h.resize(340,true); assert.equal(h.style.inset,undefined);
 });
