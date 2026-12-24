@@ -244,7 +244,7 @@ export const ASSET_HASHES={
   "../../shared/practice-teacher-tracking.mjs": "4464215d09662f36bda2c20ac8b401f399776b2cae18cfb28d7fd3a800c3b636",
   "../../shared/public-audio.mjs": "5254a73add48f3b3d9bf76340bbcd87935aa293cc9478363e81a447bb8025b9e",
   "../../shared/reading-homework-journal.mjs": "66693d370b2c7ed00f3487357c9de68be1281df448de0c190228086c7a133cc6",
-  "../../shared/reading-practice-journal.mjs": "35917c8e4e510eebfa66e1e8e4d1b316bf476c3cb2789adc488f1580396d7416",
+  "../../shared/reading-practice-journal.mjs": "dc1b95b3c2fb77bbf1daba82972ee09cb325d8b6dda30901d82261dfb3794649",
   "../../shared/reading-view.mjs": "a1f5410bf3f634af3e828428a4880199c38a38aef27ebe5146286fd93b6600ec",
   "../../shared/red-focus-glow.css": "92ec0173cb14704d3d2f3beafd12356ccc3e47ca5ff9fe13a1d4c3f6aba80438",
   "../../shared/red-focus-glow.js": "21bdf68ed43d91865eb6116b03759741c54a88f2274d28e63754afc4dc34e50c",
@@ -263,7 +263,7 @@ export const ASSET_HASHES={
   "../../shared/teacher-progress.css": "640068c3d86790453ddf01169fdd395a922aeb556cceb450328e345bf23f2536",
   "../../shared/teacher-progress.js": "9c7efa2301f80447448dc067de0dd817527e3a451150472b0df72a07ccd9502f",
   "../../shared/teacher-session-client.js": "1fb8644f90878bea2be5d282b96ccf07eaa6e904e98885a1afee2ac43853065a",
-  "../../shared/teacher-single-sign-on.js": "245dc0f2eb5660c8aa73174b2c821b9234f20c59066ec6921ea2500d293e60da",
+  "../../shared/teacher-single-sign-on.js": "b76c1a20304e9fe7e763647acb458a23fe799fecb0b8d21de0b0015d81029b2f",
   "../../shared/test-state-observer.mjs": "124cc8fce78afa5cac7cef1b142493a6a7aafc648f50c5c22c90ff0da48d73ce",
   "../../shared/test-student-class.js": "5c868b604fc02faf7b3c60be981b1c87db6c9c8eab8a79364130acbbde87aa0f",
   "../../shared/test-student-identity.js": "4f6e4723b70c7fa57414beb28f4f87cd1f6d087da2806a8bb0ff5f9f1d81389f",
@@ -381,6 +381,6 @@ export const ASSET_HASHES={
   "offline.mjs": "a270e35a3cb674e87a56cc0727e771790e6621ec6f027242c622fce3f006db46",
   "test-config-jr1.js": "cc1e8786f8906d855ac20b4f83f3fb6cf3ca7624992cb68bd8e11d1072a03355",
   "test-config.js": "0629f850b5571a83c272322c0d9ecc22bcda2dc5c48ecfe24af4600f0ad3d7ca",
-  "worker-paper-shell-confirmed-departure-v2-verified-exit-v1-jr1.mjs": "0df568b6e0ad5ff8d9ca453ba79c5928a371bf1b3584ba5e60f4ab92a51cc546"
+  "worker-paper-shell-confirmed-departure-v2-verified-exit-v1-jr1.mjs": "bc5888634b46e7301a901379313b3b7224a50b53e19c9c18f31c57d2d0178209"
 };
-export const ASSET_BUILD_ID="3adb16a27a45f35188b1ce15c7a4bcfe843fa8fb0f4bded7298868ca109d9eda";
+export const ASSET_BUILD_ID="679d3e53e69a809e5bcb8c55cebcbc1e78f0729f0c0948a34d416722c13f7ce1";
