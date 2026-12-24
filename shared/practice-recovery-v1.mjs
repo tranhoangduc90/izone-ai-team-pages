@@ -147,3 +147,84 @@ export function retryPracticeDraft(storage,failed,scope,tabId,lease) {
   if (lease?.id===draft.lease?.id) return savePracticeDraft(storage,failed.key,draft,scope,tabId) ? 'current' : 'separate';
   return practiceBackup(storage,scope,tabId).save(draft) ? 'separate' : false;
 }
+
+// Read-only comparison for the pause screen. Never expose leases, commands,
+// answer keys or passage excerpts from a stored operation.
+function studentText(value) {
+  if (typeof value==='string') return value;
+  if (Array.isArray(value)) return value.filter(item=>typeof item==='string').join(', ');
+  return '';
+}
+function studentDraft(snapshot) {
+  const answers=Object.entries(snapshot.answers??{})
+    .filter(([number])=>/^[1-9]\d*$/.test(number))
+    .map(([number,value])=>[number,studentText(value)]);
+  const notes=Array.isArray(snapshot.annotations)
+    ? snapshot.annotations.map(item=>studentText(item?.note)).filter(Boolean):[];
+  return {answers,notes:studentText(snapshot.notes),annotations:notes};
+}
+
+export function practiceComparison(storage,product,identity,attempt) {
+  if (!['reading','listening'].includes(product)||!['paused','running'].includes(attempt?.status)||
+      !validId(identity?.bindingId)||!validId(identity.studentRef)||!validId(identity.classCode)||!validId(attempt.id)) return null;
+  const scope={product,bindingId:identity.bindingId,studentRef:identity.studentRef,attemptId:attempt.id};
+  const matches=draft=>draft?.reviewOwner?.bindingId===identity.bindingId&&
+    draft.reviewOwner.studentRef===identity.studentRef&&draft.reviewOwner.classCode===identity.classCode&&
+    draft.reviewOwner.assignmentId===(identity.assignmentId??null);
+  const copies=practiceBackup(storage,scope,'viewer').candidates().filter(matches);
+  if (!copies.length) return null;
+  const raw=storage.getItem(product+'-practice67-draft:'+identity.bindingId);
+  let primary;
+  try {primary=JSON.parse(raw);} catch {primary=null;}
+  const useStored=matches(primary)&&primary.attemptId===attempt.id&&practiceDraftTarget(null,null,primary)==='current';
+  return {
+    main:studentDraft(useStored?primary.snapshot:attempt),stored:useStored,
+    copies:copies.map(item=>studentDraft(item.snapshot))
+  };
+}
+
+export function showPracticeComparison(root,product,context) {
+  const anchor=root.querySelector('.resume-card h2');
+  if (!anchor) return;
+  const initial=context();
+  const {identity,attempt}=initial;
+  const owner=[identity?.bindingId,identity?.studentRef,identity?.classCode,attempt?.id,identity?.assignmentId];
+  function read() {
+    const now=context();
+    if (!now.visible||now.identity?.bindingId!==owner[0]||now.identity?.studentRef!==owner[1]||
+        now.identity?.classCode!==owner[2]||now.attempt?.id!==owner[3]||now.identity?.assignmentId!==owner[4]) return null;
+    return practiceComparison(window.localStorage,product,now.identity,now.attempt);
+  }
+  const el=(name,text)=>{
+    const node=document.createElement(name);
+    if (text!==undefined) node.textContent=text;
+    return node;
+  };
+  const unavailable='Chưa đọc được nháp trên thiết bị. Giữ thẻ này mở và kiểm tra quyền lưu của trình duyệt.';
+  try {if (!read()) return;} catch {anchor.after(el('p',unavailable));return;}
+  const box=el('details'),summary=el('summary','Đối chiếu nháp trên thiết bị'),body=el('div');
+  box.className='note';
+  box.style.cssText='min-width:0;max-width:100%;overflow-wrap:anywhere;margin:12px 0';
+  summary.style.cssText='cursor:pointer;font-weight:600;padding:10px 0';
+  body.style.cssText='max-height:45vh;overflow:auto;white-space:pre-wrap;user-select:text;-webkit-user-select:text';
+  body.tabIndex=0;
+  function appendDraft(label,data){
+    body.append(el('strong',label));
+    const lines=data.answers.map(([n,value])=>'Câu '+n+' · '+(value||'Chưa nhập'));
+    if(data.notes) lines.push('Notes · '+data.notes);
+    data.annotations.forEach((note,i)=>lines.push('Ghi chú '+(i+1)+' · '+note));
+    body.append(el('p',lines.join('\n')||'Chưa nhập câu trả lời hoặc ghi chú.'));
+  }
+  box.addEventListener('toggle',()=>{
+    body.replaceChildren();
+    if (!box.open||!box.isConnected) return;
+    let result;
+    try {result=read();} catch {body.append(el('p',unavailable));return;}
+    if (!result) {box.remove();return;}
+    body.append(el('p','Chỉ xem. Bạn có thể chọn và sao chép phần muốn giữ. Bài vẫn tạm dừng.'));
+    appendDraft(result.stored?'Bản chính trên thiết bị':'Bản đang mở',result.main);
+    result.copies.forEach((draft,i)=>appendDraft('Nháp riêng '+(i+1),draft));
+  });
+  box.append(summary,body);
+  anchor.after(box);
+}

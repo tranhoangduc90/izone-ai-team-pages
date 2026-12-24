@@ -290,3 +290,71 @@ if(skill==='reading'){
  }
 }
 }
+
+import {practiceComparison,practiceBackup,showPracticeComparison} from '../shared/practice-recovery-v1.mjs';
+function comparisonFixture(product) {
+ const identity={bindingId:'lesson-class',studentRef:'s',classCode:'demo'};
+ const attempt={id:'one',status:'paused',answers:{3:'active'}};
+ const scope={product,...identity,attemptId:'one'};
+ const map=new Map();
+ const storage={get length(){return map.size;},key:i=>[...map.keys()][i],getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+ const draft={reviewOwner:{...identity,assignmentId:null},attemptId:'one',lease:{id:'secret'},pendingOperation:{payload:{operationId:'secret'}},
+  snapshot:{sequence:9,answers:{3:'A',4:['D','F'],5:'',other:'secret'},notes:'<b>mine</b>',annotations:[{quote:'secret',note:'word'}]}};
+ const key=product+'-practice67-draft:'+identity.bindingId;
+ storage.setItem(key,JSON.stringify({...draft,snapshot:{sequence:9,answers:{3:'B'}}}));
+ const backup=practiceBackup(storage,scope,'old');
+ return {identity,attempt,map,storage,draft,key,backup};
+}
+for(const product of ['reading','listening']){
+ test(product+' compare same sequence without merging or exposing operations',()=>{
+  const {identity,attempt,map,storage,draft,key,backup}=comparisonFixture(product);
+  const read=()=>practiceComparison(storage,product,identity,attempt);
+  assert.equal(read(),null);
+  assert.equal(backup.save(draft),true);
+  const before=[...map];
+  const result=read();
+  assert.deepEqual(result.main,{answers:[['3','B']],notes:'',annotations:[]});
+  assert.equal(result.stored,true);
+  assert.deepEqual(result.copies,[{answers:[['3','A'],['4','D, F'],['5','']],notes:'<b>mine</b>',annotations:['word']}]);
+  assert.deepEqual([...map],before);
+  for(const change of [{bindingId:'other'},{studentRef:'other'},{bindingId:''},{studentRef:''},{classCode:' '},{classCode:'other'},{assignmentId:'different'}])
+   assert.equal(practiceComparison(storage,product,{...identity,...change},attempt),null);
+  for(const change of [{id:'other'},{id:''},{status:'submitted'},{status:null}])
+   assert.equal(practiceComparison(storage,product,identity,{...attempt,...change}),null);
+  for(const p of ['demo',product==='reading'?'listening':'reading'])
+   assert.equal(practiceComparison(storage,p,identity,attempt),null);
+  for(const raw of ['bad',JSON.stringify({...draft,attemptId:'other'}),JSON.stringify({...draft,lease:null})]){
+   map.set(key,raw);
+   assert.equal(read().stored,false);
+   assert.deepEqual(read().main.answers,[['3','active']]);
+  }
+ });
+ test(product+' stop showing copies on context change, no writes',t=>{
+  const {identity,attempt,map,storage,draft,backup}=comparisonFixture(product);
+  backup.save(draft);
+  const before=[...map],old=[globalThis.document,globalThis.window];
+  t.after(()=>{[globalThis.document,globalThis.window]=old;});
+  let box;
+  const root={querySelector:()=>({after:n=>{box=n;}})};
+  globalThis.window={localStorage:storage};
+  globalThis.document={createElement:name=>({name,style:{},isConnected:true,children:[],
+   append(...nodes){this.children.push(...nodes);},replaceChildren(){this.children=[];},
+   addEventListener(name,fn){this[name]=fn;},remove(){this.isConnected=false;}})};
+  for(const change of [{visible:false},{identity:{...identity,classCode:'different'}},{identity:{...identity,bindingId:'other'}},
+    {identity:{...identity,studentRef:'other'}},{attempt:{...attempt,id:'new'}}]){
+   let context={identity,attempt,visible:true};
+   showPracticeComparison(root,product,()=>context);
+   assert.equal(box.name,'details');
+   const body=box.children[1];
+   assert.equal(body.children.length,0);
+   box.open=true;box.toggle();
+   const text=body.children.map(n=>n.textContent).join(' ');
+   assert.match(text,/Câu 3 · A/);assert.match(text,/Câu 3 · B/);
+   assert.ok(text.includes('<b>mine</b>'));assert.ok(!text.includes('secret'));
+   box.open=false;box.toggle();assert.equal(body.children.length,0);
+   context={...context,...change};box.open=true;box.toggle();
+   assert.equal(box.isConnected,false);assert.equal(body.children.length,0);
+  }
+  assert.deepEqual([...map],before);
+ });
+}
