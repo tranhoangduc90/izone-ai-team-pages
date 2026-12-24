@@ -27,3 +27,24 @@ test('distinguish verified removal from temporarily unavailable roster',()=>{
   assert.equal(saveBlock('LESSON9_ROSTER_PENDING'),'pending');
   for(const code of [null,'SESSION_UNAUTHORIZED','VERSION_CONFLICT'])assert.equal(saveBlock(code),null);
 });
+
+import {retainEarlier,earlierDrafts} from '../writing-handouts/shared/lesson9-draft.mjs';
+test('older text is separate, owner-bound and never replaced by later edits',()=>{
+ const map=new Map(),storage={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)};
+ const key='d',owner=saved.owner,raw=JSON.stringify({...saved,changes:{idea1:'Old'}});
+ for(const input of [null,raw])retainEarlier(storage,key,input,raw,owner);
+ assert.equal(map.size,0);
+ assert.deepEqual(earlierDrafts(storage,key,s,'S'),[]);
+ assert.throws(()=>retainEarlier(storage,key,raw,null,null),/DRAFT_OWNER/);
+ assert.throws(()=>retainEarlier(storage,key,raw,null,'Other'),/DRAFT_OWNER/);
+ assert.throws(()=>retainEarlier(storage,key,JSON.stringify({owner}),null,owner),/DRAFT_OWNER/);
+ for(let i=0;i<2;i++)retainEarlier(storage,key,raw,null,owner);
+ assert.equal(map.get(key+':compare'),JSON.stringify([raw]));
+ const next=JSON.stringify({...saved,changes:{idea2:'New'}});
+ retainEarlier(storage,key,next,null,owner);
+ assert.deepEqual(earlierDrafts(storage,key,s,'S'),[JSON.parse(raw),JSON.parse(next)]);
+ for(const changed of [{classRef:'C'},{studentRef:'B'},{ref:'X'}])assert.deepEqual(earlierDrafts(storage,key,{...s,...changed},'S'),[]);
+ assert.deepEqual(earlierDrafts(storage,key,s,'B'),[]);
+ map.set(key+':compare',JSON.stringify([JSON.stringify({...saved,ref:'X'}),JSON.stringify({...saved,owner:'foreign'})]));
+ assert.deepEqual(earlierDrafts(storage,key,s,'S'),[]);
+});

@@ -46,6 +46,36 @@ const lesson8=lesson.activity==='lesson8';
 const lesson9=lesson.activity==='lesson9';
 const draft9=lesson9&&verifiedOpening?writingHandoff.draft9:null;
 let rosterBlock=null;
+let owned9=null;
+function showEarlier9(){
+ if(!draft9||!active9())return;
+ const anchor=$('restore-draft');
+ if(!anchor?.after)return;
+ const entries=draft9.earlierDrafts(draftStorage(),draftKey(),state,writingHandoff.verifiedDocsStudent);
+ let button=document.getElementById('compare-earlier9');
+ if(!entries.length){button?.remove();return;}
+ if(button)return;
+ button=document.createElement('button');
+ button.type='button';button.className='secondary';button.id='compare-earlier9';
+ button.textContent='Đối chiếu nháp cũ';
+ button.addEventListener('click',()=>{
+  if(!active9())return;
+  const drafts=draft9.earlierDrafts(draftStorage(),draftKey(),state,writingHandoff.verifiedDocsStudent);
+  if(!drafts.length)return;
+  const previous=document.getElementById('earlier9-preview');
+  if(previous){previous.remove();return;}
+  const panel=document.createElement('section');panel.id='earlier9-preview';
+  panel.textContent='Bạn đã viết thêm. Hãy so nháp cũ với bài hiện tại và chép phần cần giữ. Việc xem không thay đổi bài.';
+  button.after(panel);
+  for(const draft of drafts.reverse()){
+   const preview=document.createElement('pre');
+   preview.style.whiteSpace='pre-wrap';preview.style.overflowWrap='anywhere';
+   preview.textContent=new Date(draft.savedAt).toLocaleString('vi-VN')+'\n'+Object.entries(draft.changes||draft.responses).map(([key,text])=>(labels[key]||key)+' · '+text).join('\n');
+   panel.append(preview);
+  }
+ });
+ anchor.after(button);
+}
 function scope9(){
  return draft9?.lesson9Scope(state,writingHandoff.verifiedDocsStudent);
 }
@@ -682,7 +712,12 @@ function keepDraft(){try{
  if(draft9&&!active9())return false;
  // Check can fail before the learner restores a previous local draft.
  if(draft9&&!Object.keys(dirty).length)return Boolean(readDraft());
- draftStorage().setItem(draftKey(),JSON.stringify({ref:state.ref,...(draft9?{owner:scope9(),version:state.version}:{}),changes:{...dirty},responses:{...state.responses},savedAt:Date.now()}));return true;}catch{message('Thiết bị chưa giữ được nháp. Hãy sao chép nội dung trước khi đóng trang.');return false;}}
+ const storage=draftStorage(),key=draftKey();
+ const raw=JSON.stringify({ref:state.ref,...(draft9?{owner:scope9(),version:state.version}:{}),changes:{...dirty},responses:{...state.responses},savedAt:Date.now()});
+ if(draft9)draft9.retainEarlier(storage,key,storage.getItem(key),owned9,scope9());
+ storage.setItem(key,raw);
+ if(draft9){owned9=raw;$('restore-draft').hidden=true;showEarlier9();}
+ return true;}catch{message('Thiết bị chưa giữ được nháp. Hãy sao chép nội dung trước khi đóng trang.');return false;}}
 function enqueue(action){const result=serial.then(action);serial=result.catch(()=>{});return result;}
 function apply(value){
  const target=finishJump(value);
@@ -778,7 +813,7 @@ async function flush(){
      }
     }
    }
-   if(!Object.keys(dirty).length&&(!draft9||active9())){try{draftStorage().removeItem(draftKey());}catch{}note('');}
+   if(!Object.keys(dirty).length&&(!draft9||active9())){try{if(!draft9||draftStorage().getItem(draftKey())===owned9)draftStorage().removeItem(draftKey());owned9=null;}catch{}note('');}
    return true;
   }catch(error){if(epoch===generation)failure(error);return false;}
   finally{if(epoch===generation){busy=false;saveInFlight=false;}}
@@ -825,6 +860,8 @@ async function startLesson5Verified(classRef,studentRef,isCurrent){
 }
 function displayHandout(result){
  rosterBlock=null;
+ owned9=null;
+ if(draft9){document.getElementById('earlier9-preview')?.remove();document.getElementById('compare-earlier9')?.remove();}
  outlineWritingAccessLost=false;
  if(lesson8){fashionTargetCheckedAt=0;fashionTargetReady=false;fashionTargetRead=null;fashionTransferRegion?.(null,false);}
  pendingJump=null;
@@ -852,7 +889,7 @@ function displayHandout(result){
    })},lesson.activity);
  }
  $('save-state').textContent='Đã mở bài từ máy chủ';
- try{$('restore-draft').hidden=!readDraft();}catch{$('restore-draft').hidden=true;}
+ try{$('restore-draft').hidden=!readDraft();showEarlier9();}catch{$('restore-draft').hidden=true;}
  schedulePoll();
 }
 async function enter({selection=null,pinned=false,transfer=null}={}){
@@ -1025,7 +1062,7 @@ $('read-latest').addEventListener('click',async()=>{
  finally{if(epoch===generation&&ref===state.ref){busy=false;editingLocked=false;fieldControls().forEach(el=>{el.disabled=conflict||!canChangeField(el.dataset.field);});}}
 });
 $('restore-draft').addEventListener('click',()=>{if(busy||editingLocked||rosterBlock)return;try{
- const saved=JSON.parse(readDraft());
+ const source=readDraft(),saved=JSON.parse(source);
  if(draft9){
   if(!saved||!active9())return;
   const mode=draft9.disposition(saved,state,writingHandoff.verifiedDocsStudent);
@@ -1038,6 +1075,7 @@ $('restore-draft').addEventListener('click',()=>{if(busy||editingLocked||rosterB
    $('connection-note').append(preview);
    return;
   }
+  owned9=source;
  }
  for(const [field,value] of Object.entries(saved.changes||saved.responses)){const key=ORDER.find(k=>FIELDS[k].includes(field));if(typeof value==='string'&&canChangeField(field)&&state.responses[field]!==value){state.responses[field]=value;dirty[field]=value;}}render();$('restore-draft').hidden=true;if(Object.keys(dirty).length){keepDraft();void flush();}}catch{message('Chưa đọc được nháp trên thiết bị.');}});
 $('workspace').addEventListener('input',event=>{

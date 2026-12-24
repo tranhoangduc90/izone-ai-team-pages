@@ -254,3 +254,22 @@ test('Lesson 9 stale entry cannot replace or erase a verified draft',async()=>{
  assert.equal(h.storage.get(key),original);
  assert.equal(h.run('keepDraft()'),false);
 });
+
+test('Lesson 9 writing before restore keeps the earlier draft for comparison only',async()=>{
+ const draft9=await import('../shared/lesson9-draft.mjs');
+ let posted;
+ const h=fixture({save:async(ref,input)=>{posted=input;return {session:{version:3}};}},
+   {activity:'lesson9',number:9},{verifiedDocsStudent:'owner',openingHost:{},draft9});
+ h.run("Object.assign(state,{activity:'lesson9',classRef:'class',studentRef:'owner',version:2})");
+ const earlier={ref:'a-ref',owner:h.run('scope9()'),changes:{idea1:'Prior unsaved'},version:2};
+ const key=h.run('draftKey()');
+ h.storage.set(key,JSON.stringify(earlier));
+ h.run("dirty={idea2:'New'};keepDraft();dirty.idea2='Updated';keepDraft()");
+ assert.deepEqual(JSON.parse(h.storage.get(key)).changes,{idea2:'Updated'});
+ const old=()=>draft9.earlierDrafts(h.context.localStorage,key,h.run('state'),'owner');
+ assert.deepEqual(old(),[earlier]);
+ await h.run('flush()');
+ assert.deepEqual({...posted.responses},{idea2:'Updated'});
+ assert.equal(h.storage.has(key),false);
+ assert.deepEqual(old(),[earlier]);
+});
