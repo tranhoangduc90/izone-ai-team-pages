@@ -112,7 +112,7 @@ test('missing optional clock file does not block the existing student or teacher
  const load=async path=>{
    if(path.includes('recovery-clock.mjs'))throw Error('asset unavailable');
    if(path.includes('grading-status.mjs'))return {renderGradingStatus:()=>42};
-   if(path==='../shared/practice-recovery-v1.mjs?v=9')return {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,deferPracticeResume,practicePauseGuard};
+   if(path==='../shared/practice-recovery-v1.mjs?v=10')return {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,deferPracticeResume,practicePauseGuard};
    throw Error('unexpected asset');
  };
  const code=prelude.replaceAll('import(', 'load(');

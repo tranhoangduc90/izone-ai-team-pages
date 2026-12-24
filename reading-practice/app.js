@@ -1,7 +1,7 @@
 (async () => {
 'use strict';
 const {renderGradingStatus}=await import('../shared/grading-status.mjs?v=1');
-const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,deferPracticeResume,practicePauseGuard}=await import('../shared/practice-recovery-v1.mjs?v=9');
+const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,deferPracticeResume,practicePauseGuard}=await import('../shared/practice-recovery-v1.mjs?v=10');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -263,7 +263,7 @@ function persist(schedule=true,grant,confirmed){
   const a=current(),sequence=a.sequence+1;
   const reviewOwner={bindingId:identity.bindingId,studentRef:identity.studentRef,classCode:identity.classCode,assignmentId:identity.assignmentId??null};
   const draft={reviewOwner,attemptId:a.id,lease,snapshot:{...snapshot(),sequence},remainingMs:a.remainingMs,pendingOperation};
-  const scope={product:'reading',bindingId:identity.bindingId,studentRef:identity.studentRef,attemptId:a.id};
+  const scope={product:'reading',bindingId:identity.bindingId,studentRef:identity.studentRef,classCode:identity.classCode,assignmentId:identity.assignmentId,attemptId:a.id};
   const key=cacheKey();
   let accepted;
   try{accepted=savePracticeDraft(localStorage,key,draft,scope,TAB,grant,confirmed);}
@@ -286,7 +286,7 @@ function retryStorage(){
   return;
  }
  try{
-  const scope={product:'reading',bindingId:identity.bindingId,studentRef:identity.studentRef,attemptId:a.id};
+  const scope={product:'reading',bindingId:identity.bindingId,studentRef:identity.studentRef,classCode:identity.classCode,assignmentId:identity.assignmentId,attemptId:a.id};
   const result=retryPracticeDraft(localStorage,failed,scope,TAB,lease);
   if(!result)return showStorageError();
   persist.failed=null;saveError=false;
@@ -394,14 +394,18 @@ async function retryPendingOperation(operation){
  if(readingStatusPending||busy||changingStudent)return;
  readingStatusPending=true;
  const bindingId=identity?.bindingId,generation=resumeGeneration;
+ const owner={...identity};
+ const unchanged=()=>generation===resumeGeneration&&pendingOperation===operation&&
+  ['bindingId','studentRef','classCode','assignmentId'].every(field=>identity?.[field]===owner[field]);
  try{
   const incomplete=()=>notify('Chưa xác nhận được lượt làm bài. Giữ thẻ này mở và thử Tiếp tục khi kết nối ổn định.');
   const valid=value=>typeof value==='string'&&value.trim().length>0;
   if(!valid(bindingId)||!valid(operation?.payload?.operationId))return incomplete();
   const saved=await request('/state');
-  if(generation!==resumeGeneration||identity?.bindingId!==bindingId||pendingOperation!==operation)return;
+  if(!unchanged())return;
   if(!valid(saved?.identity?.bindingId)||!Array.isArray(saved.attempts))return incomplete();
   if(saved.identity.bindingId!==bindingId)return;
+  if(['studentRef','classCode','assignmentId'].some(field=>saved.identity[field]!==owner[field]))return incomplete();
   const latest=saved.attempts.at(-1);
   if(operation.action!=='begin'&&(!valid(operation.payload.attemptId)||!latest))return incomplete();
   if(saved.attempts.length&&(!valid(latest?.id)||!['running','paused','submitted'].includes(latest.status)||
@@ -418,7 +422,7 @@ async function retryPendingOperation(operation){
    clearPendingOperation();resume();return;
   }
   await perform(operation.action,operation.payload);
- }catch(error){if(generation===resumeGeneration)notify(error.message);}
+ }catch(error){if(unchanged())notify(error.message);}
  finally{readingStatusPending=false;}
 }
 function resume(){

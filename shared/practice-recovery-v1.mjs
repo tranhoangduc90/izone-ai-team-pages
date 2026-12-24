@@ -150,6 +150,7 @@ export function savePracticeDraft(storage,key,draft,scope,tabId,grant,confirmed)
 // captured edit, never a command, and never take over another tab's slot.
 export function retryPracticeDraft(storage,failed,scope,tabId,lease) {
   if (backupPrefix(scope)!==backupPrefix(failed.scope)||tabId!==failed.tabId) return false;
+  if (scope.classCode!==failed.scope.classCode||scope.assignmentId!==failed.scope.assignmentId) return false;
   const draft=JSON.parse(failed.raw);
   if (!validId(draft?.lease?.id)) return false;
   if (lease?.id===draft.lease?.id) return savePracticeDraft(storage,failed.key,draft,scope,tabId) ? 'current' : 'separate';

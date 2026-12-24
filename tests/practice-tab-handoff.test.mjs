@@ -138,7 +138,7 @@ for(const skill of ['reading','listening']){
   ctx.requestSubmit();
   assert.equal(dialogs.length,1);
  });
- for(const mode of ['revoked','newer','current','quota','other','otherAttempt']){
+ for(const mode of ['revoked','newer','current','quota','other','otherAttempt','classCode','assignmentId']){
   test(skill+' retry after failed storage: '+mode,()=>{
    const {ctx,a,data}=setup(),events=[],map=new Map();
    data.snapshot.sequence=5;
@@ -162,10 +162,11 @@ for(const skill of ['reading','listening']){
    }
    if(mode==='other')ctx.identity={bindingId:'other',studentRef:'student'};
    if(mode==='otherAttempt')a.id='second';
+   if(mode==='classCode'||mode==='assignmentId')ctx.identity[mode]='new';
    const before=map.get('demo');
    vm.runInNewContext(method('retryStorage'),ctx);
    ctx.retryStorage();
-   const blocked=['quota','other','otherAttempt'].includes(mode);
+   const blocked=['quota','other','otherAttempt','classCode','assignmentId'].includes(mode);
    assert.deepEqual(events,['storage',blocked?'storage':mode==='current'?'render':'resume']);
    if(mode!=='current')assert.equal(map.get('demo'),before);
    if(blocked){
@@ -241,7 +242,7 @@ if(skill==='reading'){
   test('Reading keeps pending reset on incomplete state: '+issue,async()=>{
    const {ctx}=setup(),notices=[],writes=[];
    const op={action:'reset',payload:{attemptId:'one',operationId:'original'}};
-   const saved={identity:{bindingId:'demo'},attempts:[{id:'one',status:'paused'}]};
+   const saved={identity:{bindingId:'demo',studentRef:'student'},attempts:[{id:'one',status:'paused'}]};
    if(issue==='binding'){ctx.identity={};saved.identity={};}
    if(issue==='operation')delete op.payload.operationId;
    if(issue==='attempt')delete op.payload.attemptId;
@@ -274,7 +275,7 @@ if(skill==='reading'){
     LESSON:{code:scenario==='frozen'?'food':'normal'},FROZEN_FOOD_CODE:'food',
     request:async path=>{
      events.push(path);
-     return {identity:{bindingId:scenario==='otherOwner'?'other':'demo'},
+     return {identity:{bindingId:scenario==='otherOwner'?'other':'demo',studentRef:'student'},
       attempts:[{id:'one',no:1,status:scenario==='submitted'?'submitted':'paused'}]};
     },notify:message=>events.push(message),apply(){},recoverLocal(){},
     clearPendingOperation:()=>{ctx.pendingOperation=null;},
@@ -510,6 +511,26 @@ for(const skill of ['reading','listening']){
    release();await queue;await Promise.resolve();
    assert.deepEqual(events,phase==='unchanged'?['persist','pause','apply','persist','resume']:
     phase==='before'?['persist']:['persist','pause']);
+  });
+ }
+}
+
+for(const field of ['studentRef','classCode','assignmentId']){
+ for(const target of ['local','reply']){
+  test('Reading state changed '+target+' '+field+' while waiting',async()=>{
+   const identity={bindingId:'b',studentRef:'s',classCode:'c',assignmentId:'x'};
+   const reply={identity:{...identity},attempts:[{id:'a',status:'paused'}]};
+   const op={action:'submit',payload:{attemptId:'a',operationId:'pending'}};
+   const events=[];
+   const ctx={identity,readingStatusPending:false,busy:false,changingStudent:false,resumeGeneration:1,
+    LESSON:{code:'normal'},FROZEN_FOOD_CODE:'food',pendingOperation:op,
+    request:async()=>{(target==='local'?identity:reply.identity)[field]='changed';return reply;},
+    notify:msg=>events.push(msg),perform:()=>events.push('sent'),clearPendingOperation:()=>events.push('cleared')};
+   vm.runInNewContext(retrySource,ctx);
+   await ctx.retryPendingOperation(op);
+   assert.equal(ctx.pendingOperation,op);
+   if(target==='local')assert.deepEqual(events,[]);
+   else {assert.equal(events.length,1);assert.match(events[0],/Tiếp tục/);}
   });
  }
 }

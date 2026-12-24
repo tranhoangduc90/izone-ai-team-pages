@@ -8,7 +8,7 @@ const [{renderGradingStatus},{listeningSnapshotPosition}]=await Promise.all([
    return {listeningSnapshotPosition:a=>a.audioPosition||0};
  })
 ]);
-const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,deferPracticeResume,practicePauseGuard}=await import('../shared/practice-recovery-v1.mjs?v=9');
+const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,deferPracticeResume,practicePauseGuard}=await import('../shared/practice-recovery-v1.mjs?v=10');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -345,7 +345,7 @@ function persist(schedule=true,grant,confirmed){
   const a=current(),sequence=a.sequence+1;
   const reviewOwner={bindingId:identity.bindingId,studentRef:identity.studentRef,classCode:identity.classCode,assignmentId:identity.assignmentId??null};
   const draft={reviewOwner,attemptId:a.id,lease,snapshot:{...snapshot(),sequence},remainingMs:a.remainingMs,pendingOperation};
-  const scope={product:'listening',bindingId:identity.bindingId,studentRef:identity.studentRef,attemptId:a.id};
+  const scope={product:'listening',bindingId:identity.bindingId,studentRef:identity.studentRef,classCode:identity.classCode,assignmentId:identity.assignmentId,attemptId:a.id};
   const key=cacheKey();
   let accepted;
   try{accepted=savePracticeDraft(localStorage,key,draft,scope,TAB,grant,confirmed);}
@@ -368,7 +368,7 @@ function retryStorage(){
   return;
  }
  try{
-  const scope={product:'listening',bindingId:identity.bindingId,studentRef:identity.studentRef,attemptId:a.id};
+  const scope={product:'listening',bindingId:identity.bindingId,studentRef:identity.studentRef,classCode:identity.classCode,assignmentId:identity.assignmentId,attemptId:a.id};
   const result=retryPracticeDraft(localStorage,failed,scope,TAB,lease);
   if(!result)return showStorageError();
   persist.failed=null;saveError=false;
