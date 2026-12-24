@@ -230,3 +230,27 @@ for(const code of ['LESSON9_ROSTER_REMOVED','LESSON9_ROSTER_PENDING']){
   assert.match(h.el('connection-note').textContent,/Nháp được giữ/);
  });
 }
+
+test('Lesson 9 stale entry cannot replace or erase a verified draft',async()=>{
+ const draft9=await import('../shared/lesson9-draft.mjs');
+ let current=true;
+ const save=deferred();
+ const h=fixture({save:()=>save.promise},{activity:'lesson9',number:9},
+   {verifiedDocsStudent:'owner',openingHost:{},draft9,isCurrent:()=>current});
+ h.run("Object.assign(state,{activity:'lesson9',classRef:'class',studentRef:'owner',version:2});dirty={idea1:'Unsent'}");
+ assert.equal(h.run('keepDraft()'),true);
+ const key=h.run('draftKey()'),original=h.storage.get(key);
+ const data=JSON.parse(original);
+ assert.equal(data.version,2);
+ assert.equal(data.owner,JSON.stringify(['class','owner','a-ref']));
+ assert.deepEqual(data.changes,{idea1:'Unsent'});
+ const pending=h.run('flush()');
+ await Promise.resolve();
+ current=false;
+ assert.equal(h.run('readDraft()'),null);
+ assert.equal(h.run('keepDraft()'),false);
+ save.resolve({session:{version:3}});
+ await pending;
+ assert.equal(h.storage.get(key),original);
+ assert.equal(h.run('keepDraft()'),false);
+});

@@ -679,7 +679,7 @@ function readDraft(){
  }
  return draftStorage().getItem(draftKey())||(state.lesson5IdeaSource?localStorage.getItem(draftKey()):null);}
 function keepDraft(){try{
- if(draft9&&!scope9())return false;
+ if(draft9&&!active9())return false;
  // Check can fail before the learner restores a previous local draft.
  if(draft9&&!Object.keys(dirty).length)return Boolean(readDraft());
  draftStorage().setItem(draftKey(),JSON.stringify({ref:state.ref,...(draft9?{owner:scope9(),version:state.version}:{}),changes:{...dirty},responses:{...state.responses},savedAt:Date.now()}));return true;}catch{message('Thiết bị chưa giữ được nháp. Hãy sao chép nội dung trước khi đóng trang.');return false;}}
@@ -696,6 +696,8 @@ function failure(error){
   rosterBlock=blocked;conflict=true;outlineWritingAccessLost=true;
   clearTimeout(saveTimer);
   const changed=Object.keys(dirty).length>0;
+  const focused=document.activeElement;
+  const field=focused?.dataset?.field?focused:$('field-'+Object.keys(dirty).at(-1));
   const stored=keepDraft();
   fieldControls().forEach(el=>el.disabled=true);
   $('read-latest').hidden=true;$('restore-draft').hidden=true;
@@ -718,7 +720,19 @@ function failure(error){
    const box=$('save-block-'+check.dataset.check)?.getBoundingClientRect?.();
    return box&&box.height>0&&box.top>=0&&box.bottom<=window.innerHeight;
   });
-  if(!visible)message(help);
+  if(!visible&&field?.after){
+   // The field may be visible while Check is below the mobile viewport.
+   const hint=document.createElement('span');
+   hint.id='save-block-field';
+   hint.className='error';
+   hint.setAttribute('role','alert');
+   hint.style.cssText='display:block;font-size:14px;line-height:1.35;font-weight:400';
+   hint.textContent=help;
+   field.after(hint);
+   field.setAttribute('aria-describedby',hint.id);
+   const rect=hint.getBoundingClientRect();
+   if(rect.top<0||rect.bottom>window.innerHeight)message(help);
+  }else if(!visible)message(help);
   if(fixedWritingBar)syncFixedWritingBar(false);
   return;
  }
@@ -740,12 +754,13 @@ async function flush(){
  const epoch=generation;
  return enqueue(async()=>{
   if(epoch!==generation||!state.ref||conflict||!Object.keys(dirty).length)return !conflict;
+  if(draft9&&!active9())return false;
   if(sharePractice&&!window.ReadingSharePractice.isAccepted())return false;
   const changes={...dirty};busy=true;saveInFlight=true;mutationVersion++;
   const requestId=crypto.randomUUID();
   try {
    const result=await api.save(state.ref,{baseVersion:state.version,requestId,responses:changes});
-   if(epoch!==generation)return false;
+   if(epoch!==generation||(draft9&&!active9()))return false;
    state.version=result.session.version;
    for(const [key,value] of Object.entries(changes))if(dirty[key]===value)delete dirty[key];
    // Không render khi nhập để giữ con trỏ; đọc lại trạng thái nghiệp vụ khi không còn nháp.
@@ -763,7 +778,7 @@ async function flush(){
      }
     }
    }
-   if(!Object.keys(dirty).length){try{draftStorage().removeItem(draftKey());}catch{}note('');}
+   if(!Object.keys(dirty).length&&(!draft9||active9())){try{draftStorage().removeItem(draftKey());}catch{}note('');}
    return true;
   }catch(error){if(epoch===generation)failure(error);return false;}
   finally{if(epoch===generation){busy=false;saveInFlight=false;}}
