@@ -363,6 +363,20 @@ for(const product of ['reading','listening']){
    context={identity,attempt,visible:true};
    showPracticeComparison(root,product,()=>context);
    assert.equal(box.isConnected,true);
+   box.open=true;box.toggle();
+   assert.ok(box.children[1].children.length>0);
+   context.switching=true;frame();
+   assert.equal(box.hidden,true);
+   assert.equal(box.open,false);
+   assert.equal(box.children[1].children.length,0);
+   frame();
+   context.switching=false;frame();
+   assert.equal(box.hidden,false);
+   assert.equal(box.open,false);
+   assert.equal(box.children[1].children.length,0);
+   box.open=true;box.toggle();
+   assert.ok(box.children[1].children.length>0);
+   context.switching=true;
    context={...context,...change};frame();
    assert.equal(box.isConnected,false);assert.equal(box.children[1].children.length,0);
   }

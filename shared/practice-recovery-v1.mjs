@@ -207,7 +207,7 @@ export function showPracticeComparison(root,product,context) {
   }
   function read() {
     const now=activeContext();
-    return now&&practiceComparison(window.localStorage,product,now.identity,now.attempt);
+    return now&&!now.switching&&practiceComparison(window.localStorage,product,now.identity,now.attempt);
   }
   const el=(name,text)=>{
     const node=document.createElement(name);
@@ -236,11 +236,18 @@ export function showPracticeComparison(root,product,context) {
     let current;
     try {current=activeContext();} catch {current=null;}
     if (!current) {body.replaceChildren();box.remove();return;}
+    if (current.switching && !box.hidden) {
+      box.hidden=true;
+      box.open=false;
+      body.replaceChildren();
+    } else if (!current.switching && box.hidden) {
+      box.hidden=false;
+    }
     window.requestAnimationFrame(guard);
   }
   box.addEventListener('toggle',()=>{
     body.replaceChildren();
-    if (!box.open||!box.isConnected) return;
+    if (!box.open||box.hidden||!box.isConnected) return;
     let result;
     try {result=read();} catch {body.append(el('p',unavailable));return;}
     if (!result) {box.remove();return;}
