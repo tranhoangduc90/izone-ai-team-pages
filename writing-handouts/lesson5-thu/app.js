@@ -671,6 +671,12 @@ function focusSection(key){const el=$('step-'+key)||$(key);if(el){el.scrollIntoV
 
 function message(text){clearTimeout(toastTimer);$('toast').textContent=text;$('toast').hidden=false;toastTimer=setTimeout(()=>{$('toast').hidden=true;},6000);}
 function note(text){$('connection-note').textContent=text;$('connection-note').hidden=!text;}
+// A different remembered identity alone does not revoke this tab.
+// Only the verified entry can invalidate its own session.
+if(draft9){
+ const recheck=()=>{if(state?.ref&&!entryRevoked9)entryCurrent();};
+ for(const event of ['storage','focus','pageshow','visibilitychange'])window.addEventListener(event,recheck,true);
+}
 function entryCurrent(){
  if(!draft9||active9())return true;
  handoutAccessLost();

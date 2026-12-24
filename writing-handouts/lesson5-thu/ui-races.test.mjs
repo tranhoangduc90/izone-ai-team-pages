@@ -16,7 +16,7 @@ import {pathToFileURL,fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const core=await import(pathToFileURL(root+'/lesson5-demo/core.mjs'));
 const {createClient}=await import(pathToFileURL(root+'/lesson5-thu/client.mjs'));
-function deferred(){let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};}
+function deferred(){let resolve,reject;const promise=new Promise((r,j)=>{resolve=r;reject=j;});return {promise,resolve,reject};}
 function fixture(api={},lesson,handoff){
  const elements=new Map(),storage=new Map(),textarea={dataset:{field:'idea1'},value:'',disabled:false};
  const el=id=>{if(!elements.has(id))elements.set(id,{hidden:false,disabled:false,dataset:{},textContent:'',innerHTML:'',value:'',handlers:{},addEventListener(k,f){this.handlers[k]=f;},append(){},querySelector(){return null;},scrollIntoView(){},focus(){}});return elements.get(id);};
@@ -317,5 +317,43 @@ for(const mode of ['save','poll']){
   assert.match(h.el('connection-note').textContent,/Phiên không còn quyền/);
   assert.equal(h.run('rosterBlock'),null);
   if(mode==='save')assert.equal(JSON.parse(h.storage.get(h.run('draftKey()'))).changes.idea1,'Draft');
+ });
+}
+
+test('Lesson 9 keeps an exact local copy or reports a failed write',async()=>{
+ const draft9=await import('../shared/lesson9-draft.mjs');
+ const h=fixture({},{activity:'lesson9',number:9},{verifiedDocsStudent:'owner',openingHost:{},draft9});
+ h.run("Object.assign(state,{activity:'lesson9',classRef:'class',studentRef:'owner',version:2});dirty={idea1:'New'}");
+ assert.equal(h.run('keepDraft()'),true);
+ const key=h.run('draftKey()'),raw=h.storage.get(key);
+ assert.equal(JSON.parse(raw).responses.idea1,'Old draft');
+ assert.equal(h.el('restore-draft').hidden,true);
+ h.context.localStorage.setItem=()=>{throw Error('quota');};
+ assert.equal(h.run('keepDraft()'),false);
+ assert.equal(h.storage.get(key),raw);
+ assert.match(h.el('toast').textContent,/sao chép/);
+});
+test('Lesson 9 rejected Check after leaving the editor cannot lock a newer session',async()=>{
+ const draft9=await import('../shared/lesson9-draft.mjs');
+ const started=deferred(),reply=deferred();
+ const h=fixture({check:()=>{started.resolve();return reply.promise;}},{activity:'lesson9',number:9},{verifiedDocsStudent:'owner',openingHost:{},draft9});
+ h.run("Object.assign(state,{activity:'lesson9',classRef:'class',studentRef:'owner',version:2});Object.assign(state.responses,{idea2:'Second',topicSentence:'Topic'});");
+ const button={dataset:{check:'topic'},disabled:false};
+ const pending=h.el('workspace').handlers.click({target:{closest:s=>s==='button'?button:null}});
+ await started.promise;
+ h.run('generation++');
+ reply.reject(Error('LESSON9_ROSTER_PENDING'));
+ await pending;
+ assert.equal(h.run('rosterBlock'),null);
+});
+for(const [code,expected] of [['IDEAS_REPEATED','Ý 2 cần khác Ý 1. Em hãy nêu một đóng góp khác.'],['EMPTY_RESPONSE','Em cần bổ sung nội dung còn thiếu.'],['NETWORK','Chưa gửi được yêu cầu Check. Em hãy kiểm tra trạng thái đã lưu trước khi thử lại.'],['vocab',null]]){
+ test('Check error keeps the relevant feedback: '+code,async()=>{
+  const fail=async()=>{throw Error(code);};
+  const h=fixture({check:fail,vocabulary:fail});
+  h.run("state.responses.idea2='Second';state.responses.topicSentence='Topic';globalThis.alerts=[];checkFeedback.error=info=>alerts.push(info.message)");
+  const button={dataset:code==='vocab'?{vocabRetry:'all'}:{check:'topic'},disabled:false};
+  await h.el('workspace').handlers.click({target:{closest:s=>s==='button'?button:null}});
+  assert.equal(button.disabled,false);
+  assert.deepEqual([...h.run('alerts')],expected?[expected]:[]);
  });
 }
