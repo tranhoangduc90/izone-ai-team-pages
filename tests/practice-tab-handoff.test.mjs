@@ -650,9 +650,9 @@ for(const skill of ['reading','listening']){
  const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
  const read=src.match(/async function loadResult\(no\)\{[^]*?\n}/)[0];
  const change=src.match(/async function changeStudent\(\)\{[^]*?\n}/)[0];
- for(const mode of ['history','switch','failed-switch','studentRef','bindingId','classCode','assignmentId','lesson','code','latest','target','hash','token','late-error']){
+ for(const mode of ['history','missing-target','empty-history','switch','failed-switch','studentRef','bindingId','classCode','assignmentId','lesson','code','latest','target','hash','token','late-error']){
   test(skill+' delayed historical result: '+mode,async()=>{
-   const events=[],attempts=[{id:'old',no:1,status:'submitted'},{id:'latest',no:2,status:'submitted'}];
+   const events=[],attempts=[{id:'first',no:1,status:'submitted'},{id:'old',no:2,status:'submitted'},{id:'latest',no:3,status:'submitted'}];
    let release,finish;
    const pending=new Promise(r=>{release=r;}),forget=new Promise(r=>{finish=r;});
    const ctx={practicePauseGuard,identity:{studentRef:'s',bindingId:'b',classCode:'c',assignmentId:'x'},
@@ -664,20 +664,22 @@ for(const skill of ['reading','listening']){
     request:async path=>{events.push(path);await pending;if(mode==='late-error')throw Error();return {definition:{mcq:[]}};},
     apply:()=>events.push('apply'),navigate:path=>events.push(path)};
    vm.runInNewContext(read+'\n'+change,ctx);
-   const load=ctx.loadResult(1);
+   const load=ctx.loadResult('2');
    let switching;
    if(['switch','failed-switch','late-error'].includes(mode)){
-    switching=ctx.changeStudent();await Promise.resolve();await ctx.loadResult(1);
+    switching=ctx.changeStudent();await Promise.resolve();await ctx.loadResult('2');
     if(mode==='failed-switch'){finish({status:'pending'});await switching;}
-   }else if(mode==='latest')attempts[1].id='other';
-   else if(mode==='target')attempts[0].id='other';
+   }else if(mode==='latest')attempts[2].id='other';
+   else if(mode==='target')attempts[1].id='other';
+   else if(mode==='missing-target')attempts.splice(1,1);
+   else if(mode==='empty-history')attempts.length=0;
    else if(mode==='hash')ctx.location.hash='#new';
    else if(mode==='token')ctx.sessionToken='new';
    else if(mode==='lesson'||mode==='code')ctx.LESSON[mode]='new';
    else if(mode!=='history')ctx.identity[mode]='new';
    release();await load;
    finish({status:'pending'});await switching;
-   assert.deepEqual(events,mode==='history'?['/result/old','apply','result?attempt=1']:['/result/old']);
+   assert.deepEqual(events,mode==='history'?['/result/old','apply','result?attempt=2']:['/result/old']);
    assert.equal(ctx.resultCache.size,mode==='history'?1:0);
   });
  }
