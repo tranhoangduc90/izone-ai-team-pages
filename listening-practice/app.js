@@ -689,12 +689,18 @@ async function teacherScreen(afterLogin=false){
 async function teacherLogout(){
  const {current:stillViewing}=teacherReads.begin();
  window.ListeningReview?.reset();clearListeningAudioMemory();
+ closeModal();modal.replaceChildren();
+ resultCache.clear();db={students:{}};identity=null;
+ app.textContent='Đang đăng xuất…';
  try{
   await request('/teacher/logout',{},true);if(!stillViewing())return;
   try{sessionStorage.removeItem('listening-teacher-token');localStorage.setItem('listening-teacher-logout',crypto.randomUUID());}catch{}
-  window.google?.accounts?.id?.disableAutoSelect();window.ListeningReview?.reset();resultCache.clear();db={students:{}};identity=null;
+  window.google?.accounts?.id?.disableAutoSelect();
   await teacherScreen();
- }catch(error){if(stillViewing())notify(error.message);}
+ }catch(error){
+  if(!stillViewing())return;
+  app.textContent='Chưa xác nhận được đăng xuất. Hãy tải lại trang để kiểm tra phiên trước khi rời máy.';
+ }
 }
 function teacherHistory(response,selected){
  return '<section class="section"><h2>Lịch sử làm bài</h2><p class="small muted">Lần hoàn thành đầu tiên: '+(response.firstCompleted||'Chưa có')+'</p><div class="history">'+response.attempts.map(a=>a.status==='submitted'?`<button type="button" data-action="teacher-result" data-submission="${a.submissionId}" class="${a.id===selected.id?'selected':''}">Lần ${a.no}<span>${a.finalScore}/${attemptTotal(a)} · Đã nộp</span></button>`:`<details class="card card-pad"><summary>Lần ${a.no} · ${a.status==='reset'?'Đã reset':'Chưa nộp'} · ${countAnswered(a)}/${attemptTotal(a)} đã nhập</summary><p>Bắt đầu: ${dateLabel(a.startedAt)} · Còn ${timeLabel(a.remainingMs)}</p><div class="table-wrap"><table><thead><tr><th>Câu</th><th>Bài làm đã lưu</th></tr></thead><tbody>${(CODE===routeCode?Array.from({length:attemptTotal(a)},(_,i)=>i+(attemptTotal(a)===20?21:1)):Object.keys(KEY)).map(n=>`<tr><td>${n}</td><td>${escape(a.answers[n]||'—')}</td></tr>`).join('')}</tbody></table></div><p style="white-space:pre-wrap">${escape(a.notes||'Chưa có ghi chú.')}</p></details>`).join('')+'</div></section>';
