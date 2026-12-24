@@ -8,20 +8,24 @@ function setup({width=820,visual=true,footer=true}={}) {
   const listen=target=>(name,fn)=>{events[target+name]=fn;};
   const viewport={height:740,scale:1,addEventListener:listen('v')};
   const document={activeElement:null,addEventListener:listen('d')};
-  const context={document,innerWidth:width,innerHeight:740,
+  const context={process:{env:{__STRYKER_ACTIVE_MUTANT__:process.env.__STRYKER_ACTIVE_MUTANT__}},document,innerWidth:width,innerHeight:740,
     window:{visualViewport:visual?viewport:undefined,addEventListener:listen('w')},
     queueMicrotask:fn=>pending.push(fn)};
+  const style={
+    setProperty(k,v){assert.equal(k,'--writing-occluded');this.inset=v;},
+    removeProperty(k){assert.equal(k,'--writing-occluded');delete this.inset;}
+  };
   const field={offsetHeight:480,attrs:new Set(),value:'synthetic Fast Food',
     selectionStart:3,selectionEnd:8,selectionDirection:'backward',scrollTop:91,
     matches(selector){assert.equal(selector,'.student-layout:not(.lesson3-student-layout) .editor-card textarea.writing-area:read-write');return !this.locked&&!this.lesson3;},
-    closest(selector){assert.equal(selector,'.editor-card');return {querySelector:s=>{assert.equal(s,'.editor-bottom');return footer?{offsetHeight:65}:null;}};},
+    closest(selector){assert.equal(selector,'.editor-card');return {style,querySelector:s=>{assert.equal(s,'.editor-bottom');return footer?{offsetHeight:65}:null;}};},
     setAttribute(k,v){assert.equal(v,'');this.attrs.add(k);},removeAttribute(k){this.attrs.delete(k);}};
   vm.runInNewContext(source,context);
   const emit=(target,name)=>events[target+name]();
   const focus=()=>{document.activeElement=field;emit('d','focusin');};
   const resize=(height,layout=false)=>{if(layout||!visual)context.innerHeight=height;if(visual)viewport.height=height;emit(visual?'v':'w','resize');};
   const marked=()=>field.attrs.has('data-writing-reduced');
-  return {context,document,viewport,field,emit,focus,resize,marked,pending};
+  return {style,context,document,viewport,field,emit,focus,resize,marked,pending};
 }
 test('width boundary and height equality, restoration, stable selection',()=>{
   for(const width of [800,801,820,999,1000,1001]) {
@@ -63,4 +67,11 @@ test('an initially short layout is not a keyboard reduction',()=>{
   h.focus(); assert.equal(h.marked(),false);
   h.resize(339.6); assert.equal(h.marked(),false);
   h.resize(339.4); assert.equal(h.marked(),true);
+});
+test('scroll room tracks visual-only reduction, even if the active field stays the same',()=>{
+  const h=setup();h.focus();h.resize(340);
+  assert.equal(h.style.inset,'400px');
+  h.resize(410);assert.equal(h.style.inset,'330px');
+  h.resize(410,true);assert.equal(h.style.inset,'0px');
+  h.resize(740,true);assert.equal(h.style.inset,undefined);
 });

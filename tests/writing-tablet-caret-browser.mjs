@@ -79,3 +79,39 @@ test('Writing Homework · chỉ thu ô đang sửa khi thiếu chiều cao', asy
     }
   } finally { await browser.close(); }
 });
+
+test('Writing Homework · visual viewport alone shrinks above the keyboard', async () => {
+  const browser = await chromium.launch(process.env.CHROMIUM_PATH ?
+    {executablePath:process.env.CHROMIUM_PATH} : {channel:'chrome'});
+  try {
+    const page=await browser.newPage({viewport:{width:820,height:740}});
+    await page.route('**/*',route=>route.abort());
+    await page.setContent('<div style="height:520px"></div><div class="student-layout"><section class="editor-card"><textarea class="writing-area"></textarea><div class="editor-bottom" style="height:65px">Submit</div></section></div>');
+    await page.evaluate(()=>{
+      Object.defineProperty(window,'visualViewport',{value:Object.assign(new EventTarget(),
+        {height:740,scale:1,offsetTop:0})});
+    });
+    for (const name of ['workspace.css','upgrade0211.css'])
+      await page.addStyleTag({path:file('homework-writing/'+name)});
+    for (const name of ['homework-writing/tablet-editor.js','shared/learner-field-view.js'])
+      await page.addScriptTag({path:file(name)});
+    const measure=height=>page.evaluate(async h=>{
+      const field=document.querySelector('textarea');
+      if (!field.value) {
+        field.value='line\n'.repeat(64); field.focus();
+        field.setSelectionRange(field.value.length,field.value.length);
+      }
+      visualViewport.height=h;
+      visualViewport.dispatchEvent(new Event('resize'));
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))));
+      return [field.getBoundingClientRect().bottom,window.scrollY,
+        field.closest('.editor-card').style.getPropertyValue('--writing-occluded')];
+    },height);
+    await measure(740);
+    const first=await measure(340);
+    assert.ok(first[0]<=340 && first[0]>0);
+    assert.equal(first[2],'400px');
+    for(let i=0;i<3;i++) assert.deepEqual(await measure(340),first);
+    assert.equal((await measure(740))[2],'');
+  } finally {await browser.close();}
+});

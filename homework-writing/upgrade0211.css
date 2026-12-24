@@ -38,6 +38,9 @@
 }
 /* Only when the editable tablet field no longer fits the reduced viewport. */
 @media (800px < width <= 1000px){
+  .editor-card:has(.writing-area[data-writing-reduced]:read-write:focus)::after{
+    content:"";display:block;height:var(--writing-occluded,0px);
+  }
   .editor-card:has(.writing-area[data-writing-reduced]:read-write:focus) .editor-bottom{position:static}
   .editor-card textarea.writing-area[data-writing-reduced]:read-write:focus{
     min-height:8rem!important;height:clamp(8rem,var(--writing-window,65dvh),30rem)!important;scroll-margin-block:12px;

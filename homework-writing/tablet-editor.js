@@ -6,6 +6,7 @@
   let width = innerWidth;
   let resting = height();
   let marked = null;
+  let card;
   let editorHeight = 0;
 
   function sync() {
@@ -28,10 +29,16 @@
       visible < Math.max(resting, innerHeight) && visible < editorHeight &&
       (!viewport || viewport.scale === 1);
     const next = reduced ? field : null;
-    if (marked === next) return;
-    marked?.removeAttribute('data-writing-reduced');
-    marked = next;
-    marked?.setAttribute('data-writing-reduced', '');
+    if (marked !== next) {
+      marked?.removeAttribute('data-writing-reduced');
+      card?.style.removeProperty('--writing-occluded');
+      marked = next;
+      card = marked?.closest('.editor-card');
+      marked?.setAttribute('data-writing-reduced', '');
+    }
+    // With only the visual viewport resized, the page may otherwise run
+    // out of scroll space before the shared helper can reveal the last line.
+    if (card) card.style.setProperty('--writing-occluded', Math.max(0, innerHeight - visible) + 'px');
   }
 
   document.addEventListener('focusin', sync);
