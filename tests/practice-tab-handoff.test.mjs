@@ -29,7 +29,8 @@ for(const skill of ['reading','listening']){
   }
  });
  test(skill+' owned tab saves the next sequence and pending receipt',()=>{
-  const {ctx}=setup();
+  const {ctx,data}=setup();
+  data.snapshot.sequence=5;
   assert.equal(ctx.persist(false),true);
   assert.equal(ctx.writes[0].snapshot.sequence,6);
   assert.equal(ctx.writes[0].pendingOperation.action,'submit');
