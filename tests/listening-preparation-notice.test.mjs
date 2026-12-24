@@ -586,3 +586,53 @@ test('independent storage failures',()=>{
 });
 
 }
+
+for(const s of [phrase,match])test('recovery '+s.stage,t=>{
+ const {app}=scenario(t),field={},notes=[];
+ let clears=0,edits=0;
+ const value=s===phrase?'new':['F','','',''];
+ const r=createPreparationResolver({app,signal:new AbortController().signal,
+  device:{read:()=>[{value}],remember(){},discard(){}},active:()=>true,
+  clearDraft:()=>clears++,draftNotice:{changed:()=>edits++},saveDraft(){},
+  q:k=>k==='[data-word]'?field:null,notify:x=>notes.push(x)});
+ r.offerRecovery(s);
+ assert.equal(clears,1);
+ const [, ,local,server]=app.dialog.children;
+ assert.equal(server.children[1].textContent,s===phrase?'saved':'1. A · 2. B · 3. C · 4. Chưa chọn');
+ (s===phrase?local:server).children[2].onclick();
+ assert.equal(clears,2);
+ if(s===phrase)assert.deepEqual([field.value,edits],['new',1]);
+ else assert.deepEqual(notes,['Đã dùng bản trên máy chủ.']);
+});
+test('reject invalid tabs before storage',()=>{
+ const {open,warnings}=fixture();
+ open({tab:42}).read(phrase);
+ assert.deepEqual(warnings,[]);
+ assert.equal(open({tab:'  '}).remember(phrase,'x'),undefined);
+});
+test('confirm Mini directly',()=>{
+ const {open,map}=fixture(),d=open();
+ d.remember(match,match.answers);d.confirm(match);
+ assert.equal(map.size,0);
+});
+for(const edit of [true,false])test('pending alternatives after edit='+edit,()=>{
+ const {open,map}=fixture(),a=open(),b=open({tab:'b'});
+ b.remember(phrase,'old');
+ a.remember(phrase,'picked',a.read(phrase));
+ if(edit)a.remember(phrase,'new');
+ a.confirm({...phrase,typed:edit?'new':'picked'});
+ assert.equal(map.size,0);
+ b.remember(phrase,'old');
+ a.remember(phrase,'later');a.confirm({...phrase,typed:'later'});
+ assert.equal(map.size,1);
+});
+test('avoid spurious storage access',()=>{
+ const {storage,warnings}=fixture();
+ const get=storage.getItem;
+ storage.getItem=k=>{if(typeof k!=='string')throw Error('foreign key');return get(k)};
+ let calls=0;
+ const d=preparationDeviceDraft(owner,x=>warnings.push(x),()=>{calls++;return storage});
+ d.read(phrase);assert.equal(calls,1);
+ d.remember(phrase,'saved');d.confirm(phrase);
+ assert.deepEqual(warnings,[]);
+});
