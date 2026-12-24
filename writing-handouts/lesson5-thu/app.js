@@ -44,7 +44,7 @@ const lesson6=lesson.activity==='lesson6';
 const lesson7=lesson.activity==='lesson7';
 const lesson8=lesson.activity==='lesson8';
 const lesson9=lesson.activity==='lesson9';
-const draft9=lesson9&&verifiedOpening?await import('../shared/lesson9-draft.mjs?v=1'):null;
+const draft9=lesson9&&verifiedOpening?writingHandoff.draft9:null;
 let rosterBlock=null;
 function scope9(){
  return draft9?.lesson9Scope(state,writingHandoff.verifiedDocsStudent);
@@ -662,7 +662,10 @@ function handoutAccessLost(){
  $('connection-note').append(link);
 }
 function show(view){for(const id of ['identity','confirm','workspace'])$(id).hidden=id!==view;window.scrollTo({top:0});}
-function draftKey(){return 'izone-handout67:draft:'+state.ref;}
+function draftKey(){
+ // Leave unverified older drafts untouched at their original key.
+ return 'izone-handout67:draft:'+state.ref+(draft9?':verified9':'');
+}
 function draftStorage(){return state.lesson5IdeaSource?sessionStorage:localStorage;}
 function readDraft(){
  if(draft9){
@@ -671,7 +674,7 @@ function readDraft(){
   if(!raw)return null;
   const previous=JSON.parse(raw);
   if(previous?.ref!==state.ref)return null;
-  if(previous.owner!==undefined&&previous.owner!==scope9())return null;
+  if(previous.owner!==scope9())return null;
   return raw;
  }
  return draftStorage().getItem(draftKey())||(state.lesson5IdeaSource?localStorage.getItem(draftKey()):null);}
@@ -697,7 +700,18 @@ function failure(error){
   const guidance=stored?'Nháp được giữ trên thiết bị. Khi có quyền, mở lại từ Docs cá nhân và chọn khôi phục nháp.':'Hãy sao chép nội dung trước khi đóng trang.';
   note(reason+' '+guidance);
   $('save-state').textContent=blocked==='removed'?'Đã dừng lưu · Kiểm tra lớp':'Chờ kiểm tra lớp · Chưa lưu';
-  message(reason+' '+guidance);
+  const help=reason+' '+guidance;
+  const checks=[...document.querySelectorAll('#workspace [data-check]')];
+  for(const check of checks){
+   check.disabled=true;
+   const warning=document.createElement('p');
+   warning.className='error';
+   warning.id='save-block-'+check.dataset.check;
+   warning.textContent=help;
+   check.setAttribute('aria-describedby',warning.id);
+   check.closest('.section-actions')?.after(warning);
+  }
+  if(!checks.length)message(help);
   if(fixedWritingBar)syncFixedWritingBar(false);
   return;
  }
@@ -992,9 +1006,7 @@ $('restore-draft').addEventListener('click',()=>{if(busy||editingLocked||rosterB
  const saved=JSON.parse(readDraft());
  if(draft9){
   if(!saved||!active9())return;
-  // Existing drafts predate the owner stamp. The authenticated session
-  // reference must match. Show for manual comparison only.
-  const mode=saved.owner===undefined?'compare':draft9.disposition(saved,state,writingHandoff.verifiedDocsStudent);
+  const mode=draft9.disposition(saved,state,writingHandoff.verifiedDocsStudent);
   if(mode==='hidden')return;
   if(mode==='compare'){
    note('Bản trên máy chủ có thể đã thay đổi. Hãy so nháp dưới đây với bài hiện tại và chép phần cần giữ. Bài chưa bị ghi đè.');
@@ -1053,7 +1065,7 @@ $('workspace').addEventListener('click',async event=>{
  if(key==='outline'&&isOpinion(lesson)){const code=preparationError(state);if(code){checkFeedback.error({message:code==='AGREEMENT_SOLUTION_MISMATCH'?'Mức độ đồng ý và phương án ủng hộ chưa khớp. Đồng ý hoàn toàn tương ứng với '+solutionsFor(lesson)[0]+'; phản đối hoàn toàn tương ứng với '+solutionsFor(lesson)[1]+'. Đồng ý một phần được nghiêng về một trong hai phía.':'Hãy chọn mức độ đồng ý và phương án bạn ủng hộ trong danh sách.'},button);return;}}
  button.disabled=true;editingLocked=true;const epoch=generation;
  fieldControls().forEach(el=>el.disabled=true);
- if(!await flush()||epoch!==generation){if(epoch===generation){editingLocked=false;button.disabled=false;fieldControls().forEach(el=>{el.disabled=conflict||!canChangeField(el.dataset.field);});}return;}
+ if(!await flush()||epoch!==generation){if(epoch===generation){editingLocked=false;button.disabled=Boolean(rosterBlock);fieldControls().forEach(el=>{el.disabled=conflict||!canChangeField(el.dataset.field);});}return;}
  busy=true;mutationVersion++;
  try {
   if(key)watchFirst(key);

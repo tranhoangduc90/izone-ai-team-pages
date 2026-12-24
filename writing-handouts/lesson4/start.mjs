@@ -93,6 +93,7 @@ async function start() {
       ...(activity==='lesson7'?{writingUrl:sourceUrl.href}:{}),
       ...(activity==='lesson9'&&!inClassFashion?{writingUrl:writingUrl.href,fixedWritingBar:true,reviewOutline:true,isCurrent:()=>access.isCurrent(stamp)}:{}),
       ...(inClassFashion?{isCurrent:()=>access.isCurrent(stamp)}:{}),
+      ...(activity==='lesson9'?{draft9:await import('../shared/lesson9-draft.mjs?v=1')}:{}),
       openingHost: root,
       finishOpening() {
         card.hidden = true;

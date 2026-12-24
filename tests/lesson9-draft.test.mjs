@@ -15,6 +15,7 @@ test('scope requires a verified learner and a complete identity',()=>{
   assert.equal(disposition(saved,s,'different'),'hidden');
   assert.equal(disposition({...saved,ref:'other'},s,'S'),'hidden');
   assert.equal(disposition(null,s,'S'),'hidden');
+  assert.equal(disposition({ref:s.ref,version:0},s,'S'),'hidden');
 });
 test('a changed version must never become an automatic overwrite',()=>{
   assert.equal(disposition(saved,s,'S'),'restore');
