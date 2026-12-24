@@ -21,6 +21,10 @@
  // New Homework source participates on its own entry pages. Other deployed
  // consumers keep their existing discovery set during this independent rollout.
  if(new URL(window.location.href).pathname.startsWith('/izone-ai-team-pages/listening-homework/'))products.push({id:'listeninghomework',prefix:'/listening-homework67/api/listening-homework67',source:'/listening-homework67/api/listening-homework67/teacher/shared-session'});
+ if(new URL(window.location.href).pathname.startsWith('/izone-ai-team-pages/homework-writing/'))products.push({id:'homeworkwriting',prefix:'/homework-writing-api/api',identity:true});
+ if(new URL(window.location.href).pathname.startsWith('/izone-ai-team-pages/cta-link-67/'))products.push({id:'k67-cta',prefix:'/operator/cta',identity:true});
+ if(new URL(window.location.href).pathname==='/izone-ai-team-pages/writing-handouts/lesson5/teacher.html')
+  products.push({id:'homeworkwriting',prefix:'/homework-writing67-api/api',identity:true});
  if(new URL(window.location.href).pathname.startsWith('/izone-ai-team-pages/portal-sync/'))products.push({id:'portal_sync',prefix:'/portal-sync-trial/api',identity:true});
  const original=window.fetch.bind(window),pending=new Map(),initialized=new Set();
  let discovery=null,generation=0,startup=null;
@@ -75,13 +79,21 @@
   if(path==='/teacher/config')return null;
   return {product,path,method,login:method==='POST'&&['/teacher/login','/teacher/session','/auth/session'].includes(path),logout:method==='DELETE'&&['/auth/session','/teacher/session'].includes(path)||method==='POST'&&path==='/teacher/logout'};
  }
+ function requireCurrent(version){
+  if(version!==generation)throw Error('Phiên giảng viên vừa thay đổi. Hãy mở lại bài.');
+ }
  window.fetch=async function(input,options){
   const match=route(input,options);if(!match)return original(input,options);
   const version=generation;
   if(match.login&&match.product.identity){
    const body=JSON.parse(options?.body||'{}');
    await login(match.product.id,body.credential,body.remember!==false);
-   return original(input,{...options,method:'GET',body:undefined,credentials:'include'});
+   // A successful identity login advances the generation once.
+   const ticket=version+1;
+   requireCurrent(ticket);
+   const permission=await original(input,{...options,method:'GET',body:undefined,credentials:'include'});
+   requireCurrent(ticket);
+   return permission;
   }
   // Xác nhận tài khoản chung trước lần đọc đầu, tránh dùng cookie riêng của tài khoản cũ.
   let missingSharedSession=false;
@@ -92,11 +104,13 @@
   if(match.method==='GET'&&version!==generation)throw Error('Phiên giảng viên vừa thay đổi. Hãy mở lại bài.');
   // Chỉ GET bị từ chối mới được thử lại; không tự phát lại thao tác sửa/nộp/chấm.
   let response=await original(input,options);
+  // Discard late product acknowledgments before the next shared write.
+  if(match.logout||match.login)requireCurrent(version);
   if(match.logout){
-   if(response.ok||response.status===401){generation++;initialized.clear();const result=await post(base+'/logout');if(!result.ok)throw Error('Chưa đăng xuất hết các sản phẩm. Hãy thử lại.');try{window.localStorage.setItem('izone:teacher-sso-logout',String(Date.now()));}catch{}}
+   if(response.ok||response.status===401){const ticket=++generation;initialized.clear();const result=await post(base+'/logout');requireCurrent(ticket);if(!result.ok)throw Error('Chưa đăng xuất hết các sản phẩm. Hãy thử lại.');try{window.localStorage.setItem('izone:teacher-sso-logout',String(Date.now()));}catch{}}
    return response;
   }
-  if(match.login&&response.ok){generation++;initialized.clear();const result=await post(origin+match.product.source,{replace:true});if(!result.ok)throw Error('Đã đăng nhập sản phẩm này nhưng chưa lưu được phiên dùng chung. Hãy thử lại.');try{window.localStorage.setItem('izone:teacher-sso-login',String(Date.now()));}catch{}return response;}
+  if(match.login&&response.ok){const ticket=++generation;initialized.clear();const result=await post(origin+match.product.source,{replace:true});requireCurrent(ticket);if(!result.ok)throw Error('Đã đăng nhập sản phẩm này nhưng chưa lưu được phiên dùng chung. Hãy thử lại.');try{window.localStorage.setItem('izone:teacher-sso-login',String(Date.now()));}catch{}return response;}
   // Lần đọc này đã dò mà không có phiên: không dò lại cùng các nguồn lần hai.
   // Không giữ kết quả âm sang request sau hoặc qua lần đăng nhập/đăng xuất.
   if(match.method==='GET'&&version!==generation)throw Error('Phiên giảng viên vừa thay đổi. Hãy mở lại bài.');
@@ -107,12 +121,15 @@
  window.addEventListener('storage',event=>{if(['izone:teacher-sso-logout','izone:teacher-sso-login'].includes(event.key)){generation++;initialized.clear();}});
  async function login(product,credential,remember=true){
   if(!products.some(p=>p.id===product&&p.identity))throw Error('Sản phẩm chưa hỗ trợ đăng nhập chung.');
+  const ticket=generation;
   const result=await post(base+'/login/'+product,{credential,remember});
+  requireCurrent(ticket);
   if(!result.ok)throw Error('Chưa xác minh được tài khoản Google. Hãy đăng nhập lại.');
   generation++;initialized.clear();try{window.localStorage.setItem('izone:teacher-sso-login',String(Date.now()));}catch{}
  }
  async function logout(){
-  const result=await post(base+'/logout');if(!result.ok)throw Error('Chưa đăng xuất hết các sản phẩm. Hãy thử lại.');
+  const ticket=generation;
+  const result=await post(base+'/logout');requireCurrent(ticket);if(!result.ok)throw Error('Chưa đăng xuất hết các sản phẩm. Hãy thử lại.');
   generation++;initialized.clear();try{window.localStorage.setItem('izone:teacher-sso-logout',String(Date.now()));}catch{}
  }
  window.IzoneTeacherSso={restore,login,logout};
