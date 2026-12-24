@@ -396,3 +396,47 @@ test('direct shared logout failure stays unconfirmed',async()=>{
  await assert.rejects(box.IzoneTeacherSso.logout(),/Chưa đăng xuất hết/);
  assert.deepEqual(calls.map(c=>c.url),[origin+'/teacher-session-api/v1/logout']);
 });
+
+for(const action of ['login','logout']){
+ test('new '+action+' cannot make an earlier login current again',async()=>{
+  let release;
+  const {box,calls,listeners}=setup(()=>calls.length===1?new Promise(resolve=>{release=resolve;}):response(200));
+  const base=origin+'/reading-practice-api/api/teacher/';
+  const old=box.fetch(base+'login',{method:'POST'});
+  listeners.get('storage')({key:'izone:teacher-sso-login'});
+  await box.fetch(base+action,{method:'POST'});
+  release(response(200));
+  await assert.rejects(old,/Phiên giảng viên/);
+  assert.equal(calls.length,3);
+ });
+ test('after '+action+' restore before reading classes again',async()=>{
+  const {box,calls}=setup(()=>response(200));
+  const base=origin+'/reading-practice-api/api/teacher/';
+  await box.IzoneTeacherSso.restore('reading');
+  await box.fetch(base+action,{method:'POST'});
+  await box.fetch(base+'classes');
+  assert.deepEqual(calls.slice(3).map(c=>c.url),[origin+'/teacher-session-api/v1/restore/reading',base+'classes']);
+ });
+}
+test('session change between login and permission check prevents GET',async()=>{
+ const {box,calls,listeners}=setup(()=>response(200));
+ box.localStorage.setItem=()=>queueMicrotask(()=>listeners.get('storage')({key:'izone:teacher-sso-login'}));
+ await assert.rejects(box.fetch(origin+'/api/handout67/v1/teacher/session',{method:'POST',body:'{}'}),/Phiên giảng viên/);
+ assert.equal(calls.length,1);
+});
+test('current permission GET carries cookies and no credential body',async()=>{
+ const {box,calls}=setup(()=>response(200));
+ await box.fetch(origin+'/api/handout67/v1/teacher/session',{method:'POST',body:'{}'});
+ assert.equal(calls.length,2);
+ assert.equal(calls[1].options.method,'GET');
+ assert.equal(calls[1].options.credentials,'include');
+ assert.equal(calls[1].options.body,undefined);
+});
+test('current direct logout is acknowledged after handout restore',async()=>{
+ const {box,calls}=setup(()=>response(200));
+ await box.IzoneTeacherSso.login('handout67','fixture',false);
+ assert.equal(await box.IzoneTeacherSso.restore('handout67'),true);
+ await box.IzoneTeacherSso.logout();
+ assert.equal(calls.length,3);
+ assert.equal(calls[2].url,origin+'/teacher-session-api/v1/logout');
+});
