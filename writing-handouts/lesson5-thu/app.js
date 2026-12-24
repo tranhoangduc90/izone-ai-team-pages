@@ -44,6 +44,14 @@ const lesson6=lesson.activity==='lesson6';
 const lesson7=lesson.activity==='lesson7';
 const lesson8=lesson.activity==='lesson8';
 const lesson9=lesson.activity==='lesson9';
+const draft9=lesson9&&verifiedOpening?await import('../shared/lesson9-draft.mjs?v=1'):null;
+let rosterBlock=null;
+function scope9(){
+ return draft9?.lesson9Scope(state,writingHandoff.verifiedDocsStudent);
+}
+function active9(){
+ return scope9()&&(!writingHandoff.isCurrent||writingHandoff.isCurrent());
+}
 const sharePractice=lesson.activity==='lesson4'||lesson6||lesson8;
 const lesson5=lesson.activity==='lesson5';
 const fixedOutlineWritingBar=lesson.activity==='lesson3'&&outline&&writingHandoff?.fixedWritingBar===true;
@@ -656,8 +664,20 @@ function handoutAccessLost(){
 function show(view){for(const id of ['identity','confirm','workspace'])$(id).hidden=id!==view;window.scrollTo({top:0});}
 function draftKey(){return 'izone-handout67:draft:'+state.ref;}
 function draftStorage(){return state.lesson5IdeaSource?sessionStorage:localStorage;}
-function readDraft(){return draftStorage().getItem(draftKey())||(state.lesson5IdeaSource?localStorage.getItem(draftKey()):null);}
-function keepDraft(){try{draftStorage().setItem(draftKey(),JSON.stringify({ref:state.ref,changes:{...dirty},responses:{...state.responses},savedAt:Date.now()}));return true;}catch{message('Thiết bị chưa giữ được nháp. Hãy sao chép nội dung trước khi đóng trang.');return false;}}
+function readDraft(){
+ if(draft9){
+  if(!active9())return null;
+  const raw=draftStorage().getItem(draftKey());
+  if(!raw)return null;
+  const previous=JSON.parse(raw);
+  if(previous?.ref!==state.ref)return null;
+  if(previous.owner!==undefined&&previous.owner!==scope9())return null;
+  return raw;
+ }
+ return draftStorage().getItem(draftKey())||(state.lesson5IdeaSource?localStorage.getItem(draftKey()):null);}
+function keepDraft(){try{
+ if(draft9&&!scope9())return false;
+ draftStorage().setItem(draftKey(),JSON.stringify({ref:state.ref,...(draft9?{owner:scope9(),version:state.version}:{}),changes:{...dirty},responses:{...state.responses},savedAt:Date.now()}));return true;}catch{message('Thiết bị chưa giữ được nháp. Hãy sao chép nội dung trước khi đóng trang.');return false;}}
 function enqueue(action){const result=serial.then(action);serial=result.catch(()=>{});return result;}
 function apply(value){
  const target=finishJump(value);
@@ -666,6 +686,21 @@ function apply(value){
  if(target)jumpTo(target);
 }
 function failure(error){
+ const blocked=draft9?.saveBlock(error.message);
+ if(blocked){
+  rosterBlock=blocked;conflict=true;outlineWritingAccessLost=true;
+  clearTimeout(saveTimer);
+  const stored=keepDraft();
+  fieldControls().forEach(el=>el.disabled=true);
+  $('read-latest').hidden=true;$('restore-draft').hidden=true;
+  const reason=blocked==='removed'?'Bạn không còn trong danh sách lớp. Hãy nhờ giảng viên kiểm tra.':'Đang chờ kiểm tra danh sách lớp. Hãy thử mở lại sau.';
+  const guidance=stored?'Nháp được giữ trên thiết bị. Khi có quyền, mở lại từ Docs cá nhân và chọn khôi phục nháp.':'Hãy sao chép nội dung trước khi đóng trang.';
+  note(reason+' '+guidance);
+  $('save-state').textContent=blocked==='removed'?'Đã dừng lưu · Kiểm tra lớp':'Chờ kiểm tra lớp · Chưa lưu';
+  message(reason+' '+guidance);
+  if(fixedWritingBar)syncFixedWritingBar(false);
+  return;
+ }
 
  if(error.message==='IDEAS_REPEATED'||error.message==='EMPTY_RESPONSE'){
    note(error.message==='IDEAS_REPEATED'?'Em cần hai ý khác nhau. Hãy xem lại Ý 2.':'Em hãy điền đủ các ô bắt buộc trước khi Check.');
@@ -753,6 +788,7 @@ async function startLesson5Verified(classRef,studentRef,isCurrent){
  return true;
 }
 function displayHandout(result){
+ rosterBlock=null;
  outlineWritingAccessLost=false;
  if(lesson8){fashionTargetCheckedAt=0;fashionTargetReady=false;fashionTargetRead=null;fashionTransferRegion?.(null,false);}
  pendingJump=null;
@@ -952,7 +988,24 @@ $('read-latest').addEventListener('click',async()=>{
  catch(error){if(epoch===generation&&ref===state.ref)failure(error);}
  finally{if(epoch===generation&&ref===state.ref){busy=false;editingLocked=false;fieldControls().forEach(el=>{el.disabled=conflict||!canChangeField(el.dataset.field);});}}
 });
-$('restore-draft').addEventListener('click',()=>{if(busy||editingLocked)return;try{const saved=JSON.parse(readDraft());for(const [field,value] of Object.entries(saved.changes||saved.responses)){const key=ORDER.find(k=>FIELDS[k].includes(field));if(typeof value==='string'&&canChangeField(field)&&state.responses[field]!==value){state.responses[field]=value;dirty[field]=value;}}render();$('restore-draft').hidden=true;if(Object.keys(dirty).length){keepDraft();void flush();}}catch{message('Chưa đọc được nháp trên thiết bị.');}});
+$('restore-draft').addEventListener('click',()=>{if(busy||editingLocked||rosterBlock)return;try{
+ const saved=JSON.parse(readDraft());
+ if(draft9){
+  if(!saved||!active9())return;
+  // Existing drafts predate the owner stamp. The authenticated session
+  // reference must match. Show for manual comparison only.
+  const mode=saved.owner===undefined?'compare':draft9.disposition(saved,state,writingHandoff.verifiedDocsStudent);
+  if(mode==='hidden')return;
+  if(mode==='compare'){
+   note('Bản trên máy chủ có thể đã thay đổi. Hãy so nháp dưới đây với bài hiện tại và chép phần cần giữ. Bài chưa bị ghi đè.');
+   const preview=document.createElement('pre');
+   preview.style.whiteSpace='pre-wrap';preview.style.overflowWrap='anywhere';
+   preview.textContent=Object.entries(saved.changes||saved.responses).map(([key,text])=>(labels[key]||key)+' · '+text).join('\n');
+   $('connection-note').append(preview);
+   return;
+  }
+ }
+ for(const [field,value] of Object.entries(saved.changes||saved.responses)){const key=ORDER.find(k=>FIELDS[k].includes(field));if(typeof value==='string'&&canChangeField(field)&&state.responses[field]!==value){state.responses[field]=value;dirty[field]=value;}}render();$('restore-draft').hidden=true;if(Object.keys(dirty).length){keepDraft();void flush();}}catch{message('Chưa đọc được nháp trên thiết bị.');}});
 $('workspace').addEventListener('input',event=>{
  const field=event.target.dataset.field,key=ORDER.find(k=>FIELDS[k].includes(field));if(!field||editingLocked||conflict||!canChangeField(field))return;
  if(supplementalField(state,field)){
