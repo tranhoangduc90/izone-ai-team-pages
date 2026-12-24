@@ -45,14 +45,15 @@ for(const skill of ['reading','listening']){
    assert.equal(ctx.lease?.id,valid?'mine':undefined);
   }
  });
- for(const change of ['attempt','lease','revoked','closed','unchanged']){
+ for(const change of ['attempt','lease','revoked','closed','noProof','unchanged']){
   test(skill+' delayed pulse failure with '+change,async()=>{
    const {a,ctx}=setup();
    a.status='running';
-   const errors=[];
+   const errors=[],notices=[];
+   if(change==='noProof')ctx.lease=null;
    Object.assign(ctx,{route:'exercise',busy:false,activating:false,pulsePending:false,debounce:null,
     bufferingCheck:null,clearTimeout,structuredClone,serial:fn=>fn(),consumeTime(){},rememberScroll(){},
-    serverCapabilities:{},stopLocal:code=>errors.push(code),notify(){},
+    serverCapabilities:{},stopLocal:code=>errors.push(code),notify:message=>notices.push(message),
     request:async()=>{
      if(change==='attempt')ctx.current=()=>({...a,id:'replacement'});
      if(change==='lease')ctx.lease={id:'replacement'};
@@ -64,14 +65,17 @@ for(const skill of ['reading','listening']){
    await ctx.sendPulse();
    assert.deepEqual(errors,change==='unchanged'?['NETWORK']:[]);
    assert.equal(ctx.pulsePending,false);
-   assert.equal(ctx.writes.length,1);
+   assert.equal(ctx.writes.length,change==='noProof'?0:1);
+   assert.deepEqual(notices,change==='unchanged'?['offline']:[]);
   });
  }
- for(const kind of ['valid','missing','foreign','absent','overLimit']){
+ for(const kind of ['valid','missing','foreign','absent','noLease','otherAttempt','overLimit']){
   test(skill+' resume and restore state '+kind,()=>{
    const {ctx,a,data}=setup(),calls=[],journal=[],reviewed=[],checked=[];
    data.snapshot.annotations=Array(kind==='overLimit'?201:1).fill({});
    if(kind==='missing'){delete data.lease.id;delete a.leaseId;}
+   if(kind==='noLease')delete data.lease;
+   if(kind==='otherAttempt')data.attemptId='another';
    if(kind==='foreign')data.lease.id='other';
    if(kind==='absent')ctx.localStorage.getItem=()=>null;
    const fits=(id,value)=>{checked.push(id);return value.snapshot.annotations.length<=200};
@@ -83,7 +87,9 @@ for(const skill of ['reading','listening']){
    if(skill==='reading'){
     assert.equal(journal[0][0],'restore');
     assert.equal(journal[0][1].state,match?'local':kind==='absent'?'server':'rejected');
-    assert.equal(journal[0][1].leaseMatches,match);
+    assert.equal(journal[0][1].leaseMatches,match||kind==='otherAttempt');
+    assert.equal(journal[0][1].attemptMatches,!['absent','otherAttempt'].includes(kind));
+    assert.equal(journal[0][1].remainingMs,match?900:1000);
    }
    vm.runInNewContext(method('resume'),ctx);
    ctx.resume();
