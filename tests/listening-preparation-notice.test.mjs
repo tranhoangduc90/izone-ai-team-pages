@@ -372,3 +372,13 @@ test('Mini refresh tolerates ordinary controls without a label hook',()=>{
  assert.deepEqual(fields.map(f=>f.value),mini.answers);
  assert.equal(refresh,1);
 });
+import {preparationSeek} from '../listening-practice/preparation-draft-notice.mjs';
+test('do not turn absent audio into a seek back to zero',()=>{
+ const state={seek:17};
+ assert.equal(preparationSeek(null,state),17);
+ assert.equal(preparationSeek(null,{}),0);
+ assert.equal(preparationSeek({readyState:0,currentTime:0},state),17);
+ assert.equal(preparationSeek({readyState:1,currentTime:0},state),0);
+ assert.equal(preparationSeek({readyState:4,currentTime:21},state),21);
+ assert.equal(preparationSeek({readyState:2,error:{code:3},currentTime:0},state),17);
+});

@@ -1,5 +1,5 @@
 // Mỗi lần mở phần ôn có trình phát và hàng đợi riêng. Máy chủ giữ bước, chấm và giới hạn thời gian.
-import {sameHiddenDraft,updateMiniSelections,createPreparationResolver,preparationDraftNotice,preparationNoticeMarkup,showPreparationAudioFailure,clearPreparationAudioFailure} from './preparation-draft-notice.mjs?v=8';
+import {preparationSeek,sameHiddenDraft,updateMiniSelections,createPreparationResolver,preparationDraftNotice,preparationNoticeMarkup,showPreparationAudioFailure,clearPreparationAudioFailure} from './preparation-draft-notice.mjs?v=9';
 export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,clock,ready,notify,cancel}){
  const esc=ui.esc;
  const button=(t,k,cls='',disabled=false)=>`<button type="button" class="button ${cls}" data-study="${k}" ${disabled?'disabled':''}>${t}</button>`;
@@ -113,7 +113,7 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
    const mini=s.stage==='mini';
    p.controls=mini;p.preload='auto';p.setAttribute('aria-label',mini?'Hội thoại về xe đạp':'Cụm từ');
    if(mini){
-     q('[data-track]').append(p);
+     q('[data-track]').replaceChildren(p);
      p.onseeking=()=>{if(cut&&(p.currentTime<cut[0]-.01||p.currentTime>=cut[1]))cut=0;};
      p.ontimeupdate=()=>{
        if(!ok())return;
@@ -198,7 +198,7 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
  function saveDraft(onHide=false){
   if(!live()||!s||blocking)return;
   if(s.stage==='fill'&&q('[data-word]'))return requestStep('draft',{text:q('[data-word]').value},true,false,onHide);
-  if(s.stage==='mini'&&s.score<4&&selections().length===4)return requestStep('draft',{answers:selections(),seek:player?.currentTime||0},true,false,onHide);
+  if(s.stage==='mini'&&s.score<4&&selections().length===4)return requestStep('draft',{answers:selections(),seek:preparationSeek(player,s)},true,false,onHide);
  }
  function scheduleDraft(){
   draftNotice.changed();
@@ -267,7 +267,7 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
     void requestStep('mark',{marks});return;
   }
   if(key==='finish'){void requestStep(key,{marks:s.marks});return;}
-  if(key==='check'){void requestStep(key,{answers:selections(),seek:player?.currentTime||0});return;}
+  if(key==='check'){void requestStep(key,{answers:selections(),seek:preparationSeek(player,s)});return;}
   void requestStep(key);
  }
  app.addEventListener('click',onClick,{signal});

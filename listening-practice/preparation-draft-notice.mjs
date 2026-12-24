@@ -190,3 +190,10 @@ export function updateMiniSelections(app,data,refresh){
  }
  refresh();
 }
+
+// A player without usable metadata reports zero even if the lesson has
+// a saved position. Only a ready player can intentionally seek to zero.
+export function preparationSeek(player,state){
+ if(player?.readyState>0&&!player.error)return player.currentTime;
+ return state.seek??0;
+}

@@ -19,7 +19,7 @@ export function coverage(state,duration,persist){
 }
 
 // Mỗi lần mở phần ôn có trình phát và hàng đợi riêng. Máy chủ giữ bước, chấm và giới hạn thời gian.
-import {sameHiddenDraft,updateMiniSelections,createPreparationResolver,preparationDraftNotice,preparationNoticeMarkup,showPreparationAudioFailure,clearPreparationAudioFailure} from './preparation-draft-notice.mjs?v=8';
+import {preparationSeek,sameHiddenDraft,updateMiniSelections,createPreparationResolver,preparationDraftNotice,preparationNoticeMarkup,showPreparationAudioFailure,clearPreparationAudioFailure} from './preparation-draft-notice.mjs?v=9';
 export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,clock,ready,notify,cancel}){
  const esc=ui.esc;
  const memory=new Map(),progress={};
@@ -109,7 +109,15 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
  const resolver=createPreparationResolver({
   app,signal,q,selections:()=>selections(),draftNotice,saveDraft,
   display:()=>updateMiniSelections(app,s,()=>s.checks?miniFeedback():listenStatus()),
-  clearDraft:()=>clearTimeout(draftTimer),adopt:data=>{s=data;},
+  clearDraft:()=>clearTimeout(draftTimer),adopt:data=>{
+   s=data;
+   if(data.stage==='mini'&&!data.checks){
+    const coverageBefore=progress.listened||[];
+    progress.listened=data.listened||[];
+    const combined=coverage(progress,data.edges[4],()=>{});
+    for(const [start,end] of coverageBefore)combined.add(start,end);
+   }
+  },
   active:data=>live()&&s===data,inspect:()=>void requestStep('inspect',{},true,true)
  });
  function requestStep(action,payload={},quiet=false,retryDraft=false,onHide=false){
@@ -190,7 +198,7 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
    const mini=s.stage==='mini';
    p.controls=mini;p.preload='auto';p.setAttribute('aria-label',mini?'Hội thoại về xe đạp':'Cụm từ');
    if(mini){
-     q('[data-track]').append(p);
+     q('[data-track]').replaceChildren(p);
      p.onseeking=()=>{if(cut&&(p.currentTime<cut[0]-.01||p.currentTime>=cut[1]))cut=0;};
      p.ontimeupdate=()=>{
        if(!ok())return;
@@ -284,7 +292,7 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
  function saveDraft(onHide=false){
   if(!live()||!s||blocking)return;
   if(s.stage==='fill'&&q('[data-word]'))return requestStep('draft',{text:q('[data-word]').value},true,false,onHide);
-  if(s.stage==='mini'&&!s.complete&&selections().length===4)return requestStep('draft',{answers:selections(),seek:player?.currentTime||0},true,false,onHide);
+  if(s.stage==='mini'&&!s.complete&&selections().length===4)return requestStep('draft',{answers:selections(),seek:preparationSeek(player,s)},true,false,onHide);
  }
  function scheduleDraft(){
   draftNotice.changed();
@@ -426,8 +434,8 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
     void requestStep('mark',{marks});return;
   }
   if(key==='finish'){void requestStep(key,{marks:s.marks});return;}
-  if(key.startsWith('ack')){void requestStep('ack',{item:n,answers:selections(),seek:player?.currentTime||0});return;}
-  if(key==='check'){listenStatus();void requestStep(key,{answers:selections(),seek:player?.currentTime||0});return;}
+  if(key.startsWith('ack')){void requestStep('ack',{item:n,answers:selections(),seek:preparationSeek(player,s)});return;}
+  if(key==='check'){listenStatus();void requestStep(key,{answers:selections(),seek:preparationSeek(player,s)});return;}
   void requestStep(key);
  }
  app.addEventListener('click',onClick,{signal});
