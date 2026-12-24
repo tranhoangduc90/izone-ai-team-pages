@@ -161,7 +161,7 @@ test('only the current draft retry opens comparison',()=>{
  assert.equal(status.isRetry(node.querySelector('[data-study="retry"]')),false);
 });
 import {createPreparationResolver} from '../listening-practice/preparation-draft-notice.mjs';
-function scenario(t,stage=fill){
+function scenario(t,stage=fill,device){
  const field={value:'local'},signal=new AbortController(),state={writes:0,inspect:0,render:0,confirmed:0,cleared:0},app={addEventListener(){},querySelectorAll(){return [{
   focus(){state.focused=state.render;},
   ownerDocument:{defaultView:{innerHeight:500}},
@@ -171,8 +171,8 @@ function scenario(t,stage=fill){
  const original=globalThis.document;
  globalThis.document={createElement(tag){return {tag,style:{},children:[],setAttribute(){},append(...n){this.children.push(...n);},addEventListener(){},close(){this.open=false;},showModal(){this.open=true;},remove(){this.removed=true;}};}};
  t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document;});
- const resolver=createPreparationResolver({app,signal:signal.signal,q:()=>field,selections:()=>['A','B','C','D'],
-  draftNotice:{capture:()=>8,saved:n=>{assert.equal(n,8);state.confirmed++;}},display:()=>state.render++,saveDraft:()=>state.writes++,
+ const resolver=createPreparationResolver({device,notify:()=>{},app,signal:signal.signal,q:()=>field,selections:()=>['A','B','C','D'],
+  draftNotice:{changed(){},capture:()=>8,saved:n=>{assert.equal(n,8);state.confirmed++;}},display:data=>{state.render++;state.shown=data;},saveDraft:()=>state.writes++,
   clearDraft:()=>state.cleared++,adopt:data=>{state.data=data;},active:data=>state.data===data,inspect:()=>state.inspect++});
  resolver.inspectFailedDraft();
  resolver.inspectFailedDraft();
@@ -404,7 +404,6 @@ test('store edits immediately, reopen only in identical scope',()=>{
   assert.deepEqual(open({[field]:'other'}).read(phrase),[]);
  for(const change of [{stage:'mini'},{index:2},{audio:{sha256:'v2'}},{guided:true},{revision:1},{checked:['A']}])
   assert.deepEqual(writer.read({...phrase,...change}),[]);
- assert.deepEqual(writer.read({...phrase,typed:'latest'}),[]);
  writer.confirm({...phrase,revision:1,typed:'latest'});
  assert.equal(map.size,1);
  writer.confirm({...phrase,revision:3,typed:'latest'});
@@ -466,3 +465,124 @@ test('corrupt or foreign slots stay unread, unavailable storage warns once',()=>
  assert.deepEqual(blocked.read(phrase),[]);
  assert.equal(warnings.length,1);assert.match(warnings[0],/giữ thẻ mở/);
 });
+for(const action of ['saved','first','second','stale','blocked']){
+ test('offer after reopening: '+action,t=>{
+  const {open,map}=fixture(),device=open({tab:'current'}),first=open(),second=open({tab:'two'});
+  first.remember(phrase,'one');
+  second.remember(phrase,'two');
+  open({tab:'three'}).remember(phrase,'one');
+  const {app,state,resolver,field}=scenario(t,phrase,device);
+  state.data=phrase;
+  field.value=phrase.typed;
+  resolver.offerRecovery(phrase);
+  const dlg=app.dialog;
+  assert.equal(dlg.children.length,5);
+  assert.equal(dlg.children[2].children[0].textContent,'Nháp trên thiết bị 1');
+  assert.equal(dlg.children[3].children[1].textContent,'two');
+  assert.equal(dlg.children[2].children[2].textContent,'Dùng và lưu nháp này');
+  assert.equal(state.writes,0);
+  assert.equal(resolver.busy(),true);
+  if(action==='blocked')device.remember=()=>false;
+  if(action==='stale')state.data=null;
+  if(action==='saved')first.remember(phrase,'newer');
+  dlg.children[action==='saved'?4:action==='second'?3:2].children[2].onclick();
+  assert.equal(state.writes,['saved','stale'].includes(action)?0:1);
+  assert.equal(field.value,action==='second'?'two':['saved','stale'].includes(action)?'saved':'one');
+  if(action==='first'||action==='second'){
+   assert.equal(map.size,4);
+   assert.equal(open({tab:'after-failure'}).read(phrase).length,4);
+   device.confirm({...phrase,typed:'wrong'});
+   assert.equal(map.size,4);
+   device.confirm({...phrase,typed:field.value});
+   assert.equal(map.size,0);
+  }else assert.equal(map.size,action==='saved'?1:3);
+  if(action==='saved')assert.equal(device.read(phrase)[0].value,'newer');
+  if(action!=='stale')assert.equal(resolver.busy(),false);
+ });
+}
+test('no choice for matching data; old confirmed values cannot reappear after a later edit',t=>{
+ const {open,map}=fixture(),device=open({tab:'current'});
+ open().remember(phrase,'saved');
+ const {app,state,resolver}=scenario(t,phrase,device);
+ resolver.reset();resolver.offerRecovery(phrase);
+ assert.equal(state.writes,0);assert.equal(app.dialog,undefined);
+ assert.equal(map.size,0);
+ assert.deepEqual(device.read({...phrase,typed:'different'}),[]);
+});
+test('recover a Mini selection only after explicit choice',t=>{
+ const {open}=fixture(),device=open({tab:'current'});
+ open().remember(match,['D','C','B','A']);
+ const {app,state,resolver}=scenario(t,match,device);
+ state.data=match;
+ resolver.offerRecovery(match);
+ assert.equal(app.dialog.children[2].children[0].textContent,'Nháp trên thiết bị');
+ assert.equal(state.render,0);
+ app.dialog.children[2].children[2].onclick();
+ assert.equal(state.render,1);
+ assert.deepEqual(state.shown.answers,['D','C','B','A']);
+ assert.equal(state.writes,1);
+});
+import * as m from '../listening-practice/preparation-draft-notice.mjs';
+{
+const fill={stage:'fill',typed:'server',index:0,revision:0,audio:{sha256:'v'}};
+const mini={...fill,stage:'mini',answers:['A','B','C','D'],checks:0};
+const owner={binding:'b',student:'s',lesson:'l',classCode:'c',attempt:'a',tab:'t'};
+test('guided first unseen error',()=>{
+ for(const i of [0,2,-1]){
+ let refresh=0,label=0;
+ const field={refreshLabel(){label++}};
+ const feedback=mini.answers.map((_,j)=>({ok:j!==i&&j!==1,seen:j===1}));
+ m.updateMiniSelections({querySelectorAll:()=>[field]},{...mini,guided:true,checks:1,feedback},()=>refresh++);
+ assert.deepEqual([field.value,label,refresh],[mini.answers[i],+(i>=0),+(i<0)]);
+ }
+});
+
+
+test('single, multiple and unchecked fields',()=>{
+ for(const [n,guided,checks] of [[4,true,1],[1,false,1],[1,true,0],[1,true,1]]){
+ const fields=Array.from({length:n},()=>({value:'x'}));let count=0;
+ m.updateMiniSelections({querySelectorAll:()=>fields},{...mini,guided,checks,feedback:[{ok:true},{ok:false}]},()=>count++);
+ assert.deepEqual([fields[0].value,count],n===4?['A',1]:guided&&checks?['B',0]:['x',1]);
+ }
+});
+test('public choice token and revision',t=>{
+ const old=globalThis.document;t.after(()=>{globalThis.document=old;});
+ globalThis.document={createElement:tag=>({tag,style:{},children:[],append(...x){this.children.push(...x)},setAttribute(){},addEventListener(){},showModal(){this.open=true},close(){this.open=false},remove(){}})};
+
+ const d=m.preparationDraftNotice(()=>null),n=d.capture();d.changed();assert.equal(d.capture(),n+1);
+ let selected,dialog;
+ m.choosePreparationDraft({append(x){this.d=x;dialog=x}},{local:'x',saved:'y'},new AbortController().signal,x=>selected=x);
+ dialog.children[2].children[2].onclick();assert.equal(selected,'local');
+});
+test('device boundaries',t=>{
+ const old=globalThis.window;t.after(()=>{globalThis.window=old;});
+ const key=m.preparationKey(owner,fill);
+ assert.equal(key,'listening:preparation:v1:[\"b\",\"s\",\"c\",\"l\",\"a\",\"v\",null,\"fill\",0,false,0,[]]:');
+ assert.equal(m.preparationKey({...owner,binding:'  '},fill),null);
+ assert.equal(m.preparationKey(owner,{...fill,guided:false,checked:[]}),key);
+ const map=new Map(),warnings=[],calls=[];
+ const store={get length(){return map.size},key:i=>{calls.push(i);return [...map.keys()][i]??null},getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};
+ globalThis.window={localStorage:store};
+ const d=m.preparationDeviceDraft(owner,x=>warnings.push(x));
+ assert.equal(d.remember(fill,'x'),true);
+ assert.equal(d.read(fill)[0].value,'x');assert.deepEqual(calls,[0]);
+ d.confirm({...fill,typed:'x'});assert.equal(map.size,0);
+ map.set(key+'t',JSON.stringify({id:'foreign',revision:0,value:'server'}));d.confirm(fill);assert.equal(map.size,1);map.clear();
+ d.remember(mini,mini.answers);assert.deepEqual(d.read(mini),[]);d.confirm(mini);assert.equal(map.size,0);
+ d.remember(fill,'x');assert.deepEqual(m.preparationDeviceDraft({...owner,tab:''},()=>{}).read(fill),[]);
+ store.key=()=>null;d.read(fill);assert.deepEqual(warnings,[]);
+ assert.equal(d.remember(fill,['x']),undefined);
+ for(const patch of [{checks:1},{checks:1,feedback:[]},{feedback:[{ok:true}]}])assert.equal(d.remember({...mini,...patch},['B','B','C','D']),true);
+});
+test('independent storage failures',()=>{
+ for(const op of ['remember','discard','confirm','read','forgetCurrent']){
+ let warns=0;const d=m.preparationDeviceDraft(owner,()=>warns++,()=>{throw Error()});
+ d[op](op==='discard'?[]:fill,'x');assert.equal(warns,1);
+ }
+ let calls=0,warns=0;
+ const d=m.preparationDeviceDraft({...owner,tab:''},()=>warns++,()=>{calls++;throw Error()});
+ d.confirm(fill);d.forgetCurrent(fill);assert.equal(calls,0);
+ m.preparationDeviceDraft(owner,()=>warns++,()=>({getItem:()=>null})).confirm(fill);assert.equal(warns,0);
+});
+
+}

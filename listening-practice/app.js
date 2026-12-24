@@ -62,8 +62,8 @@ async function launchStudy(resetMode=false){
  try{
   const initial=await request('/pre-homework',{...scope,action:'inspect',guided:true});
   if(!live())return;
-  const {mountPreparation}=initial.guided?await import('./guided-preparation.mjs?v=20261218-1&notice=20261224-10'):
-    await import('./listening-preparation.mjs?v=20261217-1&notice=20261224-10');
+  const {mountPreparation}=initial.guided?await import('./guided-preparation.mjs?v=20261218-1&notice=20261224-11'):
+    await import('./listening-preparation.mjs?v=20261217-1&notice=20261224-11');
   let first=initial;
   if(!live())return;
   stopStudy=mountPreparation({

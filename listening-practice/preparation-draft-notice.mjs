@@ -162,7 +162,7 @@ export function createPreparationResolver({app,signal,q,selections,draftNotice,c
    const value=choices[source];
    if(data.stage==='fill')q('[data-word]').value=value;
    else display({...data,answers:value});
-   if(device.remember(data,value))device.discard(records);
+   device.remember(data,value,records);
    draftNotice.changed();
    void saveDraft();
   });
@@ -264,12 +264,15 @@ export function preparationDeviceDraft(owner,notify,storage=()=>window.localStor
  }
  function slot(s){
   const key=preparationKey(owner,s);
-  return key&&owner.tab?key+owner.tab:null;
+  return key&&typeof owner.tab==='string'&&owner.tab.trim()?key+owner.tab:null;
  }
- function remember(s,value){
+ // Other tabs remain recoverable until this choice is acknowledged.
+ const pending=new Map();
+ function remember(s,value,alternatives){
   try{
    const id=slot(s);
    if(!id||!usable(s,value))return warn();
+   if(alternatives)pending.set(id,alternatives);
    storage().setItem(id,JSON.stringify({id,value,revision:s.revision}));
    return true;
   }catch{warn();}
@@ -280,6 +283,10 @@ export function preparationDeviceDraft(owner,notify,storage=()=>window.localStor
    for(const {key,raw} of items)if(store.getItem(key)===raw)store.removeItem(key);
   }catch{warn();}
  }
+ function retire(key,raw){
+  discard([{key,raw},...(pending.get(key)??[])]);
+  pending.delete(key);
+ }
  function confirm(s){
   try{
    const key=slot(s);
@@ -287,11 +294,11 @@ export function preparationDeviceDraft(owner,notify,storage=()=>window.localStor
    const raw=storage().getItem(key);
    if(!raw)return;
    const entry=JSON.parse(raw);
-   if(entry.id===key&&entry.revision<=s.revision&&equal(entry.value,s.stage==='fill'?s.typed:s.answers))discard([{key,raw}]);
+   if(entry.id===key&&entry.revision<=s.revision&&equal(entry.value,s.stage==='fill'?s.typed:s.answers))retire(key,raw);
   }catch{warn();}
  }
  function read(s){
-  const found=[];
+  const found=[],confirmed=[];
   try{
    const prefix=preparationKey(owner,s);
    if(!prefix||!slot(s))return found;
@@ -305,14 +312,16 @@ export function preparationDeviceDraft(owner,notify,storage=()=>window.localStor
     if(entry?.id!==key||!Number.isSafeInteger(entry.revision)||entry.revision<0||
        entry.revision>s.revision||!usable(s,entry.value))continue;
     if(!equal(entry.value,s.stage==='fill'?s.typed:s.answers))found.push({key,raw,value:entry.value});
+    else confirmed.push({key,raw});
    }
   }catch{warn();}
+  if(confirmed.length)discard(confirmed);
   return found;
  }
  function forgetCurrent(s){
   try{
    const key=slot(s);
-   if(key)discard([{key,raw:storage().getItem(key)}]);
+   if(key)retire(key,storage().getItem(key));
   }catch{warn();}
  }
  return {remember,confirm,read,discard,forgetCurrent};
