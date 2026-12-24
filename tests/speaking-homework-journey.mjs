@@ -27,7 +27,7 @@ for(const lesson of lessons.filter(l=>!process.env.SPEAKING_LESSON_FILTER||proce
   const context=await browser.newContext({viewport:{width,height:1000}}),page=await context.newPage();
   page.setDefaultTimeout(15000);
   console.log(`Speaking journey: Lesson ${lesson.n}, ${width}px`);
-  const errors=[],requests=[];page.on('console',m=>{if(m.type()==='error')console.error(m.text());});let links=[],practice=[],submitted=false;
+  const errors=[],requests=[],drafts=new Map();page.on('console',m=>{if(m.type()==='error')console.error(m.text());});let links=[],practice=[],submitted=false;
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('https://ducizone.ddns.net/mapping-api/api/student-identity/resolve', route => route.fulfill({json:{ok:true,status:'unique',identity:{authority:'erp-contact',id:'12345'},aliases:[{classId:'111',classCode:'LOPMAU',studentRef:ref,studentName:'Học viên mẫu'}]}}));
   await page.route('https://ducizone.ddns.net/mapping-api/api/speaking-homework*/**',async route=>{
@@ -39,6 +39,15 @@ for(const lesson of lessons.filter(l=>!process.env.SPEAKING_LESSON_FILTER||proce
     else if(path==='/assignment/roster')data={assignment};
     else if(path==='/identity/resolve')data={status:'unique',classCode:'LOPMAU'};
     else if(path==='/session/start-selected')data={session:{accessToken:'fixture-token-'.padEnd(48,'x'),studentRef:ref,classCode:'LOPMAU',workUnitId:'fixture-'+lesson.n,documentId:''}};
+    else if(path==='/drafts'){
+      assert.ok(body.slot);
+      data=drafts.get(body.slot) ?? {version:0,links:[],saved:0};
+      if('links' in body){
+        assert.equal(body.version,data.version);
+        data={version:data.version+1,links:body.links,saved:body.saved};
+        drafts.set(body.slot,data);
+      }
+    }
     else if(path==='/open')data={links,practiceLinks:practice,status:submitted?'submitted':'open',receipt:submitted?{id:'BIEN-NHAN-MAU-'+lesson.n}:null};
     else if(path==='/doctor/list')data={needed:exercises,allNeeded:exercises,neededCount:3,personalCount:3,sharedCatalog:[],practiced:[],requiredPracticeCount:lesson.practice};
     else if(path==='/checks/request'){links=links.filter(l=>l.part!==body.part).concat({part:body.part,share_url:body.url,check_status:'accepted',question_count:lesson.mins[lesson.parts.indexOf(body.part)],analysis_status:'done'});data={check:{}};}
@@ -59,25 +68,47 @@ for(const lesson of lessons.filter(l=>!process.env.SPEAKING_LESSON_FILTER||proce
     assert.equal(await page.locator('.lesson-nav a[href="#doctor-section"]').count(),0);
   }
   if(width!==768)await page.screenshot({path:`${out}/lesson-${lesson.n}-${width}-start.png`,fullPage:true});
-  for(const [i,part] of lesson.parts.entries()){
-    const input=page.locator('#'+part+'-link');const card=page.locator('#'+part+'-card');
+  async function startEntry(key,card){
+    const input=page.locator('#'+key+'-segment-1');
+    await input.waitFor({state:'attached'});
+    if(!await input.isVisible()) await card.getByRole('button',{name:/Tôi đã luyện xong/}).click();
+    await input.waitFor({state:'visible'});
     const help=card.getByRole('button',{name:'Cách lấy link Share'});
-    assert.equal(await help.evaluate((el,id)=>Boolean(el.compareDocumentPosition(document.getElementById(id))&Node.DOCUMENT_POSITION_FOLLOWING),part+'-link'),true);
-    await input.fill('giữ nháp');await help.click();await page.locator('#share-guide-dialog').waitFor({state:'visible'});await page.keyboard.press('Escape');
-    assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Cách lấy link Share');assert.equal(await input.inputValue(),'giữ nháp');
-    await input.fill('https://chatgpt.com/c/private');await page.locator('#'+part+'-confirm').click();await card.getByText('Link chưa đúng',{exact:true}).waitFor();
-    await input.fill(share(i+1));await page.locator('#'+part+'-confirm').click();await card.getByText('Đã xác nhận hội thoại',{exact:true}).waitFor();
+    assert.equal(await help.evaluate((el,id)=>Boolean(el.compareDocumentPosition(document.getElementById(id))&Node.DOCUMENT_POSITION_FOLLOWING),key+'-segment-1'),true);
+    return {input,help};
+  }
+  async function confirm(key,input,value){
+    await input.fill(value);
+    await page.locator('#'+key+'-confirm[aria-disabled="false"]').click();
+  }
+  for(const [i,part] of lesson.parts.entries()){
+    const card=page.locator('#'+part+'-card');
+    const {input,help}=await startEntry(part,card);
+    await input.fill('nhap');await help.click();await page.locator('#share-guide-dialog').waitFor({state:'visible'});await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Cách lấy link Share');assert.equal(await input.inputValue(),'nhap');
+    const before=requests.filter(r=>r.path==='/checks/request').length;
+    await input.fill('https://chatgpt.com/c/private');
+    assert.equal(await input.getAttribute('aria-invalid'),'true');
+    assert.equal(await page.locator('#'+part+'-confirm').getAttribute('aria-disabled'),'true');
+    await card.getByText(/Chọn Chia sẻ ở đầu chat/).waitFor();
+    assert.equal(requests.filter(r=>r.path==='/checks/request').length,before);
+    await confirm(part,input,share(i+1));await card.getByText('Đã xác nhận hội thoại',{exact:true}).waitFor();
     if(i===0&&lesson.parts.length+lesson.practice>1){
-      await input.fill('');assert.equal(await input.inputValue(),'');assert.equal(await page.locator('#completion-card').isVisible(),false);
-      await page.reload();await page.waitForFunction(()=>document.activeElement?.matches('#lesson-hero h1'));assert.equal(await input.inputValue(),'');
-      await input.fill(share(i+1));await page.locator('#'+part+'-confirm').click();await card.getByText('Đã xác nhận hội thoại',{exact:true}).waitFor();
+      await card.getByRole('button',{name:'Xem lại hoặc thay đổi link'}).click();
+      const saved=page.waitForResponse(r=>r.url().endsWith('/drafts')&&r.request().postDataJSON().slot===part&&r.request().postDataJSON().links?.length===0);
+      await input.fill('');assert.equal((await saved).ok(),true);
+      assert.equal(await input.inputValue(),'');assert.equal(await page.locator('#completion-card').isVisible(),false);
+      await page.reload();await page.waitForFunction(()=>document.activeElement?.matches('#lesson-hero h1'));
+      await startEntry(part,card);assert.equal(await input.inputValue(),'');
+      await confirm(part,input,share(i+1));await card.getByText('Đã xác nhận hội thoại',{exact:true}).waitFor();
     }
   }
   for(let slot=1;slot<=lesson.practice;slot++){
-    const input=page.locator(`#practice-${slot}-link`),help=page.locator(`#practice-${slot}-link-share-guide`);
-    assert.equal(await help.evaluate((el,id)=>Boolean(el.compareDocumentPosition(document.getElementById(id))&Node.DOCUMENT_POSITION_FOLLOWING),`practice-${slot}-link`),true);
-    await page.locator(`#practice-${slot}-exercise`).selectOption('exercise-'+slot);await input.fill(share(lesson.parts.length+slot));await page.locator(`#practice-${slot}-confirm`).click();
-    await page.locator(`#practice-${slot}-result`).getByText('Đã nhận bài bổ trợ',{exact:true}).waitFor();
+    const key='practice-'+slot,select=page.locator('#'+key+'-exercise');
+    await select.selectOption('exercise-'+slot);
+    const {input}=await startEntry(key,select.locator('xpath=ancestor::*[contains(@class,"practice-slot")][1]'));
+    await confirm(key,input,share(lesson.parts.length+slot));
+    await page.locator('#'+key+'-result').getByText('Đã nhận bài bổ trợ',{exact:true}).waitFor();
   }
   await page.locator('#completion-card').waitFor({state:'visible'});assert.equal(requests.filter(r=>r.path==='/finish').length,1);
   if(lesson.n===2){
