@@ -472,3 +472,44 @@ for(const change of ['ok','failed','idle','cancel','ready','binding','student','
   assert.equal(!!resume.afterPause,change==='replaced');
  });
 }
+
+import {practicePauseGuard} from '../shared/practice-recovery-v1.mjs';
+test('pause owner captured by value',()=>{
+ const identity={bindingId:'b',studentRef:'s',classCode:'class',assignmentId:'assignment'};
+ const guard=practicePauseGuard(identity);
+ assert.equal(guard({...identity}),true);
+ for(const k of Object.keys(identity)){
+  assert.equal(guard({...identity,[k]:'other'}),false);
+ }
+ for(const bad of [null,{bindingId:'b'},{studentRef:'s'},{bindingId:' ',studentRef:'s'}]){
+  assert.equal(practicePauseGuard(bad)(bad),false);
+  assert.equal(guard(bad),false);
+ }
+ identity.studentRef='other';
+ assert.equal(guard(identity),false);
+});
+for(const skill of ['reading','listening']){
+ const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
+ for(const phase of ['before','after','unchanged','class','failed']){
+  test(skill+' pause response and account change: '+phase,async()=>{
+   const events=[],a={id:'one',owner:'tab',status:'running'};
+   let release,queue=Promise.resolve();
+   const gate=new Promise(resolve=>{release=resolve;});
+   const ctx={practicePauseGuard,deferPracticeResume,identity:{bindingId:'b',studentRef:'s',classCode:'demo'},
+    current:()=>a,TAB:'tab',lease:{id:'lease'},debounce:0,clearTimeout,navigator:{onLine:true},
+    route:'resume',saveError:false,busy:false,consumeTime(){},stopAudio(){},observeListeningAudio(){},
+    journalPauseReason(){},setActivating(){},rememberScroll(){},snapshot:()=>({}),closeModal(){},
+    observeReadingTimer(){},lastTick:0,navigate(){},persist:()=>{events.push('persist');return true;},
+    apply:()=>events.push('apply'),resume:()=>events.push('resume'),notify:()=>events.push('notify'),
+    serial:fn=>(queue=queue.then(fn)),request:async()=>{events.push('pause');await gate;if(phase==='failed')throw Error();return {};}};
+   vm.runInNewContext(src.slice(src.indexOf('function pause(reason='),src.indexOf('function finish(')),ctx);
+   ctx.pause();ctx.resume.afterPause();ctx.resume.afterPause();
+   if(phase!=='before')await Promise.resolve();
+   if(phase==='class')ctx.identity.classCode='other';
+   else if(phase!=='unchanged')ctx.identity.studentRef='other';
+   release();await queue;await Promise.resolve();
+   assert.deepEqual(events,phase==='unchanged'?['persist','pause','apply','persist','resume']:
+    phase==='before'?['persist']:['persist','pause']);
+  });
+ }
+}

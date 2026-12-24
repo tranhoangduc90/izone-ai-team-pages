@@ -269,3 +269,12 @@ export function deferPracticeResume(resume,task,read) {
   };
   task.then(finish,finish);
 }
+
+// A pause acknowledgement must not restore the previous identity before
+// a deferred Continue checks it. Compare captured values, not object identity.
+export function practicePauseGuard(identity) {
+  const {bindingId,studentRef,classCode,assignmentId}=identity??{};
+  return current=>validId(bindingId)&&validId(studentRef)&&
+    current?.bindingId===bindingId&&current.studentRef===studentRef&&
+    current.classCode===classCode&&current.assignmentId===assignmentId;
+}

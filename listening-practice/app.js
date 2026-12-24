@@ -8,7 +8,7 @@ const [{renderGradingStatus},{listeningSnapshotPosition}]=await Promise.all([
    return {listeningSnapshotPosition:a=>a.audioPosition||0};
  })
 ]);
-const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,deferPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=8');
+const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,deferPracticeResume,practicePauseGuard}=await import('../shared/practice-recovery-v1.mjs?v=9');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -626,19 +626,21 @@ function pause(reason='manual',shouldRender=true){
  const a=current();if(!a||a.status!=='running'||a.owner!==TAB)return;
  consumeTime();stopAudio();observeListeningAudio('paused',journalPauseReason(reason));setActivating(false);rememberScroll();if(!persist(false))return;const input={attemptId:a.id,lease,snapshot:snapshot()};
  a.status='paused';a.pauseReason=reason;lastTick=0;clearTimeout(debounce);closeModal();
+ const sameOwner=practicePauseGuard(identity);
  let task;
- if(navigator.onLine)task=serial(async()=>{try{
+ if(navigator.onLine)task=serial(async()=>{
+  if(!sameOwner(identity))return;try{
   if(current()?.id!==input.attemptId||lease?.id!==input.lease.id)return;
   // Pulse trước đó có thể đã ACK trong hàng đợi; gửi nháp mới nhất cùng đúng lease.
   input.snapshot=snapshot();
   const keepalive=reason==='hidden'||reason==='closed';
   if(keepalive&&jsonBytes(input)>64*1024)return;
   const response=await request('/pause',input,false,keepalive);
-  if(current()?.id===input.attemptId&&lease?.id===input.lease.id){apply(response,{preserve:true});persist(false);if(current().status==='submitted')await loadResult(current().no);else if(current().progressRecovery&&shouldRender)navigate('resume');}
- }catch(e){notify(e.message);}});
+  if(sameOwner(identity)&&current()?.id===input.attemptId&&lease?.id===input.lease.id){apply(response,{preserve:true});persist(false);if(current().status==='submitted')await loadResult(current().no);else if(current().progressRecovery&&shouldRender)navigate('resume');}
+ }catch(e){if(sameOwner(identity))notify(e.message);}});
  if(task)deferPracticeResume(resume,task,()=>({
   binding:identity?.bindingId,student:identity?.studentRef,attempt:current()?.id,lease:lease?.id,
-  ready:route==='resume'&&current()?.status==='paused'&&!saveError&&!busy
+  ready:sameOwner(identity)&&route==='resume'&&current()?.status==='paused'&&!saveError&&!busy
  }));
  if(shouldRender&&!saveError)navigate('resume');
 }
