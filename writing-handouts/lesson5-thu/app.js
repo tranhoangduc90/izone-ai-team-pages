@@ -760,7 +760,7 @@ function failure(error){
   fieldControls().forEach(el=>el.disabled=true);
   $('read-latest').hidden=true;$('restore-draft').hidden=true;
   const reason=blocked==='removed'?'Bạn không còn trong danh sách lớp. Hãy nhờ giảng viên kiểm tra.':'Đang chờ kiểm tra danh sách lớp. Hãy thử mở lại sau.';
-  const guidance=stored?'Nháp được giữ trên thiết bị. Khi có quyền, mở lại từ Docs cá nhân và chọn khôi phục nháp.':changed?'Hãy sao chép nội dung trước khi đóng trang.':'Chưa thực hiện Check.';
+  const guidance=stored?'Nháp được giữ trên thiết bị. Khi có quyền, mở lại từ Docs cá nhân và chọn khôi phục nháp.':changed?'Hãy sao chép nội dung trước khi đóng trang.':'Đã tạm dừng thao tác trên bài.';
   note(reason+' '+guidance);
   $('save-state').textContent=blocked==='removed'?'Đã dừng lưu · Kiểm tra lớp':'Chờ kiểm tra lớp · Chưa lưu';
   const help=reason+' '+guidance;
@@ -862,7 +862,7 @@ async function poll(){
     if(lesson8&&!fashionTargetReady)renderFashionTransfer();
    }
   }
- }catch(error){if(epoch===generation&&entryCurrent()){if(verifiedOpening&&[401,403].includes(error.status))handoutAccessLost();else note('Kết nối đang gián đoạn. Bài đã gửi vẫn được giữ; trang sẽ kiểm lại.');}}
+ }catch(error){if(epoch===generation&&entryCurrent()){if(draft9?.saveBlock(error.message))failure(error);else if(verifiedOpening&&[401,403].includes(error.status))handoutAccessLost();else note('Kết nối đang gián đoạn. Bài đã gửi vẫn được giữ; trang sẽ kiểm lại.');}}
  finally{if(epoch===generation)schedulePoll();}
 }
 async function openHandout(classRef,selectedStudent,isCurrent,ticket){

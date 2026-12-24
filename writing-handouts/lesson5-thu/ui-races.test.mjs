@@ -264,9 +264,17 @@ test('Lesson 9 writing before restore keeps the earlier draft for comparison onl
  const earlier={ref:'a-ref',owner:h.run('scope9()'),changes:{idea1:'Prior unsaved'},version:2};
  const key=h.run('draftKey()');
  h.storage.set(key,JSON.stringify(earlier));
+ const nodes=new Map();
+ const attach=node=>nodes.set(node.id,node);
+ h.el('restore-draft').after=attach;
+ h.context.document.getElementById=id=>id==='compare-earlier9'||id==='earlier9-preview'?nodes.get(id):h.el(id);
+ h.context.document.createElement=()=>({style:{},children:[],after:attach,append(node){this.children.push(node);},addEventListener(event,fn){this[event]=fn;}});
  h.run("dirty={idea2:'New'};keepDraft();dirty.idea2='Updated';keepDraft()");
  assert.equal(h.el('restore-draft').hidden,true);
  assert.deepEqual(JSON.parse(h.storage.get(key)).changes,{idea2:'Updated'});
+ nodes.get('compare-earlier9').click();
+ assert.match(nodes.get('earlier9-preview').children[0].textContent,/Prior unsaved/);
+ assert.equal(h.run('dirty.idea2'),'Updated');
  const old=()=>draft9.earlierDrafts(h.context.localStorage,key,h.run('state'),'owner');
  assert.deepEqual(old(),[earlier]);
  await h.run('flush()');
@@ -355,5 +363,23 @@ for(const [code,expected] of [['IDEAS_REPEATED','Ý 2 cần khác Ý 1. Em hãy 
   await h.el('workspace').handlers.click({target:{closest:s=>s==='button'?button:null}});
   assert.equal(button.disabled,false);
   assert.deepEqual([...h.run('alerts')],expected?[expected]:[]);
+ });
+}
+
+test('Lesson 4 keeps the original restore control after editing',()=>{
+ const h=fixture({},{activity:'lesson4'});
+ h.el('restore-draft').hidden=false;
+ assert.equal(h.run("dirty={idea1:'x'};keepDraft()"),true);
+ assert.equal(h.el('restore-draft').hidden,false);
+});
+for(const [code,status,block] of [['LESSON9_ROSTER_REMOVED',403,'removed'],['LESSON9_ROSTER_PENDING',503,'pending']]){
+ test('Lesson 9 background roster status differs from an expired identity '+status,async()=>{
+  const draft9=await import('../shared/lesson9-draft.mjs');
+  const h=fixture({read:async()=>{throw Object.assign(Error(code),{status});}},
+   {activity:'lesson9',number:9},{verifiedDocsStudent:'owner',openingHost:{},draft9});
+  h.run("Object.assign(state,{activity:'lesson9',classRef:'class',studentRef:'owner',version:2})");
+  await h.run('poll()');
+  assert.equal(h.run('rosterBlock'),block);
+  assert.equal(h.run('entryRevoked9'),false);
  });
 }
