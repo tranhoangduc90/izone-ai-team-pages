@@ -147,10 +147,11 @@ function revokeResultView(){
 
 let explanationAttempt=null,explanationNumber=14,explanationTrigger=null;
 let teacherGoogleScript;
-let teacherReads;
+let teacherReads,clearTeacherResult;
 if(location.pathname.endsWith('/teacher.html')){
  try{
-  const {createTeacherResultScope}=await import('../shared/practice-teacher-result.mjs?v=1');
+  const {createTeacherResultScope,clearTeacherResult:clearResult}=await import('../shared/practice-teacher-result.mjs?v=1');
+  clearTeacherResult=clearResult;
   teacherReads=createTeacherResultScope('reading',()=>new URLSearchParams(location.hash.slice(1)).get('submission')||routeParams.get('submission'));
  }catch{
   app.textContent='Chưa tải được màn xem kết quả. Hãy tải lại trang.';
@@ -503,7 +504,7 @@ function render(){
 async function teacherScreen(afterLogin=false){
  const {submissionId,current:stillViewing}=teacherReads.begin();
  closeModal();modal.replaceChildren();closeExplanation();explanationDialog.replaceChildren();
- if(app.querySelector('.teacher-banner'))app.replaceChildren();
+ clearTeacherResult(app);
  if(!submissionId){app.innerHTML='<section class="card card-pad"><h1>Mở bài từ link kết quả</h1><p>Giảng viên mở link trong tài liệu homework của học viên.</p></section>';return;}
  try{const response=await request(`/teacher/result/${encodeURIComponent(submissionId)}`,undefined,true);if(!stillViewing())return;apply(response);resultCache.set(response.attempt.id,response);MCQ=response.definition.mcq;
   const a=response.attempt;app.innerHTML='<div class="teacher-banner">Giảng viên xem bài · Chỉ xem '+textBtn('Đăng xuất','teacher-logout')+'</div>'+hero(`BUỔI ${LESSON.lesson} · KẾT QUẢ READING`,LESSON.title,`${escape(identity.name)} · ${escape(identity.classCode)} · Lần làm ${a.no}`)+`<section class="card card-pad"><h2>${a.finalScore}/${total()} câu đúng</h2><p>${completionCopy(a)}</p><p>Bắt đầu: ${dateLabel(a.startedAt)} · Nộp bài: ${dateLabel(a.completedAt)}</p><p>${a.method==='timeout'?'Hệ thống thu bài khi hết giờ':'Học viên chủ động nộp bài'} · ${a.no-1} lần reset trước lượt này</p></section>`+teacherHistory(response,a)+resultTable(a)+`<section class="card card-pad"><h3>Ghi chú học viên</h3><p style="white-space:pre-wrap">${escape(a.notes||'Chưa có ghi chú.')}</p></section>`+footer();

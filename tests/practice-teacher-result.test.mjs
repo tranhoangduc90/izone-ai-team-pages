@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createTeacherResultScope} from '../shared/practice-teacher-result.mjs';
+import {createTeacherResultScope,clearTeacherResult} from '../shared/practice-teacher-result.mjs';
 
 for(const product of ['reading','listening']) {
   test(product+' invalidates only the relevant teacher events',()=>{
@@ -23,3 +23,15 @@ for(const product of ['reading','listening']) {
     selected=null;assert.equal(scope.begin().submissionId,null);assert.equal(switched.current(),false);
   });
 }
+test('remove private content without collapsing the page during navigation',()=>{
+  const placeholder={style:{},setAttribute(key,value){this[key]=value;}};
+  const root={offsetHeight:1451,ownerDocument:{createElement(tag){assert.equal(tag,'div');return placeholder;}},
+    querySelector(selector){assert.equal(selector,'.teacher-banner');return this.banner;},
+    replaceChildren(...nodes){this.children=nodes;}};
+  clearTeacherResult(root);assert.equal(root.children,undefined);
+  root.banner=true;clearTeacherResult(root);
+  assert.deepEqual(root.children,[placeholder]);
+  assert.equal(placeholder.style.height,'1451px');
+  assert.equal(placeholder['aria-busy'],'true');
+  assert.equal(placeholder['aria-label'],'Đang mở kết quả');
+});

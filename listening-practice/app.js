@@ -237,10 +237,11 @@ function revokeResultView(){
 }
 
 let teacherGoogleScript;
-let teacherReads;
+let teacherReads,clearTeacherResult;
 if(location.pathname.endsWith('/teacher.html')){
  try{
-  const {createTeacherResultScope}=await import('../shared/practice-teacher-result.mjs?v=1');
+  const {createTeacherResultScope,clearTeacherResult:clearResult}=await import('../shared/practice-teacher-result.mjs?v=1');
+  clearTeacherResult=clearResult;
   teacherReads=createTeacherResultScope('listening',()=>new URLSearchParams(location.hash.slice(1)).get('submission')||routeParams.get('submission'));
  }catch{
   app.textContent='Chưa tải được màn xem kết quả. Hãy tải lại trang.';
@@ -661,7 +662,7 @@ async function teacherScreen(afterLogin=false){
  window.ListeningReview?.reset();
  const {submissionId,current:stillViewing}=teacherReads.begin();
  closeModal();modal.replaceChildren();
- if(app.querySelector('.teacher-banner'))app.replaceChildren();
+ clearTeacherResult(app);
  if(!submissionId){app.innerHTML='<section class="card card-pad"><h1>Mở bài từ link kết quả</h1><p>Giảng viên mở link trong tài liệu homework của học viên.</p></section>';return;}
  try{const response=await request(`/teacher/result/${encodeURIComponent(submissionId)}`,undefined,true);if(!stillViewing())return;
   apply(response);resultCache.set(response.attempt.id,AuthoredUI.correctPublishedExplanationLabels(response));MCQ=response.definition.mcq;
