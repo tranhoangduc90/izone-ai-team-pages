@@ -358,6 +358,11 @@ for(const product of ['reading','listening']){
    frame();assert.equal(body.children[0],original);
    context={...context,...change};frame();
    assert.equal(box.isConnected,false);assert.equal(body.children.length,0);
+   context={identity,attempt,visible:true};
+   showPracticeComparison(root,product,()=>context);
+   assert.equal(box.isConnected,true);
+   context={...context,...change};frame();
+   assert.equal(box.isConnected,false);assert.equal(box.children[1].children.length,0);
   }
   assert.deepEqual([...map],before);
  });

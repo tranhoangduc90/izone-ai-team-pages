@@ -227,18 +227,16 @@ export function showPracticeComparison(root,product,context) {
     data.annotations.forEach((note,i)=>lines.push('Ghi chú '+(i+1)+' · '+note));
     body.append(el('p',lines.join('\n')||'Chưa nhập câu trả lời hoặc ghi chú.'));
   }
-  // Check only the live identity while open. Do not read storage or
-  // replace selected text on an unchanged frame.
-  let generation=0;
-  function guard(opened) {
-    if (opened!==generation||!box.open||!box.isConnected) return;
+  // One observer per mounted comparison. No storage reads or DOM
+  // updates on unchanged frames, including while the user selects text.
+  function guard() {
+    if (!box.isConnected) return;
     let current;
     try {current=activeContext();} catch {current=null;}
     if (!current) {body.replaceChildren();box.remove();return;}
-    window.requestAnimationFrame(()=>guard(opened));
+    window.requestAnimationFrame(guard);
   }
   box.addEventListener('toggle',()=>{
-    generation++;
     body.replaceChildren();
     if (!box.open||!box.isConnected) return;
     let result;
@@ -248,8 +246,8 @@ export function showPracticeComparison(root,product,context) {
     appendDraft(result.stored?'Bản chính trên thiết bị':'Bản đang mở',result.main);
     result.copies.forEach((draft,i)=>appendDraft('Nháp riêng '+(i+1),draft));
     box.scrollIntoView({block:'nearest'});
-    guard(generation);
   });
   box.append(summary,body);
   anchor.after(box);
+  guard();
 }
