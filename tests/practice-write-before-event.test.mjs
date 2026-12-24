@@ -291,3 +291,28 @@ test('backup keys separate tab, lease and sequence boundaries',()=>{
  }
  assert.deepEqual(backup.candidates(),expected);
 });
+
+test('discover literal version-one backup slots without accepting an unrelated embedded attempt',()=>{
+ const {storage,map,backup,draft}=fixture();
+ const prefix='practice-backup-v1:["reading","binding","student","old"]:';
+ const slots=[
+  [prefix+'good',JSON.stringify(draft)],
+  [prefix+'foreign',JSON.stringify({...draft,attemptId:'other'})],
+  [prefix+'missing',JSON.stringify({...draft,lease:null})],
+  [prefix+'invalid','{'],
+  [prefix+'null','null'],
+  ['outside',JSON.stringify(draft)]
+ ];
+ for(const [key,raw] of slots)map.set(key,raw);
+ const seen=[];
+ storage.key=i=>{
+  assert.ok(i>=0&&i<slots.length);
+  seen.push(i);
+  return i===5?null:slots[i][0];
+ };
+ assert.deepEqual(backup.candidates(),[draft]);
+ assert.deepEqual(seen,[0,1,2,3,4,5]);
+ assert.deepEqual([...map],slots);
+ assert.equal(backup.save(draft),true);
+ assert.equal(map.get(prefix+'tab'),JSON.stringify(draft));
+});
