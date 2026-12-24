@@ -44,4 +44,25 @@ for(const skill of ['reading','listening']){
    assert.equal(ctx.lease?.id,valid?'mine':undefined);
   }
  });
+ for(const change of ['attempt','lease','revoked','unchanged']){
+  test(skill+' delayed pulse failure with '+change,async()=>{
+   const {a,ctx}=setup();
+   a.status='running';
+   const errors=[];
+   Object.assign(ctx,{route:'exercise',busy:false,activating:false,pulsePending:false,debounce:null,
+    bufferingCheck:null,clearTimeout,structuredClone,serial:fn=>fn(),consumeTime(){},rememberScroll(){},
+    serverCapabilities:{},stopLocal:code=>errors.push(code),notify(){},
+    request:async()=>{
+     if(change==='attempt')ctx.current=()=>({...a,id:'replacement'});
+     if(change==='lease')ctx.lease={id:'replacement'};
+     if(change==='revoked')ctx.lease=null;
+     throw Object.assign(new Error('offline'),{code:'NETWORK'});
+    }});
+   vm.runInNewContext(method('sendPulse'),ctx);
+   await ctx.sendPulse();
+   assert.deepEqual(errors,change==='unchanged'?['NETWORK']:[]);
+   assert.equal(ctx.pulsePending,false);
+   assert.equal(ctx.writes.length,1);
+  });
+ }
 }
