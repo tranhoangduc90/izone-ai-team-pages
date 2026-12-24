@@ -1,3 +1,5 @@
+import {createCommentRecovery} from "./teacher-comment-recovery.mjs?v=1";
+import {createRosterReader, guardTeacherAction} from "./teacher-roster-reader.mjs?v=1";
 import {createTeacherAuthState} from "../../shared/teacher-auth-state.js?v=20261026-startup1";
 import { createTeacherApi } from "./task1-ui-api.js?rev=20260920-server-session-v1&startup=20261026-v2&roster=20261115-v1";
 import { createSwRosterDialog } from "../../shared/sw-class-roster.mjs?v=20261115-v1";
@@ -22,7 +24,7 @@ const loginPreference = createTeacherLoginPreference(() => window.localStorage);
 import {markReadingRegion,updateReadingRoot} from './task1-ui-reading.js?v=20261027-reading-v1';
 const state = { authenticated: false, api: null, sessionClient: null, manifest: null, activitySlug: "", students: [], pollTimer: null,
   selectedStudent: null, detailRequestId: 0, focusSection: "", pending: [], canManage: false, draftResults: new Map(),
-  requestedClass: "", classQueryResolved: false, classQueryError: "", reconciliationSearches: new Map(), loginGeneration: 0 };
+  requestedClass: "", classQueryResolved: false, classQueryError: "", reconciliationSearches: new Map(), loginGeneration: 0, classGeneration: 0 };
 let rosterDialog;
 
 function rosterTarget() {
@@ -195,14 +197,6 @@ function hasActiveCommentComposer() { return Boolean($("teacher-detail").querySe
 function hasTeacherCommentDraft() {
   return hasActiveCommentComposer() || [...$("teacher-detail").querySelectorAll(".teacher-comment-composer textarea, .teacher-comment-reply textarea")].some(input => input.value.trim());
 }
-function replyDrafts(omitThread) {
-  return new Map([...$("teacher-detail").querySelectorAll(".teacher-comment-thread")].filter(card => card.dataset.threadRef !== omitThread).map(card => [card.dataset.threadRef, card.querySelector("textarea")?.value || ""]).filter(([, text]) => text.trim()));
-}
-function restoreReplyDrafts(drafts) {
-  for (const card of $("teacher-detail").querySelectorAll(".teacher-comment-thread")) {
-    const input = card.querySelector("textarea"); if (input && drafts.has(card.dataset.threadRef)) input.value = drafts.get(card.dataset.threadRef);
-  }
-}
 function requireFinishedComposer() {
   if (hasActiveCommentComposer()) throw new Error("Hãy gửi hoặc hủy comment đang soạn trước; bản nháp đang được giữ.");
 }
@@ -232,6 +226,17 @@ function renderTeacherResponseField(responseColumn, student, definition, field) 
   const feedback = document.createElement("p"); feedback.className = "teacher-comment-feedback"; feedback.setAttribute("role", "status");
   actions.append(cancel, submit); composer.append(selectedQuote, input, actions, feedback);
   let selected = null;
+  const generation = state.loginGeneration;
+  const sameDetail = () => state.authenticated && state.loginGeneration === generation &&
+    state.selectedStudent?.sessionRef === student.sessionRef;
+  recovery.register(input, definition.key, field.key, responseText,
+    () => submit.disabled ? null : selected,
+    restored => {
+      selected = restored;
+      selectedQuote.textContent = restored.quote;
+      composer.hidden = false;
+      feedback.textContent = "Nháp đã khôi phục. Hãy kiểm tra trước khi gửi.";
+    });
   const captureSelection = () => {
     if (!responseText || student.readOnly) return;
     const next = selectionOffsets(value);
@@ -245,7 +250,7 @@ function renderTeacherResponseField(responseColumn, student, definition, field) 
   value.addEventListener("keyup", (event) => { if (event.key === "Shift" || event.key.startsWith("Arrow")) captureSelection(); });
   cancel.addEventListener("click", () => { selected = null; input.value = ""; composer.hidden = true; });
   composer.addEventListener("submit", async (event) => {
-    event.preventDefault(); const body = input.value.trim(); if (!selected || !body) return;
+    event.preventDefault(); if (!state.authenticated || state.loginGeneration !== generation) return; const body = input.value.trim(); if (!selected || !body) return;
     submit.disabled = true; submit.textContent = "Đang lưu…"; feedback.dataset.state = "pending"; feedback.textContent = "Đang lưu góp ý…";
     try {
       await state.api.createTeacherComment(student.sessionRef, {
@@ -257,8 +262,9 @@ function renderTeacherResponseField(responseColumn, student, definition, field) 
         body,
         requestId: createRequestId(),
       });
-      await reloadSelectedStudent({ discardComposer: true });
+      if (sameDetail()) await reloadSelectedStudent({ discardComposer: true });
     } catch (error) {
+      if (!sameDetail()) return;
       submit.disabled = false; submit.textContent = "Comment";
       feedback.dataset.state = "error"; feedback.textContent = error.message || "Chưa lưu được comment. Bài có thể vừa thay đổi; hãy bôi lại đoạn chữ.";
       showDashboardError(feedback.textContent);
@@ -266,11 +272,18 @@ function renderTeacherResponseField(responseColumn, student, definition, field) 
   });
 
   for (const thread of fieldThreads) {
-    threads.append(createTeacherCommentThreadCard(thread, {
+    const card = createTeacherCommentThreadCard(thread, {
       allowStatus: true,
-      onReply: async (item, body) => { requireFinishedComposer(); await state.api.replyTeacherComment(item.threadRef, body); await reloadSelectedStudent({ omitReplyThread: item.threadRef }); },
-      onStatus: async (item, status) => { requireFinishedComposer(); await state.api.setTeacherCommentStatus(item.threadRef, status); await reloadSelectedStudent(); },
-    }));
+      onReply: async (item, body) => { if (!state.authenticated || state.loginGeneration !== generation) return; requireFinishedComposer(); await state.api.replyTeacherComment(item.threadRef, body); if (sameDetail()) await reloadSelectedStudent({ omitReplyThread: item.threadRef }); },
+      onStatus: async (item, status) => { if (!state.authenticated || state.loginGeneration !== generation) return; requireFinishedComposer(); await state.api.setTeacherCommentStatus(item.threadRef, status); if (sameDetail()) await reloadSelectedStudent(); },
+    });
+    const reply = card.querySelector(".teacher-comment-reply textarea");
+    if (reply && thread.threadRef) {
+      const send = reply.form.querySelector('button[type="submit"]');
+      recovery.register(reply, definition.key, [field.key, thread.threadRef], responseText,
+        () => send.disabled ? null : thread.threadRef, () => {});
+    }
+    threads.append(card);
   }
   const empty = document.createElement("p"); empty.className = "muted teacher-comment-empty"; empty.textContent = responseText ? "Bôi đen một đoạn trong bài để thêm comment." : "Học viên chưa viết ô này.";
   empty.hidden = fieldThreads.length > 0;
@@ -449,7 +462,10 @@ async function loadStudentDetail(student, { omitReplyThread, discardComposer = f
   ]);
   if (requestId !== state.detailRequestId || !$("teacher-detail").open) return;
   if (hasActiveCommentComposer() && !discardComposer) return;
-  const drafts = $("teacher-detail").dataset.commentContext === commentContext(student) ? replyDrafts(omitReplyThread) : new Map();
+  const dialog = $("teacher-detail");
+  if (!omitReplyThread && !discardComposer &&
+      dialog.querySelector(".teacher-comment-reply textarea:focus, .teacher-comment-reply textarea[readonly]")) return;
+  const keepDetached = recovery.beforeRefresh(dialog, owner, state.activitySlug, state.selectedStudent);
   const session = sessionResult.status === "fulfilled"
     ? (sessionResult.value.data.session || sessionResult.value.data)
     : {};
@@ -464,7 +480,15 @@ async function loadStudentDetail(student, { omitReplyThread, discardComposer = f
     ? `Bài đang hiển thị từ dữ liệu tổng hợp; tạm thời chưa tải được ${unavailable.join(" và ")}.`
     : "";
   renderStudentDetail(state.selectedStudent, { error, force: discardComposer||Boolean(omitReplyThread) });
-  restoreReplyDrafts(drafts);
+  keepDetached();
+  if (!error && state.authenticated &&
+      state.students.some(row => row.studentRef === student.studentRef &&
+        row.classRef === student.classRef && row.sessionRef === student.sessionRef) &&
+      state.selectedStudent.studentRef === student.studentRef &&
+      state.selectedStudent.classRef === student.classRef &&
+      state.selectedStudent.sessionRef === student.sessionRef) {
+    recovery.recover($("teacher-detail"), owner, state.activitySlug, state.selectedStudent);
+  }
 }
 
 function showStudentDetail(student, focusSection = "") {
@@ -488,6 +512,7 @@ function showStudentDetail(student, focusSection = "") {
 // Mỗi hồ sơ tạm giữ kết quả tìm riêng theo UUID; chỉ ghép UUID được chọn sau xác nhận.
 // Sau ghi, tải lại trạng thái thật để bỏ hồ sơ đã xử lý; lỗi vẫn giữ hồ sơ trong hàng chờ.
 function renderReconciliation() {
+  const current = guardTeacherAction(state, () => $("teacher-class").value);
   const panel = $("teacher-reconciliation"); const root = $("teacher-reconciliation-list"); root.replaceChildren();
   panel.hidden = !state.pending.length;
   const pendingRefs = new Set(state.pending.map(item => item.studentRef));
@@ -509,16 +534,19 @@ function renderReconciliation() {
     input.addEventListener("input", () => { searchState.query = input.value; });
     const search = document.createElement("button"); search.type = "button"; search.className = "secondary"; search.textContent = "Tìm trong database";
     const runSearch = async () => {
+      if (!current()) return;
       const query = input.value.trim(); searchState.query = query;
       if (query.length < 2) { searchState.message = "Nhập ít nhất hai ký tự."; renderReconciliation(); return; }
       search.disabled = true; search.textContent = "Đang tìm…";
       try {
         const result = await state.api.searchOfficialStudents(query, item.studentRef);
+        if (!current()) return;
         searchState.results = result.data.students || [];
         searchState.selectedRef = "";
         searchState.message = searchState.results.length ? `Tìm thấy ${searchState.results.length} hồ sơ.` : "Không tìm thấy hồ sơ phù hợp.";
         renderReconciliation();
       } catch (error) {
+        if (!current()) return;
         searchState.message = error.message || "Chưa thể tìm hồ sơ.";
         renderReconciliation();
       }
@@ -537,39 +565,55 @@ function renderReconciliation() {
     const actions = document.createElement("span"); actions.className = "actions";
     const reset = document.createElement("button"); reset.type = "button"; reset.className = "secondary"; reset.textContent = "Đặt lại mã";
     reset.addEventListener("click", async () => {
-      if (reset.disabled) return;
+      if (!current() || reset.disabled) return;
       reset.disabled = true;
-      try { const result = await state.api.resetProvisionalCode(item.studentRef); alert(`Mã mới của ${item.displayName}: ${result.data.accessCode}\nMã chỉ hiển thị lần này.`); }
-      catch (error) { showDashboardError(error.message); }
+      try { const result = await state.api.resetProvisionalCode(item.studentRef); if (!current()) return; alert(`Mã mới của ${item.displayName}: ${result.data.accessCode}\nMã chỉ hiển thị lần này.`); }
+      catch (error) { if (current()) showDashboardError(error.message); }
       finally { reset.disabled = false; }
     });
     const match = document.createElement("button"); match.type = "button"; match.className = "primary"; match.textContent = "Ghép hồ sơ"; match.disabled = !select.value;
     select.addEventListener("change", () => { searchState.selectedRef = select.value; match.disabled = !select.value; });
     match.addEventListener("click", async () => {
-      if (!select.value) return;
+      if (!current() || !select.value) return;
       const candidate = searchState.results.find(result => result.studentRef === select.value);
       if (!candidate || !confirm(`Ghép hồ sơ “${candidate.displayName}” với bài làm tạm “${item.displayName}”?`)) return;
-      try { await state.api.reconcileProvisional(item.studentRef, candidate.studentRef); await refresh(); } catch (error) { showDashboardError(error.message); }
+      try { await state.api.reconcileProvisional(item.studentRef, candidate.studentRef); if (current()) await refresh(); } catch (error) { if (current()) showDashboardError(error.message); }
     });
     const remove = document.createElement("button"); remove.type = "button"; remove.className = "danger-button"; remove.textContent = "Xóa hồ sơ tạm";
     remove.addEventListener("click", async () => {
-      if (!confirm(`Xóa hồ sơ tạm “${item.displayName}” khỏi web app? Lịch sử kỹ thuật cũ vẫn được giữ để tránh mất dữ liệu.`)) return;
-      try { await state.api.deleteProvisional(item.studentRef); state.reconciliationSearches.delete(item.studentRef); await refresh(); } catch (error) { showDashboardError(error.message); }
+      if (!current() || !confirm(`Xóa hồ sơ tạm “${item.displayName}” khỏi web app? Lịch sử kỹ thuật cũ vẫn được giữ để tránh mất dữ liệu.`)) return;
+      try { await state.api.deleteProvisional(item.studentRef); if (!current()) return; state.reconciliationSearches.delete(item.studentRef); await refresh(); } catch (error) { if (current()) showDashboardError(error.message); }
     });
     actions.append(reset, match, remove); row.append(title, searchGroup, searchMessage, select, actions); root.append(row);
   }
 }
 
+const recovery = createCommentRecovery();
+let owner = null;
+function changedSession(event) {
+  if (!['izone:teacher-sso-login','izone:teacher-sso-logout'].includes(event.key)) return;
+  const kept = keepOpenComments();
+  clearTeacherLogin();
+  $("teacher-updated").textContent = "Phiên giảng viên đã thay đổi";
+  showLoginError(kept
+    ? "Nháp góp ý đang được giữ trong thẻ này. Hãy đăng nhập lại đúng tài khoản và mở lại bài của học viên."
+    : "Phiên đã thay đổi ở thẻ khác. Hãy đăng nhập lại để xem lớp.");
+}
+function keepOpenComments() {
+  const dialog = $("teacher-detail");
+  return dialog.open && recovery.keep(dialog, owner, state.activitySlug, state.selectedStudent);
+}
+window.addEventListener("storage", changedSession);
+const beginRoster = createRosterReader(state, () => $("teacher-class").value);
 async function refresh() {
   clearTimeout(state.pollTimer);
   if (!state.authenticated) return;
-  const loginGeneration = state.loginGeneration;
+  const request = beginRoster();
+  const {selectedClassRef} = request;
   try {
-    const selectedClassRef = $("teacher-class").value;
-    const result = await state.api.liveActivity(state.activitySlug, selectedClassRef);
-    const pendingResult = await state.api.provisionalStudents(state.activitySlug, selectedClassRef);
-    const identityResult = await state.api.identity();
-    if (loginGeneration !== state.loginGeneration || selectedClassRef !== $("teacher-class").value) return;
+    const data = await request.read(true);
+    if (!data || !request.active()) return;
+    const {result, pendingResult, identityResult} = data;
     state.students = result.data.students || [];
     state.canManage = result.data.permissions?.canManage === true;
     state.canReopen = identityResult.data.reviewer?.canManage === true;
@@ -608,9 +652,10 @@ async function refresh() {
       if (updated) await loadStudentDetail({ ...state.selectedStudent, ...updated });
     }
   } catch (error) {
-    if (loginGeneration !== state.loginGeneration) return;
+    if (!request.active()) return;
     const authFailure = teacherAuthFailure(error.status);
     if (authFailure) {
+      keepOpenComments();
       clearTeacherLogin();
       $("teacher-updated").textContent = authFailure.header;
       showLoginError(authFailure.message);
@@ -620,15 +665,16 @@ async function refresh() {
     if ($("teacher-dashboard").hidden) {
       showLoginError("Đã đăng nhập nhưng chưa thể tải dữ liệu lớp. Hệ thống sẽ tự thử lại.");
     } else {
+      if (!state.students.length) $("teacher-updated").textContent = "Đang chờ tải lại lớp";
       showDashboardError("Chưa thể cập nhật dữ liệu lớp. Hệ thống sẽ tự thử lại.");
     }
   }
-  state.pollTimer = setTimeout(refresh, 5_000);
+  if (request.active()) state.pollTimer = setTimeout(refresh, 5_000);
 }
 
 async function handleCredential(response) {
   if (!response?.credential) return showLoginError("Không nhận được thông tin đăng nhập.");
-  state.loginGeneration += 1;
+  const attempt = ++state.loginGeneration;
   state.authenticated = false;
   state.classQueryResolved = false;state.classQueryError = "";
   $("teacher-login").hidden = false;authView.signedOut();
@@ -636,10 +682,13 @@ async function handleCredential(response) {
   $("teacher-updated").textContent = "Đang xác minh quyền…";
   showLoginError("Đang xác minh quyền truy cập…");
   try {
-    await state.sessionClient.login(response.credential);
+    const session = await state.sessionClient.login(response.credential);
+    if (attempt !== state.loginGeneration) return;
+    owner = session?.reviewer?.email;
     state.authenticated = true;
     await refresh();
   } catch (error) {
+    if (attempt !== state.loginGeneration) return;
     clearTeacherLogin();
     showLoginError(`Không thể đăng nhập: ${error.message}`);
   }
@@ -687,15 +736,23 @@ async function init() {
     $("teacher-title").textContent = state.manifest.activity?.title || "Theo dõi bài làm";
     installTeacherTools(()=>renderStudents(state.students)); $("review-refresh").onclick=()=>refresh();
     $("teacher-class").addEventListener("change", () => {
+      state.classGeneration += 1;
+      state.students = []; state.pending = []; state.canManage = false;
+      state.detailRequestId += 1;
+      for (const id of ["teacher-students", "teacher-summary", "teacher-reconciliation-list"]) $(id).replaceChildren();
+      $("teacher-reconciliation").hidden = true;
+      $("teacher-updated").textContent = "Đang tải lớp…";
+      state.canReopen = false; $("sw-roster-open").hidden = true;
       rosterDialog?.close();
       state.classQueryError = "";
       void refresh();
     });
     $("sw-roster-open").addEventListener("click", () => void openRoster());
     $("teacher-export").addEventListener("click", async () => {
-      const button = $("teacher-export"); if (button.disabled) return; button.disabled = true;
-      try { const blob = await state.api.exportProgress(state.activitySlug, $("teacher-class").value); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `${state.activitySlug}-progress.csv`; link.click(); URL.revokeObjectURL(url); }
-      catch (error) { showDashboardError(error.message); }
+      const current = guardTeacherAction(state, () => $("teacher-class").value);
+      const button = $("teacher-export"); if (!current() || button.disabled) return; button.disabled = true;
+      try { const blob = await state.api.exportProgress(state.activitySlug, $("teacher-class").value); if (!current()) return; const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `${state.activitySlug}-progress.csv`; link.click(); URL.revokeObjectURL(url); }
+      catch (error) { if (current()) showDashboardError(error.message); }
       finally { button.disabled = false; }
     });
     const detail = $("teacher-detail");
@@ -716,7 +773,10 @@ async function init() {
       state.detailRequestId += 1;
       state.selectedStudent = null;
     });
+    const attempt = state.loginGeneration;
     const restored = await state.sessionClient.restore();
+    if (attempt !== state.loginGeneration) return;
+    owner = restored?.reviewer?.email;
     if (restored) {
       state.authenticated = true;
       await refresh();
@@ -731,6 +791,9 @@ async function init() {
 }
 
 function clearTeacherLogin() {
+  owner = null;
+  state.detailRequestId += 1;
+  $("teacher-detail-content").replaceChildren();
   rosterDialog?.close();
   if(googleClientId)void ensureGoogle().catch(error=>showLoginError(error.message));
   state.loginGeneration += 1;
@@ -746,6 +809,7 @@ function clearTeacherLogin() {
   if ($("teacher-detail").open) $("teacher-detail").close();
   clearTimeout(state.pollTimer);
   for (const id of ["teacher-students", "teacher-summary", "teacher-reconciliation-list", "teacher-class", "teacher-detail-content"]) $(id).replaceChildren();
+  $("teacher-class").add(new Option("Tất cả lớp", ""));
   $("teacher-reconciliation").hidden = true;
   $("teacher-dashboard").hidden = true;
   $("teacher-login").hidden = false;authView.signedOut();
