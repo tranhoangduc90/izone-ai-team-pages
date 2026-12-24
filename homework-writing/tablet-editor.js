@@ -1,0 +1,39 @@
+// Only Writing Homework opts into the phone layout on a narrowed tablet.
+// Leave caret measurement, selection and scrolling to learner-field-view.
+(() => {
+  const viewport = window.visualViewport;
+  const height = () => Math.round(viewport?.height ?? innerHeight);
+  let width = innerWidth;
+  let resting = height();
+  let marked = null;
+  let editorHeight = 0;
+
+  function sync() {
+    const field = document.activeElement;
+    const editable = field?.matches(
+      '.student-layout:not(.lesson3-student-layout) .editor-card textarea.writing-area:read-write'
+    );
+    const visible = height();
+    if (width !== innerWidth || !editable || visible > resting) {
+      width = innerWidth;
+      resting = visible;
+    }
+    if (editable && field !== marked) {
+      const footer = field.closest('.editor-card').querySelector('.editor-bottom');
+      editorHeight = field.offsetHeight + (footer?.offsetHeight ?? 0);
+    }
+    const reduced = editable && width > 800 && width <= 1000 &&
+      visible < Math.max(resting, innerHeight) && visible < editorHeight &&
+      (!viewport || viewport.scale === 1);
+    const next = reduced ? field : null;
+    if (marked === next) return;
+    marked?.removeAttribute('data-writing-reduced');
+    marked = next;
+    marked?.setAttribute('data-writing-reduced', '');
+  }
+
+  document.addEventListener('focusin', sync);
+  document.addEventListener('focusout', () => queueMicrotask(sync));
+  window.addEventListener('resize', sync);
+  viewport?.addEventListener('resize', sync);
+})();
