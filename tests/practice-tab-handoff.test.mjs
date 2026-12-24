@@ -453,3 +453,22 @@ test('review only lists numeric questions and actual notes',()=>{
  const scope={...identity,product:'reading',attemptId:attempt.id};
  assert.equal(retryPracticeDraft(storage,{scope,tabId:'t',raw:'null'},scope,'t',null),false);
 });
+
+import {deferPracticeResume} from '../shared/practice-recovery-v1.mjs';
+for(const change of ['ok','failed','idle','cancel','ready','binding','student','attempt','lease','replaced']){
+ test('pause before resume: '+change,async()=>{
+  let settle,sequence=6;
+  const calls=[],resume=()=>calls.push(sequence);
+  const state={binding:'b',student:'s',attempt:'a',lease:'l',ready:true};
+  const task=new Promise((yes,no)=>{settle=change==='failed'?no:yes;});
+  deferPracticeResume(resume,task,()=>({...state}));
+  if(change!=='idle'){resume.afterPause();resume.afterPause();}
+  assert.deepEqual(calls,[]);
+  if(change==='cancel')delete resume.afterPause;
+  if(change==='replaced')resume.afterPause=()=>{};
+  if(Object.hasOwn(state,change))state[change]=change==='ready'?false:'other';
+  sequence=7;settle();await Promise.resolve();
+  assert.deepEqual(calls,['ok','failed'].includes(change)?[7]:[]);
+  assert.equal(!!resume.afterPause,change==='replaced');
+ });
+}

@@ -1,7 +1,7 @@
 (async () => {
 'use strict';
 const {renderGradingStatus}=await import('../shared/grading-status.mjs?v=1');
-const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison}=await import('../shared/practice-recovery-v1.mjs?v=7');
+const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,deferPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=8');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -217,6 +217,7 @@ async function autoLoginRemembered(){
 }
 let changingStudent=false,resumeGeneration=0;
 async function changeStudent(){
+ delete resume.afterPause;
  const comparison=app.querySelector('.resume-card details[open]');
  if(comparison)comparison.open=false;
  if(changingStudent)return;
@@ -421,6 +422,7 @@ async function retryPendingOperation(operation){
  finally{readingStatusPending=false;}
 }
 function resume(){
+ if(resume.afterPause){resume.afterPause();return;}
  if(!navigator.onLine){notify('Khôi phục kết nối trước khi tiếp tục.');return;}
  if(pendingOperation){void retryPendingOperation(pendingOperation);return;}
  const a=current();if(!a)return begin();
@@ -469,7 +471,8 @@ function pause(reason='manual',shouldRender=true){
  observeReadingTimer('paused',reason);
  const keepalive=reason==='hidden'||reason==='closed';
  // A large draft is already stored locally and can be recovered with the same lease.
- if(navigator.onLine&&(!keepalive||jsonByteLength(input)<=64*1024))serial(async()=>{
+ let task;
+ if(navigator.onLine&&(!keepalive||jsonByteLength(input)<=64*1024))task=serial(async()=>{
   try{
    const response=await request('/pause',input,false,keepalive);
    if(current()?.id===input.attemptId&&lease?.id===input.lease.id){
@@ -477,6 +480,10 @@ function pause(reason='manual',shouldRender=true){
    }
   }catch(e){notify(e.message);}
  });
+ if(task)deferPracticeResume(resume,task,()=>({
+  binding:identity?.bindingId,student:identity?.studentRef,attempt:current()?.id,lease:lease?.id,
+  ready:route==='resume'&&current()?.status==='paused'&&!saveError&&!busy
+ }));
  if(shouldRender&&!saveError)navigate('resume');
 }
 function finish(method){if(busy||activating||!lease?.id||!current()||!['running','paused'].includes(current().status))return;consumeTime();rememberScroll();lastTick=0;if(!persist(false))return;perform('submit',{attemptId:current().id,lease,snapshot:snapshot(),method});}

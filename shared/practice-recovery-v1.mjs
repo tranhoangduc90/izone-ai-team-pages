@@ -251,3 +251,21 @@ export function showPracticeComparison(root,product,context) {
   anchor.after(box);
   guard();
 }
+
+// Capture the resume draft only after the preceding pause has settled.
+// An intervening account switch or lease transfer cancels a queued click.
+export function deferPracticeResume(resume,task,read) {
+  const before=read();
+  let requested=false;
+  const wait=()=>{requested=true;};
+  resume.afterPause=wait;
+  const finish=()=>{
+    if(resume.afterPause!==wait)return;
+    delete resume.afterPause;
+    if(!requested)return;
+    const now=read();
+    if(!now.ready||!validId(before.binding)||!validId(before.student)||!validId(before.attempt)||!validId(before.lease))return;
+    if(now.binding===before.binding&&now.student===before.student&&now.attempt===before.attempt&&now.lease===before.lease)resume();
+  };
+  task.then(finish,finish);
+}

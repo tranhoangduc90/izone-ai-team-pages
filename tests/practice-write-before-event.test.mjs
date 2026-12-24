@@ -260,3 +260,34 @@ test('no primary replacement when separate edit cannot be retained',()=>{
  assert.throws(()=>save(grant()),/quota/);
  assert.equal(map.get('draft'),before);
 });
+
+test('a new answer under the same grant needs no archive',()=>{
+ const {map,seed,save,grant}=fixture();
+ seed('old','mine',5);
+ assert.equal(save(grant()),true);
+ assert.equal(map.size,1);
+});
+for(const issue of ['missing','blank','receipt']){
+ test('cannot archive without lease: '+issue,()=>{
+  const {map,seed,save,grant}=fixture();
+  seed('old','foreign',5);
+  const prior=JSON.parse(map.get('draft'));
+  if(issue==='blank')prior.lease.id=' ';
+  else delete prior.lease;
+  if(issue==='receipt')prior.pendingOperation={action:'submit',payload:{operationId:'other'}};
+  map.set('draft',JSON.stringify(prior));
+  assert.throws(()=>save(grant()),{message:'PRACTICE_DRAFT_CONFLICT'});
+  assert.deepEqual(JSON.parse(map.get('draft')),prior);
+ });
+}
+test('backup keys separate tab, lease and sequence boundaries',()=>{
+ const {map,storage,scope,draft,grant,backup}=fixture();
+ draft.snapshot.sequence=13;
+ const expected=[];
+ for(const [tab,id,sequence] of [['t','L1',2],['tL','1',2],['t','L',12]]){
+  const prev={attemptId:'old',lease:{id},snapshot:{sequence,notes:id}};
+  map.set('draft',JSON.stringify(prev));expected.push(prev);
+  assert.equal(savePracticeDraft(storage,'draft',draft,scope,tab,grant()),true);
+ }
+ assert.deepEqual(backup.candidates(),expected);
+});

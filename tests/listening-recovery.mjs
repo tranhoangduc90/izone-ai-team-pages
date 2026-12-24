@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison} from '../shared/practice-recovery-v1.mjs';
+import {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,deferPracticeResume} from '../shared/practice-recovery-v1.mjs';
 const source=fs.readFileSync(new URL('../listening-practice/app.js',import.meta.url),'utf8');
 const section=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start)));
 // Chạy hàm UI thật, API giả chỉ tại biên mạng. Bảo vệ lượt hiện có khi người dùng bấm Tiếp tục.
@@ -112,7 +112,7 @@ test('missing optional clock file does not block the existing student or teacher
  const load=async path=>{
    if(path.includes('recovery-clock.mjs'))throw Error('asset unavailable');
    if(path.includes('grading-status.mjs'))return {renderGradingStatus:()=>42};
-   if(path==='../shared/practice-recovery-v1.mjs?v=7')return {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison};
+   if(path==='../shared/practice-recovery-v1.mjs?v=8')return {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,deferPracticeResume};
    throw Error('unexpected asset');
  };
  const code=prelude.replaceAll('import(', 'load(');
