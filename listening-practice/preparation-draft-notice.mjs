@@ -13,6 +13,7 @@ export function preparationDraftNotice(findNotice) {
     confirmation=notice.firstChild;
    }else confirmation=null;
   },
+  isRetry(button){return !!failedButton&&button===failedButton;},
   capture(){return revision;},
   failed(){
    confirmation=null;
@@ -49,4 +50,88 @@ export function clearPreparationAudioFailure(q){
  if(!audio)return;
  audio.hidden=true;
  audio.textContent='';
+}
+
+// Only compare answers from the same editable step. Recheck revision on save.
+export function comparePreparationDraft(before,remote,local){
+ if(before.stage!==remote.stage||before.index!==remote.index||
+    !!before.guided!==!!remote.guided||before.audio?.id!==remote.audio?.id)return null;
+ if(!Number.isSafeInteger(remote.revision)||remote.revision<before.revision)throw Error('Chưa đọc được phiên bản mới. Hãy thử lại.');
+ let saved;
+ if(remote.stage==='fill'){
+  if(typeof remote.typed!=='string'||typeof local!=='string')throw Error('Chưa đọc được cụm đã lưu. Hãy thử lại.');
+  saved=remote.typed;
+ }else if(remote.stage==='mini'){
+  if(remote.complete||remote.score===4||remote.checks!==before.checks||
+     JSON.stringify(remote.checked)!==JSON.stringify(before.checked))return null;
+  const valid=a=>Array.isArray(a)&&a.length===4&&a.every(v=>typeof v==='string'&&/^[A-F]?$/.test(v));
+  if(!valid(local)||!valid(remote.answers))throw Error('Chưa đọc đủ bốn câu. Hãy thử lại.');
+  saved=remote.answers;
+ }else return null;
+ return {saved,local,same:JSON.stringify(saved)===JSON.stringify(local)};
+}
+
+export function choosePreparationDraft(app,pair,signal,choose){
+ const dialog=document.createElement('dialog');
+ dialog.className='card card-pad study-card';
+ dialog.style.cssText='width:min(92vw,32rem);max-height:80dvh;overflow:auto;margin:auto;overflow-wrap:anywhere';
+ dialog.setAttribute('aria-label','Đối chiếu bản nháp');
+ const heading=document.createElement('h2');
+ heading.textContent='Bạn muốn dùng bản nào?';
+ const note=document.createElement('p');
+ note.textContent='Hai bản khác nhau. Bài đang tạm dừng lưu cho đến khi bạn chọn.';
+ dialog.append(heading,note);
+ const finish=()=>{dialog.close();dialog.remove();signal.removeEventListener('abort',finish);};
+ for(const [source,title,action] of [['local','Trên thiết bị này','Lưu bản đang gõ'],['saved','Trên máy chủ','Dùng bản đã lưu']]){
+  const box=document.createElement('section');
+  box.className='study-tip';
+  const label=document.createElement('strong'),text=document.createElement('p'),button=document.createElement('button');
+  label.textContent=title;
+  const value=pair[source];
+  text.style.whiteSpace='pre-wrap';
+  text.textContent=Array.isArray(value)?value.map((v,i)=>(i+1)+'. '+(v||'Chưa chọn')).join(' · '):value||'Chưa nhập';
+  button.type='button';button.className='study-choice';button.textContent=action;
+  button.onclick=()=>{if(!dialog.open||signal.aborted)return;finish();choose(source);};
+  box.append(label,text,button);dialog.append(box);
+ }
+ dialog.addEventListener('cancel',event=>event.preventDefault());
+ signal.addEventListener('abort',finish,{once:true});
+ app.append(dialog);dialog.showModal();
+}
+
+export function createPreparationResolver({app,signal,q,selections,draftNotice,clearDraft,adopt,active,display,saveDraft,inspect}){
+ let comparing=false;
+ function compareReply(before,data){
+  const local=before.stage==='fill'?q('[data-word]')?.value:selections();
+  const pair=comparePreparationDraft(before,data,local);
+  if(!pair){comparing=false;return false;}
+  clearDraft();
+  adopt(data);
+  if(pair.same){
+   comparing=false;
+   draftNotice.saved(draftNotice.capture());
+   return true;
+  }
+  comparing=true;
+  choosePreparationDraft(app,pair,signal,source=>{
+   if(!active(data))return;
+   comparing=false;
+   clearDraft();
+   if(source==='saved'){
+    if(data.stage==='fill'){
+     q('[data-word]').value=pair.saved;
+     draftNotice.saved(draftNotice.capture());
+    }else display();
+   }else void saveDraft();
+  });
+  return true;
+ }
+ function inspectFailedDraft(){
+  if(comparing)return;
+  clearDraft();
+  comparing=true;
+  inspect();
+ }
+
+ return {compareReply,inspectFailedDraft,busy:()=>comparing,reset(){comparing=false;}};
 }
