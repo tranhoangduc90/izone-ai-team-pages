@@ -343,6 +343,12 @@ for(const product of ['reading','listening']){
   globalThis.document={createElement:name=>({name,style:{},isConnected:true,children:[],scrollIntoView(){},
    append(...nodes){this.children.push(...nodes);},replaceChildren(){this.children=[];},
    addEventListener(name,fn){this[name]=fn;},remove(){this.isConnected=false;}})};
+  let reads=0;
+  const get=storage.getItem.bind(storage);
+  storage.getItem=k=>{reads++;return get(k);};
+  showPracticeComparison(root,product,()=>({identity,attempt,visible:true,switching:true}));
+  assert.equal(reads,0);
+  assert.equal(box,undefined);
   for(const change of [{lesson:{lesson:9}},{lesson:{code:'other'}},{visible:false},{identity:{...identity,classCode:'different'}},{identity:{...identity,bindingId:'other'}},
     {identity:{...identity,studentRef:'other'}},{attempt:{...attempt,id:'new'}}]){
    let context={identity,attempt,visible:true};
@@ -369,7 +375,13 @@ for(const product of ['reading','listening']){
    assert.equal(box.hidden,true);
    assert.equal(box.open,false);
    assert.equal(box.children[1].children.length,0);
-   frame();
+   const pausedReads=reads;
+   for(let tick=0;tick<8;tick++){
+    frame();
+    assert.equal(box.hidden,true);
+    assert.equal(box.children[1].children.length,0);
+   }
+   assert.equal(reads,pausedReads);
    context.switching=false;frame();
    assert.equal(box.hidden,false);
    assert.equal(box.open,false);
