@@ -44,7 +44,7 @@ for(const skill of ['reading','listening']){
    assert.equal(ctx.lease?.id,valid?'mine':undefined);
   }
  });
- for(const change of ['attempt','lease','revoked','unchanged']){
+ for(const change of ['attempt','lease','revoked','closed','unchanged']){
   test(skill+' delayed pulse failure with '+change,async()=>{
    const {a,ctx}=setup();
    a.status='running';
@@ -55,6 +55,7 @@ for(const skill of ['reading','listening']){
     request:async()=>{
      if(change==='attempt')ctx.current=()=>({...a,id:'replacement'});
      if(change==='lease')ctx.lease={id:'replacement'};
+     if(change==='closed')ctx.current=()=>null;
      if(change==='revoked')ctx.lease=null;
      throw Object.assign(new Error('offline'),{code:'NETWORK'});
     }});
@@ -63,6 +64,37 @@ for(const skill of ['reading','listening']){
    assert.deepEqual(errors,change==='unchanged'?['NETWORK']:[]);
    assert.equal(ctx.pulsePending,false);
    assert.equal(ctx.writes.length,1);
+  });
+ }
+ for(const kind of ['valid','missing','foreign','absent','overLimit']){
+  test(skill+' resume and restore state '+kind,()=>{
+   const {ctx,a,data}=setup(),calls=[],journal=[],reviewed=[],checked=[];
+   data.snapshot.annotations=Array(kind==='overLimit'?201:1).fill({});
+   if(kind==='missing'){delete data.lease.id;delete a.leaseId;}
+   if(kind==='foreign')data.lease.id='other';
+   if(kind==='absent')ctx.localStorage.getItem=()=>null;
+   const fits=(id,value)=>{checked.push(id);return value.snapshot.annotations.length<=200};
+   Object.assign(ctx,{navigator:{onLine:true},TAB:'demo',annotationLimit:200,fitsRecovery:fits,fitsResume:fits,
+    reviewRecoveryAnnotations:id=>reviewed.push(id),perform:(action,input)=>calls.push([action,input]),
+    emitReadingJournal:(event,info)=>journal.push([event,info])});
+   ctx.recoverLocal();
+   const match=kind==='valid'||kind==='overLimit';
+   if(skill==='reading'){
+    assert.equal(journal[0][0],'restore');
+    assert.equal(journal[0][1].state,match?'local':kind==='absent'?'server':'rejected');
+    assert.equal(journal[0][1].leaseMatches,match);
+   }
+   vm.runInNewContext(method('resume'),ctx);
+   ctx.resume();
+   if(kind==='overLimit'){
+    assert.deepEqual(reviewed,['one']);
+    assert.equal(calls.length,0);
+   }else{
+    assert.equal(calls.length,1);
+    assert.equal(calls[0][0],'resume');
+    assert.deepEqual(checked,match?['one']:[]);
+    assert.equal(calls[0][1].recovery?.snapshot.sequence,match?10:undefined);
+   }
   });
  }
 }
