@@ -1,4 +1,5 @@
 // Mỗi lần mở phần ôn có trình phát và hàng đợi riêng. Máy chủ giữ bước, chấm và giới hạn thời gian.
+import {preparationDraftNotice} from './preparation-draft-notice.mjs?v=1';
 export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,clock,ready,notify,cancel}){
  const esc=ui.esc;
  const button=(t,k,cls='',disabled=false)=>`<button type="button" class="button ${cls}" data-study="${k}" ${disabled?'disabled':''}>${t}</button>`;
@@ -41,7 +42,9 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
   if(target)target.innerHTML=esc(message)+' '+link('Thử lại','retry');
   else show('<section class="card card-pad">'+button('Thử lại','retry')+'</section>','Chuẩn bị bài nghe',esc(message),'LISTENING THỰC CHIẾN');
  }
+ const draftNotice=preparationDraftNotice(()=>q('[data-study-notice]'));
  function requestStep(action,payload={},quiet=false){
+  const sent=draftNotice.capture();
   if(!live()||blocking&&action!=='inspect')return Promise.resolve();
   const stage=s?.stage,index=s?.index;
   if(!quiet){clearTimeout(draftTimer);halt();blocking=true;}
@@ -57,6 +60,7 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
    if(data.resynced)notify('Tiến độ vừa được cập nhật. Đã mở bước gần nhất.');
    if(quiet&&!moved&&!data.resynced){
     if(action==='heard')heardUpdate();
+    if(action==='draft')draftNotice.saved(sent);
     return;
    }
    if(!moved&&data.stage==='mini'&&action==='check'&&!data.resynced){
@@ -66,7 +70,10 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
    if(moved)window.scrollTo(0,0);
    if(action==='pick')(q('[data-study="next"]')||q('[data-result]'))?.scrollIntoView({block:'nearest'});
   }
-  queue=queue.then(send).catch(showError).finally(()=>{if(!quiet)blocking=false;});
+  queue=queue.then(send).catch(error=>{
+   showError(error);
+   if(live()&&action==='draft')draftNotice.failed();
+  }).finally(()=>{if(!quiet)blocking=false;});
   return queue;
  }
  function heardUpdate(){
@@ -178,6 +185,7 @@ export function mountPreparation({app,hero,identityBar,footer,ui,request,clip,cl
   if(s.stage==='mini'&&s.score<4&&selections().length===4)return requestStep('draft',{answers:selections(),seek:player?.currentTime||0},true);
  }
  function scheduleDraft(){
+  draftNotice.changed();
   clearTimeout(draftTimer);draftTimer=setTimeout(saveDraft,350);
  }
  function miniFeedback(){
