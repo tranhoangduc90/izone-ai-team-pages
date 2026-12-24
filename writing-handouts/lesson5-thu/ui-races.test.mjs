@@ -273,3 +273,24 @@ test('Lesson 9 writing before restore keeps the earlier draft for comparison onl
  assert.equal(h.storage.has(key),false);
  assert.deepEqual(old(),[earlier]);
 });
+
+test('Lesson 9 ignores late Check after owner change and removes earlier comparison',async()=>{
+ const draft9=await import('../shared/lesson9-draft.mjs');
+ let current=true;
+ const check=deferred(),started=deferred();
+ const h=fixture({check:()=>{started.resolve();return check.promise;}},{activity:'lesson9',number:9},
+    {verifiedDocsStudent:'owner',openingHost:{},draft9,isCurrent:()=>current});
+ h.run("Object.assign(state,{activity:'lesson9',classRef:'class',studentRef:'owner',version:2});Object.assign(state.responses,{idea2:'Second',topicSentence:'Topic'});");
+ const removed=[];
+ for(const id of ['earlier9-preview','compare-earlier9'])h.el(id).remove=()=>removed.push(id);
+ const button={dataset:{check:'topic'},disabled:false};
+ const pending=h.el('workspace').handlers.click({target:{closest:s=>s==='button'?button:null}});
+ await started.promise;
+ current=false;
+ check.resolve({session:{...h.run('structuredClone(state)'),version:99}});
+ await pending;
+ assert.equal(h.run('state.version'),2);
+ assert.deepEqual(removed,['earlier9-preview','compare-earlier9']);
+ assert.equal(h.el('restore-draft').hidden,true);
+ assert.equal(h.run('active9()'),false);
+});

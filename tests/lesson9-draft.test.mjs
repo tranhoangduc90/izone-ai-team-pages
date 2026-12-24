@@ -48,3 +48,8 @@ test('older text is separate, owner-bound and never replaced by later edits',()=
  map.set(key+':compare',JSON.stringify([JSON.stringify({...saved,ref:'X'}),JSON.stringify({...saved,owner:'foreign'})]));
  assert.deepEqual(earlierDrafts(storage,key,s,'S'),[]);
 });
+
+test('invalidated identity never reads storage and null records stay hidden',()=>{
+ assert.deepEqual(earlierDrafts({getItem:()=>assert.fail('unverified read')},'k',s,'other'),[]);
+ assert.deepEqual(earlierDrafts({getItem:()=>JSON.stringify(['null'])},'k',s,'S'),[]);
+});
