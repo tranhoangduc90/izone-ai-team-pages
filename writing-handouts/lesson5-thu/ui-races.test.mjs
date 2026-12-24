@@ -210,3 +210,23 @@ test('R-UI-CLASS-CLOSED · không fallback lớp khác khi lớp route chưa m�
  h.run("document.body={dataset:{classRef:'IC2304'}};");await h.run('bootstrap()');
  assert.equal(h.run('classes.length'),0);assert.equal(h.run('Object.keys(names).length'),0);
 });
+
+for(const code of ['LESSON9_ROSTER_REMOVED','LESSON9_ROSTER_PENDING']){
+ test('Lesson 9 Check preserves unopened local draft and stays disabled: '+code,async()=>{
+  const draft9=await import('../shared/lesson9-draft.mjs');
+  let calls=0;
+  const h=fixture({check:async()=>{calls++;throw new Error(code);}},
+    {activity:'lesson9',number:9},{verifiedDocsStudent:'owner',openingHost:{},draft9});
+  h.run("Object.assign(state,{activity:'lesson9',classRef:'class',studentRef:'owner',version:2});Object.assign(state.responses,{idea2:'Idea two',topicSentence:'Topic sentence'});");
+  const key=h.run('draftKey()');
+  const original=JSON.stringify({ref:'a-ref',owner:h.run('scope9()'),version:2,changes:{idea1:'Prior unsaved'}});
+  h.storage.set(key,original);
+  const button={dataset:{check:'topic'},disabled:false};
+  const click=()=>h.el('workspace').handlers.click({target:{closest:s=>s==='button'?button:null}});
+  await click();await click();
+  assert.equal(calls,1);
+  assert.equal(h.storage.get(key),original);
+  assert.equal(button.disabled,true);
+  assert.match(h.el('connection-note').textContent,/Nháp được giữ/);
+ });
+}

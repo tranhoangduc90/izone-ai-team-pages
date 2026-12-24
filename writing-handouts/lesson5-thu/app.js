@@ -680,6 +680,8 @@ function readDraft(){
  return draftStorage().getItem(draftKey())||(state.lesson5IdeaSource?localStorage.getItem(draftKey()):null);}
 function keepDraft(){try{
  if(draft9&&!scope9())return false;
+ // Check can fail before the learner restores a previous local draft.
+ if(draft9&&!Object.keys(dirty).length)return Boolean(readDraft());
  draftStorage().setItem(draftKey(),JSON.stringify({ref:state.ref,...(draft9?{owner:scope9(),version:state.version}:{}),changes:{...dirty},responses:{...state.responses},savedAt:Date.now()}));return true;}catch{message('Thiết bị chưa giữ được nháp. Hãy sao chép nội dung trước khi đóng trang.');return false;}}
 function enqueue(action){const result=serial.then(action);serial=result.catch(()=>{});return result;}
 function apply(value){
@@ -693,11 +695,12 @@ function failure(error){
  if(blocked){
   rosterBlock=blocked;conflict=true;outlineWritingAccessLost=true;
   clearTimeout(saveTimer);
+  const changed=Object.keys(dirty).length>0;
   const stored=keepDraft();
   fieldControls().forEach(el=>el.disabled=true);
   $('read-latest').hidden=true;$('restore-draft').hidden=true;
   const reason=blocked==='removed'?'Bạn không còn trong danh sách lớp. Hãy nhờ giảng viên kiểm tra.':'Đang chờ kiểm tra danh sách lớp. Hãy thử mở lại sau.';
-  const guidance=stored?'Nháp được giữ trên thiết bị. Khi có quyền, mở lại từ Docs cá nhân và chọn khôi phục nháp.':'Hãy sao chép nội dung trước khi đóng trang.';
+  const guidance=stored?'Nháp được giữ trên thiết bị. Khi có quyền, mở lại từ Docs cá nhân và chọn khôi phục nháp.':changed?'Hãy sao chép nội dung trước khi đóng trang.':'Chưa thực hiện Check.';
   note(reason+' '+guidance);
   $('save-state').textContent=blocked==='removed'?'Đã dừng lưu · Kiểm tra lớp':'Chờ kiểm tra lớp · Chưa lưu';
   const help=reason+' '+guidance;
@@ -711,7 +714,11 @@ function failure(error){
    check.setAttribute('aria-describedby',warning.id);
    check.closest('.section-actions')?.after(warning);
   }
-  if(!checks.length)message(help);
+  const visible=checks.some(check=>{
+   const box=$('save-block-'+check.dataset.check)?.getBoundingClientRect?.();
+   return box&&box.height>0&&box.top>=0&&box.bottom<=window.innerHeight;
+  });
+  if(!visible)message(help);
   if(fixedWritingBar)syncFixedWritingBar(false);
   return;
  }
@@ -1071,7 +1078,7 @@ $('workspace').addEventListener('click',async event=>{
   if(key)watchFirst(key);
   const result=swap?await api.edit(state.ref,{action:'swapBodies',baseVersion:state.version,requestId:crypto.randomUUID()}):key?await api.check(state.ref,{section:key,bodyIndex,baseVersion:state.version,requestId:crypto.randomUUID()}):next?await api.idea2(state.ref,bodyIndex):await api.vocabulary(state.ref,button.dataset.vocabRetry==='all'?'all':Number(button.dataset.vocabRetry),bodyIndex);
   if(epoch!==generation)return;busy=false;apply(result.session);note('');if(swap)$('relation-title')?.focus({preventScroll:true});if(next)focusSection(bodyIndex?bodyKey(bodyIndex,'si2'):isWhole(lesson)?'si2':'b2');
- }catch(error){if(epoch===generation){failure(error);button.disabled=false;if(key)checkFeedback.error({message:error.message==='IDEAS_REPEATED'?'Ý 2 cần khác Ý 1. Em hãy nêu một đóng góp khác.':error.message==='EMPTY_RESPONSE'?'Em cần bổ sung nội dung còn thiếu.':'Chưa gửi được yêu cầu Check. Em hãy kiểm tra trạng thái đã lưu trước khi thử lại.'},button);}}
+ }catch(error){if(epoch===generation){failure(error);if(rosterBlock){button.disabled=true;return;}button.disabled=false;if(key)checkFeedback.error({message:error.message==='IDEAS_REPEATED'?'Ý 2 cần khác Ý 1. Em hãy nêu một đóng góp khác.':error.message==='EMPTY_RESPONSE'?'Em cần bổ sung nội dung còn thiếu.':'Chưa gửi được yêu cầu Check. Em hãy kiểm tra trạng thái đã lưu trước khi thử lại.'},button);}}
  finally{if(epoch===generation){busy=false;editingLocked=false;fieldControls().forEach(el=>{el.disabled=conflict||!canChangeField(el.dataset.field);});schedulePoll();}}
 });
 $('workspace').addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)&&event.target.dataset.threads){event.preventDefault();revealThreads(event.target.dataset.threads);}});
