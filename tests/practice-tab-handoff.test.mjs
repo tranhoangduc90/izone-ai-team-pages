@@ -382,7 +382,7 @@ for(const mode of ['wrongTab','lost','noLease','laterCopy','foreign']){
 }
 const readSource=readFileSync(new URL('../reading-practice/app.js',import.meta.url),'utf8');
 const retrySource=readSource.match(/async function retryPendingOperation\([^]*?\n}/)[0];
-for(const mode of ['pending','busy','changing','generation','switched','replaced','lateError','error','blank','nullOp','nullPayload','noOwner','nullLatest','beginInvalid','beginEmpty','beginExisting','running','lost','foodSubmit','foodReset','zero','fraction','missingId','emptyBinding','submitted']){
+for(const mode of ['pending','busy','changing','generation','switched','replaced','lateError','error','blank','nullOp','nullPayload','noOwner','nullLatest','beginInvalid','beginEmpty','beginExisting','running','lost','foodSubmit','foodReset','zero','fraction','missingId','emptyBinding','submitted','nullIdentity','nullState','pausedNoNumber']){
  test('Reading Continue event order: '+mode,async()=>{
   const events=[],record=x=>()=>events.push(x);
   const op=mode==='nullOp'?null:{action:mode.startsWith('begin')?'begin':mode==='foodSubmit'?'submit':'reset',
@@ -393,6 +393,7 @@ for(const mode of ['pending','busy','changing','generation','switched','replaced
   if(mode==='noOwner')delete state.identity;
   if(['nullLatest','beginInvalid'].includes(mode))state.attempts=[null];
   if(mode==='running')latest.status='running';
+  if(mode==='pausedNoNumber')delete latest.no;
   if(mode==='missingId')latest.id=' ';
   if(['zero','fraction','submitted'].includes(mode)){
    latest.status='submitted';latest.no=mode==='zero'?0:mode==='fraction'?1.1:1;
@@ -401,7 +402,7 @@ for(const mode of ['pending','busy','changing','generation','switched','replaced
   const ctx={identity:{bindingId:mode==='emptyBinding'?' ':'b'},pendingOperation:op,readingStatusPending:mode==='pending',
    busy:mode==='busy',changingStudent:mode==='changing',resumeGeneration:1,
    LESSON:{code:mode.startsWith('food')?'food':'normal'},FROZEN_FOOD_CODE:'food',
-   notify:x=>events.push(x),apply:record('apply'),recoverLocal:record('recover'),navigate:record('navigate'),
+   notify:x=>events.push(x),apply:record('apply'),recoverLocal:record('recover'),navigate:route=>events.push(['navigate',route]),
    resume:record('resume'),perform:(a,p)=>events.push([a,p]),loadResult:n=>events.push(n),clearPendingOperation:record('clear'),
    request:async path=>{
     events.push([path,ctx.readingStatusPending]);
@@ -409,19 +410,41 @@ for(const mode of ['pending','busy','changing','generation','switched','replaced
     if(mode==='switched')ctx.identity=null;
     if(mode==='replaced')ctx.pendingOperation={};
     if(['error','lateError'].includes(mode))throw Error('offline');
-    return state;
+    return mode==='nullState'?null:state;
    }};
+  if(mode==='nullIdentity')ctx.identity=null;
   vm.runInNewContext(retrySource,ctx);
   await ctx.retryPendingOperation(op);
-  const noRead=['pending','busy','changing','blank','nullOp','nullPayload','emptyBinding'].includes(mode);
+  const noRead=['pending','busy','changing','blank','nullOp','nullPayload','emptyBinding','nullIdentity'].includes(mode);
   const expected=noRead?[]:[['/state',true]];
-  if(['blank','nullOp','nullPayload','emptyBinding','zero','fraction','missingId','noOwner','nullLatest','beginInvalid'].includes(mode))
+  if(['blank','nullOp','nullPayload','emptyBinding','zero','fraction','missingId','noOwner','nullLatest','beginInvalid','nullIdentity','nullState'].includes(mode))
    expected.push('Chưa xác nhận được lượt làm bài. Giữ thẻ này mở và thử Tiếp tục khi kết nối ổn định.');
   if(mode==='error')expected.push('offline');
-  if(mode==='lost'||mode==='submitted')expected.push('clear','apply','recover',mode==='lost'?'navigate':1);
+  if(mode==='lost'||mode==='submitted')expected.push('clear','apply','recover',mode==='lost'?['navigate','resume']:1);
   if(mode==='foodReset')expected.push('clear','resume');
-  if(['running','foodSubmit','beginEmpty','beginExisting'].includes(mode))expected.push([op.action,op.payload]);
+  if(['running','foodSubmit','beginEmpty','beginExisting','pausedNoNumber'].includes(mode))expected.push([op.action,op.payload]);
   assert.deepEqual(events,expected);
   assert.equal(ctx.readingStatusPending,mode==='pending');
  });
 }
+
+test('review rejects stale or incomplete embedded owners even under the matching key',()=>{
+ for(const mode of ['legacy','studentRef','classCode','assignmentId','bindingId']){
+  const {storage,identity,attempt,backup,draft}=comparisonFixture('listening');
+  if(mode==='legacy')delete draft.reviewOwner;
+  else draft.reviewOwner[mode]='other';
+  assert.equal(backup.save(draft),true);
+  assert.equal(practiceComparison(storage,'listening',identity,attempt),null);
+ }
+});
+test('review only lists numeric questions and actual notes',()=>{
+ const {storage,identity,attempt,backup,draft}=comparisonFixture('reading');
+ draft.snapshot={sequence:12,answers:{x1:'hidden','1x':'hidden',10:'shown'},annotations:[null,{note:''}]};
+ assert.equal(backup.save(draft),true);
+ assert.equal(practiceComparison(storage,'reading',null,attempt),null);
+ assert.equal(practiceComparison(storage,'reading',identity,null),null);
+ const shown=practiceComparison(storage,'reading',identity,{...attempt,status:'running'});
+ assert.deepEqual(shown.copies,[{answers:[['10','shown']],notes:'',annotations:[]}]);
+ const scope={...identity,product:'reading',attemptId:attempt.id};
+ assert.equal(retryPracticeDraft(storage,{scope,tabId:'t',raw:'null'},scope,'t',null),false);
+});
