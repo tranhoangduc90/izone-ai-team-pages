@@ -1,6 +1,6 @@
 import {createCheckFeedback,missingCheckFields} from '../../shared/writing-check-feedback.mjs?v=20261101-v1';
 import {createState,canEdit,available,ideaPassed} from '../lesson5-demo/core.mjs?v=20261109-l3-v1&ideas=20261215-ideas';
-import {createClient} from './client.mjs?position=1&v=20261204-early-handout9&ideas=20261215-ideas';
+import {createClient} from './client.mjs?position=2&v=20261204-early-handout9&ideas=20261215-ideas';
 import {lesson6CompletionConfirmed,lesson7TransferEligible,mountLesson6Completion,mountLesson7Transfer,mountLesson9Transfer} from '../shared/lesson7-transfer-ui.mjs?v=20261204-early-handout9';
 import {mountFixedHandoff} from '../shared/fixed-handoff-ui.mjs?v=20261203-fixed-handoff-l6';
 import {renderJourney,renderProcessing,renderRecap} from './recovery-ui.mjs?v=20261109-l3-v1&ideas=20261215-ideas';
@@ -567,10 +567,11 @@ async function continueLesson5Writing(){
   if(result.url!==writingHandoff.writingUrl)throw Error('HANDOFF_TARGET_CHANGED');
   if(trafficHandoff)writingHandoff.openWriting(result.url);else location.assign(result.url);
  }catch(failure){
+  if(epoch!==generation||ref!==state.ref||writingHandoff?.isCurrent?.()===false)return;
   if((lesson9||trafficHandoff||state.ideaPolicy)&&[401,403].includes(failure.status)){outlineWritingAccessLost=true;syncFixedWritingBar(false);updateProgress();return;}
   const error=$('lesson5-writing-error');
   if(lesson.activity==='lesson13'&&trafficHandoff&&failure.outlineRejected){
-   if(epoch!==generation||ref!==state.ref||writingHandoff.isCurrent?.()===false||!error)return;
+   if(!error)return;
    if($('workspace')?.querySelector('.inline-edit-box'))return;
    const same=baseVersion===state.version&&mutation===mutationVersion&&
     !Object.keys(dirty).length&&!conflict&&!outlineWritingAccessLost;
@@ -587,8 +588,9 @@ async function continueLesson5Writing(){
     :'Dàn ý đã thay đổi. Em hãy kiểm và xác nhận lại bản hiện tại.';
    return;
   }
-  if(epoch===generation&&error)restoreWritingDetail(error);
-  if(epoch===generation&&error)error.textContent=fixedWritingBar
+  if(!error)return;
+  restoreWritingDetail(error);
+  error.textContent=fixedWritingBar
    ? 'Chưa mở được màn viết. Hãy bấm lại để thử.'
    : 'Chưa mở được màn viết. Em hãy bấm Tiếp tục viết để thử lại.';
  }finally{writingHandoffInFlight=false;}
