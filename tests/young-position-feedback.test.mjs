@@ -113,3 +113,17 @@ test('Young Leaders replaces only the next-step detail during a matching field a
  assert.deepEqual(display.at(-1),['display']);
  assert.equal(detail.dataset.positionHint,undefined);
 });
+
+test('Young Leaders delayed field error does not replace work in a saved field under edit',async()=>{
+ const h=handoffHarness(),lookup=h.ctx.$;
+ let inline=null;
+ h.ctx.$=id=>id==='workspace'?{querySelector:selector=>selector==='.inline-edit-box'?inline:null}:lookup(id);
+ h.ctx.respond=async()=>{inline={};return Response.json(h.ctx.reply,{status:409});};
+ await h.run();
+ assert.equal(h.output.textContent,'');
+ assert.equal(h.ctx.writingHandoffInFlight,false);
+ assert.equal(h.calls.length,1);
+ inline=null;h.ctx.respond=null;
+ await h.run();
+ assert.equal(h.output.textContent,missing);
+});

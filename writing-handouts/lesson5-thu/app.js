@@ -571,6 +571,7 @@ async function continueLesson5Writing(){
   const error=$('lesson5-writing-error');
   if(lesson.activity==='lesson13'&&trafficHandoff&&failure.outlineRejected){
    if(epoch!==generation||ref!==state.ref||writingHandoff.isCurrent?.()===false||!error)return;
+   if($('workspace')?.querySelector('.inline-edit-box'))return;
    const same=baseVersion===state.version&&mutation===mutationVersion&&
     !Object.keys(dirty).length&&!conflict&&!outlineWritingAccessLost;
    const limit=failure.outlineLimit;
@@ -1225,6 +1226,11 @@ function openInline(button){
  if(busy||conflict||editingLocked||button.disabled||document.querySelector('.inline-edit-box'))return;
  const field=button.dataset.edit,root=button.closest('.saved-field'),text=root.querySelector('.saved-text'),before=state.responses[field],key=ORDER.find(k=>FIELDS[k].includes(field)),epoch=generation,ref=state.ref;
  const box=document.createElement('form');box.className='inline-edit-box';box.dataset.inlineField=field;
+ if(lesson.activity==='lesson13'&&trafficHandoff){
+  box.addEventListener('input',()=>{
+   if(epoch===generation&&ref===state.ref)restoreWritingDetail($('lesson5-writing-error'));
+  });
+ }
  box.innerHTML=`<label>${escape(labels[field])}${editControl(field,before)}</label><footer><button type="submit" class="primary">Lưu thay đổi</button><button type="button" class="secondary" data-cancel-inline>Hủy</button></footer><p role="status">${isPrepared(lesson)&&planFields(lesson).includes(field)?'Đổi kế hoạch cần chốt idea và kiểm lại các phần phụ thuộc. Nội dung và lịch sử cũ vẫn được giữ.':state.ideaPolicy?.depth?.length?'Sau khi lưu, em cần Check lại phần vừa sửa và các bước phụ thuộc. Phần còn lại vẫn được giữ.':'Chỉnh tại ô đang xem. Trạng thái thông qua và bản đã gửi chấm vẫn được giữ.'}</p>`;
  text.hidden=true;button.hidden=true;root.append(box);(box.querySelector('textarea')||box.querySelector('select')).focus();
  let inFlight=false,requestBody=null;
