@@ -1072,6 +1072,12 @@ for(const product of ['reading','listening']){
   delete f.local.reviewOwner;
   return {...f,key,product,lesson};
  }
+ test(product+' running legacy primary retains exact assignment',()=>{
+  const f=previous();
+  f.state.identity.assignmentId=f.identity.assignmentId='assigned';
+  f.latest.status='running';
+  assert.deepEqual(legacyPrimaryForReview(f).reviewOwner,f.identity);
+ });
  for(const submitted of [true,false])test(product+' reconcile an old primary without modifying the stored bytes / '+submitted,()=>{
   const f=previous();if(!submitted)delete f.operation;
   const before=structuredClone(f);
@@ -1083,6 +1089,7 @@ for(const product of ['reading','listening']){
   backup:f=>f.key='backup',product:f=>{f.product='wrong';f.key='wrong-practice67-draft:binding';},
   lesson:f=>f.state.lesson.lesson++,name:f=>f.state.lesson.code='other',
   unnamed:f=>f.lesson.code=f.state.lesson.code='',absent:f=>delete f.state.lesson,
+  noState:f=>f.state=null,noLesson:f=>f.lesson=null,noAttempts:f=>delete f.state.attempts,
   lease:f=>f.latest.leaseId='changed',oldLease:f=>f.attempt.leaseId='changed',
   noAttempt:f=>f.state.attempts=[],newer:f=>f.latest.sequence++,result:f=>f.latest.status='submitted',
   account:f=>f.state.identity.studentRef='other',group:f=>f.state.identity.classCode='other',
