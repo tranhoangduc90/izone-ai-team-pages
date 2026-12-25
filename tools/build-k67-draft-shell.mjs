@@ -31,11 +31,75 @@ export function protectDraft(source){
   return source;
 }
 
-export async function build(key){
+export async function readWritingReceipt(request, owner, current) {
+  const {slug, classCode, studentRef, attemptToken, examSessionToken} = owner;
+  const status = await request('/api/term-tests/' + slug + '/session/resume-attempt', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({classCode, studentRef, attemptToken})
+  });
+  const stamp = value => {
+    if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(value)) return false;
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) && date.toISOString() === (value.includes('.') ? value : value.slice(0,-1)+'.000Z');
+  };
+  if (!current() || status?.ok !== true || status.attemptToken !== attemptToken
+    || (examSessionToken && status.examSessionToken !== examSessionToken)
+    || (status.studentRef !== undefined && status.studentRef !== studentRef)
+    || (status.classCode !== undefined && status.classCode !== classCode)
+    || (status.testSlug !== undefined && status.testSlug !== slug)
+    || !stamp(status.completedAt)
+    || (status.writingSubmittedAt !== null && !stamp(status.writingSubmittedAt))) {
+    throw new Error('Chưa xác nhận được trạng thái nộp Writing.');
+  }
+  return status.writingSubmittedAt !== null;
+}
+
+export function protectReceipt(source){
+  source=once(source,'      writingUnconfirmedDraft: state.writingUnconfirmedDraft,',
+    '      writingUnconfirmedDraft: state.writingUnconfirmedDraft,\n      writingPendingAttempt: state.writingPendingAttempt,');
+  source=once(source,'  async function saveWritingToServer(action,automatic=false) {',
+    '  '+readWritingReceipt.toString()+'\n\n  function writingReceiptOwner() {\n    const owner = {slug:testConfig.slug,classCode,studentRef:state.studentRef,attemptToken:state.attemptToken,\n      examSessionToken:state.examSessionToken,epoch:state.historyEpoch,generation:state.generation};\n    const current = () => state.studentRef === owner.studentRef && state.attemptToken === owner.attemptToken\n      && state.examSessionToken === owner.examSessionToken && state.historyEpoch === owner.epoch\n      && state.generation === owner.generation && classCode === owner.classCode && !miniJourney;\n    return {owner,current};\n  }\n\n  async function saveWritingToServer(action,automatic=false) {');
+  source=once(source,'    const payload = writingPayload(action);',`    const payload = writingPayload(action);
+    const {owner,current} = writingReceiptOwner();`);
+  source=once(source,'      let response, writing;',`      if (action === 'submit' && state.writingPendingAttempt === boundAttemptToken) {
+        const received = await readWritingReceipt(apiRequest, owner, current);
+        if (!current()) throw new Error('Lượt làm đã đổi.');
+        // Chỉ xác nhận đã chốt. Nội dung chính thức vẫn do loadResult đối chiếu với bản trên máy.
+        if (received) { state.writingPendingAttempt = null; return {writing:{submitted:true},receiptOnly:true}; }
+      }
+      let response, writing;`);
+  source=once(source,"        response = await apiRequest('/api/term-tests/writing', {",`        if (action === 'submit') {
+          if (!current()) throw new Error('Lượt làm đã đổi.');
+          state.writingPendingAttempt = boundAttemptToken;
+          saveSession();
+        }
+        response = await apiRequest('/api/term-tests/writing', {`);
+  source=once(source,'      if (writing.accepted) state.writingUnconfirmedDraft = null;',
+    "      if (action === 'submit' && writing.submitted) state.writingPendingAttempt = null;\n      if (writing.accepted) state.writingUnconfirmedDraft = null;");
+  source=once(source,`          const resumed = await restoreAttemptFromServer();
+          if (writingConfig && state.completed && state.writingSubmitted && !resumed?.writing?.submitted) {
+            await saveWritingToServer('submit');
+          }`,`          if (!miniJourney && writingConfig && state.completed && state.writingPendingAttempt === state.attemptToken) {
+            const {owner,current} = writingReceiptOwner();
+            const received = await readWritingReceipt(apiRequest,owner,current);
+            if (!current()) return;
+            if (received) { state.writingSubmitted = true; state.writingPendingAttempt = null; saveSession(); }
+          } else {
+            const resumed = await restoreAttemptFromServer();
+            if (writingConfig && state.completed && state.writingSubmitted && !resumed?.writing?.submitted) {
+              await saveWritingToServer('submit');
+            }
+          }`);
+  return once(source,'          state.writingDirty = false;\n          saveSession();\n          elements.writingView.dispatchEvent',
+    '          if (!saved.receiptOnly) state.writingDirty = false;\n          saveSession();\n          elements.writingView.dispatchEvent');
+}
+
+export async function build(key, receipt=false){
+  assert(!receipt || key!=='mini');
   assert(['term1','term2','mini'].includes(key));
   const mini=key==='mini';
   const dir=mini?'mini-test-lesson-5-computer-based':'term-test-'+key.at(-1)+'-computer-based';
-  const suffix='preview-recovery-v3-jr1'+(mini?'':'-player1-review24');
+  const suffix='preview-recovery-v3-jr1'+(mini?'':'-player1-review24')+(receipt?'-draft1':'');
   const runtime='shared/app-'+key+'-k67-'+suffix.replace('-player1','')+'.js';
   const boot='term-test-2-computer-based/bootstrap-'+key+'-k67-'+suffix+'.js';
   const journey='mini-test-lesson-5-computer-based/journey-'+key+'-k67-'+suffix+'.mjs';
@@ -43,7 +107,7 @@ export async function build(key){
   const manifest=dir+'/offline-assets-'+suffix+'.mjs';
   const entry=dir+'/index-'+suffix+'.html';
   const index=dir+'/index.html';
-  const next=f=>f.replace(/(\.[^.]+)$/,'-draft1$1');
+  const next=f=>f.replace(/(\.[^.]+)$/,receipt?'-receipt1$1':'-draft1$1');
   const out=new Map();
   const raw=await read(manifest);
   const pins=JSON.parse(raw.match(/ASSET_HASHES\s*=\s*({[\s\S]*?})\s*;/)[1]);
@@ -58,10 +122,11 @@ export async function build(key){
   const current=await read(index);
   const link=(s,p,n)=>once(s,path.basename(p),path.basename(next(p)),n);
   const landing=link(html,boot);
-  assert(current===html || current===landing,'Unexpected entry');
-  out.set(index,landing);
+  const successor=!mini&&!receipt && current===landing.replace(path.basename(next(boot)),path.basename(next(boot)).replace('.js','-receipt1.js'));
+  assert(current===html || current===landing || successor,'Unexpected entry');
+  out.set(index,successor?current:landing);
   out.set(next(entry),landing);
-  out.set(next(runtime),protectDraft(await original(runtime)));
+  out.set(next(runtime),(receipt?protectReceipt:protectDraft)(await original(runtime)));
   out.set(next(boot),link(link(await original(boot),runtime),journey,3));
   out.set(next(journey),link(await original(journey),worker));
   const linkedWorker=link(await original(worker),manifest);
@@ -90,9 +155,9 @@ export async function build(key){
 }
 
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  const [key,target,...extra]=process.argv.slice(2);
-  assert(target && !extra.length);
-  const out=await build(key);
+  const [key,target,mode,...extra]=process.argv.slice(2);
+  assert(target && !extra.length && (mode===undefined || mode==='--receipt'));
+  const out=await build(key,mode==='--receipt');
   await mkdir(target);
   for(const [file,source] of out){
     const dest=resolve(target,'term-tests',file);
