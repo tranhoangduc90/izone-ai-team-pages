@@ -482,21 +482,46 @@ export function practiceAnswerChoice(plan,choice,local,snapshotFrom) {
 function rejectedCopies(storage,product,identity,attempt){
   const scope={product,bindingId:identity.bindingId,studentRef:identity.studentRef,attemptId:attempt.id};
   return practiceBackup(storage,scope,'review').candidates().filter(d=>
-    d.rejectedOperation?.action==='submit'&&sameOwner(identity,d.reviewOwner)&&
+    d.rejectedOperation?.action==='submit'&&(!d.reviewGate||storage.getItem(d.reviewGate)===null)&&sameOwner(identity,d.reviewOwner)&&
     d.lease.id===attempt.leaseId&&d.rejectedOperation.payload?.lease?.id===attempt.leaseId&&
     d.rejectedOperation.payload.attemptId===attempt.id&&validId(d.rejectedOperation.payload.operationId));
 }
 
-export function rejectedPracticeReview(storage,product,identity,attempt){
-  const op=rejectedCopies(storage,product,identity,attempt)[0]?.rejectedOperation;
-  return op?{...op,rejectedDraft:true}:null;
+export function rejectedPracticeReview(storage,product,identity,attempt,current=null){
+  if(current&&current.action!=='submit')return current;
+  const op=rejectedCopies(storage,product,identity,attempt).find(d=>{
+    if(!current)return true;
+    const {rejectedDraft,...sent}=current;
+    return JSON.stringify(sent)===JSON.stringify(d.rejectedOperation);
+  })?.rejectedOperation;
+  return op?{...op,rejectedDraft:true}:current;
 }
 
-export function rememberPracticeRejection(storage,product,identity,attempt,operation){
+export function rememberPracticeRejection(storage,product,identity,attempt,operation,reservation){
   const {bindingId,studentRef,classCode,assignmentId=null}=identity;
   const {attemptId,lease,snapshot,operationId}=operation.payload;
   if(attempt?.id!==attemptId||lease?.id!==attempt.leaseId||!validId(operationId))return false;
   const scope={product,bindingId,studentRef,attemptId};
+  if(rejectedCopies(storage,product,identity,attempt).some(d=>
+    d.rejectedOperation.payload.operationId===operationId))return false;
+  // Reserve space before retry. Only a definitive rejection removes the
+  // gate while retaining the record. Interrupted requests stay unknown.
+  if(reservation){
+    const reviewGate='practice-review-pending:'+backupPrefix(scope)+reservation;
+    const copy=practiceBackup(storage,scope,'reviewing:'+reservation);
+    const draft={reviewOwner:{bindingId,studentRef,classCode,assignmentId},attemptId,lease,snapshot,
+      rejectedOperation:operation,reviewGate};
+    if(storage.getItem(reviewGate)!==null)return false;
+    storage.setItem(reviewGate,'1');
+    try{
+      if(storage.getItem(reviewGate)!=='1'||!copy.save(draft))throw Error('RESERVE_FAILED');
+    }catch(e){storage.removeItem(reviewGate);throw e;}
+    return rejected=>{
+      if(!rejected&&!copy.release(draft))return false;
+      storage.removeItem(reviewGate);
+      return storage.getItem(reviewGate)===null;
+    };
+  }
   const slot=practiceBackup(storage,scope,'rejected:'+lease.id+':'+operationId);
   return slot.save({reviewOwner:{bindingId,studentRef,classCode,assignmentId},attemptId,lease,snapshot,
     rejectedOperation:operation});
@@ -511,7 +536,10 @@ function submittedChoices({storage,product,identity,attempt,operation,local,stat
   const {rejectedDraft,...original}=operation;
   const choices=new Map([[operation.payload.operationId,original]]);
   for(const entry of entries){
-    const op=entry.pendingOperation;
+    const {rejectedDraft:marked,...op}=entry.pendingOperation??{};
+    if(marked&&!entries.some(row=>sameOwner(identity,row.reviewOwner)&&row.lease?.id===leaseId&&
+      (!row.reviewGate||storage.getItem(row.reviewGate)===null)&&
+      JSON.stringify(row.rejectedOperation)===JSON.stringify(op)))return null;
     if(!op||op.action!=='submit'||entry.lease?.id!==leaseId||!sameOwner(identity,entry.reviewOwner))continue;
     if(op.payload?.attemptId!==attempt.id||op.payload.lease?.id!==leaseId||!validId(op.payload.operationId))return null;
     answerKey(op.payload.snapshot);
@@ -523,7 +551,7 @@ function submittedChoices({storage,product,identity,attempt,operation,local,stat
   for(const entry of entries){
     if(!sameOwner(identity,entry.reviewOwner)||entry.lease?.id!==leaseId)continue;
     const rejected=entry.rejectedOperation;
-    if(!rejected)continue;
+    if(!rejected||(entry.reviewGate&&storage.getItem(entry.reviewGate)!==null))continue;
     const id=rejected.payload?.operationId;
     if(rejected.action!=='submit'||!validId(id)||rejected.payload.attemptId!==attempt.id||
        rejected.payload.lease?.id!==leaseId)return null;

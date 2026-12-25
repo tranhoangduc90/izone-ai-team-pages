@@ -482,8 +482,15 @@ async function perform(action,payload,reviewed=false){
  if(busy||activating||changingStudent)return;busy=true;clearTimeout(debounce);
  if(action==='resume'&&current()?.route)payload.variant=current().route.variant;
  const op=pendingOperation?.action===action?pendingOperation:{action,payload:{operationId:crypto.randomUUID(),...payload}};pendingOperation=op;
+ let reservation;
+ const scopeAtSend=()=>JSON.stringify([identity?.bindingId,identity?.studentRef,identity?.classCode,identity?.assignmentId,current()?.id,current()?.leaseId]);
+ const sentScope=reviewed?scopeAtSend():null;
  const clearActivity=action==='submit'?showActivity('Đang gửi bài…'):null;
  try{sessionStorage.setItem(`listening-operation:${identity.bindingId}`,JSON.stringify(op));if(!reviewed&&!persist(false))return;
+ if(reviewed&&action==='submit'){
+  try{reservation=rememberPracticeRejection(localStorage,'listening',identity,sentAttempt,op,crypto.randomUUID());}catch{}
+  if(!reservation){notify('Chưa thể giữ bản đối chiếu trên thiết bị. Chưa gửi lại bài. Giữ thẻ này mở và kiểm tra dung lượng.',true);return;}
+ }
  const observed=action==='submit'?undefined:observePracticeDraft(localStorage,cacheKey());
  await serial(async()=>{const response=await confirmOperation(action,op);clearPendingOperation();apply(response,{preserve:!!response.attempts.at(-1)?.progressRecovery});
   const grant=response.lease?.id&&observed?{...observed,leaseId:response.lease.id,attemptId:current()?.id}:undefined;
@@ -497,11 +504,13 @@ async function perform(action,payload,reviewed=false){
   }else{lastTick=0;current().status='paused';if(!current().progressRecovery)lease=null;navigate('resume');if(current().progressRecovery)notify(current().progressRecovery.message);}
  });}catch(e){
   if(reviewed&&action==='submit'&&e.status===409&&e.code==='STALE_DRAFT'){
-   if(pendingOperation!==op||identity!==sentOwner||current()!==sentAttempt)return;
+   let saved=false;
+   const reject=reservation;
+   reservation=null;
+   try{saved=reject(true);}catch{}
+   if(pendingOperation!==op||identity!==sentOwner||current()!==sentAttempt||sentScope!==scopeAtSend())return;
    pendingOperation={...op,rejectedDraft:true};
    try{sessionStorage.setItem(`listening-operation:${identity.bindingId}`,JSON.stringify(pendingOperation));}catch{}
-   let saved=false;
-   try{saved=rememberPracticeRejection(localStorage,'listening',identity,sentAttempt,op);}catch{}
    e.message=saved?'Bản gửi trước đã bị từ chối. Nhấn Tiếp tục để đối chiếu nháp, không gửi lại bản đó.':'Chưa giữ được bản bị từ chối. Giữ thẻ này mở và kiểm tra dung lượng thiết bị.';
   }else if(e.httpStatus>=400&&e.httpStatus<500)clearPendingOperation();
   if(['begin','reset'].includes(action)&&routesAvailable&&!activating){
@@ -509,7 +518,7 @@ async function perform(action,payload,reviewed=false){
     clearPendingOperation();launchStudy(action==='reset');
    }else if(e.code==='ATTEMPT_EXISTS'||e.code==='ATTEMPT_CHANGED')location.reload();
   }else stopLocal(e.code,e.message,reviewed&&action==='submit');
-  notify(e.message,reviewed||action==='resume');}finally{clearActivity?.();busy=false;}
+  notify(e.message,reviewed||action==='resume');}finally{try{reservation?.(false);}catch{}clearActivity?.();busy=false;}
 }
 
 // Giữ tiến độ nghe và giờ rà trong lượt; tải audio qua API có kiểm chủ bài.
@@ -1116,7 +1125,7 @@ function recoverLocal(){
   const recovery=practiceRecovery(a,local,{operation:pendingOperation});
   if(recovery){Object.assign(a,recovery.snapshot);a.remainingMs=Math.min(a.remainingMs,local.remainingMs);lease=local.lease;activeMs=local.snapshot.activeMs;pendingOperation=pendingOperation||local.pendingOperation||null;}
   else{lease=null;activeMs=0;}
-  pendingOperation=pendingOperation||rejectedPracticeReview(localStorage,'listening',identity,a);
+  pendingOperation=rejectedPracticeReview(localStorage,'listening',identity,a,pendingOperation);
   a.status='paused';a.owner=null;
  }catch{saveError=true;showStorageError();}
 }

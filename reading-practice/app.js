@@ -380,8 +380,15 @@ async function perform(action,payload,reviewed=false){
  if(busy||activating||changingStudent)return;busy=true;clearTimeout(debounce);
  const generation=resumeGeneration,staleResume=()=>action==='resume'&&generation!==resumeGeneration;
  const op=pendingOperation?.action===action?pendingOperation:{action,payload:{operationId:crypto.randomUUID(),...payload}};pendingOperation=op;
+ let reservation;
+ const scopeAtSend=()=>JSON.stringify([identity?.bindingId,identity?.studentRef,identity?.classCode,identity?.assignmentId,current()?.id,current()?.leaseId]);
+ const sentScope=reviewed?scopeAtSend():null;
  const clearActivity=action==='submit'?showActivity('Đang gửi bài…'):null;
  try{sessionStorage.setItem(`reading-operation:${identity.bindingId}`,JSON.stringify(op));if(!reviewed&&!persist(false))return;
+ if(reviewed&&action==='submit'){
+  try{reservation=rememberPracticeRejection(localStorage,'reading',identity,sentAttempt,op,crypto.randomUUID());}catch{}
+  if(!reservation){notify('Chưa thể giữ bản đối chiếu trên thiết bị. Chưa gửi lại bài. Giữ thẻ này mở và kiểm tra dung lượng.',true);return;}
+ }
  const observed=action==='submit'?undefined:observePracticeDraft(localStorage,cacheKey());
  await serial(async()=>{
   const response=await request(`/${action}`,op.payload);clearPendingOperation();
@@ -398,11 +405,13 @@ async function perform(action,payload,reviewed=false){
  });}catch(e){
   if(staleResume())return;
   if(reviewed&&action==='submit'&&e.status===409&&e.code==='STALE_DRAFT'){
-   if(pendingOperation!==op||identity!==sentOwner||current()!==sentAttempt)return;
+   let saved=false;
+   const reject=reservation;
+   reservation=null;
+   try{saved=reject(true);}catch{}
+   if(pendingOperation!==op||identity!==sentOwner||current()!==sentAttempt||sentScope!==scopeAtSend())return;
    pendingOperation={...op,rejectedDraft:true};
    try{sessionStorage.setItem(`reading-operation:${identity.bindingId}`,JSON.stringify(pendingOperation));}catch{}
-   let saved=false;
-   try{saved=rememberPracticeRejection(localStorage,'reading',identity,sentAttempt,op);}catch{}
    e.message=saved?'Bản gửi trước đã bị từ chối. Nhấn Tiếp tục để đối chiếu nháp, không gửi lại bản đó.':'Chưa giữ được bản bị từ chối. Giữ thẻ này mở và kiểm tra dung lượng thiết bị.';
   }else if(['ANNOTATION_LIMIT','DRAFT_TOO_LARGE','INVALID_DRAFT'].includes(e.code))clearPendingOperation();
   if(['PRE_HOMEWORK_REQUIRED','FROZEN_PRE_HOMEWORK_REQUIRED','READING14_PRE_REQUIRED','PRE_HOMEWORK_STATUS_UNAVAILABLE'].includes(e.code)&&['begin','reset'].includes(action)){
@@ -413,7 +422,7 @@ async function perform(action,payload,reviewed=false){
    document.body.classList.remove('reading','cbt-mode');
    supportPreparation(true,()=>navigate(current()?.status==='submitted'?'prep':current()?'resume':'prep'));
   }else{stopLocal(e.code,reviewed&&action==='submit');notify(e.message,reviewed||action==='resume');}
- }finally{clearActivity?.();busy=false;}
+ }finally{try{reservation?.(false);}catch{}clearActivity?.();busy=false;}
 }
 function begin(){if(classroomBinding&&!classroomPreparation?.canBegin)return;if(current()?.status==='submitted'){loadResult(current().no);return;}if(current())return resume();perform('begin',{owner:TAB});}
 let readingStatusPending=false;
@@ -1145,7 +1154,7 @@ function recoverLocal(){
   emitReadingJournal('restore',{state:local?recovery?'local':'rejected':'server',
    serverSequence,...(Number.isSafeInteger(local?.snapshot?.sequence)?{localSequence:local.snapshot.sequence}:{}),
    leaseMatches:Boolean(a.leaseId&&local?.lease?.id===a.leaseId),attemptMatches:Boolean(local&&local.attemptId===a.id),remainingMs:Math.max(0,Math.round(a.remainingMs))});
-  pendingOperation=pendingOperation||rejectedPracticeReview(localStorage,'reading',identity,a);
+  pendingOperation=rejectedPracticeReview(localStorage,'reading',identity,a,pendingOperation);
   a.status='paused';a.owner=null;
   observeReadingTimer('paused','unknown');
  }catch{emitReadingJournal('restore',{state:'storage_unavailable',serverSequence,remainingMs:Math.max(0,Math.round(a.remainingMs))});observeReadingTimer('paused','storage');saveError=true;showStorageError();}

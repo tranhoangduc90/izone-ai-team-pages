@@ -184,3 +184,32 @@ for(const product of ['reading','listening']){
     assert.equal(h.events[0][1].payload.operationId,'another');
   });
 }
+
+for(const product of ['reading','listening']){
+ for(const denied of [true,false])test(product+' reserved record after storage fills, denied='+denied,async()=>{
+   const h=uiFixture(product,true),{ui,f,data}=h;
+   const storage=ui.storage;
+   storage.removeItem=k=>data.delete(k);
+   const args=[storage,product,f.identity,f.attempt];
+   const finish=fixed.rememberPracticeRejection(...args,f.operation,'unique-tab');
+   const lookup=()=>fixed.rejectedPracticeReview(...args);
+   assert.equal(lookup(),null);
+   storage.setItem=()=>{throw Error('quota')};
+   assert.equal(finish(denied),true);
+   assert.equal(!!lookup(),denied);
+   assert.equal(!!fixed.rejectedPracticeReview(...args,f.operation).rejectedDraft,denied);
+   assert.equal(data.size,denied?2:1);
+   if(!denied)return;
+   f.local.pendingOperation=lookup();
+   data.set(ui.key,JSON.stringify(f.local));
+   await fixed.reviewPracticeResume(ui);
+   assert.equal(h.radios().length,2);
+   assert.deepEqual(h.events,[]);
+ });
+ test(product+' never rebind rejected ID',()=>{
+   const {ui,f}=rejectedFixture(product);
+   const op=clone(f.operation);
+   op.payload.snapshot.sequence++;
+   assert.equal(fixed.rememberPracticeRejection(ui.storage,product,f.identity,f.attempt,op),false);
+ });
+}
