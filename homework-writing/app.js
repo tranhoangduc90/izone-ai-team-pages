@@ -1280,9 +1280,9 @@ window.addEventListener('beforeunload', e => {
 async function start() {
   frontend=frontendConfiguration(runtime);
   if(frontend.mode==='online'&&new URLSearchParams(location.search).get('workspace')==='k67'&&!new URLSearchParams(location.search).has('documentId')){
-    const course=await import('./course-writing.js?v=20261225a');
+    const course=await import('./course-writing.js?v=20261225b');
     if(course.courseRoute(new URLSearchParams(location.search))){
-      const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('./course-writing.css?v=20261225a',import.meta.url).href;
+      const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('./course-writing.css?v=20261225b',import.meta.url).href;
       document.head.append(css);
       return course.mountCourse($('#app'),frontend.apiBase);
     }
