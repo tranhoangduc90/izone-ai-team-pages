@@ -51,14 +51,10 @@ export async function mountCourse(root,base){
       });
       card.append(node('h2','Tự luyện riêng'));
     }
-    card.append(node('p',item.question));
-    if(item.table){
-      const table=node('table','');
-      item.table.forEach((row,i)=>{const tr=table.insertRow();row.forEach(t=>tr.append(node(i?'td':'th',t)))});
-      const wrap=node('div','',{className:'course-table'});wrap.append(table);card.append(wrap);
-    }
-    if(!item.activity){
-      card.append(node('p','Bài thực chiến có các bước riêng. Hãy dùng bản cá nhân để tiếp tục đúng lượt.'));
+    if(item.activity)card.append(node('p',item.question));
+    if(item.timed){
+      card.append(node('p','Đây là bài có tính giờ. Đề chỉ hiện khi bắt đầu lượt viết. Chưa có lượt nào được tạo khi mở trang này.'));
+      if(!copies.length)card.append(node('p','Lớp chưa có bản giao đã xác minh cho bạn. Hãy kiểm tra lại lớp và tài khoản.'));
     }
     if(item.activity){
       const handout=node('a','Mở Handout '+item.activity.slice(6)+' ↗',{href:'../writing-handouts/'+item.activity+'/',target:'_blank',rel:'noopener'});
