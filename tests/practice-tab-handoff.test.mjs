@@ -1000,7 +1000,7 @@ test('newer device sequence remains recoverable and is not a choice',()=>{
 });
 
 import {reviewPracticeResume} from '../shared/practice-recovery-v1.mjs';
-async function openReview(mode){
+async function openReview(mode,prepare){
  const f=reviewFixture();
  if(mode==='choose')delete f.operation;
  const log=[],data=new Map([['draft',JSON.stringify(f.local)]]);
@@ -1020,6 +1020,7 @@ async function openReview(mode){
   snapshotFrom:a=>({sequence:a.sequence,answers:a.answers,notes:a.notes,audioPosition:a.audioPosition}),
   result:(state,no)=>log.push(['result',no]),retry:op=>log.push(['retry',op]),
   resume:recovery=>log.push(['resume',recovery]),notify:()=>log.push('wait')};
+ if(prepare)prepare({f,data,storage,ui});
  await reviewPracticeResume(ui);
  return {f,log,data,radios,button,storage,confirm:async()=>{confirm();await new Promise(resolve=>setImmediate(resolve));}};
 }
@@ -1212,5 +1213,51 @@ for(const product of ['reading','listening']){
   const f=pendingFixture();
   for(const tab of ['A','B'])assert.equal(practiceBackup(f.storage,f.scope,tab).save(f.draft),true);
   assert.equal(practiceComparison(f.storage,product,f.identity,f.attempt).copies.length,1);
+ });
+}
+
+for(const product of ['reading','listening'])for(const identical of [true,false]){
+ for(const pick of [0,1])test(product+' two uncertain operations select only '+pick+' equal='+identical,async()=>{
+  let original,other;
+  const h=await openReview('submit',({f,ui,data})=>{
+   ui.product=product;
+   original=structuredClone(f.operation);
+   other=structuredClone(f.operation);
+   other.payload.operationId='second';
+   if(!identical)other.payload.snapshot.answers={1:'second answer'};
+   f.local.pendingOperation=other;
+   data.set('draft',JSON.stringify(f.local));
+  });
+  assert.deepEqual(h.log,['read','show']);
+  assert.equal(h.button.disabled,true);
+  assert.equal(h.radios.length,2);
+  await h.confirm();
+  assert.deepEqual(h.log,['read','show']);
+  h.radios[pick].select();
+  assert.equal(h.button.disabled,false);
+  await Promise.all([h.confirm(),h.confirm()]);
+  assert.deepEqual(h.log,['read','show','read',['retry',pick?other:original]]);
+  const kept=[...h.data.values()].map(raw=>JSON.parse(raw).pendingOperation?.payload?.operationId);
+  assert.ok(kept.includes('original')&&kept.includes('second'));
+ });
+}
+for(const change of ['accepted','owner','lease','sequence','payload','offline']){
+ test('two unresolved submissions cannot resend after '+change,async()=>{
+  const h=await openReview('submit',({f,data})=>{
+   f.local.pendingOperation=structuredClone(f.operation);
+   f.local.pendingOperation.payload.operationId='second';
+   data.set('draft',JSON.stringify(f.local));
+  });
+  h.radios[1].select();
+  if(change==='accepted')Object.assign(h.f.latest,{status:'submitted',no:1});
+  if(change==='owner')h.f.state.identity.studentRef='other';
+  if(change==='lease')h.f.latest.leaseId='other';
+  if(change==='sequence')h.f.latest.sequence++;
+  if(change==='payload')h.data.set('draft','{}');
+  if(change==='offline')h.f.state.attempts=[];
+  await h.confirm();
+  assert.equal(h.log.filter(item=>Array.isArray(item)&&item[0]==='retry').length,0);
+  if(change==='accepted')assert.deepEqual(h.log.at(-1),['result',1]);
+  else assert.equal(h.log.at(-1),'wait');
  });
 }

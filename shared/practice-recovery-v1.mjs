@@ -415,17 +415,40 @@ export function practiceAnswerChoice(plan,choice,local,snapshotFrom) {
   return {lease:local.lease,snapshot:{...snapshotFrom(plan.latest),answers:plan.device.answers,sequence,activeMs:plan.latest.activeMs}};
 }
 
+// Reconcile only already sent submissions for this learner and the current lease.
+// Backup records never grant permission to send anything without a fresh server read.
+function submittedChoices({storage,product,identity,attempt,operation,local,state,plan}) {
+  if(!plan || plan.kind==='result' || operation?.action!=='submit')return plan;
+  const leaseId=state.attempts.at(-1).leaseId;
+  const scope={product,bindingId:identity.bindingId,studentRef:identity.studentRef,attemptId:attempt.id};
+  const entries=practiceBackup(storage,scope,'review').candidates();
+  if(local)entries.push(local);
+  const choices=new Map([[operation.payload.operationId,operation]]);
+  for(const entry of entries){
+    const op=entry.pendingOperation;
+    if(!op||op.action!=='submit'||entry.lease?.id!==leaseId||!sameOwner(identity,entry.reviewOwner))continue;
+    if(op.payload?.attemptId!==attempt.id||op.payload.lease?.id!==leaseId||!validId(op.payload.operationId))return null;
+    answerKey(op.payload.snapshot);
+    const id=op.payload.operationId;
+    if(choices.has(id)&&JSON.stringify(choices.get(id))!==JSON.stringify(op))return null;
+    choices.set(id,op);
+  }
+  if(choices.size===1)return plan;
+  return {kind:'pickSubmit',choices:[...choices.values()],leaseId,sequence:state.attempts.at(-1).sequence};
+}
+
 function reviewDialog({modal,openModal},plan,accept) {
   const submit=plan.kind==='confirm';
-  const rows=submit?[['Bài đã gửi trước đó',plan.sent],['Nháp giữ lại',plan.other]]:
+  const picking=plan.kind==='pickSubmit';
+  const rows=picking?plan.choices.map((op,index)=>['Bản gửi '+(index+1),op.payload.snapshot]):submit?[['Bài đã gửi trước đó',plan.sent],['Nháp giữ lại',plan.other]]:
     [['Đáp án trên thiết bị',plan.device],['Đáp án trên máy chủ',plan.latest]];
   if (plan.extra) rows.push(['Nháp khác trên thiết bị',plan.extra]);
-  const explanation=submit?'Chưa thấy biên nhận. Nếu thử lại, hệ thống chỉ gửi đúng bài đã gửi trước đó. Nháp khác vẫn được giữ trên thiết bị.':
+  const explanation=picking?'Máy chủ chưa ghi nhận bài nộp. So sánh các bản bên dưới, chọn một bản rồi xác nhận gửi lại đúng bản đó. Các bản khác được giữ để đối chiếu.':submit?'Chưa thấy biên nhận. Nếu thử lại, hệ thống chỉ gửi đúng bài đã gửi trước đó. Nháp khác vẫn được giữ trên thiết bị.':
     'Hai bản có đáp án khác nhau. Chọn đáp án để tiếp tục. Ghi chú, thời gian và vị trí làm bài theo máy chủ. Bản trên thiết bị vẫn được giữ để đối chiếu.';
   let choice;
-  openModal(submit?'Kiểm tra trước khi gửi lại':'Chọn bản đáp án',
+  openModal(picking?'Chọn bản đã gửi để thử lại':submit?'Kiểm tra trước khi gửi lại':'Chọn bản đáp án',
     '<p>'+explanation+'</p><div data-drafts style="max-height:42dvh;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap"></div>',
-    submit?'Gửi lại đúng bài trước':'Dùng đáp án đã chọn',()=>{if(submit||choice)accept(choice);});
+    picking?'Xác nhận gửi lại bản đã chọn':submit?'Gửi lại đúng bài trước':'Dùng đáp án đã chọn',()=>{if(submit||choice)accept(choice);});
   const button=modal.querySelector('[data-action="confirm-modal"]');
   button.disabled=!submit;
   const box=modal.querySelector('[data-drafts]');
@@ -437,7 +460,7 @@ function reviewDialog({modal,openModal},plan,accept) {
       const radio=doc.createElement('input');
       radio.type='radio';radio.name='practice-answer-choice';
       radio.addEventListener('change',()=>{
-        if (radio.checked) {choice=i===0?'device':'server';button.disabled=false;}
+        if (radio.checked) {choice=picking?plan.choices[i].payload.operationId:i===0?'device':'server';button.disabled=false;}
       });
       label.append(radio);
     }
@@ -479,7 +502,8 @@ export async function reviewPracticeResume(ui) {
       const state=await ui.state();
       if (!stable()) return {};
       local=legacyPrimaryForReview({key,product,identity,lesson,attempt,state,local:JSON.parse(raw)});
-      const plan=practiceReviewPlan({identity,attempt,local,operation,state});
+      const base=practiceReviewPlan({identity,attempt,local,operation,state});
+      const plan=submittedChoices({storage,product,identity,attempt,operation,local,state,plan:base});
       return {plan,state};
     };
     const archive=plan=>{
@@ -510,7 +534,10 @@ export async function reviewPracticeResume(ui) {
     if(plan.kind==='recover'||plan.kind==='server')return ui.resume(plan.recovery);
     const signature=p=>p?.kind==='choose'?JSON.stringify([p.kind,p.latest.id,p.latest.leaseId,p.latest.sequence,snapshotFrom(p.latest),p.device]):JSON.stringify(p);
     const stamp=signature(plan);
+    let confirming=false;
     reviewDialog(ui,plan,async choice=>{
+      if(confirming)return;
+      confirming=true;
       try {
         if(!stable())return warn();
         const next=await inspect();
@@ -518,6 +545,19 @@ export async function reviewPracticeResume(ui) {
         if(signature(next.plan)!==stamp)return warn();
         archive(next.plan);
         if(!stable())return warn();
+        if(plan.kind==='pickSubmit'){
+          const chosen=next.plan.choices.find(op=>op.payload.operationId===choice);
+          if(!chosen)return warn();
+          const scope={product,bindingId:identity.bindingId,studentRef:identity.studentRef,attemptId:attempt.id};
+          for(const op of next.plan.choices){
+            const {lease,snapshot,operationId}=op.payload;
+            const copy={reviewOwner:{bindingId:identity.bindingId,studentRef:identity.studentRef,classCode:identity.classCode,assignmentId:identity.assignmentId??null},
+              attemptId:attempt.id,lease,snapshot,pendingOperation:op};
+            if(!practiceBackup(storage,scope,tab+':selected:'+operationId).save(copy))throw Error('ARCHIVE_FAILED');
+          }
+          if(!stable())return warn();
+          return ui.retry(chosen);
+        }
         if(plan.kind==='confirm')return ui.retry(operation);
         return ui.resume(practiceAnswerChoice(next.plan,choice,local,snapshotFrom));
       }catch{warn();}
