@@ -614,8 +614,10 @@ export function showPracticeRecoveryNotice(root,message) {
   notice.textContent=message;
   const prior=root.querySelector('#listening-recovery-notice');
   if(prior&&prior.textContent===message)prior.hidden=true;
-  const rect=notice.getBoundingClientRect();
-  if(rect.top<0||rect.bottom>button.ownerDocument.defaultView.innerHeight)notice.scrollIntoView({block:'nearest'});
+  const height=button.ownerDocument.defaultView.innerHeight;
+  const rect=notice.getBoundingClientRect(),end=button.getBoundingClientRect();
+  if(end.bottom>height&&end.bottom-rect.top<=height)button.scrollIntoView({block:'end'});
+  else if(rect.top<0||rect.bottom>height)notice.scrollIntoView({block:'nearest'});
   return true;
 }
 

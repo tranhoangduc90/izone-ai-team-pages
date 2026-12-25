@@ -1068,7 +1068,7 @@ document.addEventListener('click',event=>{
   'audio-play':()=>startPlayback(current().id,lease).catch(e=>{stopLocal('audio-error',e.message);notify(e.message);}),
   'font-up':()=>changeFont(10),'font-down':()=>changeFont(-10),'explanation-toggle':()=>toggleExplanation(n,target),
   highlight:()=>{if(!writable())return;const letter=document.querySelector('.paragraph.spot')?.dataset.paragraph;if(!letter)return;a.highlighted=a.highlighted.includes(letter)?a.highlighted.filter(x=>x!==letter):[...a.highlighted,letter];persist();document.querySelector(`#paragraph-${letter}`).classList.toggle('highlighted',a.highlighted.includes(letter));},
-  'result-attempt':()=>loadResult(target.dataset.attempt),'check-network':async()=>{try{await request('/state');networkFailed=false;refreshPracticeConnection(app,render);notify(practiceSubmissionHint(pendingOperation,current())?'Đã kết nối. Nhấn Tiếp tục để kiểm tra lần nộp trước.':'Đã kết nối. Nhấn Tiếp tục để làm bài.');}catch(e){notify(e.message,true);}},
+  'result-attempt':()=>loadResult(target.dataset.attempt),'check-network':async()=>{try{await request('/state');networkFailed=false;refreshPracticeConnection(app,render);notify(practiceSubmissionHint(pendingOperation,current())?'Đã kết nối. Nhấn Tiếp tục để kiểm tra lần nộp trước.':'Đã kết nối. Nhấn Tiếp tục để làm bài.',true);}catch(e){notify(e.message,true);}},
   'teacher-logout':teacherLogout,
   'teacher-result':()=>{location.hash=`submission=${target.dataset.submission}`;},
   'retry-save':retryStorage

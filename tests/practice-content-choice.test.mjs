@@ -64,7 +64,7 @@ for(const product of ['reading','listening'])test(product+' resume explains only
   assert.equal(fixed.practiceSubmissionHint(operation,null),'');
 });
 
-for(const position of ['above','visible','below'])test('passive recovery notice inside the resume card / '+position,()=>{
+for(const position of ['above','visible','below','button','tooTall'])test('passive recovery notice inside the resume card / '+position,()=>{
   let created=0,scrolls=0,notice;
   const prior={textContent:'Changed',hidden:false};
   const attrs={};
@@ -74,7 +74,10 @@ for(const position of ['above','visible','below'])test('passive recovery notice 
       getBoundingClientRect:()=>({top:position==='above'?-1:100,bottom:position==='below'?481:160}),
       scrollIntoView:({block})=>{assert.equal(block,'nearest');scrolls++;}};
   }};
-  const button={ownerDocument:doc,closest:selector=>{
+  const button={ownerDocument:doc,
+    getBoundingClientRect:()=>({bottom:position==='button'?580:position==='tooTall'?581:position==='below'?640:480}),
+    scrollIntoView:({block})=>{assert.equal(position,'button');assert.equal(block,'end');scrolls++;},
+    closest:selector=>{
     assert.equal(selector,'.resume-card');return {querySelector:s=>s==='[data-practice-recovery-notice]'?notice:null};
   },before:n=>{notice=n;}};
   const root={querySelector:s=>s==='#listening-recovery-notice'?prior:button};
@@ -93,5 +96,5 @@ for(const position of ['above','visible','below'])test('passive recovery notice 
   assert.equal(prior.hidden,false);
   assert.equal(notice.textContent,'Second');
   assert.equal(created,1);
-  assert.equal(scrolls,position==='visible'?0:2);
+  assert.equal(scrolls,['visible','tooTall'].includes(position)?0:2);
 });

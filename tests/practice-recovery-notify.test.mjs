@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {showPracticeRecoveryNotice} from '../shared/practice-recovery-v1.mjs';
+function notifySource(product){
+ const lines=fs.readFileSync(new URL('../'+product+'-practice/app.js',import.meta.url),'utf8').split('\n');
+ const start=lines.findIndex(line=>line.startsWith('function notify('));assert(start>=0);
+ for(let end=start;end<lines.length;end++){
+  const code=lines.slice(start,end+1).join('\n');
+  try{new vm.Script(code);return code;}catch{}
+ }
+ throw Error('notify function not found');
+}
+function fixture(product,{route='resume',available=true}={}){
+ const timers=[],queries=[];let notice,created=0;
+ const toast={dataset:{gradingActivity:'grading'},textContent:'Grading in progress',hidden:false};
+ const doc={defaultView:{innerHeight:480},createElement(){created++;return {style:{},setAttribute(){},getBoundingClientRect:()=>({top:100,bottom:160}),scrollIntoView(){throw Error('unexpected scroll');}};}};
+ const card={querySelector:s=>{assert.equal(s,'[data-practice-recovery-notice]');return notice;}};
+ const button={ownerDocument:doc,getBoundingClientRect:()=>({bottom:480}),closest:()=>card,before:n=>{notice=n;}};
+ const app={querySelector:s=>{if(s==='#listening-recovery-notice')return null;assert.equal(s,'.resume-card [data-action="resume"],.resume-card [data-action="check-network"]');return available?button:null;}};
+ const ctx={route,app,showPracticeRecoveryNotice,toastTimeout:42,document:{querySelector:s=>{queries.push(s);assert.equal(s,'#toast');return toast;}},clearTimeout:id=>timers.push(['clear',id]),setTimeout:(fn,ms)=>{timers.push(['set',ms]);return 99;}};
+ vm.runInNewContext(notifySource(product),ctx);
+ return {ctx,toast,timers,queries,notice:()=>notice,created:()=>created};
+}
+for(const product of ['reading','listening']){
+ test(product+' recovery notice preserves an active grading toast and timer',()=>{
+  const h=fixture(product),before=structuredClone(h.toast);
+  h.ctx.notify('Recovery failed',true);h.ctx.notify('Recovery still failed',true);
+  assert.deepEqual(h.toast,before);assert.deepEqual(h.timers,[]);assert.deepEqual(h.queries,[]);assert.equal(h.ctx.toastTimeout,42);assert.equal(h.notice().textContent,'Recovery still failed');assert.equal(h.created(),1);assert.equal(h.notice().className,'note warning');
+ });
+ for(const mode of ['default','explicit-false','outside-resume','no-card'])test(product+' normal toast behavior preserved / '+mode,()=>{
+  const h=fixture(product,{route:mode==='outside-resume'?'result':'resume',available:mode!=='no-card'});
+  const message='Grading status — same text must not imply recovery';
+  if(mode==='default')h.ctx.notify(message);else h.ctx.notify(message,mode!=='explicit-false');
+  assert.equal(h.toast.textContent,message);assert.equal(h.toast.hidden,false);assert.equal(Object.hasOwn(h.toast.dataset,'gradingActivity'),false);assert.deepEqual(h.timers,[['clear',42],['set',4000]]);assert.equal(h.ctx.toastTimeout,99);assert.equal(h.notice(),undefined);
+ });
+}
+
+function noticeFixture(rect,prior=null){
+ let notice,created=0;const scrolls=[];
+ const doc={defaultView:{innerHeight:480},createElement:tag=>{
+  assert.equal(tag,'p');created++;
+  return {style:{},setAttribute(){},getBoundingClientRect:()=>rect,
+   scrollIntoView:options=>{assert.deepEqual(options,{block:'nearest'});scrolls.push(options);}};
+ }};
+ const card={querySelector:s=>{assert.equal(s,'[data-practice-recovery-notice]');return notice;}};
+ const button={ownerDocument:doc,getBoundingClientRect:()=>({bottom:480}),closest:s=>{assert.equal(s,'.resume-card');return card;},before:n=>{notice=n;}};
+ const root={querySelector:s=>{
+  if(s==='#listening-recovery-notice')return prior;
+  assert.equal(s,'.resume-card [data-action="resume"],.resume-card [data-action="check-network"]');return button;
+ }};
+ return {root,prior,scrolls,created:()=>created,notice:()=>notice};
+}
+for(const [label,top,bottom,count] of [
+ ['top boundary',0,160,0],['bottom boundary',100,480,0],
+ ['both boundaries',0,480,0],['above',-1,480,1],['below',0,481,1]
+])test('recovery notice scroll boundary / '+label,()=>{
+ const h=noticeFixture({top,bottom});
+ assert.equal(showPracticeRecoveryNotice(h.root,'Changed'),true);
+ assert.equal(h.scrolls.length,count);assert.equal(h.notice().textContent,'Changed');
+});
+test('missing selector or resume button declines safely',()=>{
+ for(const root of [null,{}, {querySelector:null},{querySelector:()=>null}])
+  assert.equal(showPracticeRecoveryNotice(root,'Changed'),false);
+ const h=noticeFixture({top:0,bottom:480});
+ assert.equal(showPracticeRecoveryNotice(h.root,''),false);
+ assert.equal(h.created(),0);
+});
+test('same-text Listening notice hides only the duplicate and reuses its card notice',()=>{
+ const h=noticeFixture({top:0,bottom:480},{textContent:'Changed',hidden:false});
+ assert.equal(showPracticeRecoveryNotice(h.root,'Changed'),true);
+ assert.equal(h.prior.hidden,true);const first=h.notice();
+ h.prior.hidden=false;
+ assert.equal(showPracticeRecoveryNotice(h.root,'Changed'),true);
+ assert.equal(h.prior.hidden,true);assert.equal(h.notice(),first);
+ h.prior.hidden=false;
+ assert.equal(showPracticeRecoveryNotice(h.root,'Different'),true);
+ assert.equal(h.prior.hidden,false);assert.equal(h.notice().textContent,'Different');
+ assert.equal(h.created(),1);assert.equal(h.scrolls.length,0);
+});
