@@ -29,20 +29,64 @@
   const valid=()=>links.every(x=>x&&x===canonical(x))&&links.length===new Set(links).size;
   const stop=()=>{steps?.dispose();ctl.abort();root.remove();host.style.removeProperty('display');input.hidden=false;open.classList.add('primary');open.textContent='Mở bài luyện ↗';if(caption)caption.hidden=false;};
   input.chain={alive,stop,submission:()=>({links:[...links],version:draft?.version})};
-  let current;
-  try{current=(await request({draftAction:'read'}))?.draft;}catch{}
-  if(!alive()||ctl.signal.aborted)return;
-  if(!current?.version&&current?.version!==0){
-   delete input.chain;
-   const error=document.createElement('p');error.setAttribute('role','status');
-   error.textContent='Chưa kết nối được nháp. Có thể kiểm bài một link. Nếu đã chuyển chat, giữ các link và tải lại trang trước khi gửi.';
-   open.after(error);return;
-  }
-  draft=current;
+  const gate=document.createElement('section');
+  gate.setAttribute('role','status');
+  open.after(gate);
+  let waiting=true;
+  const stopEarly=e=>{
+   if(waiting||conflict||!alive()){
+    e.preventDefault();e.stopImmediatePropagation();
+    if(waiting)gate.firstChild.textContent='Đang đối chiếu nháp. Chờ đọc xong hoặc chọn bản trước khi kiểm tra.';
+    else if(conflict)message('Đọc lại bản đã lưu trước khi kiểm tra.');
+   }
+  };
+  check.addEventListener('click',stopEarly,{...opts,capture:true});
+  ctl.signal.addEventListener('abort',()=>gate.remove(),{once:true});
+  const hint=document.createElement('p');
+  gate.append(hint);
+  const action=(label,fn)=>{
+   const button=document.createElement('button');button.type='button';button.textContent=label;
+   button.onclick=()=>{if(alive())fn();};gate.append(button);
+  };
   const local=()=>input.value.trim().split(/\s+/).filter(Boolean);
-  links=draft.version?draft.links.slice():local();saved=draft.saved;
-  if(draft.version&&input.value!==links.join(' '))write();
-  if(input.value&&!draft.version)links=links.map(x=>canonical(x)||x);
+  const validDraft=d=>Number.isSafeInteger(d?.version)&&d.version>=0&&Array.isArray(d.links)&&d.links.length<=3&&
+   d.links.every(link=>canonical(link)&&canonical(link)===link)&&Number.isInteger(d.saved)&&d.saved>=0&&d.saved<=d.links.length;
+  function compare(remote,ours,finish){
+   gate.replaceChildren(hint);
+   hint.textContent='Nháp trên máy chủ khác nội dung bạn vừa nhập. Chọn bản muốn dùng trước khi kiểm tra.';
+   for(const [title,items,choice] of [['Bản đang nhập',ours,true],['Bản máy chủ',remote.links,false]]){
+    const line=document.createElement('p');
+    line.style.overflowWrap='anywhere';line.textContent=title+' · '+(items.join(' ')||'Trống');gate.append(line);
+    action(choice?'Giữ bản đang nhập':'Dùng bản máy chủ',()=>finish(choice));
+   }
+  }
+  const initial=input.value;
+  let edited=false;
+  input.addEventListener('input',()=>{edited=true;},{...opts});
+  const current=await new Promise(resolve=>{
+   const load=async()=>{
+    gate.replaceChildren(hint);hint.textContent='Đang đọc bản đã lưu…';
+    let remote;
+    try{remote=(await request({draftAction:'read'}))?.draft;}catch{}
+    if(!alive())return resolve(null);
+    if(!validDraft(remote)){
+     hint.textContent='Chưa đọc được nháp. Giữ đường dẫn trong ô và đọc lại trước khi kiểm tra.';
+     action('Đọc lại bản đã lưu',load);return;
+    }
+    resolve(remote);
+   };
+   ctl.signal.addEventListener('abort',()=>resolve(null),{once:true});load();
+  });
+  if(!alive()||!current)return;
+  draft=current;
+  const pasted=local();
+  const divergent=(edited||initial.trim())&&draft.version&&pasted.join(' ')!==draft.links.join(' ');
+  links=divergent?pasted:draft.version?draft.links.slice():pasted;
+  saved=divergent?0:draft.saved;
+  if(!divergent&&draft.version&&input.value!==links.join(' '))write();
+  if(!draft.version)links=links.map(x=>canonical(x)||x);
+  waiting=!!divergent;
+  gate.replaceChildren();
   if(open.parentElement.tagName==='P')open.parentElement.after(root);else open.after(root);
   host.classList.add('chain-host');
   const guide=document.createElement('details');
@@ -100,7 +144,7 @@
    try{
     const next=await request({draftAction:'save',links:links.slice(),version:draft.version,saved});
     if(!alive())return;
-    if(!next?.draft)throw Error();
+    if(!validDraft(next?.draft))throw Error();
     draft=next.draft;
     if(valid())message('Đã lưu nháp · Chưa gửi kiểm tra');
    }catch{conflict=true;retry.hidden=false;message('Chưa xác nhận lưu. Đọc lại nháp trước khi tiếp tục.');}
@@ -110,7 +154,7 @@
    rows.replaceChildren();
    if(saved&&saved===links.length&&!(steps&&saved===1)){
     const undo=document.createElement('button');undo.type='button';undo.textContent='Tôi vẫn dùng chat cũ';
-    undo.onclick=()=>{if(busy||steps&&conflict)return;saved--;reset();draw();show('review');save();};rows.append(undo);
+    undo.onclick=()=>{if(busy||conflict)return;saved--;reset();draw();show('review');save();};rows.append(undo);
    }
    for(let i=0;i<Math.min(3,links.length+(links.length===saved?1:0));i++){
     const row=document.createElement('div'),label=document.createElement('label');
@@ -119,7 +163,7 @@
      label.textContent+=' · Đã lưu khi chuyển chat';
      const a=document.createElement('a'),edit=document.createElement('button');
      a.href=canonical(links[i]);a.target='_blank';a.rel='noopener noreferrer';a.textContent='Xem lại ↗';
-     edit.type='button';edit.textContent='Thay đổi';edit.onclick=()=>{if(busy||steps&&conflict)return;reset();saved=i;draw();show(mode);save();rows.querySelector('input')?.focus();};
+     edit.type='button';edit.textContent='Thay đổi';edit.onclick=()=>{if(busy||conflict)return;reset();saved=i;draw();show(mode);save();rows.querySelector('input')?.focus();};
      row.append(a,edit);continue;
     }
     const field=document.createElement('input');
@@ -135,16 +179,36 @@
     };
    }
   }
+  function resolveDraft(remote,useLocal){
+   waiting=false;conflict=false;retry.hidden=true;
+   gate.replaceChildren();rows.inert=false;
+   draft=remote;
+   if(!useLocal){links=remote.links.slice();saved=remote.saved;}
+   else{
+    links=links.map(x=>canonical(x)||x);
+    saved=0;
+    while(saved<remote.saved&&remote.links[saved]===links[saved])saved++;
+   }
+   reset();draw();write();show('review');
+   if(useLocal&&valid()&&links.length)save();
+   else message(useLocal?'Kiểm tra đường dẫn trước khi lưu.':'Đã đọc lại bản trên máy chủ.');
+  }
+  function ask(remote){
+   conflict=true;waiting=true;rows.inert=true;retry.hidden=true;
+   compare(remote,links.slice(),choice=>resolveDraft(remote,choice));
+   message('Chọn bản muốn dùng ở phần đối chiếu trước khi tiếp tục.');
+  }
   retry.onclick=async()=>{
-   if(busy)return;
+   if(busy||waiting||!alive())return;
+   busy=true;rows.inert=true;
    try{
     const remote=(await request({draftAction:'read'})).draft;
     if(!alive())return;
-    if(remote.version!==draft.version&&remote.links.join(' ')!==links.join(' ')&&!window.confirm('Máy khác đã lưu một bản mới. Dùng bản trên máy chủ? Bấm Hủy để giữ nội dung trong ô.'))return;
-    conflict=false;retry.hidden=true;
-    if(remote.version===draft.version){await save();return;}
-    draft=remote;links=remote.links.slice();saved=remote.saved;reset();draw();write();show(steps?.restoreMode?.()||'review');message('Đã đọc lại bản trên máy chủ.');
-   }catch{message('Chưa đọc được. Giữ tab và thử lại.');}
+    if(!validDraft(remote))throw Error();
+    if(remote.links.join(' ')!==links.join(' ')){ask(remote);return;}
+    resolveDraft(remote,false);
+   }catch{if(alive())message('Chưa đọc được. Giữ tab và thử lại.');}
+   finally{busy=false;rows.inert=waiting;if(alive())steps?.refresh();}
   };
   create.onclick=async()=>{
    if(steps?.blocked(true)){steps.explain();return;}
@@ -155,10 +219,10 @@
    try{
     const result=await request({draftAction:'resume',version:draft.version});
     if(!alive()||epoch!==n)return;
-    if(!result?.message||!result.draft)throw Error();
+    if(!result?.message||!validDraft(result.draft)||result.draft.links.join(' ')!==links.join(' ')||result.draft.saved!==links.length)throw Error();
     draft=result.draft;saved=draft.saved;text.value=result.message;details.querySelector('p').textContent=result.recap;
     ready.hidden=false;draw();show(mode);message(steps?'Đã lưu link cũ.': 'Đã lưu. Dán tin một lần vào chat trống. Nếu tin thành tệp, chọn “Hiện trong ô văn bản” rồi gửi. Chờ câu hỏi và tự trả lời.');
-   }catch{message('Chưa tạo được tin. Kiểm tra link, thứ tự và phần mở đầu. Giữ các link nếu cần nhờ giảng viên.');retry.hidden=false;}
+   }catch{if(!alive())return;conflict=true;message('Chưa xác nhận tạo tin. Đọc lại bản đã lưu trước khi tiếp tục. Kiểm tra link, thứ tự và phần mở đầu. Giữ các link nếu cần nhờ giảng viên.');retry.hidden=false;}
    finally{busy=false;rows.inert=false;steps?.refresh();}
   };
   copy.onclick=async()=>{
@@ -171,16 +235,16 @@
   window.addEventListener('focus',back,opts);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)back();},opts);
   done.onclick=()=>{if(steps&&busy)return;show('review',true);};
-  resume.onclick=()=>{if(steps&&(busy||conflict)){steps.explain();return;}show('resume',true);if(saved&&saved===links.length&&ready.hidden)create.click();};
+  resume.onclick=()=>{if(busy||conflict){steps?.explain();return;}show('resume',true);if(saved&&saved===links.length&&ready.hidden)create.click();};
   check.addEventListener('click',e=>{
    if(steps?.blocked()){
     e.preventDefault();e.stopImmediatePropagation();steps.explain();return;
    }
-   if(!draft.version&&links.length===1&&valid()&&!busy&&!conflict)return;
-   if(!alive()||!valid()||links.length===saved||busy||conflict||links.join(' ')!==draft.links.join(' ')){
+   if(!draft.version&&links.length===1&&valid()&&!busy&&!conflict&&saved===0)return;
+   if(!alive()||!links.length||!valid()||links.length===saved||busy||conflict||links.join(' ')!==draft.links.join(' ')){
     e.preventDefault();e.stopImmediatePropagation();message(busy?'Đang lưu, hãy đợi.':'Kiểm tra link mới, chờ lưu rồi thử lại.');
    }
   },{...opts,capture:true});
-  draw();show(steps?.restoreMode?.()||(links.length?'review':''));if(saved)message('Đã khôi phục các đoạn trong bài.');else if(!draft.version&&links.length&&valid())save();
+  draw();show(steps?.restoreMode?.()||(links.length?'review':''));if(divergent)ask(current);else if(saved)message('Đã khôi phục các đoạn trong bài.');else if(!draft.version&&links.length&&valid())save();
  };
 })();
