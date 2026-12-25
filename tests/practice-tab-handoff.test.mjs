@@ -1178,6 +1178,30 @@ for(const product of ['reading','listening']){
   assert.throws(()=>savePracticeDraft(f.storage,f.key,f.draft,f.scope,'other-tab'),{message:'PRACTICE_RECEIPT_CONFLICT'});
   assert.deepEqual([...f.map],before);
  });
+ for(const [label,change] of [
+  ['cleared',(next)=>next.pendingOperation=null],
+  ['another action',next=>next.pendingOperation.action='resume'],
+  ['another operation',next=>next.pendingOperation.payload.operationId='op-C'],
+  ['prior without payload',(_,prior)=>delete prior.pendingOperation.payload],
+  ['next without payload',next=>delete next.pendingOperation.payload]
+ ])test(product+' same attempt with '+label+' is not a rebound submission',()=>{
+  const f=pendingFixture(),prior=structuredClone(f.draft),next=structuredClone(f.draft);
+  next.snapshot.sequence++;
+  change(next,prior);
+  f.storage.setItem(f.key,JSON.stringify(prior));
+  assert.equal(savePracticeDraft(f.storage,f.key,next,f.scope,'other'),true);
+  assert.equal(f.storage.getItem(f.key),JSON.stringify(next));
+  assert.ok([...f.map.values()].includes(JSON.stringify(prior)));
+ });
+ test(product+' reject stale write to newer mirror with exact receipt error',()=>{
+  const f=pendingFixture();
+  const newer=structuredClone(f.draft);
+  newer.snapshot.sequence++;
+  assert.equal(practiceBackup(f.storage,f.scope,'active:pending:current').save(newer),true);
+  const before=[...f.map];
+  assert.throws(f.save,{message:'PRACTICE_RECEIPT_CONFLICT'});
+  assert.deepEqual([...f.map],before);
+ });
  test(product+' concurrent primary replacement while mirroring is preserved',()=>{
   const f=pendingFixture(),write=f.storage.setItem;
   f.storage.setItem=(k,v)=>{write(k,v);if(k.includes(':pending:'))write(f.key,'other');};
