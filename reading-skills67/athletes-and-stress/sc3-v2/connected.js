@@ -8,9 +8,6 @@ window.scRemote=(()=>{
  function placeWarning(){
   const box=$('#warning');
   if(!box)return;
-  const study=$('#study');
-  if(study&&limitMessage&&study.previousElementSibling!==box)study.before(box);
-  if(study&&!limitMessage&&box.hasAttribute('data-draft-limit'))$('.mobile-nav').before(box);
   box.toggleAttribute('data-draft-limit',!!limitMessage);
   if(box.textContent!==warning)box.textContent=warning;
  }

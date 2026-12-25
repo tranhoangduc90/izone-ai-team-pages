@@ -69,10 +69,10 @@ function render(){
  app.innerHTML=`<section class="lesson"><header class="lesson-heading">
  <img src="logo.png" alt="IZONE"><h1>Athletes and stress</h1><span class="course-meta">Reading 67 · Buổi 6 · Sentence Completion · Câu 19–22</span>
  <div class="learner">${remote.teacher?'Giáo viên xem':'Học viên'} ${btn('entry','Đổi tài khoản','quiet')}</div></header>
+ <div class="mobile-tabs draft-navigation">
  <div id="warning" role="alert">${warning}</div>
-
- 
  <nav class="mobile-nav">${btn('passage','Bài đọc','step-tab')}${btn('work','Làm bài','step-tab')}</nav>
+ </div>
  <div class="study" id="study" data-pane="passage"><section class="pane" id="passage"><div class="pane-header"><h2>Bài đọc</h2><nav class="jump-group">${passages.map(p=>btn('jump'+p.id,p.id,'jump','aria-label="Đoạn '+p.id+'"')).join('')}</nav></div>
  <div class="pane-scroll" id="passage-scroll">${passages.map(p=>`<article class="paragraph" id="para${p.id}"><h3 id="paragraph-title-${p.id}">${p.id}</h3><p lang="en" data-mark-root="${p.id}">${esc(p.text)}</p></article>`).join('')}${btn('work','Sang phần làm bài →','primary mobile-only')}</div></section>
  <div class="splitter" role="separator" aria-label="Điều chỉnh độ rộng bài đọc" aria-orientation="vertical" tabindex="0" aria-valuemin="34" aria-valuemax="65" aria-valuenow="50"></div>
