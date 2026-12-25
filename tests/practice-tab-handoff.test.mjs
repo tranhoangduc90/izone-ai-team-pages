@@ -1359,3 +1359,9 @@ for(const product of ['reading','listening'])for(const pick of [0,1])for(const e
  });
 }
 }
+
+test('owned draft stays hidden until identity is available',()=>{
+ const draft={reviewOwner:{bindingId:'B',studentRef:'S',classCode:'C'}};
+ assert.equal(ownedPracticeDraft(JSON.stringify(draft),null),null);
+ assert.deepEqual(ownedPracticeDraft(JSON.stringify(draft),draft.reviewOwner),draft);
+});
