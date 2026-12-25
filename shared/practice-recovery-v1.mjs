@@ -389,3 +389,99 @@ export function practiceAnswerChoice(plan,choice,local,snapshotFrom) {
   if (!Number.isSafeInteger(sequence)) throw Error('INVALID_SEQUENCE');
   return {lease:local.lease,snapshot:{...snapshotFrom(plan.latest),answers:plan.device.answers,sequence,activeMs:plan.latest.activeMs}};
 }
+
+function reviewDialog({modal,openModal},plan,accept) {
+  const submit=plan.kind==='confirm';
+  const rows=submit?[['Bài đã gửi trước đó',plan.sent],['Nháp giữ lại',plan.other]]:
+    [['Đáp án trên thiết bị',plan.device],['Đáp án trên máy chủ',plan.latest]];
+  if (plan.extra) rows.push(['Nháp khác trên thiết bị',plan.extra]);
+  const explanation=submit?'Chưa thấy biên nhận. Nếu thử lại, hệ thống chỉ gửi đúng bài đã gửi trước đó. Nháp khác vẫn được giữ trên thiết bị.':
+    'Hai bản có đáp án khác nhau. Chọn đáp án để tiếp tục. Ghi chú, thời gian và vị trí làm bài theo máy chủ. Bản trên thiết bị vẫn được giữ để đối chiếu.';
+  let choice;
+  openModal(submit?'Kiểm tra trước khi gửi lại':'Chọn bản đáp án',
+    '<p>'+explanation+'</p><div data-drafts style="max-height:42dvh;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap"></div>',
+    submit?'Gửi lại đúng bài trước':'Dùng đáp án đã chọn',()=>{if(submit||choice)accept(choice);});
+  const button=modal.querySelector('[data-action="confirm-modal"]');
+  button.disabled=!submit;
+  const box=modal.querySelector('[data-drafts]');
+  const doc=box.ownerDocument;
+  for (const [i,[title,data]] of rows.entries()) {
+    const section=doc.createElement('section');
+    const label=doc.createElement('label');
+    if (!submit) {
+      const radio=doc.createElement('input');
+      radio.type='radio';radio.name='practice-answer-choice';
+      radio.addEventListener('change',()=>{
+        if (radio.checked) {choice=i===0?'device':'server';button.disabled=false;}
+      });
+      label.append(radio);
+    }
+    label.append(title);
+    const content=doc.createElement('p');
+    content.textContent=studentDraft(data).answers.map(([question,answer])=>'Câu '+question+' · '+(answer||'Chưa trả lời')).join('\n')||'Chưa có đáp án';
+    section.append(label,content);box.append(section);
+  }
+}
+
+export async function reviewPracticeResume(ui) {
+  const {read,storage,key,product,tab,notify,snapshotFrom}=ui;
+  const {identity,lesson,attempt,operation}=read();
+  const owner=practicePauseGuard(identity,lesson);
+  const same=()=>{
+    const now=read();
+    return owner(now.identity,now.lesson)&&now.attempt===attempt&&now.operation===operation&&now.ready;
+  };
+  const warn=()=>{if(same())notify('Chưa xác minh được bản hiện tại. Giữ thẻ này mở và bấm Tiếp tục để kiểm tra lại.');};
+  try {
+    const raw=storage.getItem(key);
+    const local=JSON.parse(raw);
+    const before=JSON.stringify([attempt.answers,attempt.sequence,operation]);
+    const stable=()=>same()&&storage.getItem(key)===raw&&before===JSON.stringify([attempt.answers,attempt.sequence,operation]);
+    const inspect=async()=>{
+      const state=await ui.state();
+      if (!stable()) return {};
+      const plan=practiceReviewPlan({identity,attempt,local,operation,state});
+      return {plan,state};
+    };
+    const archive=plan=>{
+      const scope={product,bindingId:identity.bindingId,studentRef:identity.studentRef,attemptId:attempt.id};
+      const reviewOwner={bindingId:identity.bindingId,studentRef:identity.studentRef,classCode:identity.classCode,assignmentId:identity.assignmentId??null};
+      const save=(tag,draft)=>{
+        if(!practiceBackup(storage,scope,tab+':review:'+tag+':'+draft.snapshot.sequence).save(draft))throw Error('ARCHIVE_FAILED');
+      };
+      if (local) save('local',local);
+      if (plan.kind==='choose') {
+        save('server',{reviewOwner,attemptId:attempt.id,lease:local.lease,snapshot:{...snapshotFrom(plan.latest),activeMs:plan.latest.activeMs},remainingMs:plan.latest.remainingMs});
+      } else if (operation && (!local || answerKey(attempt)!==answerKey(local.snapshot))) {
+        save('tab',{reviewOwner,attemptId:attempt.id,lease:operation.payload.lease,snapshot:snapshotFrom(attempt),remainingMs:attempt.remainingMs});
+      }
+    };
+    const result=({plan,state})=>{
+      if(plan?.kind!=='result')return false;
+      archive(plan);
+      if(stable())ui.result(state,plan.no);
+      else warn();
+      return true;
+    };
+    const initial=await inspect();
+    if(result(initial))return;
+    const {plan}=initial;
+    if(!plan)return warn();
+    if(plan.kind==='retry')return ui.retry(operation);
+    if(plan.kind==='recover'||plan.kind==='server')return ui.resume(plan.recovery);
+    const signature=p=>p?.kind==='choose'?JSON.stringify([p.kind,p.latest.id,p.latest.leaseId,p.latest.sequence,snapshotFrom(p.latest),p.device]):JSON.stringify(p);
+    const stamp=signature(plan);
+    reviewDialog(ui,plan,async choice=>{
+      try {
+        if(!stable())return warn();
+        const next=await inspect();
+        if(result(next))return;
+        if(signature(next.plan)!==stamp)return warn();
+        archive(next.plan);
+        if(!stable())return warn();
+        if(plan.kind==='confirm')return ui.retry(operation);
+        return ui.resume(practiceAnswerChoice(next.plan,choice,local,snapshotFrom));
+      }catch{warn();}
+    });
+  }catch{warn();}
+}

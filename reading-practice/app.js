@@ -1,7 +1,7 @@
 (async () => {
 'use strict';
 const {renderGradingStatus}=await import('../shared/grading-status.mjs?v=1');
-const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard}=await import('../shared/practice-recovery-v1.mjs?v=15');
+const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=16');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -361,12 +361,12 @@ function clearPendingOperation(){
  pendingOperation=null;
  try{sessionStorage.removeItem(`reading-operation:${identity.bindingId}`);}catch{}
 }
-async function perform(action,payload){
+async function perform(action,payload,reviewed=false){
  if(busy||activating||changingStudent)return;busy=true;clearTimeout(debounce);
  const generation=resumeGeneration,staleResume=()=>action==='resume'&&generation!==resumeGeneration;
  const op=pendingOperation?.action===action?pendingOperation:{action,payload:{operationId:crypto.randomUUID(),...payload}};pendingOperation=op;
  const clearActivity=action==='submit'?showActivity('Đang gửi bài…'):null;
- try{sessionStorage.setItem(`reading-operation:${identity.bindingId}`,JSON.stringify(op));if(!persist(false))return;
+ try{sessionStorage.setItem(`reading-operation:${identity.bindingId}`,JSON.stringify(op));if(!reviewed&&!persist(false))return;
  const observed=action==='submit'?undefined:observePracticeDraft(localStorage,cacheKey());
  await serial(async()=>{
   const response=await request(`/${action}`,op.payload);clearPendingOperation();
@@ -434,6 +434,7 @@ function resume(){
  if(changingStudent)return;
  if(resume.afterPause){resume.afterPause();return;}
  if(!navigator.onLine){notify('Khôi phục kết nối trước khi tiếp tục.');return;}
+ if(pendingOperation?.action==='submit')return reviewResume();
  if(pendingOperation){void retryPendingOperation(pendingOperation);return;}
  const a=current();if(!a)return begin();
  let recovery;
@@ -445,8 +446,29 @@ function resume(){
     return;
    }
   }
- }catch{}
+ }catch{notify('Chưa đọc được nháp. Giữ thẻ này mở và kiểm tra bộ nhớ thiết bị.');return;}
+ if(recovery?.snapshot.answers&&recovery.snapshot.sequence===a.sequence)return reviewResume();
  perform('resume',{attemptId:a.id,owner:TAB,...(recovery?{recovery}:{})});
+}
+function reviewResume(){
+ if(busy||activating||changingStudent||modal.open)return;
+ const token={};reviewResume.active=token;
+ const attempt=current();
+ if(!attempt)return;
+ const read=()=>({identity,lesson:LESSON,attempt:current(),operation:pendingOperation,
+  ready:reviewResume.active===token&&!busy&&!activating&&!changingStudent&&!modal.open&&navigator.onLine&&route==='resume'});
+ void reviewPracticeResume({
+  read,storage:localStorage,key:cacheKey(),product:'reading',tab:TAB,notify,snapshotFrom,modal,openModal,
+  state:()=>request('/state'),
+  result:(saved,no)=>{clearPendingOperation();apply(saved);void loadResult(no);},
+  retry:op=>perform('submit',op.payload,true),
+  resume:recovery=>{
+   if(recovery&&(!Array.isArray(recovery.snapshot.annotations)||recovery.snapshot.annotations.length>annotationLimit||!fitsResume(attempt.id,recovery))){
+    notify('Bản đã chọn vượt giới hạn lưu. Giữ thẻ này mở và kiểm tra lại Highlight/Note.');return;
+   }
+   perform('resume',{attemptId:attempt.id,owner:TAB,...(recovery?{recovery}:{})},true);
+  }
+ });
 }
 function fitsResume(attemptId,recovery){
  return jsonByteLength({attemptId,owner:TAB,operationId:TAB,recovery})<=512*1024;

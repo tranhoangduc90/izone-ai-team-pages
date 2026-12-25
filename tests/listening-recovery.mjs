@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard} from '../shared/practice-recovery-v1.mjs';
+import {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,reviewPracticeResume} from '../shared/practice-recovery-v1.mjs';
 const source=fs.readFileSync(new URL('../listening-practice/app.js',import.meta.url),'utf8');
 const section=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start)));
 // Chạy hàm UI thật, API giả chỉ tại biên mạng. Bảo vệ lượt hiện có khi người dùng bấm Tiếp tục.
@@ -35,9 +35,18 @@ test('Nộp gặp timeout vẫn giữ mã thao tác để đối chiếu/chống
  const h=harness(Object.assign(new Error('timeout'),{code:'NETWORK'}));
  await vm.runInContext("perform('submit',{attemptId:'attempt-1',lease:{id:'lease-1'},snapshot:{sequence:5,answers:{3:'demo'}}})",h.context);assert.equal(h.session.size,1);
  const original=structuredClone(h.requests[0].body);
+ Object.assign(h.context,{reviewPracticeResume,route:'resume',modal:{open:false},openModal(){throw Error('Unexpected choice');},snapshotFrom:a=>a});
+ Object.assign(h.context.identity,{studentRef:'student',classCode:'demo'});
+ Object.assign(h.context.current(),{answers:{3:'demo'},leaseId:'lease-1'});
+ const send=h.context.request;
+ h.context.request=async(path,body)=>{
+  if(path!=='/state')return send(path,body);
+  h.requests.push({path});
+  return {identity:{...h.context.identity},attempts:[{...h.context.current()}]};
+ };
  vm.runInContext('resume()',h.context);await new Promise(resolve=>setImmediate(resolve));
- assert.deepEqual(h.requests.map(r=>r.path),['/submit','/submit']);assert.equal(h.requests[0].body.operationId,h.requests[1].body.operationId);
- assert.deepEqual(structuredClone(h.requests[1].body),original);
+ assert.deepEqual(h.requests.map(r=>r.path),['/submit','/state','/submit']);assert.equal(h.requests[0].body.operationId,h.requests[2].body.operationId);
+ assert.deepEqual(structuredClone(h.requests[2].body),original);
 });
 
 test('Rời màn khi đang chờ kích hoạt audio vẫn cho Tiếp tục đúng lượt và giữ nháp',()=>{
@@ -112,7 +121,7 @@ test('missing optional clock file does not block the existing student or teacher
  const load=async path=>{
    if(path.includes('recovery-clock.mjs'))throw Error('asset unavailable');
    if(path.includes('grading-status.mjs'))return {renderGradingStatus:()=>42};
-   if(path==='../shared/practice-recovery-v1.mjs?v=15')return {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard};
+   if(path==='../shared/practice-recovery-v1.mjs?v=16')return {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,reviewPracticeResume};
    throw Error('unexpected asset');
  };
  const code=prelude.replaceAll('import(', 'load(');
