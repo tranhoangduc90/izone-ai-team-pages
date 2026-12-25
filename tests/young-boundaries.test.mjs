@@ -478,3 +478,31 @@ for (const change of ['generation', 'ref']) {
     equal(h.form().input.value, editText); equal(h.calls.length, 1);
   });
 }
+
+// P1489: isolated contracts for the seven P1487 surviving mutations.
+for(const variant of ['other-lesson','no-handoff','no-current-hook','no-responses','whitespace-limit','missing-limit','existing-inline']){
+ test('position repair targeted / '+variant,()=>{
+  const h=harness(),c=h.c;
+  Object.assign(c,{AGREEMENT_LEVELS:['yes','no','partial'],busy:false,editingLocked:false});
+  c.state.responses={agreementLevel:'partial',positionLimit:''};
+  const field={disabled:true,isConnected:true,closest:()=>({after(){}})};
+  let action,opened=0,stopped=0;
+  const element=()=>({dataset:{},style:{},append(){},querySelector:()=>true,isConnected:true});
+  c.document={createElement:element,querySelector:selector=>variant==='existing-inline'&&selector==='.inline-edit-box'?{}:null};
+  h.output.ownerDocument=c.document;h.output.replaceChildren=value=>action=value;
+  c.$=id=>id==='field-positionLimit'?field:id==='lesson5-writing-error'?h.output:null;
+  c.openInline=()=>opened++;
+  if(variant==='other-lesson')c.lesson.activity='lesson11';
+  if(variant==='no-handoff')c.writingHandoff=undefined;
+  if(variant==='no-current-hook')delete c.writingHandoff.isCurrent;
+  if(variant==='no-responses')c.state.responses=undefined;
+  if(variant==='whitespace-limit')c.state.responses.positionLimit='   ';
+  if(variant==='missing-limit')delete c.state.responses.positionLimit;
+  assert.doesNotThrow(()=>h.call('offerPositionRepair($("lesson5-writing-error"),generation,state.ref,state.version)'));
+  if(['other-lesson','no-responses'].includes(variant)){assert.equal(action,undefined);return;}
+  assert.ok(action);
+  action.onclick({stopPropagation(){stopped++;}});
+  assert.equal(stopped,1);
+  assert.equal(opened,variant==='existing-inline'?0:1);
+ });
+}
