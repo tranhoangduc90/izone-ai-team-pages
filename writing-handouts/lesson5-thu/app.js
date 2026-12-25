@@ -47,11 +47,18 @@ const lesson9=lesson.activity==='lesson9';
 const draft9=lesson9&&verifiedOpening?writingHandoff.draft9:null;
 let rosterBlock=null;
 let owned9=null,entryRevoked9=false;
+function earlierForReview9(){
+ try{return draft9.earlierDrafts(draftStorage(),draftKey(),state,writingHandoff.verifiedDocsStudent);}
+ catch{
+  message('Chưa đọc được phần đối chiếu nháp cũ. Hãy giữ trang này mở và sao chép phần đang viết.');
+  return [];
+ }
+}
 function showEarlier9(){
  if(!draft9||!active9())return;
  const anchor=$('restore-draft');
  if(!anchor?.after)return;
- const entries=draft9.earlierDrafts(draftStorage(),draftKey(),state,writingHandoff.verifiedDocsStudent);
+ const entries=earlierForReview9();
  let button=document.getElementById('compare-earlier9');
  if(!entries.length){button?.remove();return;}
  if(button)return;
@@ -60,7 +67,7 @@ function showEarlier9(){
  button.textContent='Đối chiếu nháp cũ';
  button.addEventListener('click',()=>{
   if(!active9())return;
-  const drafts=draft9.earlierDrafts(draftStorage(),draftKey(),state,writingHandoff.verifiedDocsStudent);
+  const drafts=earlierForReview9();
   if(!drafts.length)return;
   const previous=document.getElementById('earlier9-preview');
   if(previous){previous.remove();return;}
@@ -747,6 +754,12 @@ function apply(value){
  render();
  if(target)jumpTo(target);
 }
+function currentEditStored9(){
+ try{
+  const raw=readDraft();
+  return Boolean(raw&&raw===owned9&&JSON.stringify(JSON.parse(raw).changes)===JSON.stringify(dirty));
+ }catch{return false;}
+}
 function failure(error){
  if(!entryCurrent())return;
  const blocked=draft9?.saveBlock(error.message);
@@ -802,10 +815,12 @@ function failure(error){
    note(error.message==='IDEAS_REPEATED'?'Em cần hai ý khác nhau. Hãy xem lại Ý 2.':'Em hãy điền đủ các ô bắt buộc trước khi Check.');
    return;
  }
- if(error.status===409){conflict=true;fieldControls().forEach(el=>el.disabled=true);note('Bài đã thay đổi ở tab khác. Nháp của bạn được giữ trên thiết bị. Đọc bản đã lưu trước khi tiếp tục.');$('read-latest').hidden=false;}
+ const unsaved9=draft9&&Object.keys(dirty).length&&!currentEditStored9();
+ const copy9='Thiết bị chưa giữ được nháp. Hãy sao chép nội dung trước khi đóng trang.';
+ if(error.status===409){conflict=true;fieldControls().forEach(el=>el.disabled=true);note(unsaved9?'Bài đã thay đổi ở tab khác. '+copy9:'Bài đã thay đổi ở tab khác. Nháp của bạn được giữ trên thiết bị. Đọc bản đã lưu trước khi tiếp tục.');$('read-latest').hidden=false;}
  else if(verifiedOpening&&[401,403].includes(error.status))handoutAccessLost();
  else if(error.status===401){note('Phiên đã hết hạn. Hãy chọn lại tên để mở bài đã lưu.');message('Bài đã lưu trên máy chủ vẫn được giữ.');}
- else {note('Chưa kết nối được máy chủ. Nháp vẫn được giữ trên thiết bị; bạn có thể thử lại.');}
+ else {note(unsaved9?'Chưa kết nối được máy chủ. '+copy9:'Chưa kết nối được máy chủ. Nháp vẫn được giữ trên thiết bị; bạn có thể thử lại.');}
  $('save-state').textContent='Có nháp chưa lưu';
  if(fixedOutlineWritingBar)syncWritingPrompt();
  if(state.ideaPolicy){syncFixedWritingBar(false);updateProgress();}
@@ -967,14 +982,21 @@ async function openVerifiedHandout(){
  const epoch=++generation;
  verifiedOpening.querySelector('button')?.setAttribute('disabled','');
  try{
+  const checkAccess=()=>{
+   if(draft9&&writingHandoff.isCurrent&&!writingHandoff.isCurrent())
+    throw Object.assign(Error('ACCOUNT_CHANGED'),{status:401});
+  };
+  checkAccess();
   const {classes}=await api.roster(lesson.activity);
   if(epoch!==generation)return;
+  checkAccess();
   const room=classes?.length===1?classes[0]:null;
   const owner=room?.students?.length===1?room.students[0]:null;
   if(owner?.studentRef!==writingHandoff.verifiedDocsStudent||!room?.classRef||!owner.displayName)
    throw Object.assign(Error('VERIFIED_DOCS_OWNER_MISMATCH'),{status:403});
   const result=await openHandout(room.classRef,owner.studentRef,()=>epoch===generation);
-  if(!result)return;
+  if(!result||epoch!==generation)return;
+  checkAccess();
   student=owner.studentRef;names[student]=owner.displayName;
   if(lesson7)document.querySelector('[data-lesson-text="classLesson"]').textContent=room.classRef+' · Lesson 7';
   if(lesson9){
@@ -1094,7 +1116,7 @@ $('restore-draft').addEventListener('click',()=>{if(busy||editingLocked||rosterB
   if(!saved||!active9())return;
   const mode=draft9.disposition(saved,state,writingHandoff.verifiedDocsStudent);
   if(mode==='hidden')return;
-  if(mode==='compare'){
+  if(mode==='compare'||Object.keys(dirty).length){
    note('Bản trên máy chủ có thể đã thay đổi. Hãy so nháp dưới đây với bài hiện tại và chép phần cần giữ. Bài chưa bị ghi đè.');
    const preview=document.createElement('pre');
    preview.style.whiteSpace='pre-wrap';preview.style.overflowWrap='anywhere';
