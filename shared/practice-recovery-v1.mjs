@@ -562,7 +562,15 @@ function reviewDialog({modal,openModal,closeModal},plan,accept,current,invalidat
     if(!modal.open&&!accepting)return cleanup();
   };
   const closed=()=>{if(!accepting)cleanup();};
-  const tick=()=>{check(false);if(!stopped)frame=view.requestAnimationFrame(tick);};
+  // Same-tab edits can keep both the lease and sequence. Bound full reads
+  // while still checking ownership each frame and before any action.
+  let nextFull=0;
+  const tick=(now=0)=>{
+    const full=now>=nextFull;
+    if(full)nextFull=now+1000;
+    check(full);
+    if(!stopped)frame=view.requestAnimationFrame(tick);
+  };
   lifecycle={accept:async value=>{
     if(stopped||!valid()){if(!stopped)dismiss();return;}
     accepting=true;

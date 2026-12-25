@@ -358,7 +358,8 @@ async function sendPulse(){
  }).finally(()=>pulsePending=false);
 }
 function savedStatus(text){const el=document.querySelector('.autosave-status');if(el)el.textContent=text;}
-function stopLocal(reason){consumeTime();rememberScroll();lastTick=0;clearTimeout(debounce);if(current()){current().status='paused';current().pauseReason=reason;persist(false);observeReadingTimer('paused',reason);}closeModal();if(!saveError)navigate('resume');}
+// A reviewed retry uses an archived command. Never persist it over another draft on failure.
+function stopLocal(reason,preserveDraft=false){consumeTime();rememberScroll();lastTick=0;clearTimeout(debounce);if(current()){current().status='paused';current().pauseReason=reason;if(!preserveDraft)persist(false);observeReadingTimer('paused',reason);}closeModal();if(!saveError)navigate('resume');}
 function tick(){if(current()?.status!=='running'||route!=='exercise')return;if(document.hidden||!navigator.onLine){pause(document.hidden?'hidden':'offline');return;}consumeTime();updateProgress();if(performance.now()-lastSave>900)persist(false);if(current().remainingMs<=0){finish('timeout');return;}if(performance.now()-lastPulse>4500)sendPulse();}
 function clearPendingOperation(){
  pendingOperation=null;
@@ -393,7 +394,7 @@ async function perform(action,payload,reviewed=false){
    stopClassroomRefresh?.();resultView.close();closeExplanation();
    document.body.classList.remove('reading','cbt-mode');
    supportPreparation(true,()=>navigate(current()?.status==='submitted'?'prep':current()?'resume':'prep'));
-  }else{stopLocal(e.code);notify(e.message);}
+  }else{stopLocal(e.code,reviewed&&action==='submit');notify(e.message);}
  }finally{clearActivity?.();busy=false;}
 }
 function begin(){if(classroomBinding&&!classroomPreparation?.canBegin)return;if(current()?.status==='submitted'){loadResult(current().no);return;}if(current())return resume();perform('begin',{owner:TAB});}

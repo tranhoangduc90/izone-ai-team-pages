@@ -445,7 +445,8 @@ async function sendPulse(){
 }
 function savedStatus(text){const el=document.querySelector('.autosave-status');if(el)el.textContent=text;}
 let recoveryNotice='';
-function stopLocal(reason,message=''){recoveryNotice=message;consumeTime();stopAudio();observeListeningAudio('failed',reason==='NETWORK'?'network':'unknown');setActivating(false);rememberScroll();lastTick=0;clearTimeout(debounce);if(current()){current().status='paused';current().pauseReason=reason;persist(false);}closeModal();if(!saveError)navigate('resume');}
+// A reviewed retry uses an archived command. Never persist it over another draft on failure.
+function stopLocal(reason,message='',preserveDraft=false){recoveryNotice=message;consumeTime();stopAudio();observeListeningAudio('failed',reason==='NETWORK'?'network':'unknown');setActivating(false);rememberScroll();lastTick=0;clearTimeout(debounce);if(current()){current().status='paused';current().pauseReason=reason;if(!preserveDraft)persist(false);}closeModal();if(!saveError)navigate('resume');}
 function tick(){if(current()?.status!=='running'||route!=='exercise')return;if(document.hidden||!navigator.onLine){pause(document.hidden?'hidden':'offline');return;}consumeTime();updateProgress();if(performance.now()-lastSave>900)persist(false);if(current().remainingMs<=0){finish('timeout');return;}if(performance.now()-lastPulse>4500)sendPulse();}
 function clearPendingOperation(){
  pendingOperation=null;sessionStorage.removeItem(`listening-operation:${identity.bindingId}`);
@@ -489,7 +490,7 @@ async function perform(action,payload,reviewed=false){
    if(['ROUTE_CHANGED','STUDY_REQUIRED','READINESS_UNAVAILABLE','NEW_ATTEMPTS_PAUSED'].includes(e.code)){
     clearPendingOperation();launchStudy(action==='reset');
    }else if(e.code==='ATTEMPT_EXISTS'||e.code==='ATTEMPT_CHANGED')location.reload();
-  }else stopLocal(e.code,e.message);
+  }else stopLocal(e.code,e.message,reviewed&&action==='submit');
   notify(e.message);}finally{clearActivity?.();busy=false;}
 }
 

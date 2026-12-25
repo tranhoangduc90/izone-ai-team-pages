@@ -18,3 +18,37 @@ for(const field of ['flags','highlighted'])test('passive open cannot install equ
 test('choosing original retry archives fresh server metadata before any send',async()=>{const h=uiFixture('listening',true);h.f.local.snapshot.notes='base';h.data.set(h.ui.key,JSON.stringify(h.f.local));h.f.latest.notes='fresh server note';await fixed.reviewPracticeResume(h.ui);const r=h.radios()[0];r.checked=true;r.change();await h.confirm();assert.equal(h.events.filter(e=>e[0]==='retry').length,1);assert([...h.data.values()].some(raw=>JSON.parse(raw)?.snapshot?.notes==='fresh server note'));});
 import vm from 'node:vm';import fs from 'node:fs';
 for(const product of ['reading','listening'])test(product+' actual resume routes old partial metadata through review before annotation limits',()=>{const f=fixture(product,'notes','partial edit');f.local.snapshot={sequence:5,notes:'partial edit'};const src=fs.readFileSync(new URL('../'+product+'-practice/app.js',import.meta.url),'utf8');const lines=src.split('\n'),start=lines.findIndex(x=>x.startsWith('function resume(){'));let code;for(let j=start;j<lines.length;j++){const text=lines.slice(start,j+1).join('\n');try{new vm.Script(text);code=text;break}catch{}}let reviewed=0,performed=0;const c={changingStudent:false,navigator:{onLine:true},pendingOperation:null,current:()=>f.latest,identity:f.identity,localStorage:{getItem:()=>JSON.stringify(f.local)},cacheKey:()=> 'synthetic',ownedPracticeDraft:fixed.ownedPracticeDraft,practiceRecovery:fixed.practiceRecovery,reviewResume:()=>reviewed++,perform:()=>performed++,notify(){throw Error('unexpected rejection')},fitsRecovery:()=>{throw Error('partial reached full-snapshot limit')},fitsResume:()=>{throw Error('partial reached full-snapshot limit')},annotationLimit:100};vm.runInNewContext(code,c);c.resume();assert.equal(reviewed,1);assert.equal(performed,0);const p=fixed.practiceReviewPlan(f);assert.equal(p.kind,'choose');const r=fixed.practiceAnswerChoice(p,'device',f.local,a=>a);assert.deepEqual(r.snapshot.answers,f.latest.answers);assert.equal(r.snapshot.notes,'partial edit');});
+
+for(const product of ['reading','listening'])for(const change of ['attempt','operation','storage']){
+  test(product+' dismisses a stale same-tab comparison without another click / '+change,async()=>{
+    const h=uiFixture(product,true);
+    const listeners={addEventListener(){},removeEventListener(){}};
+    let next,reads=0;
+    const view={...listeners,requestAnimationFrame(fn){next=fn;return 1;},cancelAnimationFrame(){next=null;}};
+    const doc=Object.assign(h.box.ownerDocument,listeners,{defaultView:view});
+    const modal=Object.assign(h.ui.modal,listeners,{ownerDocument:doc,open:true,setAttribute(){},removeAttribute(){}});
+    h.ui.closeModal=()=>{modal.open=false;};
+    h.box.replaceChildren=()=>{h.box.children=[];};
+    const get=h.ui.storage.getItem;
+    h.ui.storage.getItem=k=>{reads++;return get(k);};
+    await fixed.reviewPracticeResume(h.ui);
+    assert.equal(modal.open,true);
+    const r=h.radios()[0];r.checked=true;r.change();
+    assert.equal(h.button.textContent,'Gửi lại đúng bài trước');
+    reads=0;
+    for(let ms=16;ms<1000;ms+=16)next(ms);
+    assert.equal(reads,0);
+    next(1000);
+    assert.equal(reads,1);
+    assert.equal(modal.open,true);
+    if(change==='attempt')h.f.attempt.notes='late';
+    if(change==='operation')h.f.operation.payload.snapshot.notes='late';
+    if(change==='storage')h.data.set(h.ui.key,JSON.stringify({...h.f.local,remainingMs:17}));
+    next(2000);
+    assert.equal(modal.open,false);
+    assert.equal(h.box.children.length,0);
+    assert.equal(next,null);
+    await h.confirm();
+    assert.deepEqual(h.events,[]);
+  });
+}
