@@ -833,3 +833,63 @@ for(const skill of ['reading','listening']){
   });
  }
 }
+
+import {refreshPracticeConnection} from '../shared/practice-recovery-v1.mjs';
+
+for(const product of ['reading','listening']){
+ for(const change of ['same','student','class','binding','assignment','attempt','lesson','switch','closed','lost','storage','changed']){
+  test(product+' network refresh comparison '+change,t=>{
+   const {identity,attempt,map,storage,draft,backup}=comparisonFixture(product);
+   backup.save(draft);
+   let context={identity,attempt,visible:true},box,frames=[],focused=0,restored=0,delta;
+   const old=[globalThis.document,globalThis.window];
+   t.after(()=>{[globalThis.document,globalThis.window]=old;});
+   const anchor={isConnected:true,after:n=>{box=n;}};
+   const root={querySelector:s=>s==='.practice-draft-comparison'?box:anchor};
+   const selection={anchorNode:{},anchorOffset:4,focusNode:{},focusOffset:2,
+    setBaseAndExtent(...args){assert.deepEqual(args,[this.anchorNode,4,this.focusNode,2]);restored++;}};
+   globalThis.window={localStorage:storage,requestAnimationFrame:fn=>frames.push(fn),getSelection:()=>selection,
+    scrollBy:(x,y)=>{assert.equal(x,0);delta=y;}};
+   globalThis.document={createElement:name=>({name,style:{},isConnected:true,children:[],scrollIntoView(){},
+    append(...nodes){this.children.push(...nodes);},replaceChildren(){this.children=[];},contains:()=>true,
+    addEventListener(name,fn){this[name]=fn;},remove(){this.isConnected=false;},
+    replaceWith(other){this.remove();box=other;box.isConnected=true;}})};
+   const mount=()=>showPracticeComparison(root,product,()=>context);
+   mount();box.open=true;box.toggle();
+   const initial=box,body=box.children[1];
+   document.activeElement=body;
+   body.focus=opts=>{assert.equal(opts.preventScroll,true);focused++;};
+   body.scrollTop=67;
+   let top=201;
+   body.getBoundingClientRect=()=>({top});
+   if(change==='closed')box.open=false;
+   if(change==='switch')context.switching=true;
+   const before=[...map];
+   let renders=0;
+   const render=()=>{
+    renders++;
+    initial.isConnected=false;box=null;body.scrollTop=0;top=143;
+    if(change==='student')context.identity={...identity,studentRef:'other'};
+    if(change==='class')context.identity={...identity,classCode:'other'};
+    if(change==='binding')context.identity={...identity,bindingId:'other'};
+    if(change==='assignment')context.identity={...identity,assignmentId:'other'};
+    if(change==='attempt')context.attempt={...attempt,id:'other'};
+    if(change==='lesson')context.lesson={code:'different'};
+    if(change==='lost')return;
+    if(change==='changed')map.clear();
+    mount();
+    if(change==='storage')storage.getItem=()=>{throw Error('offline')};
+   };
+   refreshPracticeConnection(root,render);
+   assert.equal(renders,1);
+   const same=change==='same';
+   assert.equal(box===initial,same);
+   assert.equal(focused,Number(same));assert.equal(restored,Number(same));
+   assert.equal(delta,same?-58:undefined);
+   assert.equal(body.scrollTop,same?67:0);
+   if(change!=='changed')assert.deepEqual([...map],before);
+   for(let i=0;i<8;i++){const batch=frames;frames=[];for(const frame of batch)frame();}
+   if(same)assert.equal(frames.length,1);
+  });
+ }
+}

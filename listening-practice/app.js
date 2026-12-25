@@ -8,7 +8,7 @@ const [{renderGradingStatus},{listeningSnapshotPosition}]=await Promise.all([
    return {listeningSnapshotPosition:a=>a.audioPosition||0};
  })
 ]);
-const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,deferPracticeResume,practicePauseGuard}=await import('../shared/practice-recovery-v1.mjs?v=14');
+const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard}=await import('../shared/practice-recovery-v1.mjs?v=15');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -1037,7 +1037,7 @@ document.addEventListener('click',event=>{
   'audio-play':()=>startPlayback(current().id,lease).catch(e=>{stopLocal('audio-error',e.message);notify(e.message);}),
   'font-up':()=>changeFont(10),'font-down':()=>changeFont(-10),'explanation-toggle':()=>toggleExplanation(n,target),
   highlight:()=>{if(!writable())return;const letter=document.querySelector('.paragraph.spot')?.dataset.paragraph;if(!letter)return;a.highlighted=a.highlighted.includes(letter)?a.highlighted.filter(x=>x!==letter):[...a.highlighted,letter];persist();document.querySelector(`#paragraph-${letter}`).classList.toggle('highlighted',a.highlighted.includes(letter));},
-  'result-attempt':()=>loadResult(target.dataset.attempt),'check-network':async()=>{try{await request('/state');networkFailed=false;render();notify('Đã kết nối. Nhấn Tiếp tục để làm bài.');}catch(e){notify(e.message);}},
+  'result-attempt':()=>loadResult(target.dataset.attempt),'check-network':async()=>{try{await request('/state');networkFailed=false;refreshPracticeConnection(app,render);notify('Đã kết nối. Nhấn Tiếp tục để làm bài.');}catch(e){notify(e.message);}},
   'teacher-logout':teacherLogout,
   'teacher-result':()=>{location.hash=`submission=${target.dataset.submission}`;},
   'retry-save':retryStorage
@@ -1074,7 +1074,7 @@ function recoverLocal(){
 }
 window.addEventListener('hashchange',()=>{if(/(?:^|[?&])classroom=/.test(location.hash.slice(1))&&(!ClassroomUI||ClassroomUI.classroomBindingFromHash(location.hash)!==classroomBinding)){location.reload();return;}resultRead++;clearResultRetry?.();clearResultRetry=null;resultView.close();window.ListeningReview?.reset();if(location.pathname.endsWith('/teacher.html')){route='teacher';teacherScreen();}else render();});
 window.addEventListener('offline',()=>pause('offline'));
-window.addEventListener('online',()=>{networkFailed=false;if(route==='resume')render();});
+window.addEventListener('online',()=>{networkFailed=false;if(route==='resume')refreshPracticeConnection(app,render);});
 document.addEventListener('visibilitychange',()=>{
  if(journalScope)emitListeningJournal('visibility',{hidden:document.hidden,audioPositionMs:Math.max(0,Math.round((audio.currentTime||0)*1000)),sequence:current()?.sequence||0});
  if(document.hidden){resultView.close();pause('hidden');}else resultView.sync();

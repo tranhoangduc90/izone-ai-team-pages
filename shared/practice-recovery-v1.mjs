@@ -192,6 +192,29 @@ export function practiceComparison(storage,product,identity,attempt) {
   };
 }
 
+// Preserve only the still-authorized, unchanged comparison during a synchronous
+// connectivity refresh. The network notice and available actions must refresh.
+const comparisonState=new WeakMap();
+export function refreshPracticeConnection(root,render) {
+  const box=root.querySelector('.practice-draft-comparison');
+  const state=comparisonState.get(box);
+  if (!state||!box.open||box.hidden||!state.current()) return render();
+  const {body}=state;
+  const selection=window.getSelection();
+  const range=selection&&body.contains(selection.anchorNode)&&body.contains(selection.focusNode)
+    ? [selection.anchorNode,selection.anchorOffset,selection.focusNode,selection.focusOffset] : null;
+  const focused=box.contains(document.activeElement)?document.activeElement:null;
+  const offset=body.getBoundingClientRect().top, scroll=body.scrollTop;
+  render();
+  const next=root.querySelector('.practice-draft-comparison');
+  if (!next||next===box||!comparisonState.has(next)||!state.current()) return;
+  next.replaceWith(box);
+  body.scrollTop=scroll;
+  if (focused) focused.focus({preventScroll:true});
+  if (range) selection.setBaseAndExtent(...range);
+  window.scrollBy(0,body.getBoundingClientRect().top-offset);
+}
+
 export function showPracticeComparison(root,product,context) {
   const anchor=root.querySelector('.resume-card [data-action="resume"],.resume-card [data-action="check-network"]');
   if (!anchor) return;
@@ -258,7 +281,13 @@ export function showPracticeComparison(root,product,context) {
     }
     window.requestAnimationFrame(guard);
   }
+  let displayed;
+  comparisonState.set(box,{body,current(){
+    if (!displayed) return false;
+    try {return displayed===JSON.stringify(read());} catch {return false;}
+  }});
   box.addEventListener('toggle',()=>{
+    displayed=undefined;
     body.replaceChildren();
     if (!box.open||box.hidden||!box.isConnected) return;
     let result;
@@ -266,6 +295,7 @@ export function showPracticeComparison(root,product,context) {
     if (!result) {box.remove();return;}
     body.append(el('p','Chỉ xem. Bạn có thể chọn và sao chép phần muốn giữ. Bài vẫn tạm dừng.'));
     appendDraft(result.stored?'Bản chính trên thiết bị':'Bản đang mở',result.main);
+    displayed=JSON.stringify(result);
     result.copies.forEach((draft,i)=>appendDraft('Nháp riêng '+(i+1),draft));
     box.scrollIntoView({block:'nearest'});
   });
