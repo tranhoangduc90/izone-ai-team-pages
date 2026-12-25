@@ -8,7 +8,7 @@ const [{renderGradingStatus},{listeningSnapshotPosition}]=await Promise.all([
    return {listeningSnapshotPosition:a=>a.audioPosition||0};
  })
 ]);
-const {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,practiceReplyMatches,practiceSubmissionHint,rejectedPracticeReview,rememberPracticeRejection,showPracticeRecoveryNotice,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=25');
+const {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,practiceResultMatches,practiceReplyMatches,practiceSubmissionHint,rejectedPracticeReview,rememberPracticeRejection,showPracticeRecoveryNotice,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=25');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -227,6 +227,7 @@ function resultTrackingContext(){
 }
 function putResultMarkup(markup,preserve){if(preserve)patchPracticeResultView(app,markup);else app.innerHTML=markup;}
 function acceptObservedResult(data){
+ if(!practiceResultMatches(identity,(LESSON??{code:CODE,lesson:8}),record()?.attempts.find(a=>a.id===data?.attempt?.id),data))return;
  resultCache.set(data.attempt.id,AuthoredUI.correctPublishedExplanationLabels(data));apply(data,{preserve:true});MCQ=data.definition.mcq;resultScreen({preserve:true});
  window.ListeningReview?.refresh?.(reviewContext(record().attempts.find(a=>a.id===data.attempt.id),data),patchPracticeResultView);
 }
@@ -498,7 +499,7 @@ async function perform(action,payload,reviewed=false){
   received=true;
   if(guarded){
    if(identity!==sentOwner||current()!==sentAttempt||pendingOperation!==op||sentScope!==scopeAtSend())return;
-   if(!practiceReplyMatches(identity,activeLesson(),sentAttempt,response)){
+   if(!practiceReplyMatches(identity,activeLesson(),sentAttempt,response,TAB)){
     notify('Chưa xác minh được phản hồi cho lượt này. Giữ thẻ đang mở và nhấn Tiếp tục để kiểm tra lại.',true);
     return;
    }
@@ -741,6 +742,7 @@ async function loadResult(no){
   try{
    const response=await request('/result/'+encodeURIComponent(a.id));
    if(!currentRead())return;
+   if(!practiceResultMatches(identity,(LESSON??{code:CODE,lesson:8}),a,response))throw Error('RESULT_MISMATCH');
    resultCache.set(a.id,AuthoredUI.correctPublishedExplanationLabels(response));apply(response);MCQ=response.definition.mcq;
   }catch(e){
    if(currentRead())clearResultRetry=showActivity('Bài đã lưu · Chưa mở được kết quả',false,()=>{if(currentRead())void loadResult(no);});

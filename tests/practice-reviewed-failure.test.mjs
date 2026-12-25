@@ -471,7 +471,7 @@ for(const product of ['reading','listening'])test(product+' known rejection keep
 });
 
 for(const product of ['reading','listening']){
- for(const action of ['resume','submit'])for(const change of ['studentRef','classCode','assignmentId','bindingId','code','lesson','attempt','late','lease','pending','lateError']){
+ for(const action of ['resume','submit'])for(const change of ['studentRef','classCode','assignmentId','bindingId','code','lesson','attempt','late','lease','pending','lateError','foreign-tab','wrong-lease']){
   test(product+' ignores mismatched '+action+' response: '+change,async()=>{
    const h=fixture(product),c=h.c,notices=[],before=h.local.get(h.key),initial=c.current();
    const reply={identity:clone(c.identity),lesson:clone(c.LESSON),attempts:[clone(initial)]};
@@ -482,7 +482,9 @@ for(const product of ['reading','listening']){
       c.identity.studentRef='different';
       return Response.json({error:{code:'INVALID_DRAFT',message:'old error'}},{status:400});
     }
-    if(change==='late')c.identity.studentRef='different';
+    if(change==='foreign-tab'||change==='wrong-lease'){
+      reply.lease={owner:change==='foreign-tab'?'other':c.TAB,id:change==='wrong-lease'?'different':initial.leaseId};
+    }else if(change==='late')c.identity.studentRef='different';
     else if(change==='lease')c.current().leaseId='other';
     else if(change==='pending')c.pendingOperation=clone(c.pendingOperation);
     else if(change==='attempt')reply.attempts[0].id='different';

@@ -410,8 +410,16 @@ export function practicePauseGuard(identity,lesson) {
 
 // The response can grant a new lease. Match the original attempt and
 // owner before touching either the session receipt or the learner's draft.
-export function practiceReplyMatches(identity,lesson,attempt,response){
+export function practiceResultMatches(identity,lesson,attempt,response){
+  return sameOwner(identity,response?.identity)&&validId(lesson?.code)&&
+    lesson.code===response.lesson?.code&&validId(attempt?.id)&&response.attempt?.id===attempt.id&&
+    response.attempt.no===attempt.no&&response.attempt.status==='submitted';
+}
+
+export function practiceReplyMatches(identity,lesson,attempt,response,tab){
   const latest=Array.isArray(response?.attempts)&&response.attempts.at(-1);
+  if(response?.lease&&(!validId(tab)||response.lease.owner!==tab||
+    !validId(response.lease.id)||response.lease.id!==latest?.leaseId))return false;
   return sameOwner(identity,response?.identity)&&validId(attempt?.id)&&latest?.id===attempt.id&&
     validId(lesson?.code)&&response.lesson?.code===lesson.code&&
     (lesson.lesson==null||lesson.lesson===response.lesson?.lesson);

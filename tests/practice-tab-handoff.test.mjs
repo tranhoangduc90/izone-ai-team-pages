@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {ownedPracticeDraft,rejectedPracticeReview,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft} from '../shared/practice-recovery-v1.mjs';
+import {ownedPracticeDraft,practiceResultMatches,rejectedPracticeReview,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft} from '../shared/practice-recovery-v1.mjs';
 
 for(const skill of ['reading','listening']){
  const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
@@ -767,18 +767,21 @@ for(const skill of ['reading','listening']){
  const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
  const read=src.match(/async function loadResult\(no\)\{[^]*?\n}/)[0];
  const change=src.match(/async function changeStudent\(\)\{[^]*?\n}/)[0];
- for(const mode of ['history','overlap','missing-target','empty-history','switch','failed-switch','studentRef','bindingId','classCode','assignmentId','lesson','code','latest','target','hash','token','late-error']){
+ for(const mode of ['history','wrong-lesson','wrong-owner','wrong-id','overlap','missing-target','empty-history','switch','failed-switch','studentRef','bindingId','classCode','assignmentId','lesson','code','latest','target','hash','token','late-error']){
   test(skill+' delayed historical result: '+mode,async()=>{
    const events=[],attempts=[{id:'first',no:1,status:'submitted'},{id:'old',no:2,status:'submitted'},{id:'latest',no:3,status:'submitted'}];
    let release,finish;
    const pending=new Promise(r=>{release=r;}),forget=new Promise(r=>{finish=r;});
-   const ctx={practicePauseGuard,identity:{studentRef:'s',bindingId:'b',classCode:'c',assignmentId:'x'},
+   const ctx={practicePauseGuard,practiceResultMatches,identity:{studentRef:'s',bindingId:'b',classCode:'c',assignmentId:'x'},
     LESSON:{lesson:8,code:'eight'},record:()=>({attempts}),current:()=>attempts.at(-1),
     location:{hash:'#history'},sessionToken:'token',resultRead:0,clearResultRetry:null,resultCache:new Map(),
     changingStudent:false,resumeGeneration:0,app:{querySelector:()=>null},resultView:{close(){}},resume(){},
     persist:()=>true,pause(){},queue:Promise.resolve(),classroomBinding:false,courseIdentity:{forget:()=>forget},notify(){},
     AuthoredUI:{correctPublishedExplanationLabels:x=>x},showActivity:(msg,flag)=>{if(flag===false)events.push('retry');return ()=>{};},
-    request:async path=>{events.push(path);await pending;if(mode==='late-error')throw Error();return {definition:{mcq:[]}};},
+    request:async path=>{events.push(path);await pending;if(mode==='late-error')throw Error();
+     return {identity:{...ctx.identity,studentRef:mode==='wrong-owner'?'other':'s'},
+      lesson:{lesson:8,code:mode==='wrong-lesson'?'other':'eight'},
+      attempt:{id:mode==='wrong-id'?'other':'old',no:2,status:'submitted'},definition:{mcq:[]}};},
     apply:()=>events.push('apply'),navigate:path=>events.push(path)};
    vm.runInNewContext(read+'\n'+change,ctx);
    const load=ctx.loadResult('2');
@@ -797,10 +800,10 @@ for(const skill of ['reading','listening']){
    else if(mode==='hash')ctx.location.hash='#new';
    else if(mode==='token')ctx.sessionToken='new';
    else if(mode==='lesson'||mode==='code')ctx.LESSON[mode]='new';
-   else if(mode!=='history')ctx.identity[mode]='new';
+   else if(mode!=='history'&&!mode.startsWith('wrong-'))ctx.identity[mode]='new';
    release();await load;
    finish({status:'pending'});await switching;
-   assert.deepEqual(events,mode==='history'?['/result/old','apply','result?attempt=2']:mode==='overlap'?['/result/old','/result/old']:['/result/old']);
+   assert.deepEqual(events,mode.startsWith('wrong-')?['/result/old','retry']:mode==='history'?['/result/old','apply','result?attempt=2']:mode==='overlap'?['/result/old','/result/old']:['/result/old']);
    assert.equal(ctx.resultCache.size,mode==='history'?1:0);
   });
  }

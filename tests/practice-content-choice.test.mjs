@@ -213,3 +213,68 @@ for(const product of ['reading','listening']){
    assert.equal(fixed.rememberPracticeRejection(ui.storage,product,f.identity,f.attempt,op),false);
  });
 }
+
+test('server-only cannot be converted into a device recovery',()=>{
+ const plan={kind:'choose',serverOnly:true,latest:{sequence:6},device:{answers:{1:'A'}}};
+ assert.throws(()=>fixed.practiceAnswerChoice(plan,'device',{},clone),/REJECTED_DRAFT/);
+ assert.equal(fixed.practiceAnswerChoice(plan,'server',{},clone),null);
+});
+for(const product of ['reading','listening']){
+ for(const change of ['id','attempt','lease','empty','bad-sequence','occupied','unwritten','failed-copy','failed-release','failed-removal','rejected','unknown']){
+  test(product+' reservation boundary '+change,()=>{
+   const {ui,f,data}=uiFixture(product,true),{storage}=ui;
+   const args=[storage,product,f.identity,f.attempt],op=f.operation;
+   const reserve=()=>fixed.rememberPracticeRejection(...args,op,'only');
+   const rejected=()=>fixed.rejectedPracticeReview(...args);
+   const gate='practice-review-pending:practice-backup-v1:'+JSON.stringify([product,f.identity.bindingId,f.identity.studentRef,f.attempt.id])+':only';
+   const initial=[...data];
+   storage.removeItem=k=>data.delete(k);
+   if(change==='occupied'){
+    data.set(gate,'other');assert.equal(reserve(),false);assert.equal(data.get(gate),'other');return;
+   }
+   if(['id','attempt','lease','empty'].includes(change)){
+    if(change==='id')op.payload.operationId=' ';
+    if(change==='attempt')op.payload.attemptId='other';
+    if(change==='lease')op.payload.lease.id='other';
+    if(change==='empty')delete op.payload.operationId;
+    assert.equal(reserve(),false);assert.deepEqual([...data],initial);return;
+   }
+   if(change==='bad-sequence')op.payload.snapshot.sequence=-1;
+   if(change==='unwritten')storage.setItem=()=>{};
+   if(change==='failed-copy')storage.setItem=(k,v)=>{if(k===gate)data.set(k,v);else throw Error('quota')};
+   if(['unwritten','failed-copy','bad-sequence'].includes(change)){
+    assert.throws(reserve,/RESERVE_FAILED|quota/);assert.deepEqual([...data],initial);return;
+   }
+   const finish=reserve();
+   assert.equal(data.get(gate),'1');
+   assert.equal(rejected(),null);
+   if(change==='failed-release'){
+    const key=[...data.keys()].find(k=>k.endsWith(':reviewing:only'));
+    data.set(key,'replaced');assert.equal(finish(false),false);
+    assert.equal(data.get(gate),'1');assert.equal(data.get(key),'replaced');return;
+   }
+   if(change==='failed-removal'){
+    storage.removeItem=()=>{};assert.equal(finish(true),false);assert.equal(rejected(),null);return;
+   }
+   const denied=change==='rejected';
+   assert.equal(finish(denied),true);assert.equal(data.has(gate),false);
+   if(!denied){assert.deepEqual([...data],initial);return;}
+   assert.deepEqual(rejected(),{...op,rejectedDraft:true});
+   for(const field of ['bindingId','studentRef','assignmentId','classCode']){
+    assert.equal(fixed.rejectedPracticeReview(storage,product,{...f.identity,[field]:'other'},f.attempt),null);
+   }
+   assert.equal(fixed.rejectedPracticeReview(storage,product,f.identity,{...f.attempt,leaseId:'other'}),null);
+  });
+ }
+ test(product+' two rejected operations remain non-selectable',async()=>{
+  const h=rejectedFixture(product),{f,ui}=h;
+  const other=clone(f.local.pendingOperation);other.payload.operationId='two';
+  other.payload.snapshot.answers={1:'refused C'};
+  assert.equal(fixed.rememberPracticeRejection(ui.storage,product,f.identity,f.attempt,other),true);
+  await fixed.reviewPracticeResume(ui);
+  assert.equal(h.radios().length,2);
+  assert.equal(h.events.length,0);
+  const choose=h.radios()[1];choose.checked=true;choose.change();
+  await h.confirm();assert.deepEqual(h.events,[['resume',null]]);
+ });
+}
