@@ -4,7 +4,7 @@ import runtime from '../../homework-writing/runtime-config.js?v=20261111-ic2363'
 import { frontendConfiguration, createOnlineAccess } from '../../homework-writing/online-access.js?v=20261211-writing-private-profile&picker=20261217c';
 import { lesson7Entry, rememberLesson7Entry } from '../shared/lesson7-context.mjs?v=20261125-lesson7';
 
-import { lesson9Entry, rememberLesson9Entry } from '../shared/lesson9-context.mjs?v=20261204-early-handout9';
+import { lesson9Entry, rememberLesson9Entry } from '../shared/lesson9-context.mjs?v=20261225-classroom-fashion';
 
 const card = document.getElementById('lesson-access');
 const root = document.getElementById('lesson-access-body');
@@ -14,8 +14,8 @@ const query = new URLSearchParams(location.search);
 const assignment = query.get('assignment');
 const activity = document.body.dataset.activity;
 const inClassFashion = activity === 'lesson9' && query.get('from') === 'lesson8';
-const classroomIdeas = /^hw-classroom-writing-(lesson[468])-[1-9][0-9]{0,19}-[1-9][0-9]{0,19}$/.exec(assignment || '')?.[1] === activity;
-const directFashionEntry = inClassFashion && query.get('early') === '1'
+const classroomIdeas = /^hw-classroom-writing-(lesson[468])-[1-9][0-9]{0,19}-[1-9][0-9]{0,19}$/.exec(assignment || '')?.[1] === (inClassFashion ? 'lesson8' : activity);
+const directFashionEntry = inClassFashion && !classroomIdeas && query.get('early') === '1'
   ? { assignmentId: assignment, documentId: query.get('documentId') }
   : null;
 const docsContext = activity === 'lesson7' ? lesson7Entry()
@@ -54,7 +54,7 @@ async function start() {
     ((activity==='lesson7'||inClassFashion) ? docsContext : assignment.startsWith('hw-k67-writing-'+activity+'-'));
   if (query.get('mode') !== 'student' || query.get('workspace') !== 'k67' ||
       !['lesson4','lesson6','lesson7','lesson8','lesson9'].includes(activity) ||
-      !(legacy||classroomIdeas||classroomFashion) || !/^[\w-]{20,200}$/.test(documentId || '')) {
+      !(legacy||classroomIdeas&&(!inClassFashion||docsContext)||classroomFashion) || !/^[\w-]{20,200}$/.test(documentId || '')) {
     throw Object.assign(Error('WRITING_ENTRY_REQUIRED'), { status: 403 });
   }
   const access = createOnlineAccess(config, { onReady: enter, showOpening, compactStudentEntry: true, docsContext });
@@ -89,7 +89,7 @@ async function start() {
       apiBase, request, verifiedDocsStudent: studentRef, showOpeningError,
       lesson5Entry:selection=>access.lesson5Entry(selection),
       ...(activity==='lesson6'&&!classroomIdeas?{prepareLesson7}:{}),
-      ...(activity==='lesson8'&&!classroomIdeas?{prepareLesson9:()=>rememberLesson9Entry({assignmentId:assignment,documentId})}:{}),
+      ...(activity==='lesson8'?{prepareLesson9:()=>rememberLesson9Entry({assignmentId:assignment,documentId})}:{}),
       ...(activity==='lesson7'?{writingUrl:sourceUrl.href}:{}),
       ...(activity==='lesson9'&&!inClassFashion?{writingUrl:writingUrl.href,fixedWritingBar:true,reviewOutline:true,isCurrent:()=>access.isCurrent(stamp)}:{}),
       ...(inClassFashion?{isCurrent:()=>access.isCurrent(stamp)}:{}),
