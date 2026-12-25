@@ -199,3 +199,36 @@ test('restore helper clears hint without a following overwrite', () => {
   assert.equal(h.output.textContent, '');
   assert.equal(h.detail.dataset.positionHint, undefined);
 });
+
+for(const change of ['valid','full','nonempty','frame','version','ref','generation','dirty','offline','replaced','enabled']){
+ test('position repair / '+change,async()=>{
+  const h=harness(),c=h.c;
+  c.AGREEMENT_LEVELS=['yes','no','partial'];
+  c.state.responses={agreementLevel:'partial',positionLimit:''};
+  c.busy=c.editingLocked=false;
+  const field={disabled:true,isConnected:true,closest:()=>({after(){}})};
+  const el=()=>({dataset:{},style:{},append(){},querySelector:()=>true,isConnected:true});
+  c.document={createElement:el,querySelector:()=>null};
+  let action,repair;
+  h.output.ownerDocument=c.document;h.output.replaceChildren=a=>action=a;
+  c.$=id=>id==='field-positionLimit'?field:id==='lesson5-writing-error'?h.output:null;
+  c.openInline=(button,options)=>{assert.equal(button.dataset.edit,'positionLimit');repair=options};
+  if(change==='full')c.state.responses.agreementLevel='yes';
+  if(change==='nonempty')c.state.responses.positionLimit='done';
+  if(change==='enabled')field.disabled=false;
+  await h.run();
+  if(['full','nonempty','enabled'].includes(change)){assert.equal(action,undefined);return;}
+  assert.ok(action);
+  if(change==='frame')c.writingHandoff.isCurrent=()=>false;
+  if(change==='version')c.state.version++;
+  if(change==='ref')c.state.ref='other';
+  if(change==='generation')c.generation++;
+  if(change==='dirty')c.dirty.plan='edit';
+  if(change==='offline')c.outlineWritingAccessLost=true;
+  if(change==='replaced')field.isConnected=false;
+  action.onclick();
+  assert.equal(!!repair,change==='valid');
+  assert.equal(h.calls.length,1);
+  if(repair){assert.equal(repair.current(),true);c.state.version++;assert.equal(repair.current(),false);}
+ });
+}
