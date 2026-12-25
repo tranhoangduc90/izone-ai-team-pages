@@ -1,6 +1,17 @@
 // Nhận phiên và điều kiện đã xác minh của renderer; tự nộp, đọc lại khi mất phản hồi.
 // Chỉ báo thành công với biên nhận. Mỗi vòng tối đa ba lần gửi, không ghi trùng ở client.
-export function createAutoSubmit({ key, ready, submitted, busy, send, readBack, onSubmitted, onState }) {
+export function validReceipt(receipt) {
+  return typeof receipt?.id === 'string' && receipt.id.trim().length > 0;
+}
+
+// Trạng thái và biên nhận có thể được đọc ở hai thời điểm khác nhau.
+export function submissionState(data) {
+  if (data.status === 'draft' && data.receipt === null) return 'draft';
+  if (data.status === 'submitted' && validReceipt(data.receipt)) return 'submitted';
+  return 'unknown';
+}
+
+export function createAutoSubmit({ key, ready, canSend, submitted, busy, send, readBack, onSubmitted, onState }) {
   let scope = '', generation = 0, active = false, timer = null, attempts = 0, exhausted = false;
   let mustRead = false;
   function clearTimer() { clearTimeout(timer); timer = null; }
@@ -20,19 +31,19 @@ export function createAutoSubmit({ key, ready, submitted, busy, send, readBack, 
     const current = () => turn === generation && expected === key();
     try {
       // Sau timeout hoặc nút thử lại, luôn đọc biên nhận trước khi gửi thêm.
-      if (mustRead) {
+      if (mustRead || !canSend()) {
         onState('verifying');
         const applied = await readBack();
         if (!current()) return;
         if (submitted()) { onSubmitted(); return; }
         if (!ready()) { exhausted = true; onState('failed'); return; }
-        if (applied === false) throw new Error(); // Use the existing recovery message.
+        if (applied !== true || !canSend()) throw new Error(); // Use the existing recovery message.
         mustRead = false;
       }
       onState('sending');
       const response = await send();
       if (!current()) return;
-      if (!response.receipt?.id) throw new Error('Máy chủ chưa trả biên nhận.');
+      if (!validReceipt(response.receipt)) throw new Error('Máy chủ chưa trả biên nhận.');
       onSubmitted(response.receipt);
     } catch (error) {
       if (!current()) return;

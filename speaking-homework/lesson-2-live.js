@@ -6,7 +6,7 @@ import {renderDocsProgress,docsProgressPending} from './docs-progress.js?v=20261
 import { analysisStatus, analysisPending } from './analysis-status.js?v=20261020-doctor-snapshot-v1';
 import { createSpeakingIdentity } from './speaking-identity.js?account=20261225&v=20261214-speaking-match&picker=20261217c';
 import { createSpeakingLivePoller as createPendingPoller } from './live-tracking.js?v=20261102-speaking1';
-import { createAutoSubmit } from './auto-submit.js?v=20261223-receipt-v2';
+import { createAutoSubmit, submissionState } from './auto-submit.js?v=20261226-receipt-v3';
 import { parseShareUrl } from './logic.mjs?chain=1';
 
 const independentApi = 'https://ducizone.ddns.net/mapping-api/api/speaking-homework-independent';
@@ -172,7 +172,9 @@ function applySnapshot(data,{preserveDocs=false}={}) {
     state.docsProgress=data.docsProgress||null;renderDocsProgress(state.docsProgress);
   }
   state.doctorAnalysis = (data.processing?.analyze_homework || data.processing?.doctor_analyze)?.status;
-  state.submitted = state.submitted || (data.status === 'submitted' && Boolean(data.receipt?.id));
+  const result = submissionState(data);
+  state.draftConfirmed = result === 'draft';
+  state.submitted = state.submitted || result === 'submitted';
   renderLinks();
   poller.settled();
   autoSubmit.consider();
@@ -184,6 +186,7 @@ async function refresh() {
   const data = await post('/open', identity());
   if (token !== state.accessToken || revision !== state.refreshRevision) return false;
   applySnapshot(data);poller.observed(data);
+  return state.draftConfirmed;
 }
 function allAccepted() {
   return parts.every(part => {
@@ -196,6 +199,7 @@ function allAccepted() {
 const autoSubmit = createAutoSubmit({
   key: () => state.accessToken && JSON.stringify([state.accessToken, ...parts.map(part => $(`${part.key}-link`).value.trim())]),
   ready: allAccepted,
+  canSend: () => state.draftConfirmed === true,
   submitted: () => state.submitted,
   busy: () => state.pending.size > 0 || state.requestCount > 0,
   send: () => post('/finish', identity(), 30_000),
@@ -315,6 +319,7 @@ const identityController = createSpeakingIdentity({
     state.studentRef = context.studentRef;
     if (state.accessToken !== context.session.accessToken) state.finishing = false;
     if(state.accessToken!==context.session.accessToken)resetResume();
+    state.draftConfirmed = false;
     state.accessToken = context.session.accessToken;
     try{speakingJournal.opened({apiBase,identity:identity(),unitId:workUnitId,independent:independent&&context.session.intakeMode!=='legacy'});}catch{}
     state.assignment = context.assignment;
