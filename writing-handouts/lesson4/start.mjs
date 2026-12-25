@@ -93,7 +93,7 @@ async function start() {
       ...(activity==='lesson7'?{writingUrl:sourceUrl.href}:{}),
       ...(activity==='lesson9'&&!inClassFashion?{writingUrl:writingUrl.href,fixedWritingBar:true,reviewOutline:true,isCurrent:()=>access.isCurrent(stamp)}:{}),
       ...(inClassFashion?{isCurrent:()=>access.isCurrent(stamp)}:{}),
-      ...(activity==='lesson9'?{draft9:await import('../shared/lesson9-draft.mjs?v=1')}:{}),
+      ...(activity==='lesson9'?{draft9:await import('../shared/lesson9-draft.mjs?v=2')}:{}),
       openingHost: root,
       finishOpening() {
         card.hidden = true;
@@ -102,7 +102,7 @@ async function start() {
     });
     if(activity==='lesson4')await import('../shared/loader.mjs?chain=1&v=20261205-classroom-ideas-cta&ideas=20261215-ideas');
     else if(activity==='lesson8')await import('../shared/loader.mjs?chain=1&v=20261205-classroom-ideas-cta&ideas=20261215-ideas');
-    else if(activity==='lesson9')await import('../shared/loader.mjs?v=20261206-verified-class-label&ideas=20261215-ideas&save9=1');
+    else if(activity==='lesson9')await import('../shared/loader.mjs?v=20261206-verified-class-label&ideas=20261215-ideas&save9=4');
     else await import(activity==='lesson6'?'../shared/loader.mjs?chain=1&v=20261205-classroom-ideas-cta&ideas=20261215-ideas':'../shared/loader.mjs?v=20261125-lesson7&ideas=20261215-ideas');
   }
   await enter(await access.open(root));
