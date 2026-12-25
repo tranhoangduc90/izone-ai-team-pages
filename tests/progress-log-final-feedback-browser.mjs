@@ -22,7 +22,7 @@ const reflection={blockId:uid(201),checkpoint:1,title:'Reflection',items:[{itemV
   itemFamilyId:uid(101),position:1,required:true,interactionType:'long_text',prompt:'Việc em đã làm'}]};
 const choices=['A','B','A','B','A','A'];
 
-for(const mode of ['one','multi','hidden','lost-receipt','reload','closed-after-submit','demo']) {
+for(const mode of ['one','multi','hidden','lost-receipt','lost-both','reload','closed-after-submit','demo']) {
   test(`Phần cuối: ${mode} — chữa bài sau chốt, không nộp hoặc điểm danh hai lần`,{timeout:45000},async()=>{
     const server=createServer(async(req,res)=>{
       try {const path=resolve(root,'.'+new URL(req.url,'http://localhost').pathname);
@@ -55,7 +55,7 @@ for(const mode of ['one','multi','hidden','lost-receipt','reload','closed-after-
         definitionHash:'a'.repeat(64),sessionNumber:7,class:{id:'-99'},
         blockReleases:blocks.map(block=>({blockId:block.blockId,status:'open'}))}});
       if(url.pathname.endsWith('/assignments/open'))return json({assignment:{assignmentId:uid(300),publicToken:uid(300),
-        sessionNumber:7,class:{id:'-99',name:'Lớp giả'},roster:[{studentRef:uid(400),name:'Học viên giả'}],
+        ...(mode==='demo'?{courseCode:'DEMO-67'}:{}),sessionNumber:7,class:{id:'-99',name:'Lớp giả'},roster:[{studentRef:uid(400),name:'Học viên giả'}],
         definitionHash:'a'.repeat(64),definition:{title:'Phiếu kiểm luồng cuối',blocks},
         blockReleases:blocks.map(block=>({blockId:block.blockId,status:'open'}))}});
       if(url.pathname.endsWith('/attempts/resume'))return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({ok:false,error:'ATTEMPT_NOT_FOUND'})});
@@ -70,9 +70,11 @@ for(const mode of ['one','multi','hidden','lost-receipt','reload','closed-after-
       }
       if(url.pathname.endsWith('/attempts/submit')){
         received=true;
-        if(mode==='lost-receipt')return route.fulfill({status:503,contentType:'application/json',body:'{"ok":false,"message":"Mất phản hồi sau lưu"}'});
+        if(mode==='lost-receipt'||mode==='lost-both')return route.fulfill({status:503,contentType:'application/json',body:'{"ok":false,"message":"Mất phản hồi sau lưu"}'});
         return json(saved);
       }
+      if(mode==='lost-both'&&url.pathname.endsWith('/attempts/result')&&calls.filter(p=>p.endsWith('/attempts/result')).length===1)
+        return route.abort('connectionfailed');
       if(url.pathname.endsWith('/attempts/result'))return received?json(saved):route.fulfill({status:404,
         contentType:'application/json',body:'{"ok":false,"error":"RESULT_NOT_READY","message":"Chưa nộp cuối"}'});
       if(url.pathname.endsWith('/student/session-comments'))return json({comments:[]});
@@ -96,6 +98,14 @@ for(const mode of ['one','multi','hidden','lost-receipt','reload','closed-after-
       for(let i=0;i<6;i++)await page.locator('.flowchart-select').nth(i).selectOption(choices[i]);
       // Hai sự kiện liên tiếp khi request đang bay vẫn chỉ được gửi một bài.
       await page.evaluate(()=>{const form=document.querySelector('#reflectionForm');form.requestSubmit();form.requestSubmit();});
+      if(mode==='lost-both'){
+        await page.locator('#submitButton:enabled').waitFor({state:'visible'});
+        assert.equal(received,true);
+        assert.equal(calls.filter(p=>p.endsWith('/attempts/result')).length,1);
+        await page.reload();await selectStudent();
+        assert.equal(calls.filter(p=>p.endsWith('/attempts/start')).length,1);
+        assert.equal(calls.filter(p=>p.endsWith('/attempts/result')).length,2);
+      }
       if(mode==='hidden'){
         await page.locator('#resultView').waitFor({state:'visible'});
         assert.equal(await page.locator('#gradedResults').isVisible(),false);

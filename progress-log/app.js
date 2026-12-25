@@ -150,7 +150,7 @@ async function changeProgressStudent(){
   state.journeyDetailGeneration=(state.journeyDetailGeneration||0)+1;state.journeyDetailController?.abort();
   state.dashboardGeneration=(state.dashboardGeneration||0)+1;state.dashboardController?.abort();studentDashboard?.clear();state.dashboardKey='';
   Object.assign(state,{selectedStudent:null,confirmedStudent:null,attempt:null,responses:{},changeVersion:0,savedVersion:0,
-    thuyReadOnly:null,thuyExpanded:new Set(),thuyFinalId:null,thuyCompletionError:'',thuyComments:null,
+    thuyReadOnly:null,thuyExpanded:new Set(),thuyCompletionError:'',thuyComments:null,
     submissionPayload:null,automaticSelection:null,journeyData:null,journeyLoading:false,dashboardDenied:false,dashboardLoading:false,dashboardReadAt:0,checkpointSubmissions:new Map(),saveChain:Promise.resolve()});
   studentMemory.busy=false;elements.studentSelect.value='';elements.chooseStudentButton.disabled=true;
   elements.journeyDetailContent.replaceChildren();elements.journeySessions.replaceChildren();elements.journeyView.querySelector('#thuyStudentSkills')?.remove();
@@ -702,6 +702,18 @@ function draftStorageKey() {
     : '';
 }
 const learnerStorage=()=>THUY_UI?localStorage:sessionStorage;
+import {createFinalReceipt,hasFinalReceipt} from './final-receipt.js';
+const finalReceipt=createFinalReceipt({request:apiRequest,storage:()=>sessionStorage,uuid:()=>crypto.randomUUID()});
+function finalKey(ref) {
+  return JSON.stringify([submittedAttemptKey(ref),'pending',state.assignment.definitionHash,state.assignment.class.id,state.assignment.sessionNumber]);
+}
+function finalScope(){
+  const {attempt,assignment}=state,ref=attempt.identity.studentRef,token=attempt.attemptToken;
+  const current=()=>state.attempt===attempt&&attempt.attemptToken===token&&state.assignment===assignment
+    &&state.selectedStudent?.studentRef===ref&&!state.statusDenied&&!state.dashboardDenied;
+  return {current,send:()=>finalReceipt.submit(finalKey(ref),{attemptToken:token,
+    definitionHash:assignment.definitionHash,draftRevision:attempt.draftRevision,responses:state.responses},current)};
+}
 
 function storeLocalDraft() {
   if (state.submissionPayload) return true;
@@ -1887,18 +1899,16 @@ async function submitThuyPart(index){
 }
 async function completeThuyForm(){
   if(state.submissionPayload||!allBlocks().every(b=>state.checkpointSubmissions.has(b.blockId)))return;
+  const scope=finalScope();
+  if(!scope.current())return;
   state.submitting=true;state.thuyCompletionError='';
   try{
     if (draftView().invalid.length || state.savedVersion !== state.changeVersion) throw Error('Hãy kiểm tra các câu chưa lưu.');
-    state.thuyFinalId??=crypto.randomUUID();
-    const payload=await apiRequest('/attempts/submit',{body:{attemptToken:state.attempt.attemptToken,
-      submissionId:state.thuyFinalId,definitionHash:state.assignment.definitionHash,
-      draftRevision:state.attempt.draftRevision,responses:state.responses}});
-    showSubmittedOutcome(payload);
+    const payload=await scope.send();
+    if(scope.current()&&payload)showSubmittedOutcome(payload);
   }catch(error){
-    try{const saved=await apiRequest('/attempts/result',{body:{attemptToken:state.attempt.attemptToken}});showSubmittedOutcome(saved);}
-    catch{state.thuyCompletionError='Các phần đã được nhận; chưa xác nhận hoàn tất phiếu. '+error.message;}
-  }finally{state.submitting=false;renderCheckpoint();}
+    if(scope.current())state.thuyCompletionError='Các phần đã được nhận; chưa xác nhận hoàn tất phiếu. '+error.message;
+  }finally{if(scope.current()){state.submitting=false;renderCheckpoint();}}
 }
 async function submitCurrentCheckpoint() {
   if (!windowCanSubmit(observedWindow, performance.now())) {
@@ -2470,19 +2480,31 @@ async function startAttempt({selection=null,pinned=false}={}) {
         state.confirmedStudent=null;renderCheckpoint();showView('formView');trace?.ready();setSaveState('Bài đã nộp · Chỉ đọc','saved');setNotice('Đã mở lại bài đã nộp. Không tạo lượt làm mới.');return;
       }
     }
-    const remembered = readSubmittedAttempt(state.confirmedStudent.studentRef);
-    const savedOutcome = remembered ? await apiRequest('/attempts/result', {trace,
+    let remembered = readSubmittedAttempt(chosenStudent.studentRef);
+    const pendingFinal=finalReceipt.pending(finalKey(chosenStudent.studentRef));
+    let recovered;
+    if(!remembered&&pendingFinal){
+      try{
+        recovered=await finalReceipt.read(pendingFinal.token);
+        remembered={attemptToken:pendingFinal.token,identity:{studentRef:chosenStudent.studentRef,
+          studentName:chosenStudent.name,classId:state.assignment.class.id,className:state.assignment.class.name,
+          sessionNumber:state.assignment.sessionNumber}};
+      }catch(error){if(error.code!=='RESULT_NOT_READY')throw error;}
+      if(state.confirmedStudent!==chosenStudent)return;
+    }
+    const savedOutcome = remembered ? recovered || await apiRequest('/attempts/result', {trace,
       body: { attemptToken: remembered.attemptToken }, signal: AbortSignal.timeout(15000)
     }) : null;
-    if (remembered && !savedOutcome?.receipt) throw new Error('Chưa đọc lại được bài đã nộp. Hãy thử lại.');
+    if (remembered && !hasFinalReceipt(savedOutcome)) throw new Error('Chưa đọc lại được bài đã nộp. Hãy thử lại.');
     const openInput={
         publicToken:state.publicToken,studentRef:state.confirmedStudent.studentRef,clientIdempotencyKey:crypto.randomUUID(),identityConfirmed:true
     };
-    const payload = remembered ? { attempt: remembered } : newAttempt
+    const payload = remembered ? { attempt: remembered } : newAttempt&&!pendingFinal
       ?await apiRequest('/attempts/start',{trace,body:openInput})
       :await apiRequest('/attempts/resume',{trace,body:openInput}).catch(error=>{
-      if(error.status!==404)throw error;return apiRequest('/attempts/start',{trace,body:openInput});
+      if(error.status!==404||pendingFinal)throw error;return apiRequest('/attempts/start',{trace,body:openInput});
     });
+    if(state.confirmedStudent!==chosenStudent)return;
     if(selection&&courseIdentity&&!courseIdentity.isCurrent(selection))throw new Error('Người đã nhớ vừa đổi. Phiếu chưa nhận phản hồi cũ; hãy chọn lại tên.');
     const opened=payload.attempt;
     if(courseIdentity&&(opened?.identity?.studentRef!==chosenStudent.studentRef
@@ -2538,10 +2560,13 @@ async function startAttempt({selection=null,pinned=false}={}) {
     if (savedOutcome) {
       showSubmittedOutcome(savedOutcome);
     } else if (allBlocks().every(block => state.checkpointSubmissions.has(block.blockId))) {
+      const scope=finalScope();
       try {
         const saved = await apiRequest('/attempts/result', { body: { attemptToken: state.attempt.attemptToken } });
-        if (saved.receipt) showSubmittedOutcome(saved);
+        if(!scope.current())return;
+        if (hasFinalReceipt(saved)) showSubmittedOutcome(saved);
       } catch (error) {
+        if(!scope.current())return;
         if(THUY_UI&&error.code==='RESULT_NOT_READY')await completeThuyForm();
         else if (error.code !== 'RESULT_NOT_READY') setNotice(error.message, 'error');
       }
@@ -2566,6 +2591,7 @@ function showSubmittedOutcome(payload) {
   state.reviewDialog?.close();
   state.submissionPayload = payload;
   rememberSubmittedAttempt();
+  finalReceipt.forget(finalKey(state.attempt.identity.studentRef),state.attempt.attemptToken);
   state.submitting = false;
   clearSaveTimers();
   clearLocalDraft();
@@ -2622,6 +2648,8 @@ async function submitForm(event) {
     return;
   }
   if (!validateCurrentBlock() || state.submitting) return;
+  const scope=finalScope();
+  if(!scope.current())return;
   state.submitting = true;
   elements.submitButton.disabled = true;
   setNotice('Đang nộp phiếu…');
@@ -2632,26 +2660,10 @@ async function submitForm(event) {
     }
     await flushDraft();
     if (focusInvalidScore() || state.savedVersion !== state.changeVersion) throw Error('Hãy kiểm tra các câu chưa lưu.');
-    const payload = await apiRequest('/attempts/submit', {
-      body: {
-        attemptToken: state.attempt.attemptToken,
-        submissionId: crypto.randomUUID(),
-        definitionHash: state.assignment.definitionHash,
-        draftRevision: state.attempt.draftRevision,
-        responses: state.responses
-      }
-    });
-    showSubmittedOutcome(payload);
+    const payload=await scope.send();
+    if(scope.current()&&payload)showSubmittedOutcome(payload);
   } catch (error) {
-    // Lệnh nộp có thể đã lưu trước khi mạng đứt. Đọc biên nhận cũ, không tạo bài mới.
-    if (state.attempt?.attemptToken) {
-      try {
-        const saved = await apiRequest('/attempts/result', { body: { attemptToken: state.attempt.attemptToken },
-          signal: AbortSignal.timeout(7000) });
-        showSubmittedOutcome(saved);
-        return;
-      } catch { /* Chưa có biên nhận: giữ draft và hiển thị lỗi gốc. */ }
-    }
+    if(!scope.current())return;
     state.submitting = false;
     elements.submitButton.disabled = false;
     if (error.code === 'ASSIGNMENT_CLOSED') {
