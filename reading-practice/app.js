@@ -1,6 +1,7 @@
 (async () => {
 'use strict';
 const {renderGradingStatus}=await import('../shared/grading-status.mjs?v=1');
+const {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,practiceResultMatches,practiceReplyMatches,practiceSubmissionHint,rejectedPracticeReview,rememberPracticeRejection,showPracticeRecoveryNotice,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=25');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -131,6 +132,7 @@ function resultTrackingContext(){
 }
 function putResultMarkup(markup,preserve){if(preserve)patchPracticeResultView(app,markup);else app.innerHTML=markup;}
 function acceptObservedResult(data){
+ if(!practiceResultMatches(identity,LESSON,record()?.attempts.find(a=>a.id===data?.attempt?.id),data))return;
  resultCache.set(data.attempt.id,data);apply(data,{preserve:true});MCQ=data.definition.mcq;resultScreen({preserve:true});
  if(explanationDialog.open&&explanationAttempt?.id===data.attempt.id){explanationAttempt=record().attempts.find(a=>a.id===data.attempt.id);backgroundExplanation=true;try{renderExplanation();}finally{backgroundExplanation=false;}}
 }
@@ -176,7 +178,9 @@ function showActivity(label,busy=true,onRetry){
  }
  return ()=>{if(host.parentNode===toast){toast.replaceChildren();delete toast.dataset.gradingActivity;toast.hidden=true;}};
 }
-function notify(message){const t=document.querySelector('#toast');delete t.dataset.gradingActivity;t.textContent=message;t.hidden=false;clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>t.hidden=true,4000);}
+function notify(message,recovery=false){
+ if(recovery&&route==='resume'&&showPracticeRecoveryNotice(app,message))return;
+ const t=document.querySelector('#toast');delete t.dataset.gradingActivity;t.textContent=message;t.hidden=false;clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>t.hidden=true,4000);}
 function footer(){return `<footer class="page-footer">IZONE · Reading thực chiến · Buổi ${LESSON.lesson}${hasAnnotationBackup()?textBtn('Xem Highlight/Note đã sao lưu','show-annotation-backup'):''}</footer>`;}
 courseIdentity.subscribe(()=>{if(identity)notify('Người đã nhớ ở tab khác vừa đổi. Bài tại đây vẫn giữ nguyên người và nháp.');});
 async function loginSelected(id,classCode,{selection=null,remember=true}={}){
@@ -224,15 +228,26 @@ async function autoLoginRemembered(){
 }
 let changingStudent=false,resumeGeneration=0;
 async function changeStudent(){
+ delete resume.afterPause;
+ const comparison=app.querySelector('.resume-card details[open]');
+ if(comparison)comparison.open=false;
  if(changingStudent)return;
  resultView.close();
- if(current()&&!persist(false))return;
+ // recoverLocal marks a paused read-only copy with a null owner. Leaving
+ // that view must not advance the sequence before an answer is chosen.
+ const leaving=current();
+ if(leaving&&!(leaving.status==='paused'&&leaving.owner===null)&&!persist(false))return;
  changingStudent=true;
+ resultRead++;
  try{
   pause('identity',false);
   resumeGeneration++;
   await queue;
-  if(!classroomBinding&&(await courseIdentity.forget()).status!=='empty'){notify('Chưa đổi được người học. Bài và nháp vẫn được giữ.');return;}
+  if(!classroomBinding){
+   let forgotten;
+   try{forgotten=await courseIdentity.forget();}catch{forgotten=null;}
+   if(forgotten?.status!=='empty'){notify('Chưa đổi được người học. Bài và nháp vẫn được giữ.');return;}
+  }
   try{sessionStorage.removeItem(SESSION);}catch{}
   clearReadingJournal();
   sessionToken='';studentId='';identity=null;navigate('login');
@@ -245,11 +260,11 @@ function cacheKey(){return `reading-practice67-draft:${identity?.bindingId}`;}
 function annotationBackupKey(){return `${cacheKey()}:annotations:${current()?.id}`;}
 function hasAnnotationBackup(){
  if(!identity||!current())return false;
- try{return Boolean(localStorage.getItem(annotationBackupKey()));}catch{return false;}
+ try{return Boolean(ownedPracticeDraft(localStorage.getItem(annotationBackupKey()),identity));}catch{return false;}
 }
 function showAnnotationBackup(){
  try{
-  const saved=JSON.parse(localStorage.getItem(annotationBackupKey()));
+  const saved=ownedPracticeDraft(localStorage.getItem(annotationBackupKey()),identity);
   if(saved?.attemptId!==current()?.id||!Array.isArray(saved.snapshot?.annotations))return;
   const items=saved.snapshot.annotations.map(a=>`<li>${escape(a.quote)}${a.note?`<p>${escape(a.note)}</p>`:''}</li>`).join('');
   const answers=Object.entries(saved.snapshot.answers||{}).filter(([,value])=>String(value).trim())
@@ -260,11 +275,45 @@ function showAnnotationBackup(){
  }catch{notify('Chưa đọc được bản Highlight/Note trên thiết bị.');}
 }
 function snapshot(){const a=current();return{answers:a.answers,flags:a.flags,notes:a.notes,annotations:a.annotations,scroll:a.scroll,activeQuestion:a.activeQuestion,tab:a.tab,mobilePane:a.mobilePane||'passage',notesOpen:!!a.notesOpen,highlighted:a.highlighted,sequence:a.sequence,activeMs:Math.round(activeMs)};}
-function persist(schedule=true){
- if(!current())return true;
- try{current().sequence++;localStorage.setItem(cacheKey(),JSON.stringify({attemptId:current().id,lease,snapshot:snapshot(),remainingMs:current().remainingMs,pendingOperation}));lastSave=performance.now();
+function persist(schedule=true,grant,confirmed){
+ // After a tab handoff the new owner keeps the draft. Operation receipts stay in sessionStorage.
+ if(!current()||!lease?.id)return true;
+ try{
+  const a=current(),sequence=a.sequence+1;
+  const reviewOwner={bindingId:identity.bindingId,studentRef:identity.studentRef,classCode:identity.classCode,assignmentId:identity.assignmentId??null};
+  const draft={reviewOwner,attemptId:a.id,lease,snapshot:{...snapshot(),sequence},remainingMs:a.remainingMs,pendingOperation};
+  const scope={product:'reading',bindingId:identity.bindingId,studentRef:identity.studentRef,classCode:identity.classCode,assignmentId:identity.assignmentId,attemptId:a.id};
+  const key=cacheKey();
+  let accepted;
+  try{accepted=savePracticeDraft(localStorage,key,draft,scope,TAB,grant,confirmed);}
+  catch(error){persist.failed={scope,tabId:TAB,key,raw:JSON.stringify(draft)};throw error;}
+  persist.failed=null;
+  if(!accepted){
+   clearTimeout(debounce);lastTick=0;a.status='paused';a.pauseReason='conflict';lease=null;
+   observeReadingTimer('paused','conflict');closeModal();navigate('resume');return false;
+  }
+  a.sequence=sequence;lastSave=performance.now();
   if(schedule&&route==='exercise'&&current().status==='running'){clearTimeout(debounce);debounce=setTimeout(()=>sendPulse(),500);}return true;
  }catch{saveError=true;lastTick=0;if(current())current().status='paused';observeReadingTimer('paused','storage');showStorageError();return false;}
+}
+function retryStorage(){
+ const a=current(),failed=persist.failed;
+ if(!failed){
+  saveError=false;
+  recoverLocal();
+  if(!saveError)render();
+  return;
+ }
+ try{
+  const scope={product:'reading',bindingId:identity.bindingId,studentRef:identity.studentRef,classCode:identity.classCode,assignmentId:identity.assignmentId,attemptId:a.id};
+  const result=retryPracticeDraft(localStorage,failed,scope,TAB,lease);
+  if(!result)return showStorageError();
+  persist.failed=null;saveError=false;
+  if(result==='separate'){
+   lease=null;a.status='paused';a.pauseReason='conflict';navigate('resume');return;
+  }
+  a.sequence=JSON.parse(failed.raw).snapshot.sequence;lastSave=performance.now();render();
+ }catch{saveError=true;showStorageError();}
 }
 function showStorageError(){app.innerHTML=`<section class="notice-panel card card-pad"><h1>Chưa lưu được bài trên thiết bị</h1><p>Đồng hồ đã dừng. Giữ nguyên tab và cho phép trình duyệt lưu dữ liệu để bảo toàn phần vừa nhập.</p>${btn('Thử lưu lại','retry-save')}</section>`;}
 function apply(response,{preserve=false}={}){
@@ -308,7 +357,7 @@ async function sendPulse(){
  clearTimeout(debounce);
  return serial(async()=>{
   if(route!=='exercise'||current()?.status!=='running')return;
-  consumeTime();rememberScroll();persist(false);
+  consumeTime();rememberScroll();if(!persist(false))return;
   const id=current().id,proof=lease,draft=structuredClone(snapshot());
   try{let response=await request('/pulse'+(serverCapabilities.compactPulseAck?'?ack=compact-v1':''),{attemptId:id,lease:proof,snapshot:draft});
    if(current()?.id!==id||lease?.id!==proof.id)return;
@@ -316,26 +365,50 @@ async function sendPulse(){
    if(response.attempts.at(-1)?.status!=='submitted'&&(current().status!=='running'||route!=='exercise'))return;
    apply(response,{preserve:true});activeMs=Math.max(activeMs,current().usedMs-leaseBaseline);savedStatus('Đã lưu trên máy chủ');
    if(current().status==='submitted'){lastTick=0;await loadResult(current().no);}
-  }catch(e){stopLocal(e.code);notify(e.message);}
+  }catch(e){if(current()?.id!==id||!proof?.id||lease?.id!==proof.id)return;stopLocal(e.code);notify(e.message);}
  }).finally(()=>pulsePending=false);
 }
 function savedStatus(text){const el=document.querySelector('.autosave-status');if(el)el.textContent=text;}
-function stopLocal(reason){consumeTime();rememberScroll();lastTick=0;clearTimeout(debounce);if(current()){current().status='paused';current().pauseReason=reason;persist(false);observeReadingTimer('paused',reason);}closeModal();if(!saveError)navigate('resume');}
+// A reviewed retry uses an archived command. Never persist it over another draft on failure.
+function stopLocal(reason,preserveDraft=false){consumeTime();rememberScroll();lastTick=0;clearTimeout(debounce);if(current()){current().status='paused';current().pauseReason=reason;if(!preserveDraft)persist(false);observeReadingTimer('paused',reason);}closeModal();if(!saveError)navigate('resume');}
 function tick(){if(current()?.status!=='running'||route!=='exercise')return;if(document.hidden||!navigator.onLine){pause(document.hidden?'hidden':'offline');return;}consumeTime();updateProgress();if(performance.now()-lastSave>900)persist(false);if(current().remainingMs<=0){finish('timeout');return;}if(performance.now()-lastPulse>4500)sendPulse();}
 function clearPendingOperation(){
  pendingOperation=null;
  try{sessionStorage.removeItem(`reading-operation:${identity.bindingId}`);}catch{}
 }
-async function perform(action,payload){
+async function perform(action,payload,reviewed=false){
+ const sentOwner=identity,sentAttempt=current();
  if(busy||activating||changingStudent)return;busy=true;clearTimeout(debounce);
  const generation=resumeGeneration,staleResume=()=>action==='resume'&&generation!==resumeGeneration;
  const op=pendingOperation?.action===action?pendingOperation:{action,payload:{operationId:crypto.randomUUID(),...payload}};pendingOperation=op;
+ let reservation,received=false;
+ const guarded=action==='resume'||(reviewed&&action==='submit');
+ const activeLesson=()=>LESSON;
+ const scopeAtSend=()=>JSON.stringify([activeLesson()?.code,activeLesson()?.lesson,identity?.bindingId,identity?.studentRef,identity?.classCode,identity?.assignmentId,current()?.id,current()?.leaseId]);
+ const sentScope=guarded?scopeAtSend():null;
  const clearActivity=action==='submit'?showActivity('Đang gửi bài…'):null;
- try{sessionStorage.setItem(`reading-operation:${identity.bindingId}`,JSON.stringify(op));persist(false);
+ try{sessionStorage.setItem(`reading-operation:${identity.bindingId}`,JSON.stringify(op));if(!reviewed&&!persist(false))return;
+ if(reviewed&&action==='submit'){
+  try{reservation=rememberPracticeRejection(localStorage,'reading',identity,sentAttempt,op,crypto.randomUUID());}catch{}
+  if(!reservation){notify('Chưa thể giữ bản đối chiếu trên thiết bị. Chưa gửi lại bài. Giữ thẻ này mở và kiểm tra dung lượng.',true);return;}
+ }
+ const observed=action==='submit'?undefined:observePracticeDraft(localStorage,cacheKey());
  await serial(async()=>{
-  const response=await request(`/${action}`,op.payload);clearPendingOperation();
+  const response=await request(`/${action}`,op.payload);
   if(staleResume())return;
-  apply(response);persist(false);lastPulse=performance.now();
+  received=true;
+  if(guarded){
+   if(identity!==sentOwner||current()!==sentAttempt||pendingOperation!==op||sentScope!==scopeAtSend())return;
+   if(!practiceReplyMatches(identity,activeLesson(),sentAttempt,response,TAB)){
+    notify('Chưa xác minh được phản hồi cho lượt này. Giữ thẻ đang mở và nhấn Tiếp tục để kiểm tra lại.',true);
+    return;
+   }
+  }
+  clearPendingOperation();
+  apply(response);
+  const grant=response.lease?.id&&observed?{...observed,leaseId:response.lease.id,attemptId:current()?.id}:undefined;
+  if(!persist(false,grant,op))return;
+  lastPulse=performance.now();
   if(current()?.status==='submitted'){lastTick=0;await loadResult(current().no);}else if(response.lease){
    // Đề mở sau ACK tạo lượt. Gửi mốc kích hoạt cùng lúc mở đề, không chờ thêm ACK để chạy giờ.
    const id=current().id,proof=lease;current().status='running';lastTick=performance.now();activating=true;busy=false;observeReadingTimer('running','user');navigate('exercise');
@@ -343,7 +416,18 @@ async function perform(action,payload){
   }else{lastTick=0;current().status='paused';lease=null;navigate('resume');}
  });}catch(e){
   if(staleResume())return;
-  if(['ANNOTATION_LIMIT','DRAFT_TOO_LARGE','INVALID_DRAFT'].includes(e.code))clearPendingOperation();
+  const refused=!received&&reviewed&&action==='submit'&&e.status===409&&e.code==='STALE_DRAFT';
+  if(!received&&guarded&&!refused&&(identity!==sentOwner||current()!==sentAttempt||pendingOperation!==op||sentScope!==scopeAtSend()))return;
+  if(refused){
+   let saved=false;
+   const reject=reservation;
+   reservation=null;
+   try{saved=reject(true);}catch{}
+   if(pendingOperation!==op||identity!==sentOwner||current()!==sentAttempt||sentScope!==scopeAtSend())return;
+   pendingOperation={...op,rejectedDraft:true};
+   try{sessionStorage.setItem(`reading-operation:${identity.bindingId}`,JSON.stringify(pendingOperation));}catch{}
+   e.message=saved?'Bản gửi trước đã bị từ chối. Nhấn Tiếp tục để đối chiếu nháp, không gửi lại bản đó.':'Chưa giữ được bản bị từ chối. Giữ thẻ này mở và kiểm tra dung lượng thiết bị.';
+  }else if(['ANNOTATION_LIMIT','DRAFT_TOO_LARGE','INVALID_DRAFT'].includes(e.code))clearPendingOperation();
   if(['PRE_HOMEWORK_REQUIRED','FROZEN_PRE_HOMEWORK_REQUIRED','READING14_PRE_REQUIRED','PRE_HOMEWORK_STATUS_UNAVAILABLE'].includes(e.code)&&['begin','reset'].includes(action)){
    clearPendingOperation();
    if(action==='reset'&&current()?.status==='running')pause('manual',false);
@@ -351,8 +435,8 @@ async function perform(action,payload){
    stopClassroomRefresh?.();resultView.close();closeExplanation();
    document.body.classList.remove('reading','cbt-mode');
    supportPreparation(true,()=>navigate(current()?.status==='submitted'?'prep':current()?'resume':'prep'));
-  }else{stopLocal(e.code);notify(e.message);}
- }finally{clearActivity?.();busy=false;}
+  }else{stopLocal(e.code,reviewed&&action==='submit');notify(e.message,reviewed||action==='resume');}
+ }finally{try{reservation?.(false);}catch{}clearActivity?.();busy=false;}
 }
 function begin(){if(classroomBinding&&!classroomPreparation?.canBegin)return;if(current()?.status==='submitted'){loadResult(current().no);return;}if(current())return resume();perform('begin',{owner:TAB});}
 let readingStatusPending=false;
@@ -360,10 +444,22 @@ async function retryPendingOperation(operation){
  if(readingStatusPending||busy||changingStudent)return;
  readingStatusPending=true;
  const bindingId=identity?.bindingId,generation=resumeGeneration;
+ const owner={...identity};
+ const unchanged=()=>generation===resumeGeneration&&pendingOperation===operation&&
+  ['bindingId','studentRef','classCode','assignmentId'].every(field=>identity?.[field]===owner[field]);
  try{
+  const incomplete=()=>notify('Chưa xác nhận được lượt làm bài. Giữ thẻ này mở và thử Tiếp tục khi kết nối ổn định.');
+  const valid=value=>typeof value==='string'&&value.trim().length>0;
+  if(!valid(bindingId)||!valid(operation?.payload?.operationId))return incomplete();
   const saved=await request('/state');
-  if(generation!==resumeGeneration||identity?.bindingId!==bindingId||saved.identity?.bindingId!==bindingId||pendingOperation!==operation)return;
-  const latest=saved.attempts?.at(-1);
+  if(!unchanged())return;
+  if(!valid(saved?.identity?.bindingId)||!Array.isArray(saved.attempts))return incomplete();
+  if(saved.identity.bindingId!==bindingId)return;
+  if(['studentRef','classCode','assignmentId'].some(field=>saved.identity[field]!==owner[field]))return incomplete();
+  const latest=saved.attempts.at(-1);
+  if(operation.action!=='begin'&&(!valid(operation.payload.attemptId)||!latest))return incomplete();
+  if(saved.attempts.length&&(!valid(latest?.id)||!['running','paused','submitted'].includes(latest.status)||
+      (latest.status==='submitted'&&(!Number.isSafeInteger(latest.no)||latest.no<1))))return incomplete();
   if(latest?.status==='submitted'||latest&&operation.payload.attemptId&&latest.id!==operation.payload.attemptId){
    clearPendingOperation();apply(saved);recoverLocal();
    if(latest.status==='submitted')await loadResult(latest.no);
@@ -376,24 +472,49 @@ async function retryPendingOperation(operation){
    clearPendingOperation();resume();return;
   }
   await perform(operation.action,operation.payload);
- }catch(error){if(generation===resumeGeneration)notify(error.message);}
+ }catch(error){if(unchanged())notify(error.message);}
  finally{readingStatusPending=false;}
 }
 function resume(){
+ if(changingStudent)return;
+ if(resume.afterPause){resume.afterPause();return;}
  if(!navigator.onLine){notify('Khôi phục kết nối trước khi tiếp tục.');return;}
+ if(pendingOperation?.action==='submit')return reviewResume();
  if(pendingOperation){void retryPendingOperation(pendingOperation);return;}
  const a=current();if(!a)return begin();
  let recovery;
- try{const local=JSON.parse(localStorage.getItem(cacheKey()));
-  if(local?.attemptId===a.id&&local.lease?.id===a.leaseId&&local.snapshot.sequence>=a.sequence){
-   recovery={snapshot:local.snapshot,lease:local.lease};
+ try{const local=ownedPracticeDraft(localStorage.getItem(cacheKey()),identity);
+  recovery=practiceRecovery(a,local);
+  if(recovery&&recovery.snapshot.sequence===a.sequence&&!Array.isArray(recovery.snapshot.annotations))return reviewResume();
+  if(recovery){
    if(recovery.snapshot.annotations.length>annotationLimit||!fitsResume(a.id,recovery)){
     reviewRecoveryAnnotations(a.id,local);
     return;
    }
   }
- }catch{}
+ }catch{notify('Chưa đọc được nháp. Giữ thẻ này mở và kiểm tra bộ nhớ thiết bị.');return;}
+ if(recovery&&recovery.snapshot.sequence===a.sequence)return reviewResume();
  perform('resume',{attemptId:a.id,owner:TAB,...(recovery?{recovery}:{})});
+}
+function reviewResume(){
+ if(busy||activating||changingStudent||modal.open)return;
+ const token={};reviewResume.active=token;
+ const attempt=current();
+ if(!attempt)return;
+ const read=()=>({identity,lesson:LESSON,attempt:current(),operation:pendingOperation,
+  ready:reviewResume.active===token&&!busy&&!activating&&!changingStudent&&!modal.open&&navigator.onLine&&route==='resume'});
+ void reviewPracticeResume({
+  read,storage:localStorage,key:cacheKey(),product:'reading',tab:TAB,notify:message=>notify(message,true),snapshotFrom,modal,openModal,closeModal:()=>closeModal(),
+  state:()=>request('/state'),
+  result:(saved,no)=>{clearPendingOperation();apply(saved);void loadResult(no);},
+  retry:op=>{pendingOperation=op;return perform('submit',op.payload,true);},
+  resume:recovery=>{
+   if(recovery&&(!Array.isArray(recovery.snapshot.annotations)||recovery.snapshot.annotations.length>annotationLimit||!fitsResume(attempt.id,recovery))){
+    notify('Bản đã chọn vượt giới hạn lưu. Giữ thẻ này mở và kiểm tra lại Highlight/Note.');return;
+   }
+   perform('resume',{attemptId:attempt.id,owner:TAB,...(recovery?{recovery}:{})},true);
+  }
+ });
 }
 function fitsResume(attemptId,recovery){
  return jsonByteLength({attemptId,owner:TAB,operationId:TAB,recovery})<=512*1024;
@@ -428,29 +549,41 @@ function pause(reason='manual',shouldRender=true){
  observeReadingTimer('paused',reason);
  const keepalive=reason==='hidden'||reason==='closed';
  // A large draft is already stored locally and can be recovered with the same lease.
- if(navigator.onLine&&(!keepalive||jsonByteLength(input)<=64*1024))serial(async()=>{
+ const sameOwner=practicePauseGuard(identity,LESSON);
+ let task;
+ if(navigator.onLine&&(!keepalive||jsonByteLength(input)<=64*1024))task=serial(async()=>{
+  if(!sameOwner(identity,LESSON))return;
   try{
    const response=await request('/pause',input,false,keepalive);
-   if(current()?.id===input.attemptId&&lease?.id===input.lease.id){
+   if(!changingStudent&&sameOwner(identity,LESSON)&&current()?.id===input.attemptId&&lease?.id===input.lease.id){
     apply(response,{preserve:true});persist(false);if(current().status==='submitted')await loadResult(current().no);
    }
-  }catch(e){notify(e.message);}
+  }catch(e){if(sameOwner(identity,LESSON))notify(e.message);}
  });
+ if(task)deferPracticeResume(resume,task,()=>({
+  binding:identity?.bindingId,student:identity?.studentRef,attempt:current()?.id,lease:lease?.id,
+  ready:!changingStudent&&sameOwner(identity,LESSON)&&route==='resume'&&current()?.status==='paused'&&!saveError&&!busy
+ }));
  if(shouldRender&&!saveError)navigate('resume');
 }
-function finish(method){if(busy||activating||!current()||!['running','paused'].includes(current().status))return;consumeTime();rememberScroll();lastTick=0;persist(false);perform('submit',{attemptId:current().id,lease,snapshot:snapshot(),method});}
+function finish(method){if(busy||activating||!lease?.id||!current()||!['running','paused'].includes(current().status))return;consumeTime();rememberScroll();lastTick=0;if(!persist(false))return;perform('submit',{attemptId:current().id,lease,snapshot:snapshot(),method});}
 function reset(){if(busy||activating)return;consumeTime();rememberScroll();lastTick=0;const a=current();perform('reset',{attemptId:a.id,owner:TAB,...(['running','paused'].includes(a.status)&&lease?{lease,snapshot:snapshot()}:{} )});}
 let resultRead=0,clearResultRetry;
 async function loadResult(no){
+ if(changingStudent)return;
  clearResultRetry?.();clearResultRetry=null;
  const a=record()?.attempts.find(a=>a.no===+no);if(!a)return;
- const owner=identity?.bindingId,token=sessionToken,hash=location.hash,read=++resultRead;
- const currentRead=()=>read===resultRead&&owner===identity?.bindingId&&token===sessionToken&&hash===location.hash;
+ const sameOwner=practicePauseGuard(identity,LESSON),target=a.id,latest=current()?.id;
+ const token=sessionToken,hash=location.hash,read=++resultRead;
+ const currentRead=()=>!changingStudent&&read===resultRead&&sameOwner(identity,LESSON)&&
+  token===sessionToken&&hash===location.hash&&current()?.id===latest&&
+  record()?.attempts.find(item=>item.no===+no)?.id===target;
  if(a.status==='submitted'&&(a.detailsLoaded===false||!resultCache.has(a.id))){
   const clearActivity=showActivity('Đã nộp · Đang mở kết quả');
   try{
    const response=await request('/result/'+encodeURIComponent(a.id));
    if(!currentRead())return;
+   if(!practiceResultMatches(identity,LESSON,a,response))throw Error('RESULT_MISMATCH');
    resultCache.set(a.id,response);apply(response);MCQ=response.definition.mcq;
   }catch(e){
    if(currentRead())clearResultRetry=showActivity('Bài đã lưu · Chưa mở được kết quả',false,()=>{if(currentRead())void loadResult(no);});
@@ -583,6 +716,7 @@ function requestReset() {
   }
 
 function requestSubmit() {
+    if(!lease?.id)return;
     const blank=total()-countAnswered(current());
     openModal('Nộp bài Reading?',`<p>Bạn đã trả lời <strong>${total()-blank}/${total()} câu</strong>${blank?` và còn <strong>${blank} câu trống</strong>`:''}.</p><p>Sau khi nộp, bạn có thể xem điểm, đáp án và bằng chứng. Muốn làm tiếp một lượt mới, hãy dùng Reset.</p>`,'Nộp bài',()=>finish('manual'),'','submit');
   }
@@ -653,7 +787,9 @@ function prep(...args){if(!current()&&supportPreparation())return;if(LESSON.auth
 function resumeScreen() {
     const a=current(); if(!a) { navigate('prep'); return; }
     const offline=!isOnline(), conflict=a.pauseReason==='conflict';
-    app.innerHTML=hero(`BUỔI ${LESSON.lesson} · TIẾP TỤC BÀI READING`,offline?'Bài đang tạm dừng':conflict?'Bài vừa được mở ở tab khác':'Bạn còn thời gian để làm tiếp',offline?'Đáp án đã được giữ trên thiết bị. Khôi phục kết nối rồi tiếp tục đúng chỗ đang dừng.':'Thời gian không trôi khi bạn rời màn làm bài. Tiếp tục lần hiện tại hoặc reset để bắt đầu lại.')+identityBar()+`<section class="card resume-card"><div><span class="kicker">LẦN LÀM BÀI SỐ ${a.no}</span><div class="remaining-big">${timeLabel(a.remainingMs)}</div><p class="muted">Thời gian còn lại</p><div class="resume-stats"><div><strong>${countAnswered(a)}/${total()}</strong><span>Đã trả lời</span></div><div><strong>${a.flags.length}</strong><span>Câu đánh dấu</span></div><div><strong>${a.no-1}</strong><span>Lần reset</span></div></div><span class="pill good">✓ Đã giữ bản nháp</span></div><div><h2>${offline?'Kết nối đang tạm ngắt':'Sẵn sàng tiếp tục?'}</h2><p class="muted">${conflict?'Tiếp tục tại đây sẽ chuyển quyền làm bài về tab này. Tab kia sẽ tạm dừng.':'Bạn sẽ quay lại phần câu hỏi đã mở, với toàn bộ đáp án và ghi chú.'}</p>${offline?`<div class="note warning">Đồng hồ đã dừng. Trong lúc mất mạng, vùng đề và câu hỏi được đóng lại.</div>${btn('Kiểm tra kết nối','check-network','outline')}`:btn(`Tiếp tục lần ${a.no} →`,'resume','full')}<div style="margin-top:16px">${textBtn('Reset và làm lại từ đầu','request-reset',offline?'disabled':'')}</div></div></section>`+footer();
+    const pendingHint=practiceSubmissionHint(pendingOperation,a);
+    app.innerHTML=hero(`BUỔI ${LESSON.lesson} · TIẾP TỤC BÀI READING`,offline?'Bài đang tạm dừng':conflict?'Bài vừa được mở ở tab khác':pendingHint?(pendingOperation.rejectedDraft?'Bản gửi trước bị từ chối':'Chưa có biên nhận'):'Bạn còn thời gian để làm tiếp',offline?'Đáp án đã được giữ trên thiết bị. Khôi phục kết nối rồi tiếp tục đúng chỗ đang dừng.':pendingHint?'Thời gian làm bài đã tạm dừng. Nhấn Tiếp tục để kiểm tra lần nộp trước.':'Thời gian không trôi khi bạn rời màn làm bài. Tiếp tục lần hiện tại hoặc reset để bắt đầu lại.')+identityBar()+`<section class="card resume-card"><div><span class="kicker">LẦN LÀM BÀI SỐ ${a.no}</span><div class="remaining-big">${timeLabel(a.remainingMs)}</div><p class="muted">Thời gian còn lại</p><div class="resume-stats"><div><strong>${countAnswered(a)}/${total()}</strong><span>Đã trả lời</span></div><div><strong>${a.flags.length}</strong><span>Câu đánh dấu</span></div><div><strong>${a.no-1}</strong><span>Lần reset</span></div></div><span class="pill good">✓ Đã giữ bản nháp</span></div><div><h2>${offline?'Kết nối đang tạm ngắt':pendingHint?'Kiểm tra lần nộp trước':'Sẵn sàng tiếp tục?'}</h2><p class="muted">${conflict?'Tiếp tục tại đây sẽ chuyển quyền làm bài về tab này. Tab kia sẽ tạm dừng. ':''}${pendingHint||(conflict?'':'Bạn sẽ quay lại phần câu hỏi đã mở, với toàn bộ đáp án và ghi chú.')}</p>${offline?`<div class="note warning">Đồng hồ đã dừng. Trong lúc mất mạng, vùng đề và câu hỏi được đóng lại.</div>${btn('Kiểm tra kết nối','check-network','outline')}`:btn(`Tiếp tục lần ${a.no} →`,'resume','full')}<div style="margin-top:16px">${textBtn('Reset và làm lại từ đầu','request-reset',offline?'disabled':'')}</div></div></section>`+footer();
+    showPracticeComparison(app,'reading',()=>({identity,attempt:current(),lesson:LESSON,switching:changingStudent,visible:route==='resume'&&!saveError}));
   }
 
 function exercise() {
@@ -992,10 +1128,10 @@ document.addEventListener('click',event=>{
   'font-up':()=>changeFont(10),'font-down':()=>changeFont(-10),'explanation-toggle':()=>toggleExplanation(n,target),
   'explanation-close':closeExplanation,'explanation-prev':()=>{explanationNumber=LESSON.authored?+LESSON.questionIds[LESSON.questionIds.indexOf(String(explanationNumber))-1]:explanationNumber-1;renderExplanation();},'explanation-next':()=>{explanationNumber=LESSON.authored?+LESSON.questionIds[LESSON.questionIds.indexOf(String(explanationNumber))+1]:explanationNumber+1;renderExplanation();},
   highlight:()=>{if(!writable())return;const letter=document.querySelector('.paragraph.spot')?.dataset.paragraph;if(!letter)return;a.highlighted=a.highlighted.includes(letter)?a.highlighted.filter(x=>x!==letter):[...a.highlighted,letter];persist();document.querySelector(`#paragraph-${letter}`).classList.toggle('highlighted',a.highlighted.includes(letter));},
-  'result-attempt':()=>loadResult(target.dataset.attempt),'check-network':async()=>{try{await request('/state');networkFailed=false;render();notify('Đã kết nối. Nhấn Tiếp tục để làm bài.');}catch(e){notify(e.message);}},
+  'result-attempt':()=>loadResult(target.dataset.attempt),'check-network':async()=>{try{await request('/state');networkFailed=false;refreshPracticeConnection(app,render);notify(practiceSubmissionHint(pendingOperation,current())?'Đã kết nối. Nhấn Tiếp tục để kiểm tra lần nộp trước.':'Đã kết nối. Nhấn Tiếp tục để làm bài.',true);}catch(e){notify(e.message,true);}},
   'teacher-result':()=>{location.hash=`submission=${target.dataset.submission}`;},
   'teacher-logout':teacherLogout,
-  'retry-save':()=>{saveError=false;if(persist(false))render();}
+  'retry-save':retryStorage
  };
  actions[target.dataset.action]?.();document.querySelector('.homework-options[open]')?.removeAttribute('open');
 });
@@ -1012,7 +1148,7 @@ document.addEventListener('change',event=>{
 document.addEventListener('input',event=>{const input=event.target;if(input.dataset.answer&&input.type==='text')saveAnswer(input);if(input.id==='notes'&&writable()){current().notes=input.value;consumeTime();persist();}});
 document.addEventListener('focusin',event=>{const n=event.target.dataset?.answer;if(n&&writable()){current().activeQuestion=+n;persist();updateProgress();}});
 document.addEventListener('scroll',event=>{if(['passage-scroll','question-scroll'].includes(event.target.id))rememberScroll();},true);
-function saveAnswer(input){if(!writable())return;current().answers[input.dataset.answer]=input.value;consumeTime();persist();savedStatus('Đã giữ trên thiết bị · đang lưu');updateProgress();}
+function saveAnswer(input){if(!writable()||!lease?.id)return;current().answers[input.dataset.answer]=input.value;consumeTime();if(!persist())return;savedStatus('Đã giữ trên thiết bị · đang lưu');updateProgress();}
 document.addEventListener('submit',async event=>{
  if(event.target.id!=='login-form')return;event.preventDefault();const button=document.querySelector('#login-submit');button.disabled=true;
  try{const id=document.querySelector('#student-select').value,classCode=document.querySelector('#class-select').value;
@@ -1022,23 +1158,25 @@ document.addEventListener('submit',async event=>{
 function recoverLocal(){
  const a=current();try{pendingOperation=JSON.parse(sessionStorage.getItem(`reading-operation:${identity.bindingId}`)||'null');}catch{pendingOperation=null;}if(!a||!['running','paused'].includes(a.status))return;
  const serverSequence=a.sequence;
- try{const local=JSON.parse(localStorage.getItem(cacheKey()));
-  if(local?.attemptId===a.id&&local.lease?.id===a.leaseId&&local.snapshot.sequence>=a.sequence){Object.assign(a,local.snapshot);a.remainingMs=Math.min(a.remainingMs,local.remainingMs);lease=local.lease;activeMs=local.snapshot.activeMs;pendingOperation=pendingOperation||local.pendingOperation||null;}
+ try{const local=ownedPracticeDraft(localStorage.getItem(cacheKey()),identity);
+  const recovery=practiceRecovery(a,local,{operation:pendingOperation});
+  if(recovery){Object.assign(a,recovery.snapshot);a.remainingMs=Math.min(a.remainingMs,local.remainingMs);lease=local.lease;activeMs=local.snapshot.activeMs;pendingOperation=pendingOperation||local.pendingOperation||null;}
   else{
    if(local?.attemptId===a.id&&local.snapshot?.sequence>serverSequence&&!hasAnnotationBackup())
     localStorage.setItem(annotationBackupKey(),JSON.stringify(local));
    lease=null;activeMs=0;
   }
-  emitReadingJournal('restore',{state:local?local?.attemptId===a.id&&local.lease?.id===a.leaseId&&local.snapshot.sequence>=serverSequence?'local':'rejected':'server',
+  emitReadingJournal('restore',{state:local?recovery?'local':'rejected':'server',
    serverSequence,...(Number.isSafeInteger(local?.snapshot?.sequence)?{localSequence:local.snapshot.sequence}:{}),
-   leaseMatches:Boolean(local&&local.lease?.id===a.leaseId),attemptMatches:Boolean(local&&local.attemptId===a.id),remainingMs:Math.max(0,Math.round(a.remainingMs))});
+   leaseMatches:Boolean(a.leaseId&&local?.lease?.id===a.leaseId),attemptMatches:Boolean(local&&local.attemptId===a.id),remainingMs:Math.max(0,Math.round(a.remainingMs))});
+  pendingOperation=rejectedPracticeReview(localStorage,'reading',identity,a,pendingOperation);
   a.status='paused';a.owner=null;
   observeReadingTimer('paused','unknown');
  }catch{emitReadingJournal('restore',{state:'storage_unavailable',serverSequence,remainingMs:Math.max(0,Math.round(a.remainingMs))});observeReadingTimer('paused','storage');saveError=true;showStorageError();}
 }
 window.addEventListener('hashchange',()=>{if(/(?:^|[?&])classroom=/.test(location.hash.slice(1))&&(!ClassroomUI||ClassroomUI.classroomBindingFromHash(location.hash)!==classroomBinding)){location.reload();return;}resultRead++;clearResultRetry?.();clearResultRetry=null;resultView.close();if(location.pathname.endsWith('/teacher.html')){route='teacher';teacherScreen();}else render();});
 window.addEventListener('offline',()=>pause('offline'));
-window.addEventListener('online',()=>{networkFailed=false;if(route==='resume')render();});
+window.addEventListener('online',()=>{networkFailed=false;if(route==='resume')refreshPracticeConnection(app,render);});
 document.addEventListener('visibilitychange',()=>{if(readingJournalScope)emitReadingJournal('visibility',{hidden:document.hidden,sequence:current()?.sequence||0});if(document.hidden){resultView.close();pause('hidden');}else resultView.sync();});
 window.addEventListener('pagehide',()=>{resultView.close();pause('closed',false);});
 window.addEventListener('beforeunload',()=>{resultView.close();pause('closed',false);});
@@ -1050,7 +1188,7 @@ window.addEventListener('storage',event=>{
   teacherScreen();return;
  }
  if(event.key!==checkpointKey||!event.newValue||!current())return;
- try{const fresh=JSON.parse(event.newValue);if(fresh.attemptId!==current().id||fresh.lease?.id!==lease?.id){lastTick=0;current().status='paused';current().pauseReason='conflict';lease=null;observeReadingTimer('paused','conflict');navigate('resume');}}catch{}
+ try{const fresh=JSON.parse(event.newValue);if(fresh.attemptId!==current().id||fresh.lease?.id!==lease?.id){lastTick=0;current().status='paused';current().pauseReason='conflict';lease=null;closeModal();observeReadingTimer('paused','conflict');navigate('resume');}}catch{}
 });
 modal.addEventListener('cancel',()=>modalAction=null);
 modal.addEventListener('close',()=>observeReadingDialog(modal,readingModalKind,'closed'));

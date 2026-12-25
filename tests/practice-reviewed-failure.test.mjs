@@ -1,0 +1,513 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import * as recovery from '../shared/practice-recovery-v1.mjs';
+
+const clone=structuredClone,noop=()=>{};
+const settle=async()=>{for(let i=0;i<16;i++)await new Promise(setImmediate)};
+function method(source,name){
+ const lines=source.split('\n'),start=lines.findIndex(l=>new RegExp('^(?:async )?function '+name+'\\(').test(l));
+ assert(start>=0,name);
+ for(let end=start;end<lines.length;end++){
+  const code=lines.slice(start,end+1).join('\n');
+  try{new vm.Script(code);return code}catch{}
+ }
+ throw Error(name);
+}
+function fixture(product,{status=409,code='DRAFT_CONFLICT',timeout=false,pending=false}={}){
+ const source=fs.readFileSync(new URL('../'+product+'-practice/app.js',import.meta.url),'utf8');
+ const identity={bindingId:'synthetic',studentRef:'synthetic',classCode:'synthetic',assignmentId:null};
+ const lesson={code:'synthetic',lesson:9},lease={id:'synthetic-lease'};
+ const server={id:'synthetic-attempt',leaseId:lease.id,status:'paused',no:1,sequence:5,
+  answers:{1:'S'},notes:'',annotations:[],flags:[],highlighted:[],activeMs:0,remainingMs:100,audioPosition:0};
+ let view={...clone(server),answers:{1:'A'}},saved=clone(server),confirm;
+ const op={action:'submit',payload:{operationId:'synthetic-op',attemptId:server.id,lease,
+  snapshot:clone(view),method:'user'}};
+ const draft={reviewOwner:identity,attemptId:server.id,lease,remainingMs:100,
+  snapshot:{...clone(server),sequence:6,answers:{1:'B'}},pendingOperation:pending?clone(op):null};
+ const key=product+'-practice67-draft:'+identity.bindingId;
+ const local=new Map([[key,JSON.stringify(draft)]]),session=new Map(),posts=[],results=[],dispatch=[];
+ const storage=map=>({get length(){return map.size},key:i=>[...map.keys()][i],
+  getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)});
+ const c={...recovery,identity,LESSON:lesson,CODE:lesson.code,TAB:'synthetic-tab',
+  current:()=>view,cacheKey:()=>key,localStorage:storage(local),sessionStorage:storage(session),
+  lease,pendingOperation:op,busy:false,activating:false,changingStudent:false,resumeGeneration:0,
+  debounce:0,route:'resume',activeMs:0,lastTick:0,lastSave:0,lastPulse:0,saveError:false,
+  sessionToken:'',API:'https://synthetic.invalid',personalEntry:false,entryValidated:false,
+  classroomBinding:false,routesAvailable:true,networkFailed:false,recoveryNotice:'',
+  AbortSignal,Response,performance:{now:()=>1},crypto:{randomUUID:()=> 'unused-id'},
+  clearTimeout:noop,consumeTime:noop,rememberScroll:noop,stopAudio:noop,
+  observeReadingTimer:noop,observeListeningAudio:noop,setActivating:noop,
+  closeModal:noop,navigate:r=>{c.route=r},notify:noop,showActivity:()=>noop,
+  showStorageError:()=>assert.fail('unexpected storage error'),
+  emitReadingJournal:noop,hasAnnotationBackup:()=>true,
+  practiceHistoryPath:p=>p,readingJournalRequest:()=>noop,journalControl:()=>noop,
+  listeningSnapshotPosition:a=>a.audioPosition,navigator:{onLine:true},
+  journalPauseReason:x=>x,serial:async fn=>fn(),
+  apply:value=>{view=clone(value.attempts.at(-1))},loadResult:n=>results.push(n),
+  fetch:async(url,options)=>{
+   if(url.endsWith('/state'))return Response.json({identity,lesson,attempts:[clone(saved)]});
+   assert(url.endsWith('/submit'),'only synthetic submit/state requests');
+   posts.push(options.body);dispatch.push([...local]);
+   if(timeout)throw Object.assign(Error('synthetic timeout'),{name:'TimeoutError'});
+   return Response.json({error:{code,message:'synthetic rejection'}},{status});
+  }
+ };
+ let nodes=[],box,button;
+ const node=tag=>{const n={tag,children:[],textContent:'',append(...xs){this.children.push(...xs)},
+  addEventListener(type,fn){this[type]=fn}};nodes.push(n);return n};
+ function resetModal(){nodes=[];box=node('div');button=node('button');box.ownerDocument={createElement:node};confirm=null}
+ resetModal();c.modal={open:false,querySelector:s=>s==='[data-drafts]'?box:button};
+ c.openModal=(_title,_body,label,fn)=>{button.textContent=label;confirm=fn};
+ const names=['snapshot','snapshotFrom','persist','stopLocal','clearPendingOperation','request',
+  'perform','recoverLocal','reviewResume','pause'];
+ if(product==='listening')names.push('confirmOperation');
+ vm.runInNewContext(names.map(n=>method(source,n)).join('\n'),c);
+ const reload=()=>{view=clone(saved);c.lease=null;c.pendingOperation=null;c.recoverLocal()};
+ const conflict=async()=>{
+  await c.perform('submit',op.payload);
+  assert.equal(posts.length,0);assert.equal(c.lease,null);
+  assert.equal(JSON.parse(local.get(key)).snapshot.answers[1],'B');
+ };
+ const review=async()=>{
+  resetModal();c.reviewResume();await settle();assert.equal(typeof confirm,'function');
+  const radio=nodes.find(n=>n.tag==='input');if(radio){radio.checked=true;radio.change()}
+  confirm();await settle();
+ };
+ const archives=()=>[...local].filter(([k])=>k.startsWith('practice-backup-v1:')).map(([,v])=>JSON.parse(v));
+ return {c,key,local,posts,results,dispatch,op,reload,conflict,review,archives,
+  submitted:()=>{saved={...saved,status:'submitted'}}};
+}
+const failures=[
+ {name:'timeout',timeout:true},
+ {name:'500',status:500,code:'SYNTHETIC_SERVER_ERROR'},
+ {name:'400 invalid',status:400,code:'INVALID_DRAFT'},
+ {name:'409 stale',status:409,code:'DRAFT_CONFLICT'}
+];
+for(const product of ['reading','listening']){
+ for(const error of failures)for(const pending of [false,true])for(const reloadFirst of [false,true]){
+  test(`${product} ${error.name}; primary receipt=${pending}; reload=${reloadFirst}`,async()=>{
+   const h=fixture(product,{...error,pending});await h.conflict();
+   if(reloadFirst)h.reload();
+   const before=h.local.get(h.key),bytes=JSON.stringify(h.op.payload);
+   await h.review();
+   assert.equal(h.posts.length,1);assert.equal(h.posts[0],bytes);
+   assert.equal(h.local.get(h.key),before,'rejected retry must preserve exact primary bytes');
+   const gate='practice-review-pending:practice-backup-v1:'+JSON.stringify([product,h.c.identity.bindingId,h.c.identity.studentRef,h.op.payload.attemptId])+':unused-id';
+   const retained=h.dispatch[0].filter(([key,raw])=>{
+    if(key===gate){assert.equal(raw,'1');return false;}
+    if(key.endsWith(':reviewing:unused-id')){
+     const record=JSON.parse(raw);
+     assert.equal(record.reviewGate,gate);
+     assert.deepEqual(record.rejectedOperation,h.op);
+     return false;
+    }
+    return true;
+   });
+   assert.equal(retained.length,h.dispatch[0].length-2);
+   assert.deepEqual([...h.local],retained,'only this retry reservation and gate may be removed');
+   assert(h.archives().some(d=>JSON.stringify(d.pendingOperation)===JSON.stringify(h.op)));
+   assert(h.archives().some(d=>d.snapshot.answers[1]==='B'));
+   const cleared=!error.timeout&&error.status<500&&
+    (product==='listening'||error.code==='INVALID_DRAFT');
+   assert.equal(h.c.pendingOperation===null,cleared,'existing error policy');
+   h.reload();
+   assert.equal(h.c.current().answers[1],'B');
+   assert.equal(Boolean(h.c.pendingOperation),pending||!cleared,
+    'primary receipt is restored even after session clear');
+   assert.equal(h.posts.length,1,'reload must not submit');
+  });
+ }
+ test(product+' ordinary stopLocal still persists',async()=>{
+  const h=fixture(product);await h.conflict();h.reload();h.c.pendingOperation=null;
+  const before=JSON.parse(h.local.get(h.key)).snapshot.sequence;
+  h.c.stopLocal('synthetic ordinary failure');
+  assert.equal(JSON.parse(h.local.get(h.key)).snapshot.sequence,before+1);
+  assert.equal(h.posts.length,0);
+ });
+ test(product+' ordinary offline pause still persists',async()=>{
+  const h=fixture(product);await h.conflict();h.reload();h.c.pendingOperation=null;
+  const before=JSON.parse(h.local.get(h.key)).snapshot.sequence;
+  Object.assign(h.c.current(),{status:'running',owner:h.c.TAB});h.c.navigator.onLine=false;
+  h.c.pause('manual',false);
+  assert.equal(JSON.parse(h.local.get(h.key)).snapshot.sequence,before+1);
+  assert.equal(h.c.current().status,'paused');assert.equal(h.posts.length,0);
+ });
+ test(product+' verified submitted state uses result callback without primary write',async()=>{
+  const h=fixture(product,{pending:true});await h.conflict();h.submitted();
+  const before=h.local.get(h.key);h.c.reviewResume();await settle();
+  assert.deepEqual(h.results,[1]);assert.equal(h.posts.length,0);
+  assert.equal(h.local.get(h.key),before);assert.equal(h.c.pendingOperation,null);
+  assert.equal(h.c.current().status,'submitted');
+  assert.equal(JSON.parse(h.local.get(h.key)).pendingOperation.payload.operationId,h.op.payload.operationId);
+ });
+}
+
+function installBehavior(product,c,names){
+ const source=fs.readFileSync(new URL('../'+product+'-practice/app.js',import.meta.url),'utf8');
+ vm.runInNewContext(names.map(n=>method(source,n)).join('\n'),c);
+}
+for(const product of ['reading','listening']){
+ for(const preserve of [false,true])for(const saveError of [false,true]){
+  test(`${product} failure captures clock/scroll; preserve=${preserve}; storage=${saveError}`,async()=>{
+   const h=fixture(product);await h.conflict();h.reload();const c=h.c,a=c.current();
+   const reason=saveError?'OTHER':'NETWORK',events=[],panels={
+    '#passage-scroll':{scrollTop:11,clientHeight:1},
+    '#question-scroll':{scrollTop:29,clientHeight:1}};
+   const audio={paused:false,pause(){this.paused=true;events.push('audio')}};
+   Object.assign(c,{route:'exercise',saveError,lastTick:100,activeMs:0,FULL_TIME:1000,
+    leaseBaseline:100,REVIEW_TIME:200,performance:{now:()=>150},debounce:42,
+    document:{querySelector:s=>panels[s]??null},audio,
+    playbackGeneration:0,audioStarted:true,audioFetchController:{abort:()=>events.push('abort')},
+    clearBufferingCheck:noop,clearTimeout:id=>events.push(['timeout',id]),
+    closeModal:()=>events.push('close'),setActivating:v=>events.push(['activating',v]),
+    observeReadingTimer:(...x)=>events.push(x),observeListeningAudio:(...x)=>events.push(x)});
+   Object.assign(a,{status:'running',owner:c.TAB,phase:'review'});
+   installBehavior(product,c,['consumeTime','rememberScroll',...(product==='listening'?['stopAudio']:[])]);
+   const before=h.local.get(h.key);
+   if(product==='reading')c.stopLocal(reason,preserve);else c.stopLocal(reason,'shown failure',preserve);
+   assert.equal(c.activeMs,50);assert.equal(a.remainingMs,850);assert.equal(c.lastTick,0);
+   assert.equal(a.status,'paused');assert.equal(a.pauseReason,reason);
+   assert.equal(a.scroll.passage,11);assert.equal(a.scroll.questions.all,29);
+   assert(events.some(x=>Array.isArray(x)&&x[0]==='timeout'&&x[1]===42));
+   assert.equal(events.filter(x=>x==='close').length,1);
+   assert.equal(c.route,saveError?'exercise':'resume');assert.equal(h.posts.length,0);
+   if(preserve)assert.equal(h.local.get(h.key),before);
+   else{const d=JSON.parse(h.local.get(h.key));assert.equal(d.snapshot.activeMs,50);
+    assert.equal(d.snapshot.scroll.passage,11);assert.equal(d.snapshot.scroll.questions.all,29)}
+   if(product==='listening'){
+    assert.equal(audio.paused,true);assert.equal(c.audioStarted,false);
+    assert.equal(c.playbackGeneration,1);assert.equal(c.audioFetchController,null);
+    assert(events.includes('abort'));assert.equal(c.recoveryNotice,'shown failure');
+    assert(events.some(x=>Array.isArray(x)&&x[0]==='activating'&&x[1]===false));
+    assert(events.some(x=>Array.isArray(x)&&x[0]==='failed'&&x[1]===(reason==='NETWORK'?'network':'unknown')));
+   }else assert(events.some(x=>Array.isArray(x)&&x[0]==='paused'&&x[1]===reason));
+  });
+ }
+ test(product+' reviewed failure displays notice and releases busy/activity',async()=>{
+  const h=fixture(product,{status:500,code:'SYNTHETIC_SERVER_ERROR'});await h.conflict();h.reload();
+  const notices=[];let activity=0;h.c.notify=x=>notices.push(x);
+  h.c.showActivity=()=>()=>activity++;await h.review();
+  assert.deepEqual(notices,['synthetic rejection']);assert.equal(activity,1);
+  assert.equal(h.c.busy,false);assert.equal(h.c.route,'resume');
+  assert.equal(h.c.pendingOperation.payload.operationId,h.op.payload.operationId);
+ });
+}
+for(const stale of [false,true])test('Reading resume error generation stale='+stale,async()=>{
+ const h=fixture('reading');await h.conflict();h.reload();const c=h.c,notices=[];
+ let release;c.fetch=async()=>new Promise(resolve=>{release=resolve});c.notify=x=>notices.push(x);
+ c.lastTick=123;const before=h.local.get(h.key),task=c.perform('resume',{attemptId:c.current().id},true);
+ await settle();const op=clone(c.pendingOperation);if(stale)c.resumeGeneration++;
+ release(Response.json({error:{code:'INVALID_DRAFT',message:'visible failure'}},{status:400}));await task;
+ assert.equal(c.busy,false);
+ if(stale){assert.equal(h.local.get(h.key),before);assert.deepEqual(notices,[]);
+  assert.equal(c.lastTick,123);assert.deepEqual(clone(c.pendingOperation),op)}
+ else{assert.equal(JSON.parse(h.local.get(h.key)).snapshot.sequence,7);
+  assert.deepEqual(notices,['visible failure']);assert.equal(c.pendingOperation,null);assert.equal(c.lastTick,0)}
+});
+for(const code of ['PRE_HOMEWORK_REQUIRED','FROZEN_PRE_HOMEWORK_REQUIRED','READING14_PRE_REQUIRED','PRE_HOMEWORK_STATUS_UNAVAILABLE'])
+ for(const action of ['begin','reset'])for(const saveError of [false,true])
+ test(`Reading prerequisite effects ${code}/${action}/storage=${saveError}`,async()=>{
+  const h=fixture('reading');await h.conflict();h.reload();const c=h.c,events=[];
+  Object.assign(c,{saveError,navigator:{onLine:false},
+   stopClassroomRefresh:()=>events.push('refresh'),resultView:{close:()=>events.push('result')},
+   closeExplanation:()=>events.push('explanation'),
+   document:{body:{classList:{remove:(...xs)=>events.push(xs)}}},
+   supportPreparation:(fresh,cb)=>{events.push(['prep',fresh]);cb()},
+   fetch:async()=>Response.json({error:{code,message:'prerequisite'}},{status:400})});
+  if(action==='reset'){Object.assign(c.current(),{status:'running',owner:c.TAB});c.route='exercise'}
+  await c.perform(action,{attemptId:c.current().id},true);
+  assert.equal(c.pendingOperation,null);assert.equal(c.busy,false);
+  assert.equal(c.sessionStorage.getItem('reading-operation:'+c.identity.bindingId),null);
+  if(saveError)assert.deepEqual(events,[]);
+  else{assert.deepEqual(events,['refresh','result','explanation',['reading','cbt-mode'],['prep',true]]);
+   assert.equal(c.route,'resume')}
+  assert.equal(JSON.parse(h.local.get(h.key)).snapshot.sequence,action==='reset'?7:6);
+  if(action==='reset'){assert.equal(c.current().status,'paused');assert.equal(c.current().pauseReason,'manual')}
+ });
+for(const code of ['ANNOTATION_LIMIT','DRAFT_TOO_LARGE'])test('Reading clears invalid pending '+code,async()=>{
+ const h=fixture('reading',{status:400,code});await h.conflict();h.reload();
+ const before=h.local.get(h.key);await h.review();
+ assert.equal(h.c.pendingOperation,null);
+ assert.equal(h.c.sessionStorage.getItem('reading-operation:'+h.c.identity.bindingId),null);
+ assert.equal(h.local.get(h.key),before);h.reload();assert.equal(h.c.pendingOperation,null);
+});
+test('Listening consumes audio position before stopping playback',async()=>{
+ const h=fixture('listening');await h.conflict();h.reload();const c=h.c;
+ Object.assign(c.current(),{status:'running',owner:c.TAB,phase:'listening',audioPosition:1});
+ Object.assign(c,{lastTick:100,activeMs:0,FULL_TIME:1000,leaseBaseline:100,REVIEW_TIME:200,
+  AUDIO_DURATION:10,seekingAudio:false,performance:{now:()=>150},playbackGeneration:0,
+  audioStarted:true,audioFetchController:null,clearBufferingCheck:noop,
+  audio:{paused:false,currentTime:1.05,pause(){this.paused=true}}});
+ installBehavior('listening',c,['consumeTime','stopAudio']);const before=h.local.get(h.key);
+ c.stopLocal('NETWORK','offline',true);
+ assert(Math.abs(c.activeMs-50)<1e-8);assert(Math.abs(c.current().remainingMs-850)<1e-8);
+ assert.equal(c.current().audioPosition,1.05);assert.equal(c.audio.paused,true);
+ assert.equal(h.local.get(h.key),before);
+});
+for(const product of ['reading','listening'])test(product+' stop with no current attempt is storage-safe',()=>{
+ const h=fixture(product),before=h.local.get(h.key);h.c.current=()=>null;
+ h.c.stopLocal('NETWORK');assert.equal(h.local.get(h.key),before);assert.equal(h.posts.length,0);
+});
+test('Reading prerequisite callback keeps submitted route in preparation',async()=>{
+ const h=fixture('reading');await h.conflict();h.reload();const c=h.c;
+ c.current().status='submitted';c.route='result';
+ Object.assign(c,{stopClassroomRefresh:null,resultView:{close:noop},closeExplanation:noop,
+  document:{body:{classList:{remove:noop}}},supportPreparation:(_fresh,cb)=>cb(),
+  fetch:async()=>Response.json({error:{code:'PRE_HOMEWORK_REQUIRED',message:'prerequisite'}},{status:400})});
+ const before=h.local.get(h.key);await c.perform('begin',{},true);
+ assert.equal(c.route,'prep');assert.equal(h.local.get(h.key),before);assert.equal(c.pendingOperation,null);
+});
+
+for(const product of ['reading','listening']){
+  for(const error of failures)test(product+' keeps a session-only command outside retry discovery '+error.name,async()=>{
+    const h=fixture(product,error);
+    const before=h.local.get(h.key);
+    await h.review();
+    assert.deepEqual(h.posts,[JSON.stringify(h.op.payload)]);
+    assert.equal(h.local.get(h.key),before);
+    const copy=h.archives().find(d=>d.archivedOperation);
+    assert.deepEqual(copy.archivedOperation,h.op);
+    assert.deepEqual(copy.snapshot,h.op.payload.snapshot);
+    assert.equal(copy.pendingOperation,undefined);
+    h.reload();
+    assert.equal(h.posts.length,1);
+  });
+  for(const submitted of [false,true])test(product+' full storage for missing command / submitted='+submitted,async()=>{
+    const h=fixture(product),before=h.local.get(h.key);
+    const put=h.c.localStorage.setItem;
+    h.c.localStorage.setItem=(key,raw)=>{
+      if(JSON.parse(raw).archivedOperation)throw Error('full');
+      put(key,raw);
+    };
+    if(submitted){h.submitted();h.c.reviewResume();await settle();}
+    else await h.review();
+    assert.deepEqual(h.results,submitted?[1]:[]);
+    assert.equal(h.posts.length,0);
+    assert.equal(h.local.get(h.key),before);
+  });
+}
+
+for(const product of ['reading','listening']){
+ for(const kind of ['pending','archived'])test(product+' retained '+kind+' operation needs no extra archive space',async()=>{
+  const h=fixture(product,{status:500,code:'SYNTHETIC_SERVER_ERROR'}),original=JSON.stringify(h.op);
+  if(kind==='pending'){await h.conflict();h.reload()}else await h.review();
+  const copies=h.archives().filter(d=>d.pendingOperation||d.archivedOperation);
+  assert.equal(copies.length,1);const copy=JSON.stringify(copies[0]);let writes=0;
+  const put=h.c.localStorage.setItem;
+  h.c.localStorage.setItem=(key,raw)=>{
+   if(JSON.parse(raw).archivedOperation){writes++;throw Error('no extra archive space')}
+   put(key,raw);
+  };
+  const primary=h.local.get(h.key);await h.review();
+  assert.equal(writes,0);assert.equal(h.posts.length,kind==='pending'?1:2);
+  assert(h.posts.every(body=>body===JSON.stringify(h.op.payload)));
+  assert.equal(JSON.stringify(h.op),original);assert.equal(h.local.get(h.key),primary);
+  const after=h.archives().filter(d=>d.pendingOperation||d.archivedOperation);
+  assert.equal(after.length,1);assert.equal(JSON.stringify(after[0]),copy);
+ });
+ for(const bad of ['owner','attempt','lease','bytes'])test(product+' malformed advisory archive cannot satisfy retention / '+bad,async()=>{
+  const h=fixture(product),c=h.c,original=JSON.stringify(h.op),primary=h.local.get(h.key);
+  const entry={reviewOwner:clone(c.identity),attemptId:h.op.payload.attemptId,lease:clone(h.op.payload.lease),
+   snapshot:clone(h.op.payload.snapshot),archivedOperation:clone(h.op)};
+  if(bad==='owner')entry.reviewOwner.classCode='synthetic-other';
+  if(bad==='attempt')entry.attemptId='synthetic-other';
+  if(bad==='lease')entry.lease=null;
+  if(bad==='bytes')entry.archivedOperation.payload.snapshot.notes='synthetic-different';
+  const prefix='practice-backup-v1:'+JSON.stringify([product,c.identity.bindingId,c.identity.studentRef,h.op.payload.attemptId])+':bad';
+  c.localStorage.setItem(prefix,JSON.stringify(entry));let attempts=0;const put=c.localStorage.setItem;
+  c.localStorage.setItem=(key,raw)=>{
+   if(JSON.parse(raw).archivedOperation){attempts++;throw Error('archive full')}
+   put(key,raw);
+  };
+  await h.review();assert.equal(attempts,1);assert.equal(h.posts.length,0);
+  assert.equal(h.local.get(h.key),primary);assert.equal(JSON.stringify(h.op),original);
+ });
+ test(product+' readonly operation is not another retry candidate',async()=>{
+  const h=fixture(product,{status:400,code:'INVALID_DRAFT'});await h.review();
+  assert(h.archives().some(d=>d.archivedOperation&&!d.pendingOperation));
+  h.c.pendingOperation={action:'submit',payload:{...clone(h.op.payload),operationId:'synthetic-next'}};
+  const box=h.c.modal.querySelector('[data-drafts]');box.children=[];h.c.reviewResume();await settle();
+  const radios=n=>(n.tag==='input'?1:0)+(n.children??[]).reduce((sum,x)=>sum+radios(x),0);
+  assert.equal(radios(box),0);assert.equal(h.posts.length,1);
+  assert.equal(h.c.pendingOperation.payload.operationId,'synthetic-next');
+ });
+}
+test('malformed submission hints decline without changing input',()=>{
+ for(const attempt of [null,{}, {id:0,status:'paused'},{id:'',status:'paused'}]){
+  const op={action:'submit',payload:{attemptId:attempt?.id,operationId:'synthetic'}};
+  assert.equal(recovery.practiceSubmissionHint(op,attempt),'');
+ }
+ const attempt={id:'synthetic',status:'paused'};
+ for(const op of [null,42,{}, {action:'submit',payload:null},{action:'submit',payload:[]},
+  {action:'submit',payload:'synthetic'}]){
+  const before=JSON.stringify(op);assert.equal(recovery.practiceSubmissionHint(op,attempt),'');
+  assert.equal(JSON.stringify(op),before);
+ }
+});
+for(const product of ['reading','listening'])for(const mode of ['denied','stale','wrong-owner','ok','shared'])
+ test(product+' synthetic login boundary / '+mode,async()=>{
+  const h=fixture(product),c=h.c,events=[],shared=mode==='shared';
+  const id=c.identity.studentRef,klass=c.identity.classCode,ref=shared?'synthetic-class-id':klass;
+  const response={token:'synthetic-session',identity:{...clone(c.identity),bindingId:'synthetic-binding'}};
+  if(mode==='wrong-owner')response.identity.studentRef='synthetic-other';
+  const form={isConnected:true,querySelector:s=>({value:s==='#student-select'?id:ref})};
+  Object.assign(c,{sharedEntry:shared,CLASSES:[{id:ref,classCode:klass}],rosterGeneration:0,
+   entryInfo:{bindingId:'synthetic-binding'},entryToken:'synthetic-entry',SESSION:'synthetic-session-key',
+   sessionToken:'synthetic-old',document:{querySelector:()=>form},
+   courseIdentity:{prepare:()=>({synthetic:true}),pin:()=>events.push('pin'),
+    commit:async()=>{events.push('commit');return {status:'ok'}}},
+   apply:()=>events.push('apply'),recoverLocal:()=>events.push('restore'),
+   request:async(path,body,_teacher,_keep,options)=>{
+    assert.equal(path,shared?'/shared-login':'/login');assert.equal(options.ticket,'synthetic-ticket');
+    assert.equal(body.studentRef,id);if(mode==='stale')c.rosterGeneration++;
+    return response;
+   },
+   loadAccount:async spec=>{
+    assert.equal(spec,'../shared/practice-account.js?v=20261225-1');
+    return {accountTicket:async(payload,automatic)=>{
+     assert.equal(payload.classRef,klass);assert.equal(payload.studentRef,id);assert.equal(automatic,false);
+     return mode==='denied'?null:'synthetic-ticket';
+    }};
+   }});
+  const source=fs.readFileSync(new URL('../'+product+'-practice/app.js',import.meta.url),'utf8');
+  // Mock only the dynamic account-module boundary; never contact an account service.
+  vm.runInNewContext(method(source,'loginSelected').replaceAll('import(','loadAccount('),c);
+  const operation=JSON.stringify(c.pendingOperation);
+  if(mode==='wrong-owner')await assert.rejects(c.loginSelected(id,ref));else await c.loginSelected(id,ref);
+  if(mode==='ok'||shared){
+   assert.deepEqual(events,['apply','restore','pin','commit']);assert.equal(c.route,'resume');
+   assert.equal(c.sessionStorage.getItem(c.SESSION),'synthetic-session');
+  }else{
+   assert.deepEqual(events,[]);assert.equal(c.sessionToken,'synthetic-old');
+   assert.equal(c.sessionStorage.getItem(c.SESSION),null);assert.equal(JSON.stringify(c.pendingOperation),operation);
+  }
+ });
+
+function savedImage(h){
+ const s=h.c.sessionStorage;
+ return {local:[...h.local],session:Array.from({length:s.length},(_,i)=>{const key=s.key(i);return [key,s.getItem(key)]})};
+}
+function fullBoot(product,image,{session=true,submitted=false}={}){
+ const h=fixture(product,{status:409,code:'STALE_DRAFT'}),c=h.c,posts=[];
+ h.local.clear();for(const [k,v]of image.local)h.local.set(k,v);
+ if(session)for(const [k,v]of image.session)c.sessionStorage.setItem(k,v);
+ const server={...clone(h.op.payload.snapshot),answers:{1:'S'},sequence:5,status:submitted?'submitted':'paused',no:1};
+ let view=clone(server),confirm;const state=()=>({identity:clone(c.identity),lesson:clone(c.LESSON),attempts:[clone(server)]});
+ Object.assign(c,{current:()=>view,lease:null,pendingOperation:null,annotationLimit:100,
+  fitsResume:()=>true,fitsRecovery:()=>true,apply:value=>{view=clone(value.attempts.at(-1))},
+  fetch:async(url,options)=>{
+   const path=new URL(url).pathname;if(path==='/state')return Response.json(state());
+   posts.push({path,body:JSON.parse(options.body)});assert.equal(path,'/resume','rejected A must never be submitted');
+   const snapshot=posts.at(-1).body.recovery?.snapshot??server;
+   return Response.json({...state(),attempts:[{...clone(server),...clone(snapshot),sequence:6,status:'paused'}]});
+  }});
+ c.recoveryNotice='stale';const open=c.openModal;c.openModal=(...args)=>{confirm=args[3];open(...args)};
+ c.recoverLocal();
+ return {h,c,posts,open:async()=>{confirm=null;c.reviewResume();await settle();return confirm}};
+}
+function treeText(n){return typeof n==='string'?n:(n.textContent??'')+(n.children??[]).map(treeText).join('')}
+function inputs(n){return (n.tag==='input'?[n]:[]).concat((n.children??[]).flatMap(x=>typeof x==='string'?[]:inputs(x)))}
+for(const product of ['reading','listening']){
+ for(const [status,code,reviewed]of [[409,'STALE_DRAFT',true],[400,'STALE_DRAFT',true],
+  [500,'STALE_DRAFT',true],[409,'DRAFT_CONFLICT',true],[409,'ALREADY_SUBMITTED',true],[409,'STALE_DRAFT',false]])
+ test(`${product} rejection guard ${status}/${code}/reviewed=${reviewed}`,async()=>{
+  const h=fixture(product,{status,code}),bytes=JSON.stringify(h.op);
+  if(reviewed)await h.review();else{await h.conflict();h.reload();await h.c.perform('submit',h.op.payload,false)}
+  const denied=status===409&&code==='STALE_DRAFT'&&reviewed;
+  assert.equal(Boolean(h.c.pendingOperation?.rejectedDraft),denied);
+  const copies=h.archives().filter(d=>d.rejectedOperation);assert.equal(copies.length,denied?1:0);
+  if(denied){assert.deepEqual(copies[0].rejectedOperation,h.op);assert.deepEqual(copies[0].snapshot,h.op.payload.snapshot)}
+  assert.equal(JSON.stringify(h.op),bytes);assert.equal(h.posts.length,1);assert.deepEqual(h.results,[]);
+ });
+ for(const session of [false,true])for(const pending of [false,true])for(const choice of [0,1])
+ test(`${product} fresh reload chooses B/server; session=${session},primary receipt=${pending},choice=${choice}`,async()=>{
+  const first=fixture(product,{status:409,code:'STALE_DRAFT',pending}),original=JSON.stringify(first.op);
+  const primary=first.local.get(first.key);await first.review();assert.equal(first.local.get(first.key),primary);
+  const image=savedImage(first),rejected=image.local.find(([,raw])=>JSON.parse(raw).rejectedOperation);
+  assert(rejected);const b=fullBoot(product,image,{session});
+  assert.notEqual(b.c,first.c);assert.equal(b.c.current().answers[1],'B');assert.equal(b.posts.length,0);
+  assert.equal(JSON.stringify(b.c.pendingOperation.payload),JSON.stringify(first.op.payload));
+  assert.equal(b.c.rejectedPracticeReview(b.c.localStorage,product,b.c.identity,b.c.current()).rejectedDraft,true);
+  assert.equal(b.c.pendingOperation.rejectedDraft,true);
+  const confirm=await b.open();assert.equal(typeof confirm,'function');assert.equal(b.posts.length,0);
+  const box=b.c.modal.querySelector('[data-drafts]'),radios=inputs(box);assert.equal(radios.length,2);
+  const readonly=box.children.find(n=>treeText(n).includes('Bài bị từ chối · Chỉ xem'));
+  assert(readonly);assert.equal(inputs(readonly).length,0);assert(treeText(readonly).includes('Câu 1 · A'));
+  radios[choice].checked=true;radios[choice].change();assert.equal(b.posts.length,0);
+  await confirm();await settle();assert.equal(b.posts.length,1);
+  if(product==='listening')assert.equal(b.c.recoveryNotice,'');const body=b.posts[0].body;assert.notEqual(body.operationId,first.op.payload.operationId);
+  if(choice===0)assert.equal(body.recovery.snapshot.answers[1],'B');else assert.equal(body.recovery,undefined);
+  assert.equal(JSON.parse(b.h.local.get(b.h.key)).snapshot.answers[1],choice===0?'B':'S');
+  assert.equal(b.h.local.get(rejected[0]),rejected[1]);assert.equal(JSON.stringify(first.op),original);
+ });
+ for(const session of [false,true])test(product+' fresh submitted state is a receipt, not retry / session='+session,async()=>{
+  const first=fixture(product,{status:409,code:'STALE_DRAFT'});await first.review();
+  const image=savedImage(first),b=fullBoot(product,image,{session,submitted:true}),before=b.h.local.get(b.h.key);
+  await b.open();assert.deepEqual(b.h.results,[1]);assert.equal(b.posts.length,0);
+  assert.equal(b.c.current().status,'submitted');assert.equal(b.c.pendingOperation,null);
+  assert.equal(b.h.local.get(b.h.key),before);
+  assert(b.h.archives().some(d=>d.rejectedOperation?.payload.operationId===first.op.payload.operationId));
+ });
+ test(product+' quota before retry blocks dispatch and preserves unanswered operation',async()=>{
+  const first=fixture(product,{status:409,code:'STALE_DRAFT'}),put=first.c.localStorage.setItem;
+  first.c.localStorage.setItem=(key,raw)=>{if(JSON.parse(raw).rejectedOperation)throw Error('full');put(key,raw)};
+  const before=first.local.get(first.key);
+  await first.review();
+  assert.equal(first.posts.length,0);
+  assert.equal(first.local.get(first.key),before);
+  assert.equal(first.c.pendingOperation.payload.operationId,first.op.payload.operationId);
+  assert.equal(first.archives().filter(d=>d.rejectedOperation).length,0);
+  assert.equal([...first.local.keys()].some(k=>k.startsWith('practice-review-pending:')),false);
+ });
+}
+for(const product of ['reading','listening'])test(product+' known rejection keeps its hint after sessionless primary-receipt reload',async()=>{
+ const first=fixture(product,{status:409,code:'STALE_DRAFT',pending:true});await first.review();
+ const b=fullBoot(product,savedImage(first),{session:false});
+ assert(b.c.rejectedPracticeReview(b.c.localStorage,product,b.c.identity,b.c.current()));
+ assert.match(b.c.practiceSubmissionHint(b.c.pendingOperation,b.c.current()),/bị từ chối/,
+  'a persisted rejection must not revert to a no-receipt retry hint');
+});
+
+for(const product of ['reading','listening']){
+ for(const action of ['resume','submit'])for(const change of ['studentRef','classCode','assignmentId','bindingId','code','lesson','attempt','late','lease','pending','lateError','foreign-tab','wrong-lease']){
+  test(product+' ignores mismatched '+action+' response: '+change,async()=>{
+   const h=fixture(product),c=h.c,notices=[],before=h.local.get(h.key),initial=c.current();
+   const reply={identity:clone(c.identity),lesson:clone(c.LESSON),attempts:[clone(initial)]};
+   let apply=0;
+   c.apply=()=>apply++;c.notify=x=>notices.push(x);c.recoveryNotice='old';
+   c.fetch=async()=>{
+    if(change==='lateError'){
+      c.identity.studentRef='different';
+      return Response.json({error:{code:'INVALID_DRAFT',message:'old error'}},{status:400});
+    }
+    if(change==='foreign-tab'||change==='wrong-lease'){
+      reply.lease={owner:change==='foreign-tab'?'other':c.TAB,id:change==='wrong-lease'?'different':initial.leaseId};
+    }else if(change==='late')c.identity.studentRef='different';
+    else if(change==='lease')c.current().leaseId='other';
+    else if(change==='pending')c.pendingOperation=clone(c.pendingOperation);
+    else if(change==='attempt')reply.attempts[0].id='different';
+    else if(change==='code'||change==='lesson')reply.lesson[change]='different';
+    else reply.identity[change]='different';
+    return Response.json(reply);
+   };
+   await c.perform(action,action==='resume'?{attemptId:initial.id}:h.op.payload,true);
+   assert.equal(apply,0);
+   assert.equal(c.current(),initial);
+   assert.equal(h.local.get(h.key),before);
+   assert.equal(c.recoveryNotice,'old');
+   assert.equal(notices.length,['late','lateError','lease','pending'].includes(change)?0:1);
+   assert.equal(c.pendingOperation.action,action);
+   assert.equal(c.busy,false);
+  });
+ }
+ test(product+' cannot rebind pending ID while another retry is in flight',()=>{
+   const h=fixture(product),c=h.c;
+   const args=[c.localStorage,product,c.identity,c.current()];
+   const finish=recovery.rememberPracticeRejection(...args,h.op,'one');
+   const other=clone(h.op);other.payload.snapshot.answers[1]='different';
+   assert.equal(recovery.rememberPracticeRejection(...args,other,'two'),false);
+   assert.equal(finish(false),true);
+ });
+}

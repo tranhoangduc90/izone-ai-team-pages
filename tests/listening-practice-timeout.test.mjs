@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const code = fs.readFileSync(new URL('../listening-practice/app.js',import.meta.url),'utf8');
 const start = code.indexOf('async function confirmOperation(');
-const end = code.indexOf('async function perform(action,payload)',start);
+const end = code.indexOf('async function perform(',start);
 assert(start>0 && end>start);
 
 function subject({method='timeout',legacy=false,rejects=2,error='TIME_NOT_EXHAUSTED',onWait=()=>{}}={}) {
