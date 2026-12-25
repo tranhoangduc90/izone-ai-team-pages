@@ -32,7 +32,7 @@ async function setup(t,slow=false){
  await page.goto(base);
  await page.evaluate(slow=>{
   window.calls=[];
-  const drafts=new Map();
+  const drafts=new Map();window.setRemote=d=>drafts.set('first',d);
   window.bindAs=ownerId=>window.ReadingSharePractice.bind({
    content:{code:'qa',version:'qa',practice:true},
    client:{identity:{ownerId,courseId:'qa'},watchPractice:()=>()=>{},
@@ -40,13 +40,13 @@ async function setup(t,slow=false){
      let draft=drafts.get(ownerId)??{links:[],saved:0,version:0};
      const action=data.draftAction||'check';
      calls.push({action,ownerId,data});
-     if(action==='read'&&slow&&calls.length===1)return new Promise(resolve=>{window.release=value=>resolve({draft:value});});
+     if(action==='read'&&slow&&calls.length===1)return new Promise(resolve=>{window.release=value=>{drafts.set(ownerId,value);resolve({draft:value});};});
      if(action==='read')return {draft};
      if(action==='save')draft={links:data.links,saved:data.saved,version:draft.version+1};
      if(action==='resume'){
       draft={...draft,saved:draft.links.length,version:draft.version+1};
       drafts.set(ownerId,draft);
-      throw Error('lost receipt');
+      if(window.deferResume)await new Promise(resolve=>{window.finishResume=resolve;});throw Error('lost receipt');
      }
      if(action==='check'&&window.pauseCheck)return new Promise(resolve=>{window.finish=()=>resolve({status:'accepted',url:data.url});});
      if(action==='save')drafts.set(ownerId,draft);
@@ -133,4 +133,40 @@ test('read back continuation receipt without creating another or checking old se
  await press(p);
  assert.deepEqual(await intents(p),['read','save','resume','read','save','check']);
  assert.deepEqual(await p.evaluate(()=>calls.at(-1).data.links),[link(1),link(2)]);
+});
+
+test('if readback differs, preserve local link until deliberate comparison',async t=>{
+ const p=await setup(t);
+ await p.locator('.chat-steps .choices button').first().click();
+ await p.locator('.chat-steps .rows input').fill(link(1));
+ await p.getByRole('button',{name:'Tạo tin để luyện tiếp'}).click();
+ assert.match(await p.locator('.chat-steps [role=status]').innerText(),/Chưa xác nhận tạo tin/);
+ await p.evaluate(url=>setRemote({version:3,links:[url],saved:0}),link(3));
+ await p.getByRole('button',{name:'Đọc lại bản đã lưu'}).click();
+ await press(p);
+ assert.equal(await p.locator('#practice-share').inputValue(),link(1));
+ assert.deepEqual(await intents(p),['read','save','resume','read']);
+ await p.getByRole('button',{name:'Dùng bản máy chủ'}).click();
+ assert.equal(await p.locator('#practice-share').inputValue(),link(3));
+ assert.deepEqual(await intents(p),['read','save','resume','read']);
+});
+test('two segments read back as one ordered draft without prompting again',async t=>{
+ const p=await setup(t,true);
+ await p.evaluate(links=>window.release({version:1,links,saved:0}),[link(1),link(2)]);
+ await p.locator('.chat-steps .choices button').first().click();
+ await p.getByRole('button',{name:'Tạo tin để luyện tiếp'}).click();
+ await p.getByRole('button',{name:'Đọc lại bản đã lưu'}).click();
+ assert.equal(await p.getByRole('button',{name:'Dùng bản máy chủ'}).count(),0);
+ assert.deepEqual(await intents(p),['read','resume','read']);
+});
+test('late error must not update obsolete continuation panel',async t=>{
+ const p=await setup(t);
+ await p.locator('.chat-steps .choices button').first().click();
+ await p.locator('.chat-steps .rows input').fill(link(1));
+ await p.evaluate(()=>{window.deferResume=true;window.previousPanel=document.querySelector('.chat-steps');});
+ await p.getByRole('button',{name:'Tạo tin để luyện tiếp'}).click();
+ await p.evaluate(()=>{bindAs('second');finishResume();});
+ assert.equal(await p.evaluate(()=>previousPanel.textContent.includes('Chưa xác nhận tạo tin')),false);
+ assert.equal(await p.locator('#practice-share').inputValue(),'');
+ assert.deepEqual(await intents(p),['read','save','resume','read']);
 });
