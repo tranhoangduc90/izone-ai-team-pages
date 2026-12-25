@@ -867,8 +867,11 @@ for(const product of ['reading','listening']){
    if(change==='closed')box.open=false;
    if(change==='switch')context.switching=true;
    const before=[...map];
-   let renders=0;
+   let renders=0,reads=0;
+   const get=storage.getItem.bind(storage);
+   storage.getItem=key=>{reads++;return get(key);};
    const render=()=>{
+    if(['closed','before-toggle','switch'].includes(change))assert.equal(reads,0);
     renders++;
     if(change==='same-node')return;
     initial.isConnected=false;box=null;body.scrollTop=0;top=143;
