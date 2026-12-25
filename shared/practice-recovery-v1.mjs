@@ -124,6 +124,12 @@ export function savePracticeDraft(storage,key,draft,scope,tabId,grant,confirmed)
       (sameAttempt || confirmed?.payload?.attemptId===saved.attemptId) &&
       JSON.stringify(pending)===JSON.stringify(confirmed);
     const keepReceipt=pending && !retained && !resolved;
+    // An operation ID must never be rebound to different submission bytes.
+    // Reject before creating an archive, including writes from another tab.
+    if(sameAttempt && pending?.action==='submit' && draft.pendingOperation?.action==='submit' &&
+       validId(pending.payload?.operationId) &&
+       pending.payload.operationId===draft.pendingOperation.payload?.operationId && !retained)
+      throw Error('PRACTICE_RECEIPT_CONFLICT');
     // A confirmed lease transfer does not mean that an older answer was
     // incorporated. Keep the exact bytes, including annotations and flags.
     const keepEdit=handoff && sameAttempt && saved.lease?.id!==draft.lease?.id &&

@@ -1175,6 +1175,7 @@ for(const product of ['reading','listening']){
   const before=[...f.map];
   f.draft.snapshot.sequence++;f.op.payload.reason='other';
   assert.throws(f.save,{message:'PRACTICE_RECEIPT_CONFLICT'});
+  assert.throws(()=>savePracticeDraft(f.storage,f.key,f.draft,f.scope,'other-tab'),{message:'PRACTICE_RECEIPT_CONFLICT'});
   assert.deepEqual([...f.map],before);
  });
  test(product+' concurrent primary replacement while mirroring is preserved',()=>{
