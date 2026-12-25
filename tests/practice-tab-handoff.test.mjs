@@ -1146,3 +1146,46 @@ for(const product of ['reading','listening']){
   assert.equal(storage.getItem(key),previous);
  });
 }
+
+for(const product of ['reading','listening']){
+ function pendingFixture(){
+  const f=comparisonFixture(product);
+  f.map.clear();
+  const scope={...f.identity,product,attemptId:f.attempt.id};
+  const op={action:'submit',payload:{operationId:'current',attemptId:f.attempt.id,lease:{id:f.draft.lease.id}}};
+  f.draft.pendingOperation=op;
+  return {...f,scope,op,save:()=>savePracticeDraft(f.storage,f.key,f.draft,scope,'active')};
+ }
+ for(const [label,mutate] of [
+  ['empty',f=>f.draft.pendingOperation=null],
+  ['other action',f=>f.op.action='resume'],
+  ['no payload',f=>delete f.op.payload],
+  ['missing lease',f=>delete f.op.payload.lease],
+  ['foreign lease',f=>f.op.payload.lease.id='another'],
+  ['foreign attempt',f=>f.op.payload.attemptId='another'],
+  ['foreign owner',f=>f.draft.reviewOwner.studentRef='other'],
+  ['blank operation',f=>f.op.payload.operationId=' ']
+ ])test(product+' no pending mirror for '+label,()=>{
+  const f=pendingFixture();mutate(f);
+  assert.equal(f.save(),true);
+  assert.deepEqual([...f.map.keys()],[f.key]);
+ });
+ test(product+' never replace a pending receipt with different payload under one ID',()=>{
+  const f=pendingFixture();f.save();
+  const before=[...f.map];
+  f.draft.snapshot.sequence++;f.op.payload.reason='other';
+  assert.throws(f.save,{message:'PRACTICE_RECEIPT_CONFLICT'});
+  assert.deepEqual([...f.map],before);
+ });
+ test(product+' concurrent primary replacement while mirroring is preserved',()=>{
+  const f=pendingFixture(),write=f.storage.setItem;
+  f.storage.setItem=(k,v)=>{write(k,v);if(k.includes(':pending:'))write(f.key,'other');};
+  assert.throws(f.save,{message:'PRACTICE_DRAFT_CHANGED'});
+  assert.equal(f.storage.getItem(f.key),'other');
+ });
+ test(product+' two archives with identical bytes yield one manual copy',()=>{
+  const f=pendingFixture();
+  for(const tab of ['A','B'])assert.equal(practiceBackup(f.storage,f.scope,tab).save(f.draft),true);
+  assert.equal(practiceComparison(f.storage,product,f.identity,f.attempt).copies.length,1);
+ });
+}
