@@ -138,6 +138,17 @@ export function savePracticeDraft(storage,key,draft,scope,tabId,grant,confirmed)
       if(!archive.save(saved)) throw Error('PRACTICE_RECEIPT_CONFLICT');
       if(storage.getItem(key)!==previous) throw Error('PRACTICE_DRAFT_CHANGED');
     }
+    // Old builds can replace the primary even during a denied account switch.
+    // Keep the pending submission for manual comparison only. Never restore
+    // its command from this slot. Subsequent saves reuse the same slot.
+    const op=draft.pendingOperation;
+    if(op?.action==='submit' && sameOwner(scope,draft.reviewOwner) &&
+       validId(op.payload?.operationId) && op.payload.attemptId===scope.attemptId &&
+       validId(draft.lease?.id) && op.payload.lease?.id===draft.lease.id) {
+      const copy=practiceBackup(storage,scope,tabId+':pending:'+op.payload.operationId);
+      if(!copy.save(draft)) throw Error('PRACTICE_RECEIPT_CONFLICT');
+      if(storage.getItem(key)!==previous) throw Error('PRACTICE_DRAFT_CHANGED');
+    }
     storage.setItem(key,raw);
     return true;
   }
@@ -186,9 +197,17 @@ export function practiceComparison(storage,product,identity,attempt) {
   let primary;
   try {primary=JSON.parse(raw);} catch {primary=null;}
   const useStored=matches(primary)&&primary.attemptId===attempt.id&&practiceDraftTarget(null,null,primary)==='current';
+  const seen=new Set(useStored?[raw]:[]);
+  const distinct=copies.filter(item=>{
+    const value=JSON.stringify(item);
+    if(seen.has(value))return false;
+    seen.add(value);
+    return true;
+  });
+  if(!distinct.length)return null;
   return {
     main:studentDraft(useStored?primary.snapshot:attempt),stored:useStored,
-    copies:copies.map(item=>studentDraft(item.snapshot))
+    copies:distinct.map(item=>studentDraft(item.snapshot))
   };
 }
 

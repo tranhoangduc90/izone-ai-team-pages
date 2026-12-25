@@ -1114,3 +1114,35 @@ for(const authored of [false,true])test('Listening keeps the verified lesson in 
  ctx.reviewResume();
  assert.deepEqual(structuredClone(context.lesson),LESSON||{code:original,lesson:8});
 });
+
+for(const product of ['reading','listening']){
+ test(product+' pending draft stays available for comparison after legacy overwrite',()=>{
+  const {identity,attempt,map,storage,draft,key}=comparisonFixture(product);
+  const scope={...identity,product,attemptId:attempt.id};
+  map.clear();
+  const pending={action:'submit',payload:{operationId:'op-B',attemptId:attempt.id,lease:draft.lease}};
+  const save=sequence=>savePracticeDraft(storage,key,{...draft,pendingOperation:pending,
+    snapshot:{sequence,answers:{3:'B'+sequence}}},scope,'tab-B');
+  for(let i=10;i<18;i++) assert.equal(save(i),true);
+  assert.equal(map.size,2);
+  const read=()=>practiceComparison(storage,product,identity,attempt);
+  assert.equal(read(),null);
+  storage.setItem(key,JSON.stringify(draft));
+  const before=[...map];
+  assert.deepEqual(read().copies,[{answers:[['3','B17']],notes:'',annotations:[]}]);
+  assert.equal(JSON.stringify(read()).includes('op-B'),false);
+  assert.equal(practiceComparison(storage,product,{...identity,classCode:'elsewhere'},attempt),null);
+  assert.deepEqual([...map],before);
+ });
+ test(product+' failed pending backup cannot clobber primary',()=>{
+  const {identity,attempt,storage,draft,key}=comparisonFixture(product);
+  const scope={...identity,product,attemptId:attempt.id};
+  const previous=storage.getItem(key);
+  const write=storage.setItem;
+  storage.setItem=(k,v)=>{if(k.includes(':pending:'))throw Error('quota');write(k,v);};
+  const pendingOperation={action:'submit',payload:{operationId:'op-B',attemptId:attempt.id,lease:draft.lease}};
+  assert.throws(()=>savePracticeDraft(storage,key,{...draft,pendingOperation,
+    snapshot:{sequence:10,answers:{3:'B'}}},scope,'tab-B'),/quota/);
+  assert.equal(storage.getItem(key),previous);
+ });
+}
