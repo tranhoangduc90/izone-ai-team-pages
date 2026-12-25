@@ -7,7 +7,7 @@ async function call(path,body){
  return response.json();
 }
 
-export async function accountTicket(scope,automatic){
+export async function accountTicket(scope,automatic,studentName){
  const issue=credential=>call('student/practice-account',{...scope,credential});
  try{return (await issue()).ticket;}catch(error){
   if(automatic)return null;
@@ -16,7 +16,8 @@ export async function accountTicket(scope,automatic){
  const box=document.createElement('dialog');
  box.style.cssText='color:#123259;border:1px solid #c7d4e4;border-radius:16px;padding:24px;width:min(380px,calc(100% - 28px));box-sizing:border-box';
  const title=document.createElement('h2'),status=document.createElement('p');
- title.textContent='Xác minh tài khoản · '+scope.classRef;
+ title.textContent='Xác minh tài khoản · '+scope.classRef+(studentName?' · '+studentName:'');
+ title.style.overflowWrap='anywhere';
  title.id='account-heading';
  box.setAttribute('aria-labelledby',title.id);
  status.setAttribute('role','status');
@@ -47,7 +48,7 @@ export async function accountTicket(scope,automatic){
      const {ticket}=await issue(response.credential);
      if(box.isConnected){box.remove();resolve(ticket);}
     }catch(error){
-     status.textContent=error.status===403?'Tài khoản chưa khớp với người học trong lớp này. Hãy chọn lại tên hoặc dùng tài khoản Google khác.':'Chưa xác minh được. Hãy quay lại và thử mở bài lần nữa.';
+     status.textContent=error.status===403?'Tài khoản chưa khớp. Bấm “Quay lại chọn người học” để kiểm tra tên, rồi mở bài và chọn đúng tài khoản Google.':'Chưa xác minh được. Hãy quay lại và thử mở bài lần nữa.';
     }
    }});
    google.renderButton(host,{theme:'outline',size:'large',text:'signin_with',width:Math.min(310,host.clientWidth)});

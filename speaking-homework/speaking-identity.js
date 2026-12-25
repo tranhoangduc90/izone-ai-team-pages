@@ -8,10 +8,10 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const refOf = student => student.student_ref || student.studentRef || '';
 const tabOwnerKey = 'izoneSpeakingTabOwnerV1';
 
-async function requestJson(base, path, body, signal) {
+async function requestJson(base, path, body, signal, ticket) {
   const response = await fetch(base + path, {
     method: body ? 'POST' : 'GET', cache: 'no-store',
-    ...(body ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}),
+    ...(body ? { headers: { 'content-type': 'application/json', ...(ticket?{authorization:'Bearer '+ticket}:{}) }, body: JSON.stringify(body) } : {}),
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000),
   });
   const data = await response.json().catch(() => ({}));
@@ -30,7 +30,7 @@ export function createSpeakingIdentity({ apiBase, identityBase, assignmentCode, 
   originalDocumentId = '', classHint = '', allowWebReceipt = false, sharedIdentityEnabled = false,
   validateAssignment, onOpened, onReset }) {
   const query=new URLSearchParams(location.search);
-  if(query.get('classroomHomework')==='1')
+  if(query.get('classroomHomework')==='1'&&query.has('documentId'))
     return createClassroomSpeakingIdentity({
       assignmentCode,version:query.get('contentVersion')||'',originalDocumentId,lessonNumber,
       request:(path,body)=>requestJson(apiBase,path,body),validateAssignment,onOpened,onReset,
@@ -199,7 +199,7 @@ export function createSpeakingIdentity({ apiBase, identityBase, assignmentCode, 
     controller = new AbortController();
     selectedCode = code;
     loading(code ? 'Đang tải danh sách học viên…' : 'Chọn lớp trước để xem danh sách');
-    if (!code) { message('Chọn lớp và tên của bạn để mở bài.'); return; }
+    if (!code) { message((classes.some(c=>c.accountRequired)&&!originalDocumentId?'Chọn lớp, tên rồi xác minh tài khoản Google của bạn.':'Chọn lớp và tên của bạn để mở bài.')); return; }
     const item = itemFor(code);
     if (!canOpenClass(code)) {
       message(`Bài của lớp ${code} chưa sẵn sàng (${item?.assignmentStatus || 'chưa có bài'}).`, 'warning');
@@ -416,7 +416,7 @@ export function createSpeakingIdentity({ apiBase, identityBase, assignmentCode, 
       } else {
         classSelect.value = '';
         loading('Chọn lớp trước để xem danh sách');
-        message(classes.some(item => item.ready === true) ? 'Chọn lớp và tên của bạn để mở bài.' : 'Chưa có lớp nào sẵn sàng cho bài này.');
+        message(classes.some(item => item.ready === true) ? (classes.some(c=>c.accountRequired)&&!originalDocumentId?'Chọn lớp, tên rồi xác minh tài khoản Google của bạn.':'Chọn lớp và tên của bạn để mở bài.') : 'Chưa có lớp nào sẵn sàng cho bài này.');
       }
     } catch (error) {
       if (current !== revision || error.name === 'AbortError') return;
@@ -509,7 +509,14 @@ export function createSpeakingIdentity({ apiBase, identityBase, assignmentCode, 
         body.selfMatchToken = confirmedMatch.token;
         body.selfMatchStudentRefs = confirmedMatch.studentRefs;
       }
-      const data = await requestJson(apiBase, '/session/start-selected', body);
+      let ticket;
+      if(!body.documentId && itemFor(code)?.accountRequired){
+        const {accountTicket}=await import('../shared/practice-account.js?v=20261225-2');
+        ticket=await accountTicket({classRef:code,studentRef,code:assignmentCode},automatic,studentName);
+        if(!ticket)throw Error('Chọn đúng lớp, tên và xác minh bằng tài khoản Google của bạn.');
+        if(automatic&&!resolutionIsCurrent(resolution))throw Error('Người học vừa đổi. Hãy chọn lại tên.');
+      }
+      const data = await requestJson(apiBase, '/session/start-selected', body, undefined, ticket);
       if(automatic&&!resolutionIsCurrent(resolution))throw new Error('Người học vừa đổi. Hãy chọn lại tên để tiếp tục.');
       const session = data.session;
       if (!session?.accessToken || session.studentRef !== studentRef || session.classCode !== code || (!session.documentId && !(allowWebReceipt && session.workUnitId))
