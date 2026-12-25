@@ -335,3 +335,57 @@ export function practicePauseGuard(identity,lesson) {
     current?.bindingId===bindingId&&current.studentRef===studentRef&&
     current.classCode===classCode&&current.assignmentId===assignmentId;
 }
+
+// Only compare learner responses. Timer ticks, focus and audio do not change an answer.
+function answerKey(snapshot) {
+  const answers=snapshot?.answers;
+  if (!answers || typeof answers!=='object' || Array.isArray(answers)) throw Error('INVALID_ANSWERS');
+  const entries=Object.entries(answers);
+  for (const [key,value] of entries) {
+    if (!/^[1-9]\d*$/.test(key) || typeof value!=='string') throw Error('INVALID_ANSWER');
+  }
+  return JSON.stringify(entries.filter(([,v])=>v.length>0));
+}
+
+function sameOwner(identity,other) {
+  return ['bindingId','studentRef','classCode'].every(key=>validId(identity?.[key])&&identity[key]===other?.[key]) &&
+    (identity.assignmentId??null)===(other.assignmentId??null);
+}
+
+// Pure decision. Never construct a replacement submit or choose between two drafts here.
+export function practiceReviewPlan({identity,attempt,local,operation,state}) {
+  const latest=Array.isArray(state?.attempts)&&state.attempts.at(-1);
+  if (!sameOwner(identity,state?.identity) || !validId(attempt?.id) || latest?.id!==attempt.id ||
+      (local?.reviewOwner && !sameOwner(identity,local.reviewOwner)) ||
+      (local && local.attemptId!==attempt.id)) return null;
+  if (operation && (operation.action!=='submit' || !validId(operation.payload?.operationId) ||
+      operation.payload.attemptId!==attempt.id)) return null;
+  if (latest.status==='submitted')
+    return Number.isSafeInteger(latest.no)&&latest.no>0?{kind:'result',no:latest.no}:null;
+  if (!['paused','running'].includes(latest.status)) return null;
+  if (operation) {
+    if (!validId(latest.leaseId)||operation.payload.lease?.id!==latest.leaseId) return null;
+    const sent=operation.payload.snapshot;
+    const key=answerKey(sent);
+    const others=[attempt,local?.snapshot].filter(Boolean).filter(item=>answerKey(item)!==key);
+    if (!others.length) return {kind:'retry'};
+    if (local && !sameOwner(identity,local.reviewOwner)) return null;
+    return {kind:'confirm',sent,other:others[0],extra:others.length>1 &&
+      answerKey(others[1])!==answerKey(others[0])?others[1]:null};
+  }
+  const recovery=practiceRecovery(latest,local);
+  if (!recovery || local.pendingOperation) return null;
+  if (latest.sequence<recovery.snapshot.sequence) return {kind:'recover',recovery};
+  if (answerKey(latest)===answerKey(recovery.snapshot)) return {kind:'server'};
+  if (!sameOwner(identity,local.reviewOwner)) return null;
+  return {kind:'choose',latest,device:recovery.snapshot};
+}
+
+// Consume a deliberate answer choice only. Keep server notes, audio and timer state.
+export function practiceAnswerChoice(plan,choice,local,snapshotFrom) {
+  if (plan?.kind!=='choose' || !['device','server'].includes(choice)) throw Error('CHOOSE_DRAFT');
+  if (choice==='server') return null;
+  const sequence=plan.latest.sequence+1;
+  if (!Number.isSafeInteger(sequence)) throw Error('INVALID_SEQUENCE');
+  return {lease:local.lease,snapshot:{...snapshotFrom(plan.latest),answers:plan.device.answers,sequence,activeMs:plan.latest.activeMs}};
+}

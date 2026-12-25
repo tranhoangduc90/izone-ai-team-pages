@@ -910,3 +910,69 @@ for(const product of ['reading','listening']){
   });
  }
 }
+
+import {practiceReviewPlan,practiceAnswerChoice} from '../shared/practice-recovery-v1.mjs';
+function reviewFixture(){
+ const identity={bindingId:'binding',studentRef:'student',classCode:'demo',assignmentId:null};
+ const lease={id:'lease'};
+ const latest={id:'one',leaseId:'lease',sequence:5,answers:{1:'server'},notes:'server note',activeMs:321,audioPosition:10,status:'paused'};
+ const local={attemptId:'one',lease,reviewOwner:{...identity},snapshot:{sequence:5,answers:{1:'device'},notes:'device note',audioPosition:20,activeMs:654}};
+ const attempt={...latest,...local.snapshot};
+ const state={identity:{...identity},attempts:[latest]};
+ const operation={action:'submit',payload:{operationId:'original',attemptId:'one',lease,snapshot:{...local.snapshot,answers:{1:'sent'}}}};
+ return {identity,attempt,local,state,latest,operation};
+}
+test('equal sequence needs a deliberate choice and changes only answers',()=>{
+ const f=reviewFixture();delete f.operation;
+ const before=structuredClone(f);
+ const plan=practiceReviewPlan(f);
+ assert.equal(plan.kind,'choose');
+ assert.equal(plan.device,f.local.snapshot);
+ assert.equal(plan.latest,f.latest);
+ const from=a=>({notes:a.notes,audioPosition:a.audioPosition});
+ assert.throws(()=>practiceAnswerChoice(plan,'',f.local,from));
+ assert.equal(practiceAnswerChoice(plan,'server',f.local,from),null);
+ assert.deepEqual(practiceAnswerChoice(plan,'device',f.local,from),{lease:f.local.lease,snapshot:{answers:{1:'device'},notes:'server note',audioPosition:10,activeMs:321,sequence:6}});
+ assert.deepEqual(f,before);
+});
+test('a difference in position alone never asks for answer choice',()=>{
+ const f=reviewFixture();delete f.operation;
+ f.local.snapshot.answers={1:'server',2:''};
+ assert.equal(practiceReviewPlan(f).kind,'server');
+ f.local.snapshot.sequence++;
+ assert.equal(practiceReviewPlan(f).recovery.snapshot,f.local.snapshot);
+ f.latest.sequence+=2;
+ assert.equal(practiceReviewPlan(f),null);
+});
+test('a lost submit response requires original and divergent answers side by side',()=>{
+ const f=reviewFixture();
+ const before=structuredClone(f);
+ const plan=practiceReviewPlan(f);
+ assert.equal(plan.kind,'confirm');
+ assert.equal(plan.sent,f.operation.payload.snapshot);
+ assert.equal(plan.other,f.attempt);
+ assert.equal(plan.extra,null);
+ assert.deepEqual(f,before);
+ f.local.snapshot.answers={1:'third'};
+ assert.equal(practiceReviewPlan(f).extra,f.local.snapshot);
+ f.attempt.answers=f.local.snapshot.answers={1:'sent'};
+ assert.deepEqual(practiceReviewPlan(f),{kind:'retry'});
+});
+test('accepted submit can only open a valid result for this attempt',()=>{
+ const f=reviewFixture();
+ Object.assign(f.latest,{status:'submitted',leaseId:null,no:2});
+ assert.deepEqual(practiceReviewPlan(f),{kind:'result',no:2});
+ f.latest.no=0;
+ assert.equal(practiceReviewPlan(f),null);
+});
+for(const [name,change] of Object.entries({
+ binding:f=>f.state.identity.bindingId='other',student:f=>f.state.identity.studentRef='other',
+ class:f=>f.state.identity.classCode='other',assignment:f=>f.state.identity.assignmentId='other',
+ missing:f=>f.state.attempts=[],bad:f=>f.state.attempts=null,changed:f=>f.latest.id='new',
+ status:f=>f.latest.status='unknown',lease:f=>f.latest.leaseId='new',empty:f=>f.latest.leaseId='',
+ receipt:f=>f.operation.payload.operationId='',action:f=>f.operation.action='reset',
+ attempt:f=>f.operation.payload.attemptId='other',owner:f=>f.local.reviewOwner.studentRef='new',
+ local:f=>f.local.attemptId='other'
+}))test('refuse to retry after change in '+name,()=>{
+ const f=reviewFixture();change(f);assert.equal(practiceReviewPlan(f),null);
+});
