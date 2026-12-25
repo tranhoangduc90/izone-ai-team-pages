@@ -20,6 +20,9 @@ export function createClient(base,fetcher=fetch){
     if(attempt===1||/^body[12]_depth$/.test(body?.section)||body?.action==='useTwo')throw error;
    }
   }
+  if(response.status===409&&path.endsWith('/continue-writing')&&value.code==='LESSON13_OUTLINE_NOT_CONFIRMED'){
+   throw Object.assign(new Error(value.code),{status:409,outlineRejected:true,outlineLimit:value.details});
+  }
   if(!response.ok||value.ok!==true)throw Object.assign(new Error(value.error||'TECHNICAL_FAILURE'),{status:response.status});
   const responseTag=response.headers?.get('ETag');
   return responseTag?{...value,etag:responseTag}:value;
