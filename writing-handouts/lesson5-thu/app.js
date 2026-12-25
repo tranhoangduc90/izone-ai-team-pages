@@ -571,7 +571,7 @@ async function continueLesson5Writing(){
     !Object.keys(dirty).length&&!conflict&&!outlineWritingAccessLost;
    const limit=failure.outlineLimit;
    error.textContent=same&&Number.isSafeInteger(baseVersion)&&limit?.baseVersion===baseVersion&&limit.missingField==='positionLimit'
-    ?'Em đã chọn “Đồng ý một phần”. Hãy điền ô “Giới hạn hoặc điều kiện” trong dàn ý rồi xác nhận lại.'
+    ?'Điền ô “Giới hạn hoặc điều kiện” rồi xác nhận.'
     :'Dàn ý đã thay đổi. Em hãy kiểm và xác nhận lại bản hiện tại.';
    return;
   }

@@ -6,7 +6,7 @@ const source=name=>readFile(new URL('../writing-handouts/lesson5-thu/'+name,impo
 const app=await source('app.js'),client=await source('client.mjs');
 const handoff=app.slice(app.indexOf('async function continueLesson5Writing()'),app.indexOf('function outlineWritingReady()'));
 const factory=client.slice(client.indexOf('export function createClient')).replace('export function','function');
-const missing='Em đã chọn “Đồng ý một phần”. Hãy điền ô “Giới hạn hoặc điều kiện” trong dàn ý rồi xác nhận lại.';
+const missing='Điền ô “Giới hạn hoặc điều kiện” rồi xác nhận.';
 const changed='Dàn ý đã thay đổi. Em hãy kiểm và xác nhận lại bản hiện tại.';
 const generic='Chưa mở được màn viết. Hãy bấm lại để thử.';
 for(const [name,alter,expected] of [
