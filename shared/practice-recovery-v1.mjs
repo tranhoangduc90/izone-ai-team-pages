@@ -513,7 +513,21 @@ export async function reviewPracticeResume(ui) {
       // The owner is captured before the first server read.
       const save=(tag,draft)=>{
         if(!stable())throw Error('ARCHIVE_FAILED');
-        if(!practiceBackup(storage,scope,tab+':review:'+tag+':'+draft.snapshot.sequence).save(draft))throw Error('ARCHIVE_FAILED');
+        // A legacy tab can replace content without advancing its sequence.
+        // Reuse identical archives and keep every different snapshot intact.
+        const stem=tab+':review:'+tag+':'+draft.snapshot.sequence;
+        const prefix=backupPrefix(scope);
+        const raw=JSON.stringify(draft);
+        const limit=storage.length??0;
+        for(let index=0;index<=limit;index++){
+          const slot=index?stem+':'+index:stem;
+          const prior=storage.getItem(prefix+slot);
+          if(prior===raw)return;
+          if(prior!==null)continue;
+          if(!stable()||!practiceBackup(storage,scope,slot).save(draft))break;
+          return;
+        }
+        throw Error('ARCHIVE_FAILED');
       };
       if (local) save('local',local);
       if (plan.kind==='choose') {

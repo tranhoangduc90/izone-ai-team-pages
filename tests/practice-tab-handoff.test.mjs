@@ -1300,4 +1300,35 @@ for(const stale of [false,true])test('late accepted result '+stale,async()=>{con
 for(const name of ['lease','id'])test('guard in-place attempt '+name+' during archive',async()=>{const h=await probe();h.pick(1);h.setHook(k=>{if(k.includes(':selected:')){h.setHook(()=>{});h.f.attempt[name==='lease'?'leaseId':'id']='changed'}});await h.confirm();assert.deepEqual(calls(h),[])});
 test('no primary still confirms original',async()=>{const h=await probe(h=>h.data.set('draft','null'));assert.deepEqual(h.box.children.map(text),['Bài đã gửi trước đóCâu 1 · sent','Nháp giữ lạiCâu 1 · device']);await h.confirm();assert.deepEqual(calls(h),[['retry',h.A]])});
 test('guard foreign owner written after identity changes during archive',async()=>{const h=await probe();h.pick(1);h.setHook(k=>{if(k.includes(':selected:')){h.setHook(()=>{});h.f.identity.studentRef='foreign'}});await h.confirm();assert.deepEqual(calls(h),[]);assert.equal([...h.data.values()].some(v=>JSON.parse(v)?.reviewOwner?.studentRef==='foreign'),false)});
+
+for(const product of ['reading','listening'])for(const pick of [0,1])for(const equal of [true,false]){
+ test('keep same-sequence edits after lost retry '+product+' '+pick+' '+equal,async()=>{
+  const h=await probe(h=>{
+   if(equal)h.B.payload.snapshot=clone(h.A.payload.snapshot);
+   h.f.local.pendingOperation=clone(h.B);
+   h.data.set('draft',JSON.stringify(h.f.local));
+  },product);
+  h.pick(1);await h.confirm();
+  assert.deepEqual(calls(h),[['retry',h.B]]);
+  const legacy=clone(h.f.local);
+  delete legacy.reviewOwner;delete legacy.pendingOperation;
+  legacy.snapshot.answers={1:'legacy'};
+  h.ui.key=product+'-practice67-draft:'+h.f.identity.bindingId;
+  h.data.set(h.ui.key,JSON.stringify(legacy));
+  const before=new Map(h.data);
+  for(let round=0;round<2;round++){
+   h.box.children.length=0;h.radios.length=0;
+   await reviewPracticeResume(h.ui);
+   assert.equal(h.radios.length,2);
+   assert.equal(calls(h).length,round+1);
+   h.pick(pick);await h.confirm();
+   assert.equal(calls(h).length,round+2);
+   assert.deepEqual(calls(h).at(-1),['retry',pick?h.B:h.A]);
+   for(const [k,v] of before)assert.equal(h.data.get(k),v);
+   const saved=[...h.data].filter(([k])=>k.includes(':review:local:'));
+   assert.equal(saved.length,2);
+   assert.deepEqual(JSON.parse(saved[1][1]).snapshot.answers,legacy.snapshot.answers);
+  }
+ });
+}
 }
