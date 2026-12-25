@@ -6,7 +6,7 @@ import * as draft9 from '../writing-handouts/shared/lesson9-draft.mjs';
 
 const app=readFileSync(new URL('../writing-handouts/lesson5-thu/app.js',import.meta.url),'utf8');
 function section(start,end){
- const i=app.indexOf(start),j=app.indexOf(end,i+1);
+ const i=app.indexOf(start),j=end instanceof RegExp?app.search(end):app.indexOf(end,i+1);
  assert.ok(i>=0&&j>i,start);
  return app.slice(i,j);
 }
@@ -26,8 +26,11 @@ function editor(){
   message:t=>events.push(t),note:t=>events.push(t),flush:()=>assert.fail('unexpected save'),
   fixedOutlineWritingBar:false,verifiedOpening:{querySelector:()=>null},generation:0,lesson:{activity:'lesson9'},
   conflict:false,fieldControls:()=>[],names:{},displayHandout:()=>events.push('display')};
- vm.runInNewContext([
-  section('function earlierForReview9()', 'const sharePractice='),
+ // Instrumentation adds runtime helpers before the first import.
+ const prelude=app.slice(0,app.search(/^import\s/m));
+ if(prelude.trim())c.process={env:Object.fromEntries(Object.entries(process.env).filter(([key])=>/stryker/i.test(key)))};
+ vm.runInNewContext([prelude,
+  section('function earlierForReview9()', /const\s+sharePractice\s*=/),
   section('function draftKey()', 'function enqueue('),
   section('function currentEditStored9()', 'async function flush()'),
   section('async function openHandout(', 'async function startLesson5Verified('),
@@ -45,7 +48,49 @@ test('unreadable comparison leaves the valid primary intact',()=>{
  assert.equal(c.readDraft(),primary);
  assert.match(events.at(-1),/đối chiếu/);
 });
+test('clean restore accepts this version only, even after archive corruption',()=>{
+ const {c,$,key,store,events}=editor();
+ c.dirty={};
+ store.set(key+':compare','{');
+ c.showEarlier9();
+ let saves=0;
+ Object.assign(c,{ORDER:['idea'],FIELDS:{idea:['idea1']},canChangeField:()=>true,
+  render(){},flush(){saves++;}});
+ c.state.version=2;
+ $('restore-draft').click();
+ assert.match(events.at(-1),/old/);
+ assert.equal(c.state.responses.idea1,'new');
+ assert.equal(saves,0);
+ c.state.version=1;
+ $('restore-draft').click();
+ assert.equal(c.dirty.idea1,'old');
+ assert.equal(saves,1);
+});
+test('foreign draft cannot be read, restored or overwritten',()=>{
+ const {c,$,store,key,primary,events}=editor();
+ const other=JSON.stringify({...JSON.parse(primary),owner:'other'});
+ store.set(key,other);
+ c.localStorage.setItem=(k,v)=>store.set(k,v);
+ assert.equal(c.readDraft(),null);
+ $('restore-draft').click();
+ assert.deepEqual(events,[]);
+ assert.equal(c.keepDraft(),false);
+ assert.equal(store.get(key),other);
+ assert.equal(c.currentEditStored9(),false);
+});
 for(const status of [409,503]){
+ test('durable draft on '+status,()=>{
+  const {c,$,events,store,key,primary}=editor();
+  store.delete(key);
+  c.localStorage.setItem=(k,v)=>store.set(k,v);
+  assert.equal(c.keepDraft(),true);
+  assert.equal(c.currentEditStored9(),true);
+  c.failure({status});
+  assert.match(events.at(-1),/được giữ trên thiết bị/);
+  assert.doesNotMatch(events.at(-1),/sao chép/);
+  store.set(key,primary);
+  assert.equal(c.currentEditStored9(),false);
+ });
  test('storage full and save '+status+' never restore over new text',()=>{
   const {c,$,key,store,primary,events}=editor();
   assert.equal(c.keepDraft(),false);
@@ -54,7 +99,14 @@ for(const status of [409,503]){
   assert.equal(c.dirty.idea1,'new');
   assert.equal(store.get(key),primary);
   assert.match(events.at(-1),/old/);
+  const field={disabled:false};
+  c.fieldControls=()=>[field];
+  $('read-latest').hidden=true;
   c.failure({status});
+  assert.equal(c.conflict,status===409);
+  assert.equal(field.disabled,status===409);
+  assert.equal($('read-latest').hidden,status!==409);
+  assert.match(events.at(-1),status===409?/tab khác/:/máy chủ/);
   assert.match(events.at(-1),/sao chép/);
   assert.doesNotMatch(events.at(-1),/vẫn được giữ/);
  });
@@ -62,6 +114,11 @@ for(const status of [409,503]){
 test('only current durable edits can be reported as saved locally',()=>{
  const {c,key,store}=editor();
  const raw=JSON.stringify({...JSON.parse(store.get(key)),changes:{...c.dirty}});
+ store.set(key,raw);
+ assert.equal(c.currentEditStored9(),false);
+ store.set(key,'{');
+ assert.equal(c.currentEditStored9(),false);
+ store.delete(key);
  c.owned9=raw;
  assert.equal(c.currentEditStored9(),false);
  store.set(key,raw);
@@ -69,12 +126,19 @@ test('only current durable edits can be reported as saved locally',()=>{
  c.dirty.idea1='';
  assert.equal(c.currentEditStored9(),false);
 });
-for(const change of ['before','roster','open','none']){
+test('no dirty edit needs a copy warning',()=>{
+ const {c,events}=editor();
+ c.dirty={};
+ c.failure({status:503});
+ assert.doesNotMatch(events.at(-1),/sao chép/);
+});
+for(const change of ['before','roster','open','none','optional','superseded','late','owner']){
  test('verified opening rechecks identity at '+change,async()=>{
   const {c,events}=editor();
   let valid=change!=='before';
   c.writingHandoff.isCurrent=()=>valid;
-  c.writingHandoff.showOpeningError=(_,error)=>events.push(error.message);
+  if(change==='optional')delete c.writingHandoff.isCurrent;
+  c.writingHandoff.showOpeningError=(_,error)=>events.push([error.message,error.status]);
   c.api={
    async roster(){
     events.push('roster');
@@ -84,12 +148,22 @@ for(const change of ['before','roster','open','none']){
    async open(){
     events.push('open');
     if(change==='open')valid=false;
+    if(change==='superseded')c.generation++;
+    if(change==='owner')return {token:'synthetic',session:{...c.state,studentRef:'B'}};
     return {token:'synthetic',session:c.state};
    }
   };
   c.lesson7=false;c.lesson9=true;c.document.querySelector=()=>null;
+  // Supersede after validation but before the caller consumes the result.
+  if(change==='late'){
+   const open=c.openHandout;
+   c.openHandout=async(...args)=>{const result=await open(...args);c.generation++;return result;};
+  }
   await c.openVerifiedHandout();
-  assert.deepEqual(events,[...(change==='before'?[]:['roster']),
-    ...(['open','none'].includes(change)?['open']:[]),change==='none'?'display':'ACCOUNT_CHANGED']);
+  const expected=change==='before'?[]:change==='roster'?['roster']:['roster','open'];
+  if(['before','roster','open'].includes(change))expected.push(['ACCOUNT_CHANGED',401]);
+  if(change==='owner')expected.push(['SESSION_OWNER_MISMATCH',403]);
+  if(['none','optional'].includes(change))expected.push('display');
+  assert.deepEqual(events,expected);
  });
 }
