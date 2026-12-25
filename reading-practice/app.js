@@ -1,7 +1,7 @@
 (async () => {
 'use strict';
 const {renderGradingStatus}=await import('../shared/grading-status.mjs?v=1');
-const {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=22');
+const {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=23');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -249,11 +249,11 @@ function cacheKey(){return `reading-practice67-draft:${identity?.bindingId}`;}
 function annotationBackupKey(){return `${cacheKey()}:annotations:${current()?.id}`;}
 function hasAnnotationBackup(){
  if(!identity||!current())return false;
- try{return Boolean(localStorage.getItem(annotationBackupKey()));}catch{return false;}
+ try{return Boolean(ownedPracticeDraft(localStorage.getItem(annotationBackupKey()),identity));}catch{return false;}
 }
 function showAnnotationBackup(){
  try{
-  const saved=JSON.parse(localStorage.getItem(annotationBackupKey()));
+  const saved=ownedPracticeDraft(localStorage.getItem(annotationBackupKey()),identity);
   if(saved?.attemptId!==current()?.id||!Array.isArray(saved.snapshot?.annotations))return;
   const items=saved.snapshot.annotations.map(a=>`<li>${escape(a.quote)}${a.note?`<p>${escape(a.note)}</p>`:''}</li>`).join('');
   const answers=Object.entries(saved.snapshot.answers||{}).filter(([,value])=>String(value).trim())
@@ -441,7 +441,7 @@ function resume(){
  if(pendingOperation){void retryPendingOperation(pendingOperation);return;}
  const a=current();if(!a)return begin();
  let recovery;
- try{const local=JSON.parse(localStorage.getItem(cacheKey()));
+ try{const local=ownedPracticeDraft(localStorage.getItem(cacheKey()),identity);
   recovery=practiceRecovery(a,local);
   if(recovery){
    if(recovery.snapshot.annotations.length>annotationLimit||!fitsResume(a.id,recovery)){
@@ -1113,7 +1113,7 @@ document.addEventListener('submit',async event=>{
 function recoverLocal(){
  const a=current();try{pendingOperation=JSON.parse(sessionStorage.getItem(`reading-operation:${identity.bindingId}`)||'null');}catch{pendingOperation=null;}if(!a||!['running','paused'].includes(a.status))return;
  const serverSequence=a.sequence;
- try{const local=JSON.parse(localStorage.getItem(cacheKey()));
+ try{const local=ownedPracticeDraft(localStorage.getItem(cacheKey()),identity);
   const recovery=practiceRecovery(a,local);
   if(recovery){Object.assign(a,recovery.snapshot);a.remainingMs=Math.min(a.remainingMs,local.remainingMs);lease=local.lease;activeMs=local.snapshot.activeMs;pendingOperation=pendingOperation||local.pendingOperation||null;}
   else{

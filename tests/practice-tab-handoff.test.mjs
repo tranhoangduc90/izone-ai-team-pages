@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft} from '../shared/practice-recovery-v1.mjs';
+import {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft} from '../shared/practice-recovery-v1.mjs';
 
 for(const skill of ['reading','listening']){
  const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
@@ -10,13 +10,40 @@ for(const skill of ['reading','listening']){
  function setup(){
   const a={id:'one',leaseId:'mine',sequence:5,status:'paused',remainingMs:1000};
   const data={attemptId:'one',lease:{id:'mine'},snapshot:{sequence:10,notes:'new',activeMs:7},remainingMs:900};
-  const ctx={practiceRecovery,observePracticeDraft,savePracticeDraft,TAB:'tab',current:()=>a,identity:{bindingId:'demo',studentRef:'student'},cacheKey:()=>'demo',
+  const ctx={ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,TAB:'tab',current:()=>a,identity:{bindingId:'demo',studentRef:'student'},cacheKey:()=>'demo',
    snapshot:()=>({sequence:a.sequence}),lease:{id:'mine'},sessionStorage:{getItem:()=>null},
    localStorage:{getItem:()=>JSON.stringify(data),setItem:(key,value)=>ctx.writes.push(JSON.parse(value))},
    writes:[],performance:{now:()=>1},emitReadingJournal(){},observeReadingTimer(){},hasAnnotationBackup:()=>true,
    showStorageError(){throw Error('unexpected storage error')},pendingOperation:{action:'submit'}};
   vm.runInNewContext(method('persist')+'\n'+method('recoverLocal'),ctx);
   return {a,data,ctx};
+ }
+ for(const key of ['bindingId','studentRef','classCode','assignmentId','missing','malformed','same']){
+  test(skill+' restore requires matching explicit owner '+key,()=>{
+   const {ctx,data,a}=setup();
+   Object.assign(ctx.identity,{classCode:'C',assignmentId:'W'});
+   data.reviewOwner={...ctx.identity};
+   if(key==='missing')delete data.reviewOwner;
+   else if(key==='malformed')data.reviewOwner=null;
+   else if(key!=='same')data.reviewOwner[key]='other';
+   data.pendingOperation={action:'submit',payload:{operationId:'pending'}};
+   const allowed=key==='same'||key==='missing';
+   ctx.hasAnnotationBackup=()=>false;
+   ctx.annotationBackupKey=()=>'annotations';
+   ctx.recoverLocal();
+   assert.equal(a.notes,allowed?'new':undefined);
+   assert.equal(ctx.pendingOperation?.action,allowed?'submit':undefined);
+   assert.equal(ctx.writes.length,0);
+   if(!allowed){
+    const next={...data,reviewOwner:{...ctx.identity},snapshot:{sequence:11}};
+    const primary=JSON.stringify(data);
+    const writes=[];
+    const storage={getItem:k=>k==='main'?primary:null,setItem:k=>writes.push(k)};
+    assert.equal(savePracticeDraft(storage,'main',next,{...ctx.identity,product:skill,attemptId:'one'},'new'),false);
+    assert.equal(writes.length,1);
+    assert.notEqual(writes[0],'main');
+   }
+  });
  }
  test(skill+' revoked tab leaves draft and receipt intact',()=>{
   const {ctx,a}=setup();

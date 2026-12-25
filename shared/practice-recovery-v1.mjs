@@ -1,6 +1,13 @@
 // A candidate for resuming a Practice attempt, never proof that a save was accepted.
 // The server still checks the lease token and content at equal sequence numbers.
 // Callers own the storage key, lesson limits, clock and the decision to resume.
+// Old primary drafts predate reviewOwner. Keep their existing attempt and lease checks.
+export function ownedPracticeDraft(raw,identity) {
+  const draft=JSON.parse(raw);
+  if(draft&&Object.hasOwn(draft,'reviewOwner')&&!sameOwner(identity,draft.reviewOwner))return null;
+  return draft;
+}
+
 export function practiceRecovery(attempt, local) {
   if (!attempt?.id || local?.attemptId !== attempt.id ||
       !attempt.leaseId || local.lease?.id !== attempt.leaseId) return null;
@@ -37,6 +44,7 @@ export function practiceDraftTarget(previous, observed, next, handoff = false) {
   try { saved = JSON.parse(previous); } catch { return 'separate'; }
   if (!validId(saved?.attemptId) || !Number.isSafeInteger(saved.snapshot?.sequence) ||
       saved.snapshot.sequence < 0) return 'separate';
+  if (Object.hasOwn(saved,'reviewOwner') && !sameOwner(next.reviewOwner,saved.reviewOwner)) return 'separate';
   if (saved.attemptId === next.attemptId && saved.snapshot.sequence > next.snapshot.sequence) return 'separate';
   if (saved.attemptId !== next.attemptId || saved.lease?.id !== next.lease.id)
     return handoff === true ? 'handoff' : 'separate';
