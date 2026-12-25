@@ -1061,3 +1061,35 @@ for(const choice of ['device','server','retry']){
   else assert.deepEqual(log[3],['resume',{lease:f.local.lease,snapshot:{sequence:6,answers:{1:'device'},notes:'server note',audioPosition:10,activeMs:321}}]);
  });
 }
+
+import {legacyPrimaryForReview} from '../shared/practice-recovery-v1.mjs';
+for(const product of ['reading','listening']){
+ function previous(){
+  const f=reviewFixture();
+  const key=product+'-practice67-draft:'+f.identity.bindingId;
+  const lesson={code:'demo',lesson:14};
+  f.state.lesson={...lesson};
+  delete f.local.reviewOwner;
+  return {...f,key,product,lesson};
+ }
+ for(const submitted of [true,false])test(product+' reconcile an old primary without modifying the stored bytes / '+submitted,()=>{
+  const f=previous();if(!submitted)delete f.operation;
+  const before=structuredClone(f);
+  const local=legacyPrimaryForReview(f);
+  assert.deepEqual(f,before);assert.deepEqual(local.reviewOwner,f.identity);
+  assert.equal(practiceReviewPlan({...f,local}).kind,submitted?'confirm':'choose');
+ });
+ for(const [caseName,change] of Object.entries({
+  backup:f=>f.key='backup',product:f=>{f.product='wrong';f.key='wrong-practice67-draft:binding';},
+  lesson:f=>f.state.lesson.lesson++,name:f=>f.state.lesson.code='other',
+  unnamed:f=>f.lesson.code=f.state.lesson.code='',absent:f=>delete f.state.lesson,
+  lease:f=>f.latest.leaseId='changed',oldLease:f=>f.attempt.leaseId='changed',
+  noAttempt:f=>f.state.attempts=[],newer:f=>f.latest.sequence++,result:f=>f.latest.status='submitted',
+  account:f=>f.state.identity.studentRef='other',group:f=>f.state.identity.classCode='other',
+  assignment:f=>f.state.identity.assignmentId='other',binding:f=>f.state.identity.bindingId='other',
+  malformed:f=>f.local.reviewOwner=null,previousOwner:f=>f.local.reviewOwner={...f.identity,studentRef:'other'}
+ }))test(product+' never relabel '+caseName,()=>{
+  const f=previous();change(f);const before=structuredClone(f.local);
+  assert.equal(legacyPrimaryForReview(f),f.local);assert.deepEqual(f.local,before);
+ });
+}

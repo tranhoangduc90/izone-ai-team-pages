@@ -423,6 +423,19 @@ function reviewDialog({modal,openModal},plan,accept) {
   }
 }
 
+// The previous production app stored the primary draft under the verified binding
+// without reviewOwner. Never infer ownership for an arbitrary backup slot.
+export function legacyPrimaryForReview({key,product,identity,lesson,attempt,state,local}) {
+  if (!local || Object.hasOwn(local,'reviewOwner')) return local;
+  if (!['reading','listening'].includes(product) || key!==product+'-practice67-draft:'+identity.bindingId ||
+      !sameOwner(identity,state?.identity) || !validId(lesson?.code) || !lessonGuard(lesson)(state.lesson)) return local;
+  const live=state.attempts?.at(-1);
+  if (!practiceRecovery(attempt,local) || !practiceRecovery(live,local) ||
+      !['paused','running'].includes(live.status)) return local;
+  const {bindingId,studentRef,classCode,assignmentId}=identity;
+  return {...local,reviewOwner:{bindingId,studentRef,classCode,assignmentId:assignmentId??null}};
+}
+
 export async function reviewPracticeResume(ui) {
   const {read,storage,key,product,tab,notify,snapshotFrom}=ui;
   const {identity,lesson,attempt,operation}=read();
@@ -434,12 +447,13 @@ export async function reviewPracticeResume(ui) {
   const warn=()=>{if(same())notify('Chưa xác minh được bản hiện tại. Giữ thẻ này mở và bấm Tiếp tục để kiểm tra lại.');};
   try {
     const raw=storage.getItem(key);
-    const local=JSON.parse(raw);
+    let local;
     const before=JSON.stringify([attempt.answers,attempt.sequence,operation]);
     const stable=()=>same()&&storage.getItem(key)===raw&&before===JSON.stringify([attempt.answers,attempt.sequence,operation]);
     const inspect=async()=>{
       const state=await ui.state();
       if (!stable()) return {};
+      local=legacyPrimaryForReview({key,product,identity,lesson,attempt,state,local:JSON.parse(raw)});
       const plan=practiceReviewPlan({identity,attempt,local,operation,state});
       return {plan,state};
     };
