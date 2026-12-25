@@ -18,7 +18,14 @@ const ClassroomUI=classroomRoute?await import('../shared/classroom-practice-entr
 const classroomBinding=ClassroomUI?.classroomBindingFromHash(location.hash);
 let classroomPreparation,stopClassroomRefresh;
 const FROZEN_FOOD_CODE='67-practice-reading_c20_t3_p1_frozen_food';
-const entryQuery=new URLSearchParams(location.search),requestedLesson=entryQuery.get('lesson')||'9';
+const entryQuery=new URLSearchParams(location.search);
+const {sharedLesson}=await import('../shared/practice-links.mjs?v=20261225');
+const requestedLesson=classroomRoute||entryQuery.has('documentId')||location.pathname.endsWith('/teacher.html')
+ ?(entryQuery.get('lesson')||'9'):sharedLesson('reading',entryQuery,'9');
+if(requestedLesson===null){
+ app.textContent='Mã bài trong đường dẫn bị thiếu hoặc không khớp. Hãy kiểm tra lại đường dẫn của bài bạn muốn mở.';
+ return;
+}
 const docId=classroomBinding?'classroom:'+classroomBinding:entryQuery.get('documentId')||`lesson:${requestedLesson}`;
 const personalEntry=entryQuery.has('documentId');
 const forceNamePicker=!personalEntry&&entryQuery.get('fresh')==='1';
