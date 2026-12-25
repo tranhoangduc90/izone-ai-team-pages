@@ -2,7 +2,7 @@ import {responseAction} from './course-route.mjs?v=1';
 import {nameFields} from '../../shared/verified-name-picker.mjs?v=20261217-1';
 const base='https://ducizone.ddns.net/homework-writing67-api/api';
 const activity=document.body.dataset.activity;
-if(!/^lesson(3|5|7|11|13|15)$/.test(activity))throw Error('UNSUPPORTED_ACTIVITY');
+if(!/^lesson(3|4|5|6|7|8|11|13|15)$/.test(activity))throw Error('UNSUPPORTED_ACTIVITY');
 const number=activity.slice(6);
 const entry='/access/handout'+number;
 let card=document.getElementById('lesson-access');

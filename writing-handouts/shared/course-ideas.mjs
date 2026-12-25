@@ -1,0 +1,6 @@
+import {useVerifiedPractice} from './course-route.mjs?v=1';
+if(useVerifiedPractice(new URLSearchParams(location.search))){
+  await import('./course-direct.mjs?v=20261225-ideas');
+}else{
+  await import('../lesson4/start.mjs?chain=1&v=20261211-writing-private-profile&ideas=20261215-ideas&picker=20261217c&fashion=20261225');
+}
