@@ -219,7 +219,7 @@
    try{
     const result=await request({draftAction:'resume',version:draft.version});
     if(!alive()||epoch!==n)return;
-    if(!result?.message||!result.draft)throw Error();
+    if(!result?.message||!validDraft(result.draft)||result.draft.links.join(' ')!==links.join(' ')||result.draft.saved!==links.length)throw Error();
     draft=result.draft;saved=draft.saved;text.value=result.message;details.querySelector('p').textContent=result.recap;
     ready.hidden=false;draw();show(mode);message(steps?'Đã lưu link cũ.': 'Đã lưu. Dán tin một lần vào chat trống. Nếu tin thành tệp, chọn “Hiện trong ô văn bản” rồi gửi. Chờ câu hỏi và tự trả lời.');
    }catch{if(!alive())return;conflict=true;message('Chưa xác nhận tạo tin. Đọc lại bản đã lưu trước khi tiếp tục. Kiểm tra link, thứ tự và phần mở đầu. Giữ các link nếu cần nhờ giảng viên.');retry.hidden=false;}
@@ -241,7 +241,7 @@
     e.preventDefault();e.stopImmediatePropagation();steps.explain();return;
    }
    if(!draft.version&&links.length===1&&valid()&&!busy&&!conflict&&saved===0)return;
-   if(!alive()||!valid()||links.length===saved||busy||conflict||links.join(' ')!==draft.links.join(' ')){
+   if(!alive()||!links.length||!valid()||links.length===saved||busy||conflict||links.join(' ')!==draft.links.join(' ')){
     e.preventDefault();e.stopImmediatePropagation();message(busy?'Đang lưu, hãy đợi.':'Kiểm tra link mới, chờ lưu rồi thử lại.');
    }
   },{...opts,capture:true});

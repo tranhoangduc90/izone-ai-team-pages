@@ -101,3 +101,36 @@ test('new owner of the same DOM does not inherit a pending check',async t=>{
  assert.equal(await p.locator('#practice-share').inputValue(),link(2));
  assert.deepEqual(await intents(p),['read','save','check','read','save']);
 });
+
+for(const keep of [true,false])test('late read asks before choosing '+(keep?'pasted':'server')+' link',async t=>{
+ const p=await setup(t,true);
+ const field=p.locator('#practice-share');
+ await field.fill(link(2));
+ await release(p);
+ const choose=p.getByRole('button',{name:keep?'Giữ bản đang nhập':'Dùng bản máy chủ'});
+ await choose.waitFor({timeout:3000});
+ await press(p);
+ assert.deepEqual(await intents(p),['read']);
+ assert.equal(await field.inputValue(),link(2));
+ await choose.click();
+ assert.equal(await field.inputValue(),link(keep?2:1));
+ assert.deepEqual(await intents(p),keep?['read','save']:['read']);
+ await press(p);
+ assert.deepEqual(await intents(p),keep?['read','save','check']:['read','check']);
+ assert.equal(await p.evaluate(()=>calls.at(-1).data.url),link(keep?2:1));
+});
+test('read back continuation receipt without creating another or checking old segment',async t=>{
+ const p=await setup(t);
+ await p.locator('.chat-steps .choices button').first().click();
+ await p.locator('.chat-steps .rows input').fill(link(1));
+ await p.getByRole('button',{name:'Tạo tin để luyện tiếp'}).click();
+ await p.getByRole('button',{name:'Đọc lại bản đã lưu'}).click({timeout:3000});
+ await press(p);
+ assert.deepEqual(await intents(p),['read','save','resume','read']);
+ const next=p.locator('.chat-steps .rows input');
+ assert.equal(await next.inputValue(),'');
+ await next.fill(link(2));
+ await press(p);
+ assert.deepEqual(await intents(p),['read','save','resume','read','save','check']);
+ assert.deepEqual(await p.evaluate(()=>calls.at(-1).data.links),[link(1),link(2)]);
+});
