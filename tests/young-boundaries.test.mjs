@@ -232,3 +232,158 @@ for(const change of ['valid','full','nonempty','frame','version','ref','generati
   if(repair){assert.equal(repair.current(),true);c.state.version++;assert.equal(repair.current(),false);}
  });
 }
+
+const key='positionLimit';
+const editText='synthetic condition';
+const {equal, deepEqual, ok}=assert;
+async function editorFixture() {
+  const h=harness(), c=h.c, roots=[], events=[];
+  const control=(field, tag, disabled)=>({dataset: {field}, tag, disabled});
+  const field=control(key, 'textarea', true);
+  const editable=control('other-open', 'textarea', false);
+  const locked=control('other-locked', 'select', true);
+  let visible=[field, editable, locked], form, action;
+  const details=['inner', 'outer'].map(name=>{
+    let open=false;
+    return Object.defineProperty({}, 'open', {
+      get: ()=>open,
+      set: value=>{ open=value; events.push(['open', name, value]); }
+    });
+  });
+  details[0].parentElement={closest: ()=>details[1]};
+  details[1].parentElement=null;
+  const node=tag=>({
+    dataset: {}, style: {}, children: [], isConnected: true,
+    append(...children) { children.forEach(n=>{ n.parent=this; this.children.push(n); }); },
+    remove() { this.isConnected=false; },
+    focus() { this.focused=true; },
+    closest(selector) {
+      return selector==='details' ? details[0] :
+        selector==='.' + this.parent?.className ? this.parent : null;
+    },
+    querySelector(selector) {
+      return this.children.find(n=>'.' + n.className===selector) || null;
+    },
+    addEventListener(type, callback) { this[type]=callback; }
+  });
+  const document={
+    createElement(tag) {
+      const n=node(tag);
+      if (tag!=='form') return n;
+      form=n;
+      n.input={value: '', focus: options=>events.push(['focus', options])};
+      n.buttons=[{disabled: false}, {disabled: false}];
+      n.status={textContent: ''}; n.cancel=node('button');
+      n.querySelector=selector=>({
+        textarea: n.input, footer: {before() {}},
+        '[role="status"]': n.status, '[data-cancel-inline]': n.cancel
+      })[selector] || null;
+      n.querySelectorAll=()=>n.buttons;
+      n.addEventListener=(type, callback)=>{ n['on' + type]=callback; };
+      n.scrollIntoView=options=>events.push(['scroll', options]);
+      return n;
+    },
+    querySelector: ()=>roots.find(n=>n.isConnected)?.querySelector('.inline-edit-box') || null,
+    querySelectorAll: selector=>visible.filter(n=>selector.startsWith(n.tag + '['))
+  };
+  field.isConnected=true;
+  field.closest=()=>({after: root=>roots.push(root)});
+  const error=new Proxy(h.output, {set(target, key, value) {
+    if (key==='textContent' && action) action.isConnected=false;
+    target[key]=value; return true;
+  }});
+  error.ownerDocument=document;
+  error.replaceChildren=button=>{ h.output.textContent=button.textContent; action=button; };
+  c.document=document;
+  c.$=id=>id==='field-positionLimit' ? field : id==='lesson5-writing-error' ? error :
+    id==='workspace' ? document : id==='lesson5-continue-writing' ?
+      {focus: ()=>{ h.fallbackFocused=true; }} : null;
+  Object.assign(c, {
+    AGREEMENT_LEVELS: ['yes', 'no', 'partial'], busy: false, editingLocked: false,
+    ORDER: ['outline'], FIELDS: {outline: [key]}, outline: true,
+    labels: {[key]: 'Condition'}, isPrepared: ()=>false,
+    entryCurrent: ()=>true, canChangeField: name=>name==='other-open',
+    crypto: {randomUUID: ()=>'synthetic-edit'},
+    apply: session=>{ h.applied=session; c.state=session; },
+    note() {}, message() {}, schedulePoll() {}
+  });
+  c.state.responses={agreementLevel: 'partial', [key]: ''};
+  h.call(app.slice(app.indexOf('const escape'), app.indexOf('const writingHandoff')) +
+    '\n' + app.slice(app.indexOf('function openInline(')));
+  await h.run();
+  return Object.assign(h, {
+    error, roots, events, editable, locked, action: ()=>action,
+    open: ()=>action.onclick(), form: ()=>form,
+    submit: ()=>form.onsubmit({preventDefault() {}}),
+    hold(status=200) {
+      c.status=status;
+      c.reply=status===200 ? {ok: true, session: {ref: c.state.ref, version: 9,
+        responses: {agreementLevel: 'partial', [key]: editText}}} : {error: 'unavailable'};
+      let release;
+      c.alter=()=>new Promise(resolve=>{ release=resolve; });
+      return ()=>release();
+    },
+    replaceControls: controls=>{ visible=controls; }
+  });
+}
+
+test('Edit opens ancestors before focus/scroll; no Check', async ()=>{
+  const h=await editorFixture(); let flushes=0;
+  h.c.flush=async ()=>{ flushes++; return true; };
+  h.open();
+  deepEqual(JSON.parse(JSON.stringify(h.events)), [
+    ['open', 'inner', true], ['open', 'outer', true],
+    ['focus', {preventScroll: true}], ['scroll', {behavior: 'auto', block: 'center'}]
+  ]);
+  equal(flushes, 0);
+  equal(h.c.mutationVersion, 0);
+  h.form().cancel.click();
+  equal(h.roots[0].isConnected, false); equal(h.action().focused, true);
+  equal(h.c.state.responses[key], ''); equal(h.calls.length, 1);
+});
+test('Save locks other controls; cancel waits for reply', async ()=>{
+  const h=await editorFixture(); h.open(); h.form().input.value=editText;
+  h.form().oninput();
+  equal(h.detail.dataset.positionHint, undefined); equal(h.display(), undefined);
+  equal(h.c.state.responses[key], '');
+  const release=h.hold(503), pending=h.submit();
+  await new Promise(setImmediate);
+  equal(h.editable.disabled, true); equal(h.locked.disabled, true);
+  equal(h.c.busy, true); equal(h.c.editingLocked, true);
+  ok(h.form().buttons.every(b=>b.disabled));
+  h.form().cancel.click(); equal(h.roots[0].isConnected, true);
+  release(); await pending;
+  equal(h.editable.disabled, false); equal(h.locked.disabled, true);
+  equal(h.form().input.value, editText); equal(h.applied, undefined);
+  equal(h.c.busy, false); equal(h.c.editingLocked, false);
+  h.form().cancel.click(); equal(h.roots[0].isConnected, false);
+  equal(h.fallbackFocused, true); equal(h.calls.length, 2);
+});
+for (const change of ['account', 'version', 'dirty']) {
+  test('Late reply is ignored after ' + change, async ()=>{
+    const h=await editorFixture(); h.open(); h.form().input.value=editText;
+    const release=h.hold(), pending=h.submit(); await new Promise(setImmediate);
+    const writes=[], next={tag: 'textarea', dataset: {field: 'other-open'}};
+    Object.defineProperty(next, 'disabled', {get: ()=>true, set: value=>writes.push(value)});
+    if (change==='account') {
+      h.c.generation++; h.c.state={ref: 'other-account', version: 1, responses: {}};
+      h.replaceControls([next]);
+    } else if (change==='version') h.c.state.version++;
+    else h.c.dirty.plan='new outline';
+    h.error.textContent='Current feedback'; release(); await pending;
+    equal(h.applied, undefined); equal(h.error.textContent, 'Current feedback');
+    equal(h.form().input.value, editText); equal(h.calls.length, 2);
+    if (change==='account') {
+      deepEqual(writes, []); h.form().oninput();
+      equal(h.error.textContent, 'Current feedback');
+    }
+  });
+}
+test('Current reply applies without handoff or Check', async ()=>{
+  const h=await editorFixture(); h.open(); h.form().input.value=editText;
+  const release=h.hold(), pending=h.submit(); await new Promise(setImmediate); release(); await pending;
+  equal(h.applied.version, 9);
+  deepEqual(h.calls[1], {field: key, value: editText,
+    baseVersion: 8, requestId: 'synthetic-edit'});
+  equal(h.calls.length, 2); deepEqual(h.opened, []);
+});
