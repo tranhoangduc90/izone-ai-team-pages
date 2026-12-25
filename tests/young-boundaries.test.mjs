@@ -226,7 +226,9 @@ for(const change of ['valid','full','nonempty','frame','version','ref','generati
   if(change==='dirty')c.dirty.plan='edit';
   if(change==='offline')c.outlineWritingAccessLost=true;
   if(change==='replaced')field.isConnected=false;
-  action.onclick();
+  let stopped=0;
+  action.onclick({stopPropagation(){stopped++;}});
+  assert.equal(stopped,1,'the opening click must not trigger the workspace warning');
   assert.equal(!!repair,change==='valid');
   assert.equal(h.calls.length,1);
   if(repair){assert.equal(repair.current(),true);c.state.version++;assert.equal(repair.current(),false);}
@@ -313,7 +315,7 @@ async function editorFixture() {
   await h.run();
   return Object.assign(h, {
     error, roots, events, editable, locked, action: ()=>action,
-    open: ()=>action.onclick(), form: ()=>form,
+    open: ()=>action.onclick({stopPropagation(){}}), form: ()=>form,
     submit: ()=>form.onsubmit({preventDefault() {}}),
     hold(status=200) {
       c.status=status;

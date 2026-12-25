@@ -608,7 +608,9 @@ function offerPositionRepair(error,epoch,ref,version){
  const action=error.ownerDocument.createElement('button');
  action.type='button';action.textContent='Sửa ô “Giới hạn hoặc điều kiện”';
  action.style.cssText='font:inherit;color:inherit;text-decoration:underline;background:none;border:0;padding:0;min-height:0';
- action.onclick=()=>{
+ action.onclick=event=>{
+  // The click opening this form is not a second action in the workspace.
+  event.stopPropagation();
   if(!action.isConnected||!current()||busy||editingLocked||document.querySelector('.inline-edit-box'))return;
   const root=document.createElement('div');
   root.className='saved-field';
