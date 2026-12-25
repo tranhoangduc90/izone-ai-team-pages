@@ -1,11 +1,26 @@
 // Đầu vào là trạng thái thật của app chung. Chỉ sắp xếp các phần trong một trang;
 // mở phần, lưu, nộp và quyền đáp án vẫn lấy từ máy chủ, không dùng kho dữ liệu demo.
+import {patchReadingView} from '../../shared/reading-view.mjs';
+const ownerByRoot=new WeakMap(), liveParts=new WeakMap();
 import {partFeedback} from './part-feedback.js?rev=20261030-the17-19-v1';
 import {studentInstructions} from '../student-instructions.js?rev=20261104-the25-v1';
 function node(tag,text='',className='') {const e=document.createElement(tag);e.textContent=text;e.className=className;return e;}
-export function renderThuyLearner({state,elements,blocks,buildQuestions,canSubmit,releaseFor,onSubmit,onRetry,onRefresh,onJourney}) {
+export function renderThuyLearner({state,elements,releaseOnly=false,blocks,buildQuestions,canSubmit,releaseFor,onSubmit,onRetry,onRefresh,onJourney}) {
   const root=elements.questionList,expanded=state.thuyExpanded??=new Set();
-  root.replaceChildren();
+  // Only a background release read may reuse unchanged, editable parts.
+  const nextRoot=document.createElement('div'), previous=ownerByRoot.get(root);
+  const scope=JSON.stringify([state.publicToken,state.assignment.assignmentId,state.assignment.formVersionId,
+    state.assignment.definitionHash,state.assignment.class.id,state.assignment.sessionNumber,
+    state.attempt?.attemptToken,state.attempt?.identity?.studentRef,state.selectedStudent?.studentRef,
+    Boolean(state.thuyCompletionError),blocks.map(b=>b.blockId)]);
+  const ids=blocks.map(b=>String(b.blockId));
+  const refresh=releaseOnly&&state.attempt?.attemptToken&&canSubmit&&!state.submitting&&!state.submissionPayload
+    &&!state.thuyReadOnly&&!state.statusDenied&&!state.dashboardDenied
+    &&previous?.scope===scope&&previous.state===state&&previous.assignment===state.assignment
+    &&previous.student===state.selectedStudent&&previous.attempt===state.attempt
+    &&previous.responses===state.responses&&previous.expanded===expanded
+    &&previous.blocks===blocks&&blocks.every(b=>b.blockId)&&new Set(ids).size===ids.length;
+  const retained=new Set();
   elements.checkpointLabel.textContent=`${state.assignment.class.name} · BUỔI ${state.assignment.sessionNumber}`;
   elements.checkpointTitle.textContent=state.assignment.definition.title;
   elements.checkpointInstructions.textContent=studentInstructions(state.assignment.definition.instructions||'');
@@ -16,10 +31,10 @@ export function renderThuyLearner({state,elements,blocks,buildQuestions,canSubmi
   }))}:null;
   const progress=node('div','','thuy-progress');
   progress.append(node('strong',state.thuyReadOnly?'Phiếu đã nộp · Chỉ đọc':`Đã nộp ${count}/${blocks.length} phần`),node('span',count||state.thuyReadOnly?'Đã nhận bài trong Progress Log':'Chưa nộp phần nào',count||state.thuyReadOnly?'badge green':'badge'));
-  root.append(progress);
+  nextRoot.append(progress);
   if(state.thuyCompletionError) {
     const error=node('div','','thuy-inline-error');error.setAttribute('role','alert');
-    error.append(node('p',state.thuyCompletionError));const retry=node('button','Thử hoàn tất phiếu','button primary');retry.type='button';retry.addEventListener('click',onRetry);error.append(retry);root.append(error);
+    error.append(node('p',state.thuyCompletionError));const retry=node('button','Thử hoàn tất phiếu','button primary');retry.type='button';retry.addEventListener('click',onRetry);error.append(retry);nextRoot.append(error);
   }
   function openPart(block){
     expanded.add(block.blockId);onRefresh();
@@ -32,6 +47,14 @@ export function renderThuyLearner({state,elements,blocks,buildQuestions,canSubmi
   }
   for(const [index,block] of blocks.entries()) {
     const submitted=state.thuyReadOnly||state.checkpointSubmissions.has(block.blockId),release=releaseFor(block),open=!release||release.status==='open';
+    const editable=expanded.has(block.blockId)&&!submitted&&open&&canSubmit&&!state.submitting&&
+      !state.submissionPayload&&!state.statusDenied&&!state.dashboardDenied;
+    const old=refresh&&editable&&[...root.children].find(e=>e.dataset.part===String(block.blockId));
+    const saved=old&&liveParts.get(old);
+    if(saved&&saved.block===block&&saved.index===index){
+      const slot=document.createElement('section');
+      slot.dataset.part=block.blockId;retained.add(old);nextRoot.append(slot);continue;
+    }
     const part=node('section','','thuy-part');part.dataset.part=block.blockId;
     const head=node('div','','thuy-part-head'),copy=node('div');
     copy.append(node('small',`PHẦN ${index+1}`),node('h2',block.title));
@@ -71,8 +94,16 @@ export function renderThuyLearner({state,elements,blocks,buildQuestions,canSubmi
       if(!submitted&&!Object.keys(state.responses).some(id=>block.items.some(i=>i.itemVersionId===id)))start.textContent=canSubmit?'Bắt đầu làm':'Xem phần này';
       start.addEventListener('click',()=>openPart(block));part.append(start);
     } else part.append(node('p','Chờ giảng viên mở phần này.','muted'));
-    root.append(part);
+    if(editable)liveParts.set(part,{block,index});
+    nextRoot.append(part);
   }
+  if(retained.size===0||!refresh)root.replaceChildren(...nextRoot.childNodes);
+  else patchReadingView(root,nextRoot,{
+    nodeKey:n=>n?.dataset?.part?'part:'+n.dataset.part:'',
+    boundary:(old,incoming)=>retained.has(old)&&old.dataset.part===incoming.dataset.part?'keep':'replace'
+  });
+  ownerByRoot.set(root,{scope,state,assignment:state.assignment,student:state.selectedStudent,
+    attempt:state.attempt,responses:state.responses,expanded,blocks});
   elements.previousButton.hidden=elements.nextButton.hidden=elements.submitButton.hidden=true;
   elements.progressBar.style.width=`${blocks.length?count/blocks.length*100:0}%`;
 }

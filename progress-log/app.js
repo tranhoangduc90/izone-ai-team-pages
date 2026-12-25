@@ -1746,7 +1746,7 @@ function renderFinalFeedback(result) {
   }
 }
 
-function renderCheckpoint() {
+function renderCheckpoint(releaseOnly = false) {
   if(THUY_UI){
     const header=elements.checkpointTitle.closest('.panel-heading');
     header.hidden=Boolean(state.thuyReadOnly);
@@ -1761,7 +1761,7 @@ function renderCheckpoint() {
     }
     delete elements.questionList.dataset.reviewSubmission;
     elements.questionList.classList.remove('referenceRegion','student-review-compact');
-    worksheetQuestionViews.renderThuyLearner({state,elements,blocks:allBlocks(),buildQuestions:buildCheckpointQuestions,
+    worksheetQuestionViews.renderThuyLearner({state,elements,releaseOnly:releaseOnly===true,blocks:allBlocks(),buildQuestions:buildCheckpointQuestions,
       canSubmit:!state.dashboardDenied&&!state.thuyReadOnly&&windowCanSubmit(observedWindow,performance.now()),releaseFor,onSubmit:index=>{if(!state.dashboardDenied)void submitThuyPart(index);},
       onJourney:()=>void openIntegratedJourney('formView'),onRetry:()=>void completeThuyForm(),onRefresh:renderCheckpoint});
     const comments=document.createElement('div');comments.id='thuyComments';const comment=commentPanel(state.thuyComments?.find(n=>n.sessionNumber===state.assignment.sessionNumber));if(comment)comments.append(comment);elements.questionList.append(comments);
@@ -1856,7 +1856,7 @@ async function refreshBlockReleases({background=false,source='navigation',trace}
   target.submissionWindow=assignment.submissionWindow;
   state.statusReadAt=Date.now();state.statusStale=false;
   updateSubmissionWindow(assignment.submissionWindow);
-  if(background&&changed&&THUY_UI&&!state.submitting&&!elements.formView.hidden)renderCheckpoint();
+  if(background&&changed&&THUY_UI&&!state.submitting&&!elements.formView.hidden)renderCheckpoint(true);
 }
 
 // Nộp từng phần độc lập; hoàn tất tự động chỉ sau khi máy chủ đã nhận mọi phần.
