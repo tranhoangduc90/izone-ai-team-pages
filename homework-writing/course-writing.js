@@ -37,7 +37,7 @@ export async function mountCourse(root,base){
     const a=node('a',item.title,{href:'?workspace=k67&cta='+encodeURIComponent(code)});
     return a;
   }
-  function editor({ticket,code,name,classRef},{item,draft,copies,outline,timer}){
+  function editor({ticket,code,name,classRef},{item,draft,copies,outline,timer,scope}){
     const who=node('p',name+' · '+classRef);
     header.textContent=item.title;
     const reset=btn('Đổi tài khoản',()=>{location.replace('?workspace=k67&fresh=1&cta='+encodeURIComponent(code))});
@@ -54,7 +54,7 @@ export async function mountCourse(root,base){
     }
     if(item.activity)card.append(node('p',item.question));
     if(item.timed){
-      if(timer)practiceTimer({card,timer,node,btn,code,markDirty:value=>{dirty=value},
+      if(timer)practiceTimer({card,timer,scope,node,btn,code,markDirty:value=>{dirty=value},
         request:(action,data)=>call('student/writing/timed',{code,action,...data},ticket)});
       else card.append(node('p','Chưa kết nối được đồng hồ. Hãy tải lại trang.'),reload);
     }

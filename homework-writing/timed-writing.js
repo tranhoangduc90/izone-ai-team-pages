@@ -1,4 +1,5 @@
-export function practiceTimer({card,timer,request,markDirty,node,btn,code}){
+import {tabCopy} from './timer-tab.mjs?v=1';
+export function practiceTimer({card,timer,request,markDirty,node,btn,code,scope}){
  const note=node('p','Tự luyện riêng · '+timer.minutes+' phút'+(timer.minutes===30?' gồm 5 phút lập dàn ý':'')+'. Nháp được lưu riêng. Không chấm, không nộp, không trừ lượt được giao.');
  const status=node('p','',{role:'status'});
  const box=node('section','',{className:'timed-writing'});
@@ -39,6 +40,30 @@ export function practiceTimer({card,timer,request,markDirty,node,btn,code}){
    wrap.append(table);box.append(wrap);
   }
   box.append(planLabel,outline,node('label','Bài viết',{htmlFor:essay.id}),essay,status,save,compare);
+  let local;
+  const alert=node('p','',{role:'status'});
+  box.prepend(alert);
+  try{
+   if(scope){
+    local=tabCopy(scope,sessionStorage);
+    const prior=local.read();
+    if(prior&&(prior.essay!==saved.essay||prior.outline!==saved.outline)){
+     const recover=node('section','',{className:'timed-writing'});
+     recover.append(node('strong','Có bản chưa lưu trong tab này'),
+      node('p','Hai ô bên dưới là bản giữ tạm. Hãy sao chép phần cần giữ vào bài đang làm trước khi đóng tab. Bản máy chủ nằm phía dưới.'),
+      node('label','Dàn ý chưa lưu',{htmlFor:'old-plan'}),node('textarea','',{id:'old-plan',readOnly:true,value:prior.outline,rows:3}),
+      node('label','Bài viết chưa lưu',{htmlFor:'old-essay'}),node('textarea','',{id:'old-essay',readOnly:true,value:prior.essay,rows:5}));
+     bar.after(recover);
+     if(!prior.essay&&!prior.outline)recover.prepend(node('p','Cả hai ô đã được xoá ở bản tạm.'));
+    }else local.clear();
+   }
+  }catch{alert.textContent='Tab này không giữ được bản tạm. Hãy sao chép phần chưa lưu trước khi tải lại.'}
+  function remember(){
+   try{
+    if(changed())local?.remember(essay.value,outline.value);
+    else local?.clear();
+   }catch{alert.textContent='Không giữ được bản tạm. Hãy sao chép phần chưa lưu trước khi tải lại.'}
+  }
   function tick(){
    const t=now(),left=Math.max(0,Math.ceil((saved.ends-t)/1000));
    watch.textContent=left?'Còn '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'Hết giờ · Chỉ xem';
@@ -50,7 +75,7 @@ export function practiceTimer({card,timer,request,markDirty,node,btn,code}){
   }
   function words(){count.textContent=(essay.value.match(/\S+/g)||[]).length+' từ · tối thiểu '+(saved.table?150:250)}
   function input(){
-   markDirty(changed());words();clearTimeout(pending);
+   markDirty(changed());remember();words();clearTimeout(pending);
    if(!blocked){status.textContent='Đang chờ lưu…';pending=setTimeout(persist,600)}
   }
   async function persist(){
@@ -73,12 +98,12 @@ export function practiceTimer({card,timer,request,markDirty,node,btn,code}){
       status.textContent='Chưa lưu. Kiểm tra kết nối rồi bấm Lưu nháp.';return;
      }else throw error;
     }
-    saved=value;anchor=performance.now();markDirty(changed());
+    saved=value;anchor=performance.now();markDirty(changed());remember();
     status.textContent=changed()?'Đang chờ lưu phần mới…':'Đã lưu nháp riêng.';
     if(unsavedPlan())status.textContent='Bài viết đã lưu. Phần dàn ý chưa lưu chỉ còn ở tab này.';
     if(writable())pending=setTimeout(persist,300);
    }catch(e){
-    blocked=true;compare.hidden=false;
+    blocked=true;compare.hidden=false;status.after(compare);
     status.textContent='Chưa xác nhận bản lưu. Giữ phần đang viết và mở bản đã lưu ở tab mới để so sánh.';
    }finally{sending=false;tick()}
   }
