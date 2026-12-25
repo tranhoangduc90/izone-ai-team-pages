@@ -79,3 +79,10 @@ test('same-text Listening notice hides only the duplicate and reuses its card no
  assert.equal(h.prior.hidden,false);assert.equal(h.notice().textContent,'Different');
  assert.equal(h.created(),1);assert.equal(h.scrolls.length,0);
 });
+
+for(const product of ['reading','listening'])test(product+' login uses normal toast even for recovery-labelled messages',()=>{
+ const h=fixture(product,{route:'login'});h.ctx.notify('Synthetic login message',true);
+ assert.equal(h.notice(),undefined);assert.equal(h.toast.textContent,'Synthetic login message');
+ assert.deepEqual(h.timers,[['clear',42],['set',4000]]);assert.equal(h.ctx.toastTimeout,99);
+ assert.equal(Object.hasOwn(h.toast.dataset,'gradingActivity'),false);
+});

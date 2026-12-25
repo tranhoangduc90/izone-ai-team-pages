@@ -276,3 +276,99 @@ for(const product of ['reading','listening']){
     assert.equal(h.local.get(h.key),before);
   });
 }
+
+for(const product of ['reading','listening']){
+ for(const kind of ['pending','archived'])test(product+' retained '+kind+' operation needs no extra archive space',async()=>{
+  const h=fixture(product,{status:500,code:'SYNTHETIC_SERVER_ERROR'}),original=JSON.stringify(h.op);
+  if(kind==='pending'){await h.conflict();h.reload()}else await h.review();
+  const copies=h.archives().filter(d=>d.pendingOperation||d.archivedOperation);
+  assert.equal(copies.length,1);const copy=JSON.stringify(copies[0]);let writes=0;
+  const put=h.c.localStorage.setItem;
+  h.c.localStorage.setItem=(key,raw)=>{
+   if(JSON.parse(raw).archivedOperation){writes++;throw Error('no extra archive space')}
+   put(key,raw);
+  };
+  const primary=h.local.get(h.key);await h.review();
+  assert.equal(writes,0);assert.equal(h.posts.length,kind==='pending'?1:2);
+  assert(h.posts.every(body=>body===JSON.stringify(h.op.payload)));
+  assert.equal(JSON.stringify(h.op),original);assert.equal(h.local.get(h.key),primary);
+  const after=h.archives().filter(d=>d.pendingOperation||d.archivedOperation);
+  assert.equal(after.length,1);assert.equal(JSON.stringify(after[0]),copy);
+ });
+ for(const bad of ['owner','attempt','lease','bytes'])test(product+' malformed advisory archive cannot satisfy retention / '+bad,async()=>{
+  const h=fixture(product),c=h.c,original=JSON.stringify(h.op),primary=h.local.get(h.key);
+  const entry={reviewOwner:clone(c.identity),attemptId:h.op.payload.attemptId,lease:clone(h.op.payload.lease),
+   snapshot:clone(h.op.payload.snapshot),archivedOperation:clone(h.op)};
+  if(bad==='owner')entry.reviewOwner.classCode='synthetic-other';
+  if(bad==='attempt')entry.attemptId='synthetic-other';
+  if(bad==='lease')entry.lease=null;
+  if(bad==='bytes')entry.archivedOperation.payload.snapshot.notes='synthetic-different';
+  const prefix='practice-backup-v1:'+JSON.stringify([product,c.identity.bindingId,c.identity.studentRef,h.op.payload.attemptId])+':bad';
+  c.localStorage.setItem(prefix,JSON.stringify(entry));let attempts=0;const put=c.localStorage.setItem;
+  c.localStorage.setItem=(key,raw)=>{
+   if(JSON.parse(raw).archivedOperation){attempts++;throw Error('archive full')}
+   put(key,raw);
+  };
+  await h.review();assert.equal(attempts,1);assert.equal(h.posts.length,0);
+  assert.equal(h.local.get(h.key),primary);assert.equal(JSON.stringify(h.op),original);
+ });
+ test(product+' readonly operation is not another retry candidate',async()=>{
+  const h=fixture(product,{status:400,code:'INVALID_DRAFT'});await h.review();
+  assert(h.archives().some(d=>d.archivedOperation&&!d.pendingOperation));
+  h.c.pendingOperation={action:'submit',payload:{...clone(h.op.payload),operationId:'synthetic-next'}};
+  const box=h.c.modal.querySelector('[data-drafts]');box.children=[];h.c.reviewResume();await settle();
+  const radios=n=>(n.tag==='input'?1:0)+(n.children??[]).reduce((sum,x)=>sum+radios(x),0);
+  assert.equal(radios(box),0);assert.equal(h.posts.length,1);
+  assert.equal(h.c.pendingOperation.payload.operationId,'synthetic-next');
+ });
+}
+test('malformed submission hints decline without changing input',()=>{
+ for(const attempt of [null,{}, {id:0,status:'paused'},{id:'',status:'paused'}]){
+  const op={action:'submit',payload:{attemptId:attempt?.id,operationId:'synthetic'}};
+  assert.equal(recovery.practiceSubmissionHint(op,attempt),'');
+ }
+ const attempt={id:'synthetic',status:'paused'};
+ for(const op of [null,42,{}, {action:'submit',payload:null},{action:'submit',payload:[]},
+  {action:'submit',payload:'synthetic'}]){
+  const before=JSON.stringify(op);assert.equal(recovery.practiceSubmissionHint(op,attempt),'');
+  assert.equal(JSON.stringify(op),before);
+ }
+});
+for(const product of ['reading','listening'])for(const mode of ['denied','stale','wrong-owner','ok','shared'])
+ test(product+' synthetic login boundary / '+mode,async()=>{
+  const h=fixture(product),c=h.c,events=[],shared=mode==='shared';
+  const id=c.identity.studentRef,klass=c.identity.classCode,ref=shared?'synthetic-class-id':klass;
+  const response={token:'synthetic-session',identity:{...clone(c.identity),bindingId:'synthetic-binding'}};
+  if(mode==='wrong-owner')response.identity.studentRef='synthetic-other';
+  const form={isConnected:true,querySelector:s=>({value:s==='#student-select'?id:ref})};
+  Object.assign(c,{sharedEntry:shared,CLASSES:[{id:ref,classCode:klass}],rosterGeneration:0,
+   entryInfo:{bindingId:'synthetic-binding'},entryToken:'synthetic-entry',SESSION:'synthetic-session-key',
+   sessionToken:'synthetic-old',document:{querySelector:()=>form},
+   courseIdentity:{prepare:()=>({synthetic:true}),pin:()=>events.push('pin'),
+    commit:async()=>{events.push('commit');return {status:'ok'}}},
+   apply:()=>events.push('apply'),recoverLocal:()=>events.push('restore'),
+   request:async(path,body,_teacher,_keep,options)=>{
+    assert.equal(path,shared?'/shared-login':'/login');assert.equal(options.ticket,'synthetic-ticket');
+    assert.equal(body.studentRef,id);if(mode==='stale')c.rosterGeneration++;
+    return response;
+   },
+   loadAccount:async spec=>{
+    assert.equal(spec,'../shared/practice-account.js?v=20261225-1');
+    return {accountTicket:async(payload,automatic)=>{
+     assert.equal(payload.classRef,klass);assert.equal(payload.studentRef,id);assert.equal(automatic,false);
+     return mode==='denied'?null:'synthetic-ticket';
+    }};
+   }});
+  const source=fs.readFileSync(new URL('../'+product+'-practice/app.js',import.meta.url),'utf8');
+  // Mock only the dynamic account-module boundary; never contact an account service.
+  vm.runInNewContext(method(source,'loginSelected').replaceAll('import(','loadAccount('),c);
+  const operation=JSON.stringify(c.pendingOperation);
+  if(mode==='wrong-owner')await assert.rejects(c.loginSelected(id,ref));else await c.loginSelected(id,ref);
+  if(mode==='ok'||shared){
+   assert.deepEqual(events,['apply','restore','pin','commit']);assert.equal(c.route,'resume');
+   assert.equal(c.sessionStorage.getItem(c.SESSION),'synthetic-session');
+  }else{
+   assert.deepEqual(events,[]);assert.equal(c.sessionToken,'synthetic-old');
+   assert.equal(c.sessionStorage.getItem(c.SESSION),null);assert.equal(JSON.stringify(c.pendingOperation),operation);
+  }
+ });
