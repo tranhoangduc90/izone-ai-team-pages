@@ -58,3 +58,52 @@ test('Bản giữ trên thiết bị không chứa mã phiên gốc, không tr�
   first.remove(first.documentId);
   assert.equal(first.list().length,0);
 });
+
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {sameResponses} from '../progress-log/score-draft.js';
+import {changedDraftResponses} from '../progress-log/draft-recovery.js';
+
+const appSource=readFileSync(new URL('../progress-log/app.js',import.meta.url),'utf8');
+function between(start,end){
+  const a=appSource.indexOf(start),b=appSource.indexOf(end,a+1);
+  assert.ok(a>=0&&b>a,start);
+  return appSource.slice(a,b);
+}
+for (const thuy of [true,false]) test('Hai thẻ cùng gửi ô trống, giữ 8 để đối chiếu · '+(thuy?'Thủy':'thường'),async t=>{
+  for(const name of ['localStorage','sessionStorage']){
+    const prior=Object.getOwnPropertyDescriptor(globalThis,name);
+    const box=Object.create({setItem(k,v){this[k]=v;},getItem(k){return this[k]??null;},removeItem(k){delete this[k];}});
+    Object.defineProperty(globalThis,name,{value:box,configurable:true});
+    t.after(()=>prior?Object.defineProperty(globalThis,name,prior):delete globalThis[name]);
+  }
+  const key='progress-log:draft:one:an';
+  const opts={key,definitionHash:'v1',attemptToken:'attempt',tabOnly:!thuy};
+  const first=await openDraftRecovery(opts);
+  const previous={base:{number:number(3)},responses:{number:number(8)},revision:4,pending:{revision:5,responses:{}}};
+  if(thuy)first.store(previous);
+  else sessionStorage.setItem(key,JSON.stringify({privateDraft:previous,attemptMarker:first.marker,
+    expiresAt:Date.now()+10000,definitionHash:'v1',serverRevisionAtChange:4}));
+  const state={attempt:{draftRevision:5},assignment:{assignmentId:'one',definitionHash:'v1'},
+    selectedStudent:{studentRef:'an'},draftServerBase:{},attemptMarker:first.marker,pendingDraft:null};
+  const ctx={state,changedDraftResponses,sameResponses,THUY_UI:thuy,localStorage,sessionStorage};
+  runInNewContext(between('function activeDraftRecovery()', 'function refreshDraftRecovery()')+
+    between('function draftStorageKey()', 'function storeLocalDraft()')+
+    between('function readLocalDraft(', 'function clearLocalDraft()'),ctx);
+  for(let i=0;i<2;i++){
+    state[thuy?'draftRecovery':'tabReview']=await openDraftRecovery(opts);
+    assert.equal(ctx.readLocalDraft(5),null);
+    assert.equal(state.pendingDraft,null);
+    const entries=ctx.recoveryEntries();
+    assert.equal(entries.length,1);
+    assert.deepEqual(entries[0].responses.number,number(8));
+    assert.deepEqual(entries[0].base,{});
+    assert.deepEqual(state.draftServerBase,{});
+  }
+  if(!thuy)assert.deepEqual(Object.keys(localStorage),[]);
+  state.selectedStudent.studentRef='other';
+  assert.equal(ctx.recoveryEntries().length,0);
+  state.selectedStudent.studentRef='an';
+  state.submissionPayload={};
+  assert.equal(ctx.recoveryEntries().length,0);
+});

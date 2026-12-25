@@ -315,7 +315,7 @@ async function loadStudentDashboard({force=false,source='navigation'}={}){
   }catch(error){trace?.fail(error,current()&&controller.signal.aborted);if(current()){
     state.dashboardStale=true;
     if([401,403,404].includes(error.status)){
-      storeLocalDraft();state.dashboardDenied=true;state.journeyData=null;studentDashboard.clear();elements.reflectionForm.hidden=true;
+      state.reviewDialog?.close();storeLocalDraft();state.dashboardDenied=true;state.journeyData=null;studentDashboard.clear();elements.reflectionForm.hidden=true;
       if(!elements.journeyView.hidden){
         elements.journeySessions.replaceChildren();delete elements.journeySessions.dataset.signature;
         elements.journeyView.querySelector('#studentUpcoming')?.replaceChildren();
@@ -458,7 +458,7 @@ visibleRefresh(15_000,async source=>{
     trace?.fail(error);
     if(target!==state.assignment||generation!==statusGeneration)return;
     if([401,403,404].includes(error.status)){
-      storeLocalDraft();clearSaveTimers();state.statusDenied=true;
+      state.reviewDialog?.close();storeLocalDraft();clearSaveTimers();state.statusDenied=true;
       state.journeyData=null;studentDashboard?.clear();elements.reflectionForm.hidden=true;
       fail('Chưa thể tiếp tục phiếu','Quyền xem phiếu đã thay đổi. Hãy mở lại đúng đường dẫn của lớp.');
       return;
@@ -528,11 +528,20 @@ function activeDraftRecovery() {
   return state.draftRecovery?.key === draftStorageKey() ? state.draftRecovery : null;
 }
 
+function reviewScope() {
+  const scope = activeDraftRecovery() || state.tabReview;
+  return scope?.key === draftStorageKey() && scope?.marker === state.attemptMarker ? scope : null;
+}
+
 function recoveryEntries() {
-  const recovery = activeDraftRecovery();
+  const recovery = reviewScope();
   if (!recovery || !state.attempt || state.submissionPayload || state.thuyReadOnly) return [];
-  const entries = recovery.list().filter(entry => entry.conflict || entry.revision < state.attempt.draftRevision);
-  if (state.draftConflict && !entries.some(entry => entry.id === recovery.documentId)) {
+  const entries = recovery.list().filter(entry => entry.conflict || entry.revision < state.attempt.draftRevision)
+    .map(entry => entry.pending?.revision === state.attempt.draftRevision &&
+      sameResponses(entry.pending.responses,state.draftServerBase)
+      ? {...entry,base:entry.pending.responses,compareOnly:true} : entry);
+  if (state.unsavedComparison?.scope === recovery) entries.unshift(state.unsavedComparison);
+  if (activeDraftRecovery() && state.draftConflict && !entries.some(entry => entry.id === recovery.documentId)) {
     entries.unshift({id:recovery.documentId, revision:state.attempt.draftRevision,
       base:state.draftServerBase || {}, responses:state.responses, conflict:true});
   }
@@ -568,7 +577,15 @@ async function showDraftRecovery() {
   const dialog = document.createElement('dialog');
   dialog.className = 'dialog';
   dialog.setAttribute('aria-label','Khôi phục nháp chưa lưu');
-  const scope = activeDraftRecovery();
+  const scope = reviewScope();
+  function currentReview() {
+    if (!dialog.open) return false;
+    if (reviewScope() === scope && state.attempt === attempt && state.selectedStudent === student &&
+        state.assignment === assignment && !state.submissionPayload && !state.submitting &&
+        !state.statusDenied && !state.dashboardDenied && !state.thuyReadOnly) return true;
+    dialog.close();
+    return false;
+  }
   let latest;
   let entry = entries[0];
   const heading = document.createElement('h2');
@@ -598,20 +615,30 @@ async function showDraftRecovery() {
   const status = document.createElement('p');
   status.setAttribute('role','status');
   const questionNumbers = new Map(allItems().map((item,index) => [item.itemVersionId,index+1]));
-  const format = value => value?.draftInput !== undefined ? scoreText(value) : Array.isArray(value) ? value.map(item=>String(item ?? '')).join(' / ') :
+  const format = value => value?.draftInput !== undefined ? scoreText(value) :
+    Number.isFinite(value?.correct) && Number.isFinite(value?.total) ? scoreText(value)+' / '+value.total :
+    Array.isArray(value) ? value.map(item=>String(item ?? '')).join(' / ') :
     value && typeof value === 'object' ? JSON.stringify(value) : String(value ?? 'Trống');
   function paint() {
-    if (!dialog.open || activeDraftRecovery() !== scope) return;
+    if (!currentReview()) return;
     entry = entries[Number(source.value)];
+    apply.textContent = entry.compareOnly || !THUY_UI ? 'Dùng phần đã chọn và lưu nháp' : 'Đưa phần chưa lưu trở lại phiếu';
+    close.textContent = entry.compareOnly || !THUY_UI ? 'Giữ bản trên phiếu' : 'Đóng';
     preview.value = changedDraftResponses(entry).filter(id=>questionNumbers.has(id)).map(id=>
       'Câu ' + questionNumbers.get(id) + '\nTrên máy này: ' + format(entry.responses[id]) +
       (latest ? '\nĐã lưu: ' + format(latest.draft?.[id]) : '')).join('\n\n');
-    apply.disabled = !latest || !windowCanSubmit(observedWindow,performance.now());
+    apply.disabled = !latest || latest.submitted || !windowCanSubmit(observedWindow,performance.now());
   }
   close.addEventListener('click',()=>dialog.close());
-  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  state.reviewDialog?.close();
+  state.reviewDialog=dialog;
+  dialog.addEventListener('close',()=>{
+    if (state.reviewDialog===dialog) state.reviewDialog=null;
+    dialog.remove();
+  },{once:true});
   source.addEventListener('change',paint);
   apply.addEventListener('click',async()=>{
+    if (!currentReview() || !latest || latest.submitted) return;
     apply.disabled=true;
     const chosen = entry;
     if (state.savedVersion !== state.changeVersion && !state.draftConflict) {
@@ -622,8 +649,19 @@ async function showDraftRecovery() {
     source.disabled=true;
     try {
       await refreshBlockReleases();
+      if (!currentReview()) return;
       const current = await currentServerDraft(attempt,assignment,student);
-      if (!dialog.open || activeDraftRecovery() !== scope || !windowCanSubmit(observedWindow,performance.now())) return;
+      if (!currentReview()) return;
+      if (current.submitted || !windowCanSubmit(observedWindow,performance.now())) {
+        status.textContent='Phiếu đã nộp hoặc đã đóng. Bạn vẫn có thể sao chép nội dung.';
+        return;
+      }
+      if (current.draftRevision !== latest.draftRevision || !sameResponses(current.draft||{},latest.draft||{})) {
+        latest=current;
+        paint();
+        status.textContent='Bản lưu vừa thay đổi. Hãy đối chiếu lại trước khi chọn.';
+        return;
+      }
       const submitted = new Map((current.checkpointSubmissions || []).map(checkpoint=>[checkpoint.blockId,checkpoint]));
       const editable = new Set(allBlocks().filter(block=>!submitted.has(block.blockId)&&blockIsOpen(block))
         .flatMap(block=>block.items.map(item=>item.itemVersionId)));
@@ -646,7 +684,7 @@ async function showDraftRecovery() {
       void flushDraft();
     } catch(error) {
       status.textContent=error.message;
-      if (dialog.open) apply.disabled=false;
+      if (currentReview()) apply.disabled=false;
     } finally { source.disabled=false; }
   });
   actions.append(apply,close);
@@ -655,7 +693,7 @@ async function showDraftRecovery() {
   dialog.showModal();
   paint();
   try { latest = await currentServerDraft(attempt,assignment,student); paint(); }
-  catch(error) { if (dialog.open) status.textContent=error.message; }
+  catch(error) { if (currentReview()) status.textContent=error.message; }
 }
 
 function draftStorageKey() {
@@ -708,6 +746,8 @@ function readLocalDraft(serverRevision) {
     const sameBase = previous.revision === serverRevision && sameResponses(previous.base,state.draftServerBase);
     const confirmed = previous.pending?.revision === serverRevision
       && sameResponses(previous.pending.responses,state.draftServerBase);
+    // A revision and matching body do not identify the tab that saved it.
+    if (confirmed && !sameResponses(previous.responses,state.draftServerBase)) return null;
     if (sameBase || confirmed) {
       state.appliedDraftRecoveryId = previous.id;
       state.verifyScore = Boolean(previous.verifyScore);
@@ -732,6 +772,18 @@ function readLocalDraft(serverRevision) {
       if (!value.attemptMarker || prior.conflict) return null;
       const same=value.serverRevisionAtChange===serverRevision&&sameResponses(prior.base,state.draftServerBase);
       const confirmed=prior.pending?.revision===serverRevision&&sameResponses(prior.pending.responses,state.draftServerBase);
+      if (confirmed && !sameResponses(prior.responses,state.draftServerBase)) {
+        const scope=reviewScope();
+        if (scope) {
+          const entry={revision:serverRevision,base:state.draftServerBase,responses:prior.responses,conflict:true};
+          try {
+            if (!scope.list().some(x=>x.revision===serverRevision && sameResponses(x.responses,entry.responses))) scope.store(entry);
+          } catch {
+            state.unsavedComparison={...entry,scope,id:scope.documentId,compareOnly:true};
+          }
+        }
+        return null;
+      }
       if (!same&&!confirmed) return null;
       if(same&&prior.pending)state.pendingDraft={...prior.pending,version:-1};
       state.verifyScore=Boolean(prior.verifyScore);
@@ -869,7 +921,8 @@ function flushDraft() {
     if (unchanged && !invalid.length) {
       state.savedVersion = pending.version;
       state.verifyScore = false;
-      recovery?.remove(state.appliedDraftRecoveryId);
+      reviewScope()?.remove(state.appliedDraftRecoveryId);
+      if (state.unsavedComparison?.id === state.appliedDraftRecoveryId) state.unsavedComparison=null;
       state.appliedDraftRecoveryId = null;
       recovery?.remove(recovery.documentId);
       if(!recovery)clearLocalDraft();
@@ -2453,10 +2506,14 @@ async function startAttempt({selection=null,pinned=false}={}) {
     state.draftNotice = '';
     state.draftConflict = false;
     state.appliedDraftRecoveryId = null;
+    state.unsavedComparison=null;
+    state.tabReview=null;
     state.draftRecovery = THUY_UI && !remembered && draftStorageKey() && crypto.subtle
       ? await openDraftRecovery({key:draftStorageKey(),definitionHash:state.assignment.definitionHash,attemptToken:opened.attemptToken}).catch(()=>null)
       : null;
-    state.attemptMarker=state.draftRecovery?.marker||(!remembered&&crypto.subtle?
+    if (!THUY_UI && !remembered && draftStorageKey() && crypto.subtle)
+      state.tabReview=await openDraftRecovery({key:draftStorageKey(),definitionHash:state.assignment.definitionHash,attemptToken:opened.attemptToken,tabOnly:true}).catch(()=>null);
+    state.attemptMarker=state.draftRecovery?.marker||state.tabReview?.marker||(!remembered&&crypto.subtle?
       await draftMarker(opened.attemptToken).catch(()=>null):null);
     if(state.attempt!==opened||state.confirmedStudent!==chosenStudent||state.selectedStudent?.studentRef!==chosenStudent.studentRef)throw Error('Phiếu đã đổi. Hãy mở lại đúng người.');
     state.responses = !remembered && readLocalDraft(state.attempt.draftRevision) || structuredClone(state.draftServerBase);
@@ -2506,6 +2563,7 @@ async function startAttempt({selection=null,pinned=false}={}) {
 // Nhận bài và biên nhận đã được máy chủ chốt; chữa phần cuối bằng renderer hiện có.
 // Điểm danh đã ghi nhận trước màn chữa; nút tiếp theo chỉ đổi màn, không nộp lần nữa.
 function showSubmittedOutcome(payload) {
+  state.reviewDialog?.close();
   state.submissionPayload = payload;
   rememberSubmittedAttempt();
   state.submitting = false;
@@ -2651,15 +2709,16 @@ window.addEventListener('resize', () => {
 });
 elements.retryButton.addEventListener('click', () => void openAssignment());
 const retryDraftButton = document.querySelector('#thuyRetrySave');
-const draftRecoveryButton = retryDraftButton && document.createElement('button');
+const recoveryAnchor=retryDraftButton || elements.saveState;
+const draftRecoveryButton = recoveryAnchor && document.createElement('button');
 if (draftRecoveryButton) {
   draftRecoveryButton.type = 'button';
   draftRecoveryButton.className = 'button';
   draftRecoveryButton.textContent = 'Xem phần chưa lưu trên máy này';
   draftRecoveryButton.hidden = true;
-  retryDraftButton.after(draftRecoveryButton);
+  recoveryAnchor.after(draftRecoveryButton);
   draftRecoveryButton.addEventListener('click',()=>void showDraftRecovery());
-  retryDraftButton.addEventListener('click',()=>{
+  retryDraftButton?.addEventListener('click',()=>{
     if (state.draftConflict) return void showDraftRecovery();
     if (state.rejectedVersion === state.changeVersion) return setNotice(state.draftNotice || 'Hãy sửa câu chưa hợp lệ.','error');
     void flushDraft();

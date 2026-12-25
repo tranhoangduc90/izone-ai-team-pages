@@ -5,9 +5,10 @@ export async function draftMarker(attemptToken) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export async function openDraftRecovery({key, definitionHash, attemptToken}) {
+export async function openDraftRecovery({key, definitionHash, attemptToken, tabOnly=false}) {
   const marker = await draftMarker(attemptToken);
-  const prefix = key + ':recovery:';
+  const storage = () => tabOnly ? sessionStorage : localStorage;
+  const prefix = key + (tabOnly ? ':tab-review:' : ':recovery:');
   const pointer = prefix + 'resume';
   const documentId = crypto.randomUUID();
   let previousId = null;
@@ -15,13 +16,13 @@ export async function openDraftRecovery({key, definitionHash, attemptToken}) {
   function list() {
     const result = [];
     try {
-      const keys = Object.keys(localStorage).filter(name => name.startsWith(prefix));
+      const keys = Object.keys(storage()).filter(name => name.startsWith(prefix));
       for (const name of keys) {
-        const raw = localStorage.getItem(name);
+        const raw = storage().getItem(name);
         let entry;
         try { entry = JSON.parse(raw); } catch { continue; }
         if (entry?.expiresAt < Date.now()) {
-          localStorage.removeItem(name);
+          storage().removeItem(name);
           continue;
         }
         if (entry?.marker === marker && entry.definitionHash === definitionHash &&
@@ -38,12 +39,12 @@ export async function openDraftRecovery({key, definitionHash, attemptToken}) {
     list,
     resume: () => list().find(entry => entry.id === previousId),
     store({revision, base, responses, conflict, pending, verifyScore}) {
-      const entry = {id: documentId, marker, definitionHash, revision, base, responses, conflict, pending, verifyScore, expiresAt: Date.now() + retentionMs};
-      localStorage.setItem(prefix + documentId, JSON.stringify(entry));
+      const entry = {id: documentId, marker, definitionHash, revision, base, responses, conflict, pending, verifyScore, expiresAt: Date.now() + (tabOnly ? 12 * 60 * 60 * 1000 : retentionMs)};
+      storage().setItem(prefix + documentId, JSON.stringify(entry));
       try { sessionStorage.setItem(pointer, documentId); } catch { /* The saved copy can be recovered explicitly. */ }
     },
     remove(id) {
-      try { if (id) localStorage.removeItem(prefix + id); } catch { /* A saved server revision stays authoritative. */ }
+      try { if (id) storage().removeItem(prefix + id); } catch { /* A saved server revision stays authoritative. */ }
     }
   };
 }
