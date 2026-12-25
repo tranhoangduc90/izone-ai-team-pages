@@ -26,6 +26,8 @@ function fixture(t){
  const tag='<script defer src="annotations.js?v=old"></script>';
  writeFileSync(join(native,'index.html'),tag);
  for(const p of pages){mkdirSync(join(p,'..'),{recursive:true});writeFileSync(p,tag);}
+ const practice=['reading-practice/teacher.html','listening-practice/index.html','listening-practice/teacher.html'].map(p=>join(root,p));
+ for(const p of practice)writeFileSync(p,tag);
  const read=()=>pages.map(p=>readFileSync(p,'utf8'));
  const run=(mode,status,reason)=>{
   const result=spawnSync(process.execPath,[script,mode],{encoding:'utf8'});
@@ -33,7 +35,7 @@ function fixture(t){
   if(reason)assert.match(result.stderr,reason);
  };
  const bundles=()=>[join(dir,'reading.js'),...['reading-practice','listening-practice'].map(p=>join(root,p,'annotations.js'))].map(p=>readFileSync(p,'utf8'));
- return {native,dir,bundles,paths,pages,config,source,tag,read,run};
+ return {practice,native,dir,bundles,paths,pages,config,source,tag,read,run};
 }
 test('Reading Notes changes all version tags without disturbing markup',t=>{
  const {run,read,source}=fixture(t);
@@ -98,6 +100,26 @@ test('Native frame follows shared changes without replacing the classic URL',t=>
  run('--check',0);
  assert.equal(readFileSync(js,'utf8'),'abcd');
  assert.equal(readFileSync(page,'utf8'),tag.replace('old','88d4266fd4e6338d'));
+});
+
+test('Practice follows the local generated file and rejects a broken teacher tag before writes',t=>{
+ const {run,source,practice,tag,bundles}=fixture(t);
+ const read=()=>practice.map(p=>readFileSync(p,'utf8'));
+ run('--write',0);
+ assert.deepEqual(read(),practice.map(()=>tag.replace('old','ba7816bf8f01cfea')));
+ source('abcd');
+ writeFileSync(practice[2],tag+tag);
+ const before=read();
+ run('--write',1,/duplicate Notes script/);
+ assert.deepEqual(read(),before);
+ assert.deepEqual(bundles(),['abc','abc','abc']);
+ writeFileSync(practice[2],tag);
+ run('--write',0);
+ assert.deepEqual(read(),practice.map(()=>tag.replace('old','88d4266fd4e6338d')));
+ writeFileSync(practice[1],tag);
+ run('--check',1,/Stale Notes script in listening-practice/);
+ run('--write',0);
+ run('--check',0);
 });
 
 test('Only the native profile keeps locked marks visible but inactive',()=>{

@@ -25,6 +25,19 @@ export function planDesolenator(mode,sha){
  return planScript(fileURLToPath(here('../../'+path)),path,'annotations.js?v='+version,mode);
 }
 
+// Giữ URL đã phát khi nội dung chưa đổi, kể cả khi quay lui.
+export function planPractice(mode,product,sha){
+ const reading=product==='reading-practice';
+ const previous=reading?'aaf7440648ad1bb0c33badb4477f7998f07f14003389a0c5d21f282ff5703df4':'0eb3da399374197811faa28a9f059968624e6d058c619d1f19ebe52dbffb3d32';
+ const initial=reading?'20261029-assessment-notes1-annotations20261116':'20261210-annotation-limit';
+ const version=sha===previous?initial:sha.slice(0,16);
+ const pages=reading?['teacher.html']:['index.html','teacher.html'];
+ return pages.flatMap(page=>{
+  const path=product+'/'+page;
+  return planScript(fileURLToPath(here('../../'+path)),path,'annotations.js?v='+version,mode);
+ });
+}
+
 function planScript(file,path,src,mode){
  const before=readFileSync(file,'utf8');
  const pattern=/(<script\b[^>]*?\bsrc=")((?:\.\.\/)*(?:(?:reading-practice\/)?annotations|shared\/annotations\/reading)\.js(?:\?[^"]*)?)"/gi;

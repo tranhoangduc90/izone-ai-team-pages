@@ -1,4 +1,4 @@
-import {planPages,planDesolenator} from './reading-pages.mjs';
+import {planPages,planDesolenator,planPractice} from './reading-pages.mjs';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const url=path=>new URL(path,import.meta.url);
@@ -41,6 +41,7 @@ for(const product of ['reading-practice','listening-practice','reading-skills67/
   writes.push(...planPages(mode,sha.slice(0,16)));
  }
  if(native)writes.push(...planDesolenator(mode,sha));
+ else writes.push(...planPractice(mode,product,sha));
  for(const path of paths){
   const file=url(path);
   pins[path.startsWith('../../')?path.slice(6):'shared/annotations/'+path]=sha;
