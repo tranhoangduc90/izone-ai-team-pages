@@ -32,6 +32,8 @@ const {sharedLesson}=await import('../shared/practice-links.mjs?v=20261225');
 const requestedLesson=classroomRoute||entryQuery.has('documentId')||location.pathname.endsWith('/teacher.html')
  ?(entryQuery.get('lesson')||entryQuery.get('assignmentCode')||CODE):sharedLesson('listening',entryQuery,CODE);
 if(requestedLesson===null){
+ document.title='Listening';
+ document.querySelector('.topbar h1').textContent=document.title;
  app.textContent='Mã bài trong đường dẫn bị thiếu hoặc không khớp. Hãy kiểm tra lại đường dẫn của bài bạn muốn mở.';
  return;
 }
