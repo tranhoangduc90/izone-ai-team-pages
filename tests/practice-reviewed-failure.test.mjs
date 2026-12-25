@@ -94,7 +94,19 @@ for(const product of ['reading','listening']){
    await h.review();
    assert.equal(h.posts.length,1);assert.equal(h.posts[0],bytes);
    assert.equal(h.local.get(h.key),before,'rejected retry must preserve exact primary bytes');
-   assert.deepEqual([...h.local],h.dispatch[0],'no local-storage writes after dispatch');
+   const gate='practice-review-pending:practice-backup-v1:'+JSON.stringify([product,h.c.identity.bindingId,h.c.identity.studentRef,h.op.payload.attemptId])+':unused-id';
+   const retained=h.dispatch[0].filter(([key,raw])=>{
+    if(key===gate){assert.equal(raw,'1');return false;}
+    if(key.endsWith(':reviewing:unused-id')){
+     const record=JSON.parse(raw);
+     assert.equal(record.reviewGate,gate);
+     assert.deepEqual(record.rejectedOperation,h.op);
+     return false;
+    }
+    return true;
+   });
+   assert.equal(retained.length,h.dispatch[0].length-2);
+   assert.deepEqual([...h.local],retained,'only this retry reservation and gate may be removed');
    assert(h.archives().some(d=>JSON.stringify(d.pendingOperation)===JSON.stringify(h.op)));
    assert(h.archives().some(d=>d.snapshot.answers[1]==='B'));
    const cleared=!error.timeout&&error.status<500&&
@@ -372,3 +384,88 @@ for(const product of ['reading','listening'])for(const mode of ['denied','stale'
    assert.equal(c.sessionStorage.getItem(c.SESSION),null);assert.equal(JSON.stringify(c.pendingOperation),operation);
   }
  });
+
+function savedImage(h){
+ const s=h.c.sessionStorage;
+ return {local:[...h.local],session:Array.from({length:s.length},(_,i)=>{const key=s.key(i);return [key,s.getItem(key)]})};
+}
+function fullBoot(product,image,{session=true,submitted=false}={}){
+ const h=fixture(product,{status:409,code:'STALE_DRAFT'}),c=h.c,posts=[];
+ h.local.clear();for(const [k,v]of image.local)h.local.set(k,v);
+ if(session)for(const [k,v]of image.session)c.sessionStorage.setItem(k,v);
+ const server={...clone(h.op.payload.snapshot),answers:{1:'S'},sequence:5,status:submitted?'submitted':'paused',no:1};
+ let view=clone(server),confirm;const state=()=>({identity:clone(c.identity),lesson:clone(c.LESSON),attempts:[clone(server)]});
+ Object.assign(c,{current:()=>view,lease:null,pendingOperation:null,annotationLimit:100,
+  fitsResume:()=>true,fitsRecovery:()=>true,apply:value=>{view=clone(value.attempts.at(-1))},
+  fetch:async(url,options)=>{
+   const path=new URL(url).pathname;if(path==='/state')return Response.json(state());
+   posts.push({path,body:JSON.parse(options.body)});assert.equal(path,'/resume','rejected A must never be submitted');
+   const snapshot=posts.at(-1).body.recovery?.snapshot??server;
+   return Response.json({...state(),attempts:[{...clone(server),...clone(snapshot),sequence:6,status:'paused'}]});
+  }});
+ c.recoveryNotice='stale';const open=c.openModal;c.openModal=(...args)=>{confirm=args[3];open(...args)};
+ c.recoverLocal();
+ return {h,c,posts,open:async()=>{confirm=null;c.reviewResume();await settle();return confirm}};
+}
+function treeText(n){return typeof n==='string'?n:(n.textContent??'')+(n.children??[]).map(treeText).join('')}
+function inputs(n){return (n.tag==='input'?[n]:[]).concat((n.children??[]).flatMap(x=>typeof x==='string'?[]:inputs(x)))}
+for(const product of ['reading','listening']){
+ for(const [status,code,reviewed]of [[409,'STALE_DRAFT',true],[400,'STALE_DRAFT',true],
+  [500,'STALE_DRAFT',true],[409,'DRAFT_CONFLICT',true],[409,'ALREADY_SUBMITTED',true],[409,'STALE_DRAFT',false]])
+ test(`${product} rejection guard ${status}/${code}/reviewed=${reviewed}`,async()=>{
+  const h=fixture(product,{status,code}),bytes=JSON.stringify(h.op);
+  if(reviewed)await h.review();else{await h.conflict();h.reload();await h.c.perform('submit',h.op.payload,false)}
+  const denied=status===409&&code==='STALE_DRAFT'&&reviewed;
+  assert.equal(Boolean(h.c.pendingOperation?.rejectedDraft),denied);
+  const copies=h.archives().filter(d=>d.rejectedOperation);assert.equal(copies.length,denied?1:0);
+  if(denied){assert.deepEqual(copies[0].rejectedOperation,h.op);assert.deepEqual(copies[0].snapshot,h.op.payload.snapshot)}
+  assert.equal(JSON.stringify(h.op),bytes);assert.equal(h.posts.length,1);assert.deepEqual(h.results,[]);
+ });
+ for(const session of [false,true])for(const pending of [false,true])for(const choice of [0,1])
+ test(`${product} fresh reload chooses B/server; session=${session},primary receipt=${pending},choice=${choice}`,async()=>{
+  const first=fixture(product,{status:409,code:'STALE_DRAFT',pending}),original=JSON.stringify(first.op);
+  const primary=first.local.get(first.key);await first.review();assert.equal(first.local.get(first.key),primary);
+  const image=savedImage(first),rejected=image.local.find(([,raw])=>JSON.parse(raw).rejectedOperation);
+  assert(rejected);const b=fullBoot(product,image,{session});
+  assert.notEqual(b.c,first.c);assert.equal(b.c.current().answers[1],'B');assert.equal(b.posts.length,0);
+  assert.equal(JSON.stringify(b.c.pendingOperation.payload),JSON.stringify(first.op.payload));
+  assert.equal(b.c.rejectedPracticeReview(b.c.localStorage,product,b.c.identity,b.c.current()).rejectedDraft,true);
+  assert.equal(b.c.pendingOperation.rejectedDraft,true);
+  const confirm=await b.open();assert.equal(typeof confirm,'function');assert.equal(b.posts.length,0);
+  const box=b.c.modal.querySelector('[data-drafts]'),radios=inputs(box);assert.equal(radios.length,2);
+  const readonly=box.children.find(n=>treeText(n).includes('Bài bị từ chối · Chỉ xem'));
+  assert(readonly);assert.equal(inputs(readonly).length,0);assert(treeText(readonly).includes('Câu 1 · A'));
+  radios[choice].checked=true;radios[choice].change();assert.equal(b.posts.length,0);
+  await confirm();await settle();assert.equal(b.posts.length,1);
+  if(product==='listening')assert.equal(b.c.recoveryNotice,'');const body=b.posts[0].body;assert.notEqual(body.operationId,first.op.payload.operationId);
+  if(choice===0)assert.equal(body.recovery.snapshot.answers[1],'B');else assert.equal(body.recovery,undefined);
+  assert.equal(JSON.parse(b.h.local.get(b.h.key)).snapshot.answers[1],choice===0?'B':'S');
+  assert.equal(b.h.local.get(rejected[0]),rejected[1]);assert.equal(JSON.stringify(first.op),original);
+ });
+ for(const session of [false,true])test(product+' fresh submitted state is a receipt, not retry / session='+session,async()=>{
+  const first=fixture(product,{status:409,code:'STALE_DRAFT'});await first.review();
+  const image=savedImage(first),b=fullBoot(product,image,{session,submitted:true}),before=b.h.local.get(b.h.key);
+  await b.open();assert.deepEqual(b.h.results,[1]);assert.equal(b.posts.length,0);
+  assert.equal(b.c.current().status,'submitted');assert.equal(b.c.pendingOperation,null);
+  assert.equal(b.h.local.get(b.h.key),before);
+  assert(b.h.archives().some(d=>d.rejectedOperation?.payload.operationId===first.op.payload.operationId));
+ });
+ test(product+' quota before retry blocks dispatch and preserves unanswered operation',async()=>{
+  const first=fixture(product,{status:409,code:'STALE_DRAFT'}),put=first.c.localStorage.setItem;
+  first.c.localStorage.setItem=(key,raw)=>{if(JSON.parse(raw).rejectedOperation)throw Error('full');put(key,raw)};
+  const before=first.local.get(first.key);
+  await first.review();
+  assert.equal(first.posts.length,0);
+  assert.equal(first.local.get(first.key),before);
+  assert.equal(first.c.pendingOperation.payload.operationId,first.op.payload.operationId);
+  assert.equal(first.archives().filter(d=>d.rejectedOperation).length,0);
+  assert.equal([...first.local.keys()].some(k=>k.startsWith('practice-review-pending:')),false);
+ });
+}
+for(const product of ['reading','listening'])test(product+' known rejection keeps its hint after sessionless primary-receipt reload',async()=>{
+ const first=fixture(product,{status:409,code:'STALE_DRAFT',pending:true});await first.review();
+ const b=fullBoot(product,savedImage(first),{session:false});
+ assert(b.c.rejectedPracticeReview(b.c.localStorage,product,b.c.identity,b.c.current()));
+ assert.match(b.c.practiceSubmissionHint(b.c.pendingOperation,b.c.current()),/bị từ chối/,
+  'a persisted rejection must not revert to a no-receipt retry hint');
+});

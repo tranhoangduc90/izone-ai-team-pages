@@ -484,7 +484,7 @@ async function perform(action,payload,reviewed=false){
  const op=pendingOperation?.action===action?pendingOperation:{action,payload:{operationId:crypto.randomUUID(),...payload}};pendingOperation=op;
  let reservation;
  const scopeAtSend=()=>JSON.stringify([identity?.bindingId,identity?.studentRef,identity?.classCode,identity?.assignmentId,current()?.id,current()?.leaseId]);
- const sentScope=reviewed?scopeAtSend():null;
+ const sentScope=reviewed||action==='resume'?scopeAtSend():null;
  const clearActivity=action==='submit'?showActivity('Đang gửi bài…'):null;
  try{sessionStorage.setItem(`listening-operation:${identity.bindingId}`,JSON.stringify(op));if(!reviewed&&!persist(false))return;
  if(reviewed&&action==='submit'){
@@ -492,7 +492,9 @@ async function perform(action,payload,reviewed=false){
   if(!reservation){notify('Chưa thể giữ bản đối chiếu trên thiết bị. Chưa gửi lại bài. Giữ thẻ này mở và kiểm tra dung lượng.',true);return;}
  }
  const observed=action==='submit'?undefined:observePracticeDraft(localStorage,cacheKey());
- await serial(async()=>{const response=await confirmOperation(action,op);clearPendingOperation();apply(response,{preserve:!!response.attempts.at(-1)?.progressRecovery});
+ await serial(async()=>{const response=await confirmOperation(action,op);
+  if(action==='resume'&&identity===sentOwner&&current()===sentAttempt&&sentScope===scopeAtSend())recoveryNotice='';
+  clearPendingOperation();apply(response,{preserve:!!response.attempts.at(-1)?.progressRecovery});
   const grant=response.lease?.id&&observed?{...observed,leaseId:response.lease.id,attemptId:current()?.id}:undefined;
   if(!persist(false,grant,op))return;
   lastPulse=performance.now();
