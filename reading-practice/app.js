@@ -462,7 +462,7 @@ function reviewResume(){
  const read=()=>({identity,lesson:LESSON,attempt:current(),operation:pendingOperation,
   ready:reviewResume.active===token&&!busy&&!activating&&!changingStudent&&!modal.open&&navigator.onLine&&route==='resume'});
  void reviewPracticeResume({
-  read,storage:localStorage,key:cacheKey(),product:'reading',tab:TAB,notify,snapshotFrom,modal,openModal,
+  read,storage:localStorage,key:cacheKey(),product:'reading',tab:TAB,notify,snapshotFrom,modal,openModal,closeModal:()=>closeModal(),
   state:()=>request('/state'),
   result:(saved,no)=>{clearPendingOperation();apply(saved);void loadResult(no);},
   retry:op=>{pendingOperation=op;return perform('submit',op.payload,true);},

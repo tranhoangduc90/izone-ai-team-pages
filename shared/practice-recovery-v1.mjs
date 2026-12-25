@@ -198,8 +198,14 @@ function studentText(value) {
   return '';
 }
 function safeLocation(item) {
-  const root=/^(reading-passage|reading-questions|listening-section)-(?:p)?(\d{1,3})$/.exec(item?.rootKey??'');
-  const place=root?(root[1]==='reading-passage'?'Bài đọc ':root[1]==='reading-questions'?'Nhóm câu hỏi ':'Phần nghe ')+(Number(root[2])+1):'Vị trí đã lưu';
+  const key=item?.rootKey??'';
+  const legacy=/^(reading-passage|reading-questions|listening-section)-(\d{1,3})$/.exec(key);
+  const numbered=/^(reading-passage|reading-questions|listening-section)-p([1-9]\d{0,2})$/.exec(key);
+  const listening=/^listening-(?:part-?|p)([1-9]\d{0,2})-(left|right)$/.exec(key);
+  const root=numbered||legacy;
+  let place='Vị trí đã lưu';
+  if(root)place=(root[1]==='reading-passage'?'Bài đọc ':root[1]==='reading-questions'?'Nhóm câu hỏi ':'Phần nghe ')+(Number(root[2])+(numbered?0:1));
+  else if(listening)place='Phần nghe '+Number(listening[1])+' · '+(listening[2]==='left'?'Khung trái':'Khung phải');
   const range=Number.isSafeInteger(item?.start)&&item.start>=0&&Number.isSafeInteger(item.end)&&item.end>item.start?' · ký tự '+item.start+'–'+item.end:'';
   return place+range;
 }
@@ -490,7 +496,7 @@ function submittedChoices({storage,product,identity,attempt,operation,local,stat
   return {kind:'pickSubmit',choices:[...choices.values()],leaseId,sequence:state.attempts.at(-1).sequence};
 }
 
-function reviewDialog({modal,openModal},plan,accept) {
+function reviewDialog({modal,openModal,closeModal},plan,accept,current,invalidated) {
   const submit=plan.kind==='confirm';
   const picking=plan.kind==='pickSubmit';
   const retryChoice=submit&&plan.metadata;
@@ -500,10 +506,10 @@ function reviewDialog({modal,openModal},plan,accept) {
   for(const extra of plan.more??[])rows.push(['Bản nội dung khác',extra]);
   const explanation=picking?'Máy chủ chưa ghi nhận bài nộp. So sánh các bản bên dưới, chọn một bản rồi xác nhận gửi lại đúng bản đó. Các bản khác được giữ để đối chiếu.':retryChoice?'Đáp án giống nhau nhưng ghi chú hoặc đánh dấu khác nhau. Chọn bài đã gửi để thử lại đúng lệnh cũ. Chọn bản khác để giữ các bản đối chiếu và không gửi.':submit?'Chưa thấy biên nhận. Nếu thử lại, hệ thống chỉ gửi đúng bài đã gửi trước đó. Nháp khác vẫn được giữ trên thiết bị.':
     (plan.content?'Hai bản có ghi chú hoặc đánh dấu khác nhau. Chọn bản nội dung để tiếp tục. Thời gian và vị trí làm bài theo máy chủ.':'Hai bản có đáp án khác nhau. Chọn đáp án để tiếp tục. Ghi chú, thời gian và vị trí làm bài theo máy chủ.')+' Bản trên thiết bị vẫn được giữ để đối chiếu.';
-  let choice;
+  let choice,lifecycle;
   openModal(picking?'Chọn bản đã gửi để thử lại':submit?'Kiểm tra trước khi gửi lại':plan.content?'Chọn bản ghi chú và đánh dấu':'Chọn bản đáp án',
-    '<p>'+explanation+'</p><div data-drafts style="max-height:42dvh;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap"></div>',
-    picking?'Xác nhận gửi lại bản đã chọn':submit?'Gửi lại đúng bài trước':plan.content?'Dùng nội dung đã chọn':'Dùng đáp án đã chọn',()=>{if(submit&&!retryChoice||choice)accept(choice);});
+    '<style>dialog[data-practice-review][open]{display:flex;flex-direction:column;box-sizing:border-box;max-height:calc(100dvh - 24px);overflow:hidden}dialog[data-practice-review]>h2,dialog[data-practice-review]>.actions{flex:none}dialog[data-practice-review]>.actions{display:flex;flex-wrap:wrap;margin-top:12px}dialog[data-practice-review]>.actions>button{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}dialog[data-practice-review] [data-review-body]{min-height:0;overflow:auto;overflow-wrap:anywhere}dialog[data-practice-review] [data-drafts]{white-space:pre-wrap;overflow-wrap:anywhere}</style><div data-review-body><p>'+explanation+'</p><div data-drafts></div></div>',
+    picking?'Xác nhận gửi lại bản đã chọn':submit?'Gửi lại đúng bài trước':plan.content?'Dùng nội dung đã chọn':'Dùng đáp án đã chọn',()=>{if(submit&&!retryChoice||choice)return lifecycle?lifecycle.accept(choice):accept(choice);});
   const button=modal.querySelector('[data-action="confirm-modal"]');
   button.disabled=!submit||Boolean(retryChoice);
   const box=modal.querySelector('[data-drafts]');
@@ -527,6 +533,47 @@ function reviewDialog({modal,openModal},plan,accept) {
     content.textContent=studentLines(data);
     section.append(label,content);box.append(section);
   }
+  // This lifetime belongs only to this comparison, including a pending recheck.
+  const view=modal.ownerDocument?.defaultView;
+  if(!view||!closeModal)return;
+  let frame,accepting=false,stopped=false;
+  const owns=()=>modal.querySelector('[data-drafts]')===box;
+  const cleanup=()=>{
+    if(stopped)return;
+    stopped=true;view.cancelAnimationFrame(frame);
+    doc.removeEventListener('visibilitychange',check);
+    view.removeEventListener('storage',check);
+    view.removeEventListener('pagehide',dismiss);
+    modal.removeEventListener('close',closed);
+    if(owns()||!modal.querySelector('[data-drafts]'))modal.removeAttribute('data-practice-review');
+  };
+  const dismiss=()=>{
+    invalidated();
+    if(owns()){
+      if(modal.open)closeModal();
+      box.replaceChildren();
+    }
+    cleanup();
+  };
+  const valid=(full=true)=>{try{return !doc.hidden&&current(full);}catch{return false;}};
+  const check=(full=true)=>{
+    if(stopped)return;
+    if(!owns()||!valid(full))return dismiss();
+    if(!modal.open&&!accepting)return cleanup();
+  };
+  const closed=()=>{if(!accepting)cleanup();};
+  const tick=()=>{check(false);if(!stopped)frame=view.requestAnimationFrame(tick);};
+  lifecycle={accept:async value=>{
+    if(stopped||!valid()){if(!stopped)dismiss();return;}
+    accepting=true;
+    try{return await accept(value);}finally{cleanup();}
+  }};
+  modal.setAttribute('data-practice-review','');
+  doc.addEventListener('visibilitychange',check);
+  view.addEventListener('storage',check);
+  view.addEventListener('pagehide',dismiss);
+  modal.addEventListener('close',closed);
+  tick();
 }
 
 // The previous production app stored the primary draft under the verified binding
@@ -547,9 +594,13 @@ export async function reviewPracticeResume(ui) {
   const {identity,lesson,attempt,operation}=read();
   const owner=practicePauseGuard(identity,lesson);
   const reviewOwner=identity&&{bindingId:identity.bindingId,studentRef:identity.studentRef,classCode:identity.classCode,assignmentId:identity.assignmentId??null};
-  const same=()=>{
+  const doc=ui.modal?.ownerDocument;
+  let abandoned=Boolean(doc?.hidden);
+  const leave=()=>{if(doc.hidden)abandoned=true;};
+  doc?.addEventListener('visibilitychange',leave);
+  const same=(ready=true)=>{
     const now=read();
-    return owner(now.identity,now.lesson)&&now.attempt===attempt&&now.operation===operation&&now.ready;
+    return !abandoned&&!doc?.hidden&&owner(now.identity,now.lesson)&&now.attempt===attempt&&now.operation===operation&&(!ready||now.ready);
   };
   const warn=()=>{if(same())notify('Chưa xác minh được bản hiện tại. Giữ thẻ này mở và bấm Tiếp tục để kiểm tra lại.');};
   try {
@@ -557,6 +608,7 @@ export async function reviewPracticeResume(ui) {
     let local;
     const fingerprint=()=>JSON.stringify([attempt.id,attempt.leaseId,contentKey(attempt),attempt.sequence,operation]);
     const before=fingerprint();
+    const id=attempt.id,lease=attempt.leaseId,sequence=attempt.sequence;
     const stable=()=>same()&&storage.getItem(key)===raw&&before===fingerprint();
     const inspect=async()=>{
       const state=await ui.state();
@@ -645,6 +697,8 @@ export async function reviewPracticeResume(ui) {
         }
         return ui.resume(practiceAnswerChoice(next.plan,choice,local,snapshotFrom));
       }catch{warn();}
-    });
+    },full=>same(false)&&attempt.id===id&&attempt.leaseId===lease&&attempt.sequence===sequence&&
+      (!full||(storage.getItem(key)===raw&&before===fingerprint())),()=>{abandoned=true;});
   }catch{warn();}
+  finally{doc?.removeEventListener('visibilitychange',leave);}
 }
