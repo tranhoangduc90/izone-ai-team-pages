@@ -4,7 +4,7 @@
  'use strict';
  const prefix=window.READING67_API_BASE||new URL('../api/reading-skills67',location.href).pathname,params=new URLSearchParams(location.search);
  const classroomModule=new URL('../shared/classroom-homework-entry.mjs?v=20261205-classroom-1&picker=20261217',document.currentScript?.src||location.href).href;
- const classroomIntent=params.get('classroomHomework')==='1';
+ const classroomIntent=params.get('classroomHomework')==='1'&&params.has('documentId');
  let token='',person=null,config=null,course=null,key='',teacher=params.get('teacher')==='1',entryContext=null,entryDocument='';
  const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const errors={STUDENT_ACCESS_DENIED:'Học viên không còn quyền ở lớp này.',ACCESS_DENIED:'Tài khoản chưa có quyền lớp.',TEACHER_LOGIN_REQUIRED:'Giảng viên cần đăng nhập Google.',CONTEXT_UNAVAILABLE:'Chưa kiểm được danh sách lớp. Hãy thử lại.',CONTEXT_INVALID:'Nguồn quyền chưa hợp lệ hoặc đã cũ.'};
@@ -22,7 +22,14 @@
   const chosen=classes.find(c=>c.id===classId);
   if(!chosen)throw Error('Lớp không còn được phép mở.');
   const prepared=selection?course.automaticContext(selection):course.prepare(studentRef,chosen.classCode);
-  const value=await post('/student/login',{classId,studentRef});
+  let headers={};
+  if(config.accountRequired){
+   const {accountTicket}=await import('../shared/practice-account.js?v=20261225-1');
+   const ticket=await accountTicket({classRef:chosen.classCode,studentRef,code:config.code},!!selection);
+   if(!ticket)throw Error('Hãy chọn đúng lớp, tên và xác minh tài khoản Google để mở bài.');
+   headers={Authorization:'Bearer '+ticket};
+  }
+  const value=await request('/student/login',{method:'POST',headers,body:JSON.stringify({classId,studentRef})});
   if(selection&&!course.isCurrent(selection))throw Error('Người đã nhớ vừa đổi. Chưa dùng phản hồi cũ.');
   if(value.identity?.ownerId!==studentRef||value.identity.courseId!==classId||!value.token)throw Error('Phiên trả về chưa đúng người/lớp.');
   person=value.identity;token=value.token;
@@ -34,7 +41,7 @@
  async function choose(classes,{profile,confirm=login}={}){
   if(entryContext)classes=classes.filter(c=>c.id===entryContext.classId);
   const app=document.querySelector('#app');
-  app.innerHTML='<section class="access-card"><p class="kicker">READING 67 · VÀO BÀI</p><h1>'+escape(config.title)+'</h1><p>'+(profile||entryContext?'Xác nhận lớp và tên rồi bấm Vào bài.':'Chọn lớp và tên của bạn. Bài và nhận xét sẽ được lưu riêng.')+'</p><label for="entry-class">Lớp học</label><select id="entry-class"><option value="">Chọn lớp…</option>'+classes.map(c=>'<option value="'+escape(c.id)+'">'+escape(c.classCode)+'</option>').join('')+'</select><label for="entry-student">Học viên</label><select id="entry-student" disabled><option>Chọn lớp trước</option></select><p id="entry-error" role="alert"></p><button class="primary" id="entry-open" disabled>Vào bài</button>'+(config.demo?'<p class="minimum-note">Tài khoản giả để thử giao diện; không ghi nhớ vào danh tính học viên thật.</p>':'<p class="minimum-note">Trình duyệt chỉ ghi nhớ mã người học cho các bài tiếp theo.</p>')+'</section>';
+  app.innerHTML='<section class="access-card"><p class="kicker">READING 67 · VÀO BÀI</p><h1>'+escape(config.title)+'</h1><p>'+(profile||entryContext?'Xác nhận lớp và tên rồi bấm Vào bài.':config.accountRequired?'Chọn lớp, tên rồi xác minh tài khoản Google của bạn. Bài và nhận xét được lưu riêng.':'Chọn lớp và tên của bạn. Bài và nhận xét sẽ được lưu riêng.')+'</p><label for="entry-class">Lớp học</label><select id="entry-class"><option value="">Chọn lớp…</option>'+classes.map(c=>'<option value="'+escape(c.id)+'">'+escape(c.classCode)+'</option>').join('')+'</select><label for="entry-student">Học viên</label><select id="entry-student" disabled><option>Chọn lớp trước</option></select><p id="entry-error" role="alert"></p><button class="primary" id="entry-open" disabled>Vào bài</button>'+(config.demo?'<p class="minimum-note">Tài khoản giả để thử giao diện; không ghi nhớ vào danh tính học viên thật.</p>':'<p class="minimum-note">Trình duyệt chỉ ghi nhớ mã người học cho các bài tiếp theo.</p>')+'</section>';
   let generation=0;const classInput=app.querySelector('#entry-class'),studentInput=app.querySelector('#entry-student'),button=app.querySelector('#entry-open'),error=app.querySelector('#entry-error');
   if(entryContext){const notice=document.createElement('p');notice.id='entry-owner';notice.setAttribute('role','status');notice.textContent='Link Homework này thuộc '+entryContext.name+' · '+entryContext.classCode+'. Hãy xác nhận đây là bài của bạn.';classInput.before(notice);}
   classInput.onchange=async()=>{const version=++generation;studentInput.disabled=true;button.disabled=true;error.textContent='';try{const data=profile?{students:[profile]}:await request('/classes/'+encodeURIComponent(classInput.value)+'/students');if(version!==generation)return;const empty=config.type==='tfng'&&!data.students.length;studentInput.innerHTML='<option value="">'+(empty?'Chưa có tên học viên được đồng bộ':'Chọn tên của bạn…')+'</option>'+data.students.map(s=>'<option value="'+s.studentRef+'">'+escape(s.name)+'</option>').join('');studentInput.disabled=empty;if(empty)error.textContent='Lớp đã mở bài. Danh sách học viên đang chờ đồng bộ; bạn hãy quay lại sau.';}catch(e){if(version===generation)error.textContent=e.message;}};
@@ -147,6 +154,7 @@
   key='reading67:session:'+config.code;
   const teacherIntent=teacher||params.get('mode')==='teacher'||params.has('classId')||params.has('studentRef');
   if(classroomIntent&&!teacherIntent)return classroomOpen();
+  if(!teacherIntent&&params.has('documentId')&&!config.ownerEntry)throw Error(entryErrors.HOMEWORK_ENTRY_NOT_FOUND);
   const studentIntent=!!config.ownerEntry&&!teacherIntent;
   if(studentIntent&&params.has('documentId')){
    entryDocument=params.get('documentId');
