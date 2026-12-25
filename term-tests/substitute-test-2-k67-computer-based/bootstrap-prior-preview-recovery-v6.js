@@ -428,6 +428,7 @@
     }
     state=window.SUBSTITUTE_STATE.stamp(state);
     if (state.studentRef) sharedIdentity.pin(state);
+    if(state.examSessionId)globalThis.substituteContinuation?.capture(state,state.clientRunId);
     const serialized = JSON.stringify(state);
     for (const storage of window.SUBSTITUTE_STATE.storages(['sessionStorage'])) {
       try {
@@ -1224,6 +1225,16 @@
           saveState({audioEndedAt,listeningDeadlineAt:new Date(Date.parse(audioEndedAt)+300000).toISOString()});
           if(window.TERM_TEST_BOOTSTRAP?.clientRunId===state.clientRunId)window.SUBSTITUTE_EXAM?.ended(officialAudio,audioEndedAt);
         });
+        const continuation=globalThis.substituteContinuation;
+        const recovered=continuation?.read(state.clientRunId);
+        if(continuation){
+          let last=-1;
+          officialAudio.addEventListener('timeupdate',()=>{
+            if(continuation.revoked){officialAudio.pause();return;}
+            const at=officialAudio.currentTime;
+            if(at>=last+2){last=at;continuation.capture({audioTime:at},state.clientRunId);}
+          });
+        }
         const existingStart = Date.parse(state.listeningStartedAt || '');
         // Bookmark đã được kiểm đúng người/lượt/epoch; thời gian gián đoạn không phải đoạn đã nghe.
         if(state.listeningContinuityVersion!==1){
@@ -1235,6 +1246,9 @@
         }
         const serverNow = new Date();
         const listeningStartedAt = Number.isFinite(existingStart) ? new Date(existingStart) : serverNow;
+        if(Number.isFinite(recovered?.audioTime) && !state.audioEndedAt && !recovered.audioEndedAt){
+          officialAudio.currentTime=Math.min(Math.max(0,recovered.audioTime),Math.max(0,officialAudio.duration-0.05));
+        }
         const existingDeadline = Date.parse(state.listeningDeadlineAt || '');
         const listeningDeadlineAt = Number.isFinite(existingDeadline)
           ? new Date(existingDeadline)

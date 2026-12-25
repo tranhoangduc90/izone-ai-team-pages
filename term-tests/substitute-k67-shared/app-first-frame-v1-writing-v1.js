@@ -59,7 +59,12 @@ window.TERM_TEST_APP_READY=(async function () {
     const nextQuery = query.toString();
     window.history.replaceState({}, '', `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`);
   }
+  const transferred=serverGradingMode && globalThis.substituteContinuation?.read(window.TERM_TEST_BOOTSTRAP?.clientRunId);
   const persistedSession = readSession();
+  if(transferred){
+    for(const key of ['drafts','writingLayout','writingRevision','writingServerRevision','writingAckRevision','writingConfirmedDraft','writingDirty','frozenAnswers'])
+      if(transferred[key]!==undefined)persistedSession[key]=transferred[key];
+  }
   const incomingSession = window.TERM_TEST_BOOTSTRAP?.sessionState;
   // Nhận state RAM chỉ khi cùng người/lượt/lịch sử đã được bootstrap kiểm.
   // Bộ nhớ bị chặn vẫn mở được bài; không lấy người từ bộ nhớ chung để cấp quyền.
@@ -249,6 +254,7 @@ window.TERM_TEST_APP_READY=(async function () {
     for (const storage of window.SUBSTITUTE_STATE.storages()) {
       try {
         storage.setItem(storageKey, serialized);
+        if(serverGradingMode)globalThis.substituteContinuation?.capture(JSON.parse(serialized),window.TERM_TEST_BOOTSTRAP?.clientRunId);
         if (storage.getItem(storageKey) === serialized) saved += 1;
       } catch {
         // Không coi thao tác lưu thất bại là đã lưu thành công.
