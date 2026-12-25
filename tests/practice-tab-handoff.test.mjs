@@ -837,7 +837,7 @@ for(const skill of ['reading','listening']){
 import {refreshPracticeConnection} from '../shared/practice-recovery-v1.mjs';
 
 for(const product of ['reading','listening']){
- for(const change of ['same','student','class','binding','assignment','attempt','lesson','switch','closed','lost','storage','changed']){
+ for(const change of ['same','student','class','binding','assignment','attempt','lesson','switch','closed','lost','storage','changed','no-range','no-focus','start-out','end-out','same-node','before-toggle','unregistered','different-text']){
   test(product+' network refresh comparison '+change,t=>{
    const {identity,attempt,map,storage,draft,backup}=comparisonFixture(product);
    backup.save(draft);
@@ -848,16 +848,18 @@ for(const product of ['reading','listening']){
    const root={querySelector:s=>s==='.practice-draft-comparison'?box:anchor};
    const selection={anchorNode:{},anchorOffset:4,focusNode:{},focusOffset:2,
     setBaseAndExtent(...args){assert.deepEqual(args,[this.anchorNode,4,this.focusNode,2]);restored++;}};
-   globalThis.window={localStorage:storage,requestAnimationFrame:fn=>frames.push(fn),getSelection:()=>selection,
+   globalThis.window={localStorage:storage,requestAnimationFrame:fn=>frames.push(fn),getSelection:()=>change==='no-range'?null:selection,
     scrollBy:(x,y)=>{assert.equal(x,0);delta=y;}};
    globalThis.document={createElement:name=>({name,style:{},isConnected:true,children:[],scrollIntoView(){},
     append(...nodes){this.children.push(...nodes);},replaceChildren(){this.children=[];},contains:()=>true,
     addEventListener(name,fn){this[name]=fn;},remove(){this.isConnected=false;},
     replaceWith(other){this.remove();box=other;box.isConnected=true;}})};
    const mount=()=>showPracticeComparison(root,product,()=>context);
-   mount();box.open=true;box.toggle();
+   mount();box.open=true;if(change!=='before-toggle')box.toggle();
    const initial=box,body=box.children[1];
-   document.activeElement=body;
+   document.activeElement=change==='no-focus'?anchor:body;
+   box.contains=node=>node===body;
+   body.contains=node=>node===selection.anchorNode?change!=='start-out':change!=='end-out';
    body.focus=opts=>{assert.equal(opts.preventScroll,true);focused++;};
    body.scrollTop=67;
    let top=201;
@@ -868,6 +870,7 @@ for(const product of ['reading','listening']){
    let renders=0;
    const render=()=>{
     renders++;
+    if(change==='same-node')return;
     initial.isConnected=false;box=null;body.scrollTop=0;top=143;
     if(change==='student')context.identity={...identity,studentRef:'other'};
     if(change==='class')context.identity={...identity,classCode:'other'};
@@ -877,17 +880,28 @@ for(const product of ['reading','listening']){
     if(change==='lesson')context.lesson={code:'different'};
     if(change==='lost')return;
     if(change==='changed')map.clear();
+    if(change==='different-text'){
+     const key=product+'-practice67-draft:'+identity.bindingId;
+     const primary=JSON.parse(map.get(key));primary.snapshot.answers[3]='other';
+     map.set(key,JSON.stringify(primary));
+    }
+    if(change==='unregistered'){box={replaceWith(){assert.fail('unregistered')}};return;}
     mount();
     if(change==='storage')storage.getItem=()=>{throw Error('offline')};
    };
    refreshPracticeConnection(root,render);
    assert.equal(renders,1);
-   const same=change==='same';
+   const same=['same','no-focus','no-range','start-out','end-out'].includes(change);
+   if(change==='same-node'){
+    assert.equal(box,initial);assert.equal(delta,undefined);
+    assert.equal(restored,0);assert.equal(focused,0);return;
+   }
    assert.equal(box===initial,same);
-   assert.equal(focused,Number(same));assert.equal(restored,Number(same));
+   assert.equal(focused,Number(same&&change!=='no-focus'));
+   assert.equal(restored,Number(change==='same'||change==='no-focus'));
    assert.equal(delta,same?-58:undefined);
    assert.equal(body.scrollTop,same?67:0);
-   if(change!=='changed')assert.deepEqual([...map],before);
+   if(!['changed','different-text'].includes(change))assert.deepEqual([...map],before);
    for(let i=0;i<8;i++){const batch=frames;frames=[];for(const frame of batch)frame();}
    if(same)assert.equal(frames.length,1);
   });
