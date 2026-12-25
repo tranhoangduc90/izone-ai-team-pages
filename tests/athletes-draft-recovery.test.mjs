@@ -269,3 +269,15 @@ for(const failure of [false,true]){
   assert.equal(f.cache.get(restoreKey),newer);
  });
 }
+
+for(const [key,before,after] of [['step',1,{}],['fields',{},1],['fields',{},null]]){
+ test('restore rejects a mismatched '+key+' type: '+JSON.stringify(after),async()=>{
+  const f=cached((data,n)=>{if(n===2)data[key]=after});
+  const copy=JSON.parse(f.cache.get(restoreKey));
+  copy.dirty[key]=before;
+  f.cache.set(restoreKey,JSON.stringify(copy));
+  await assert.rejects(f.open(),{message:'RESTORE'});
+  assert.deepEqual(JSON.parse(f.cache.get(restoreKey)).pending,f.calls[0]);
+  assert.equal(f.calls.length,1);
+ });
+}
