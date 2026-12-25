@@ -1,6 +1,6 @@
 import {createCheckFeedback,missingCheckFields} from '../../shared/writing-check-feedback.mjs?v=20261101-v1';
 import {createState,canEdit,available,ideaPassed} from '../lesson5-demo/core.mjs?v=20261109-l3-v1&ideas=20261215-ideas';
-import {createClient} from './client.mjs?v=20261204-early-handout9&ideas=20261215-ideas';
+import {createClient} from './client.mjs?position=2&v=20261204-early-handout9&ideas=20261215-ideas';
 import {lesson6CompletionConfirmed,lesson7TransferEligible,mountLesson6Completion,mountLesson7Transfer,mountLesson9Transfer} from '../shared/lesson7-transfer-ui.mjs?v=20261204-early-handout9';
 import {mountFixedHandoff} from '../shared/fixed-handoff-ui.mjs?v=20261203-fixed-handoff-l6';
 import {renderJourney,renderProcessing,renderRecap} from './recovery-ui.mjs?v=20261109-l3-v1&ideas=20261215-ideas';
@@ -541,7 +541,11 @@ function syncFixedWritingBar(visible){
    document.documentElement.style.setProperty('--lesson7-writing-height',Math.ceil(writingBar.getBoundingClientRect().height)+'px');
   }).observe(writingBar);
  }
- if(!visible||writingBarRef!==state.ref)$('lesson5-writing-error').textContent='';
+ if(!visible||writingBarRef!==state.ref){
+  const error=$('lesson5-writing-error');
+  restoreWritingDetail(error);
+  error.textContent='';
+ }
  writingBarRef=state.ref;
  writingBar.hidden=!visible;
 }
@@ -560,21 +564,79 @@ const writingOutlineReady=()=>trafficHandoff?
 async function continueLesson5Writing(){
  if(writingHandoffInFlight||!writingOutlineReady())return;
  const epoch=generation,ref=state.ref;
+ let baseVersion,mutation;
  writingHandoffInFlight=true;
  try{
   if(!await flush()||epoch!==generation||ref!==state.ref||!writingOutlineReady())return;
-  const baseVersion=state.version,mutation=mutationVersion;
+  baseVersion=state.version;mutation=mutationVersion;
   const result=await api.handoff(ref,{baseVersion});
   if(epoch!==generation||ref!==state.ref||(lesson9||trafficHandoff||state.ideaPolicy)&&(state.version!==baseVersion||mutationVersion!==mutation||Object.keys(dirty).length||conflict||outlineWritingAccessLost||writingHandoff.isCurrent?.()===false))return;
   if(result.url!==writingHandoff.writingUrl)throw Error('HANDOFF_TARGET_CHANGED');
   if(trafficHandoff)writingHandoff.openWriting(result.url);else location.assign(result.url);
  }catch(failure){
+  if(epoch!==generation||ref!==state.ref||writingHandoff?.isCurrent?.()===false)return;
   if((lesson9||trafficHandoff||state.ideaPolicy)&&[401,403].includes(failure.status)){outlineWritingAccessLost=true;syncFixedWritingBar(false);updateProgress();return;}
   const error=$('lesson5-writing-error');
-  if(epoch===generation&&error)error.textContent=fixedWritingBar
+  if(lesson.activity==='lesson13'&&trafficHandoff&&failure.outlineRejected){
+   if(!error)return;
+   if($('workspace')?.querySelector('.inline-edit-box'))return;
+   const same=baseVersion===state.version&&mutation===mutationVersion&&
+    !Object.keys(dirty).length&&!conflict&&!outlineWritingAccessLost;
+   const limit=failure.outlineLimit;
+   const missingLimit=same&&Number.isSafeInteger(baseVersion)&&limit?.baseVersion===baseVersion&&limit.missingField==='positionLimit';
+   restoreWritingDetail(error);
+   const detail=error.previousElementSibling;
+   if(missingLimit&&detail?.classList.contains('lesson7-writing-detail')){
+    detail.style.setProperty('display','none','important');
+    detail.dataset.positionHint='1';
+   }
+   error.textContent=missingLimit
+    ?'Điền ô “Giới hạn hoặc điều kiện” rồi xác nhận.'
+    :'Dàn ý đã thay đổi. Em hãy kiểm và xác nhận lại bản hiện tại.';
+   if(missingLimit)offerPositionRepair(error,epoch,ref,baseVersion);
+   return;
+  }
+  if(!error)return;
+  restoreWritingDetail(error);
+  error.textContent=fixedWritingBar
    ? 'Chưa mở được màn viết. Hãy bấm lại để thử.'
    : 'Chưa mở được màn viết. Em hãy bấm Tiếp tục viết để thử lại.';
  }finally{writingHandoffInFlight=false;}
+}
+function offerPositionRepair(error,epoch,ref,version){
+ const field=$('field-positionLimit');
+ if(!field?.disabled||!error?.ownerDocument)return;
+ const current=()=>epoch===generation&&ref===state.ref&&version===state.version&&
+  lesson.activity==='lesson13'&&trafficHandoff&&writingHandoff?.isCurrent?.()!==false&&
+  state.responses?.agreementLevel===AGREEMENT_LEVELS[2]&&!(state.responses.positionLimit??'').trim()&&
+  !conflict&&!outlineWritingAccessLost&&!Object.keys(dirty).length&&
+  field===$('field-positionLimit')&&field.disabled&&field.isConnected;
+ if(!current())return;
+ const action=error.ownerDocument.createElement('button');
+ action.type='button';action.textContent='Sửa ô “Giới hạn hoặc điều kiện”';
+ action.style.cssText='font:inherit;color:inherit;text-decoration:underline;background:none;border:0;padding:0;min-height:0';
+ action.onclick=event=>{
+  // The click opening this form is not a second action in the workspace.
+  event.stopPropagation();
+  if(!action.isConnected||!current()||busy||editingLocked||document.querySelector('.inline-edit-box'))return;
+  const root=document.createElement('div');
+  root.className='saved-field';
+  const text=document.createElement('div');text.className='saved-text';
+  const trigger=document.createElement('button');trigger.type='button';trigger.dataset.edit='positionLimit';
+  root.append(text,trigger);field.closest('.student-field').after(root);
+  const cancel=()=>{root.remove();if(action.isConnected)action.focus();else $('lesson5-continue-writing')?.focus();};
+  openInline(trigger,{current,cancel});
+  if(!root.querySelector('.inline-edit-box'))root.remove();
+ };
+ error.replaceChildren(action);
+}
+function restoreWritingDetail(error){
+ const detail=error?.previousElementSibling;
+ if(detail?.dataset.positionHint==='1'){
+  detail.style.removeProperty('display');
+  delete detail.dataset.positionHint;
+  error.textContent='';
+ }
 }
 function outlineWritingReady(){
  return state.ref&&outlineRelation(state)==='passed'&&!Object.keys(dirty).length&&!conflict&&!outlineWritingAccessLost;
@@ -1147,6 +1209,7 @@ $('workspace').addEventListener('input',event=>{
  }
  state.responses[field]=event.target.value;dirty[field]=event.target.value;
  if(draft9&&writingHandoff.onPause)lastInput9={field,end:event.target.selectionEnd,ref:state.ref};
+ if(lesson.activity==='lesson13'&&trafficHandoff)restoreWritingDetail($('lesson5-writing-error'));
  if(field==='agreementLevel'||field==='positionLimit')syncPositionLimit(field==='agreementLevel');
  keepDraft();checkFeedback.sync(state.responses,state.ref);$('save-state').textContent='Đang lưu…';clearTimeout(saveTimer);saveTimer=setTimeout(()=>void flush(),600);
  if(state.ideaPolicy)updateProgress();
@@ -1225,14 +1288,31 @@ void bootstrap();
 
 // Chỉnh ngay tại vùng đã lưu; giữ draft khi lỗi và dùng cùng requestId nếu mất biên nhận.
 // Không thay luật thông qua; backend kiểm phiên bản và cập nhật từ vựng theo hợp đồng cũ.
-function openInline(button){
+function openInline(button,repair=null){
  if(busy||conflict||editingLocked||button.disabled||document.querySelector('.inline-edit-box'))return;
  const field=button.dataset.edit,root=button.closest('.saved-field'),text=root.querySelector('.saved-text'),before=state.responses[field],key=ORDER.find(k=>FIELDS[k].includes(field)),epoch=generation,ref=state.ref;
  const box=document.createElement('form');box.className='inline-edit-box';box.dataset.inlineField=field;
+ if(lesson.activity==='lesson13'&&trafficHandoff){
+  box.addEventListener('input',()=>{
+   if(epoch===generation&&ref===state.ref)restoreWritingDetail($('lesson5-writing-error'));
+  });
+ }
  box.innerHTML=`<label>${escape(labels[field])}${editControl(field,before)}</label><footer><button type="submit" class="primary">Lưu thay đổi</button><button type="button" class="secondary" data-cancel-inline>Hủy</button></footer><p role="status">${isPrepared(lesson)&&planFields(lesson).includes(field)?'Đổi kế hoạch cần chốt idea và kiểm lại các phần phụ thuộc. Nội dung và lịch sử cũ vẫn được giữ.':state.ideaPolicy?.depth?.length?'Sau khi lưu, em cần Check lại phần vừa sửa và các bước phụ thuộc. Phần còn lại vẫn được giữ.':'Chỉnh tại ô đang xem. Trạng thái thông qua và bản đã gửi chấm vẫn được giữ.'}</p>`;
- text.hidden=true;button.hidden=true;root.append(box);(box.querySelector('textarea')||box.querySelector('select')).focus();
+ if(repair){
+  const warning=document.createElement('p');
+  warning.textContent='Sau khi lưu, em cần chốt lại dàn ý và kiểm lại các bước phụ thuộc. Bài không tự gửi chấm.';
+  box.querySelector('footer').before(warning);
+  box.querySelector('[role="status"]').textContent='';
+ }
+ text.hidden=true;button.hidden=true;root.append(box);
+ const control=box.querySelector('textarea')||box.querySelector('select');
+ if(repair){
+  for(let details=box.closest('details');details;details=details.parentElement?.closest('details'))details.open=true;
+  control.focus({preventScroll:true});
+  box.scrollIntoView({behavior:'auto',block:'center'});
+ }else control.focus();
  let inFlight=false,requestBody=null;
- box.querySelector('[data-cancel-inline]').addEventListener('click',()=>{if(inFlight)return;box.remove();text.hidden=false;button.hidden=false;button.focus();});
+ box.querySelector('[data-cancel-inline]').addEventListener('click',()=>{if(inFlight)return;if(repair)return repair.cancel();box.remove();text.hidden=false;button.hidden=false;button.focus();});
  box.addEventListener('submit',async event=>{
   event.preventDefault();if(inFlight||epoch!==generation||ref!==state.ref)return;
   const value=(box.querySelector('textarea')||box.querySelector('select')).value;if(!value.trim())return;
@@ -1241,9 +1321,11 @@ function openInline(button){
   fieldControls().forEach(el=>el.disabled=true);
   try{
    if(!await flush()||epoch!==generation||ref!==state.ref||!entryCurrent()){status.textContent='Chưa lưu được bản nháp đang làm. Nội dung chỉnh vẫn giữ; hãy kiểm kết nối hoặc đọc bản mới.';return;}
+   if(repair&&!repair.current()){status.textContent='Phiên hoặc dàn ý đã thay đổi. Hãy sao chép nội dung rồi hủy để đọc bản mới.';return;}
    busy=true;mutationVersion++;
    if(!requestBody||requestBody.value!==value)requestBody={field,value,baseVersion:state.version,requestId:crypto.randomUUID()};
    const result=await api.edit(ref,requestBody);
+   if(repair&&(!repair.current()||result.session?.ref!==ref))return;
    if(epoch===generation&&ref===state.ref&&entryCurrent()){apply({...result.session,responses:{...result.session.responses,...dirty}});note('');message(isPrepared(lesson)&&planFields(lesson).includes(field)?'Đã đổi kế hoạch. Hãy chốt lại idea; bài và lịch sử cũ vẫn được giữ.':state.ideaPolicy?.depth?.length?'Đã lưu. Em hãy Check lại phần vừa sửa và các bước phụ thuộc.':'Đã lưu thay đổi. Nội dung đã đồng bộ; trạng thái thông qua được giữ.');}
   }catch(error){
    if(epoch===generation&&ref===state.ref&&entryCurrent())status.textContent=error.status===409?'Bài đã thay đổi. Nội dung chỉnh vẫn ở đây; hãy sao chép rồi hủy để đọc bản mới.':error.status===401?'Phiên đã hết hạn. Giữ nội dung chỉnh và đăng nhập lại.':'Chưa xác nhận được kết quả lưu. Bạn có thể thử lại; nội dung nhập được giữ.';

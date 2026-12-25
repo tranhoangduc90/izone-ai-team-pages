@@ -71,6 +71,7 @@ async function enter({ticket,room},version){
     showOpeningError(){if(version===epoch)retry();},
     finishOpening(){if(version===epoch){card.hidden=true;style.remove();}}
   });
+  if(activity==='lesson13')return import('./loader.mjs?v=20261225-course-practice&position=8');
   return import('./loader.mjs?v=20261225-course-practice');
 }
 async function start(forceGoogle=false){
