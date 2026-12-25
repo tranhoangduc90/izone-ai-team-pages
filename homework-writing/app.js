@@ -8,7 +8,7 @@ import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentV
 import { setupLoginForm } from './login-form.js';
 import { draftKey, loadBackup, saveBackup, flushBackups, listBackups } from './drafts.js';
 import { setupFeedbackCards } from './feedback-cards.js?v=20261208-feedback-notation';
-import { feedbackTabsHtml, setupFeedbackTabs, teacherCommentsHtml } from './feedback-tabs.js?v=20261210-q51-keep-badge';
+import { feedbackTabsHtml, setupFeedbackTabs, teacherCommentsHtml } from './feedback-tabs.js?tacc=2&v=20261210-q51-keep-badge';
 import {feedbackBlockHtml,overallFeedback} from './feedback-format.js?v=20261208-feedback-notation';
 import {setupSourceVersions} from './source-versions.js';
 import { setupTeacherComments } from './teacher-comments.js';
@@ -682,7 +682,7 @@ function renderStudent() {
   if(trafficExperience(a))document.title=a.id.includes('lesson15-')?lawTitle:a.id.includes('lesson13-')?youngTitle:trafficPageTitle;
   else if(document.title===trafficPageTitle||document.title===lawTitle||document.title===youngTitle)document.title=initialPageTitle;
   const practiceFeedback=practice01Writing(a)&&!!state.publication;
-  $('#app').innerHTML = studentViewHtml({ me, model, assignments, isLocked: locked(), feedback: state.publication ? resultHtml(state.publication.result, true, practiceFeedback) : '', compactStatus: lesson3Experience(a)||practiceFeedback, practiceFeedback, delivery: state.submission && !practice01Writing(a) && !lesson3Experience(a) && !runtime.richReviewDemo ? deliveryHtml(state.deliveries) : '' });
+  $('#app').innerHTML = studentViewHtml({ me, model, assignments, isLocked: locked(), feedback: state.publication ? resultHtml(state.publication.result, true, practiceFeedback,a) : '', compactStatus: lesson3Experience(a)||practiceFeedback, practiceFeedback, delivery: state.submission && !practice01Writing(a) && !lesson3Experience(a) && !runtime.richReviewDemo ? deliveryHtml(state.deliveries) : '' });
   if(practice01Writing(a)){
     if(twoRoundId(model.id)){
       $('#app .student-layout')?.classList.add('living-alone');
@@ -872,11 +872,11 @@ function marked(text, ranges, field) {
   }
   return out + esc(text.slice(at));
 }
-function resultHtml(result,useCards=false,showStudentKeepBadge=false) {
-  if(useCards)return feedbackTabsHtml(result,{esc,marked,showStudentKeepBadge});
+function resultHtml(result,useCards=false,showStudentKeepBadge=false,assignment) {
+  if(useCards)return feedbackTabsHtml(result,{esc,marked,showStudentKeepBadge,taskOne:assignment?.taskType==='task_1'});
   result={...result,feedback:overallFeedback(result.feedback)};
   const ranges=key=>result.teacherHighlights?.[key]?.ranges||[];
-  return `<h3>Nhận xét chung</h3>${feedbackBlockHtml(result.feedback,ranges('feedback'))}${result.trcc?`<h3>Ý và mạch bài · TR/CC</h3>${feedbackBlockHtml(result.trcc,ranges('trcc'))}`:''}<h3>Nhận xét về ngôn ngữ</h3>${languageCards(result).map(card=>`<article class="sentence"><h4>Câu ${esc(card.item)}${card.correctionCount>1?' · Sửa '+(card.correctionIndex+1):''}</h4><div class="sentence-comparison"><div class="original"><small>Câu gốc</small><div>${marked(card.original_text,card.highlights,'original')}</div></div><div class="revised"><small>Gợi ý đã duyệt</small><div>${ranges('card:'+card.id+':revised').length?highlightHtml(card.revised_text,ranges('card:'+card.id+':revised')):marked(card.revised_text,card.revisedHighlights,'revised')}</div></div></div>${feedbackBlockHtml(card.explanation,ranges('card:'+card.id+':explanation'))}</article>`).join('')}${teacherCommentsHtml(result.teacherComments,esc,result.teacherHighlights)}`;
+  return `<h3>Nhận xét chung</h3>${feedbackBlockHtml(result.feedback,ranges('feedback'))}${result.trcc?`<h3>Ý và mạch bài · ${assignment?.taskType==='task_1'?'TA/CC':'TR/CC'}</h3>${feedbackBlockHtml(result.trcc,ranges('trcc'))}`:''}<h3>Nhận xét về ngôn ngữ</h3>${languageCards(result).map(card=>`<article class="sentence"><h4>Câu ${esc(card.item)}${card.correctionCount>1?' · Sửa '+(card.correctionIndex+1):''}</h4><div class="sentence-comparison"><div class="original"><small>Câu gốc</small><div>${marked(card.original_text,card.highlights,'original')}</div></div><div class="revised"><small>Gợi ý đã duyệt</small><div>${ranges('card:'+card.id+':revised').length?highlightHtml(card.revised_text,ranges('card:'+card.id+':revised')):marked(card.revised_text,card.revisedHighlights,'revised')}</div></div></div>${feedbackBlockHtml(card.explanation,ranges('card:'+card.id+':explanation'))}</article>`).join('')}${teacherCommentsHtml(result.teacherComments,esc,result.teacherHighlights)}`;
 }
 
 function editorError(e) {
@@ -1081,7 +1081,7 @@ async function openReview(id,{editPublished=false,fromList=false,studentLabel}={
   teacherView = { id, data, version: data.review?.version, result: structuredClone(data.review?.result) };
   if(editing){const backup=await loadBackup(draftKey(me.id,id,'teacher-review')).catch(()=>null);if(gen!==generation)return;if(backup?.version===data.review.version&&backup.result)data.review.result=backup.result;}
   setRoute({submission:id});
-  $('#app').innerHTML = teacherReviewHtml(data, data.publication ? resultHtml(data.publication.result, true) : '', editing ? feedbackTabsHtml(data.review.result, { esc, marked, editable: true }) : '', { directEdit: directReview });
+  $('#app').innerHTML = teacherReviewHtml(data, data.publication ? resultHtml(data.publication.result, true,false,data.assignment) : '', editing ? feedbackTabsHtml(data.review.result, { esc, marked, editable: true,taskOne:data.assignment.taskType==='task_1' }) : '', { directEdit: directReview });
   if (fromList) {
     const heading = $('#app h1');
     if (heading) {
@@ -1162,7 +1162,7 @@ function setupPublicationHistory(root,data,role,id,gen){
     if(!wanted)return;
     try{const value=await api('/'+role+'/submissions/'+encodeURIComponent(id)+'/publications/'+encodeURIComponent(wanted));if(gen!==generation||at!==request||!target.isConnected)return;
       const practiceStudentFeedback=role==='student'&&practice01Writing(data.assignment);
-      target.innerHTML='<h3>Bản đã trả '+value.publication_version+'</h3>'+resultHtml(value.result,true,practiceStudentFeedback);
+      target.innerHTML='<h3>Bản đã trả '+value.publication_version+'</h3>'+resultHtml(value.result,true,practiceStudentFeedback,data.assignment);
       // Mỗi snapshot là một vùng độc lập, kể cả quan hệ ARIA giữa tab và panel.
       const ids=new Map();target.querySelectorAll('[id]').forEach(element=>{const old=element.id,next='history-'+value.publication_version+'-'+old;ids.set(old,next);element.id=next;});
       for(const attribute of ['aria-controls','aria-labelledby'])target.querySelectorAll('['+attribute+']').forEach(element=>element.setAttribute(attribute,element.getAttribute(attribute).split(/\s+/).map(id=>ids.get(id)||id).join(' ')));
@@ -1248,7 +1248,7 @@ async function openOperatorReview(id) {
   const gen = ++generation; const data = await api('/operator/submissions/' + encodeURIComponent(id));
   if (gen !== generation) return;
   const result = data.publication?.result || data.review?.result || data.ai;
-  $('#app').innerHTML = operatorReviewHtml(data, result ? resultHtml(result) : '', data.ai ? resultHtml(data.ai) : '');
+  $('#app').innerHTML = operatorReviewHtml(data, result ? resultHtml(result,false,false,data.assignment) : '', data.ai ? resultHtml(data.ai,false,false,data.assignment) : '');
   setupSplitPanes($('#app'));
   $('#operator-back').onclick = () => operatorLibrary().catch(showPageError);
   for (const selector of ['.source-column', '.review-column']) { const panel = $(selector); panel.tabIndex = 0; panel.setAttribute('role', 'region'); panel.setAttribute('aria-label', selector === '.source-column' ? 'Bài học viên' : 'Phản hồi bài viết'); }
