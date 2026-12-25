@@ -1,6 +1,6 @@
 {
   "testId": "substitute-test-2-k67-listening-makeup",
-  "build": "issue611-adda65cac780154a",
+  "build": "issue611-07c48fb582795b45",
   "assets": [
     {
       "path": "../../recordings/assets/fonts/SourceSansPro-Bold.ttf",
@@ -128,11 +128,11 @@
     },
     {
       "path": "../substitute-assignment-full/assignment-browser-journey-v2.mjs?v=preparation-recovery-20261125",
-      "sha256": "9a20e33ac444c78758f16bca8fc7e5aad881ff7002e3d2727ffe66d7dd7609c4"
+      "sha256": "6eae9ca0746133b9260a36c74464bbc6aef5aada926c81807a8e5e42a98e22c0"
     },
     {
       "path": "../substitute-assignment-full/assignment-browser-journey-v2.mjs?v=sitting-release-20261122",
-      "sha256": "9a20e33ac444c78758f16bca8fc7e5aad881ff7002e3d2727ffe66d7dd7609c4"
+      "sha256": "6eae9ca0746133b9260a36c74464bbc6aef5aada926c81807a8e5e42a98e22c0"
     },
     {
       "path": "../substitute-assignment-full/assignment-browser.mjs?v=sitting-release-20261122",
@@ -384,7 +384,7 @@
     },
     {
       "path": "../substitute-skill-shared/listening-controller-preview-recovery-v3.mjs",
-      "sha256": "f1fd5bbf3bbb36508cc0ca4af24e2564098e88dab8c3feb18a096a3aeac8229e"
+      "sha256": "5ed35c3d1b7342d800b0e5383b8e0c4b289579ca00166dcadc3355d8c7f3f252"
     },
     {
       "path": "../substitute-skill-shared/listening-journey-preview-recovery-v3.mjs",
@@ -404,5 +404,5 @@
     }
   ],
   "preparationRelease": "skills-journey-20261127-v1",
-  "previousBuild": "issue611-c50542810abe1c7f"
+  "previousBuild": "issue611-adda65cac780154a"
 }

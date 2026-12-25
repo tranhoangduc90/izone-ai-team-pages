@@ -1,3 +1,103 @@
+// Substitute only. Never copy local permits, access tokens or the browser storage namespace.
+const allowed=['phase','audioEndedAt','eofPlayedSeconds','answers','revision','audioCheckpoint','playbackCheckpoint','audioTime','writingDirty','writingRevision','writingAckRevision','writingServerRevision','drafts','frozenAnswers','outlines','writingLayout','writingConfirmedDraft'];
+function createContinuation(api,scope,token,session){
+ let saved=session.checkpoint||null,runId=session.runId,sequence=Math.max(session.sequence||0,Date.now()*1000);
+ let next,timer,inFlight=false,revoked=false,previous;
+ const startTime=performance.now();
+ function notify(text){
+   let el=document.getElementById('substitute-transfer-status');
+   if(!el){
+     el=document.createElement('div');el.id='substitute-transfer-status';el.setAttribute('role','status');
+     el.style.cssText='padding:10px 14px;background:#eef5ff;color:#16355b;font:600 15px/1.45 system-ui;border-bottom:1px solid #b5cfe6';
+     document.body.prepend(el);
+   }
+   el.textContent=text;
+   if(revoked){el.style.position='fixed';el.style.inset='0 0 auto';el.style.zIndex='2147483647'}
+ }
+ if(session.resumed)notify(session.running?
+   'Tiếp tục bài đã lưu'+(session.savedAt?' lúc '+new Date(session.savedAt).toLocaleTimeString('vi-VN'):'')+'. Nội dung chưa đồng bộ trên máy cũ có thể chưa xuất hiện.':
+   'Đã chuyển phiên. Bạn có thể chuẩn bị bài trên máy này.');
+ const stop=()=>{
+   revoked=true;clearTimeout(timer);next=null;
+   for(const audio of document.querySelectorAll('audio'))audio.pause();
+   notify('Bài thi đã chuyển sang thiết bị khác. Hãy tiếp tục trên máy mới.');
+ };
+ function schedule(ms){
+   clearTimeout(timer);
+   timer=setTimeout(()=>{timer=null;void flush()},ms);
+ }
+ async function flush(){
+   if(inFlight||!next||revoked||!navigator.onLine)return;
+   const value=next;next=null;inFlight=true;
+   try{
+     const result=await api('student/progress',{token,body:{...scope,sequence:value.sequence,checkpoint:value.data}});
+     if(result.sequence===value.sequence){
+       previous=value.serial;
+       const status=document.getElementById('substitute-transfer-status');
+       if(status?.textContent.startsWith('Chưa đồng bộ'))status.textContent='Đã đồng bộ lại tiến độ.';
+     }
+   }catch(error){
+     if(['WAITING_SESSION_REQUIRED','TRANSFER_STALE','SESSION_SCOPE_MISMATCH'].includes(error.code??error.message)){stop();return}
+     next??=value;
+     notify('Chưa đồng bộ được mốc tiếp tục. Hãy giữ trang mở và kiểm tra mạng.');
+   }finally{
+     inFlight=false;
+     if(next&&!revoked)schedule(1800);
+   }
+ }
+ function capture(state,id){
+   if(!state||!id||revoked||session.running && state.phase==="prepared"||runId&&runId!==id||state.sealed||['submitted','technical_stop'].includes(state.phase))return;
+   runId=id;
+   const data={...saved,runId};
+   for(const key of allowed)if(state[key]!==undefined)data[key]=state[key];
+   const serial=JSON.stringify(data);
+   if(serial===previous&&!next)return;
+   saved=JSON.parse(serial);
+   next={data:saved,serial,sequence:Math.max(sequence+1,Date.now()*1000+Math.floor(performance.now()-startTime)%1000)};
+   sequence=next.sequence;
+   if(!timer&&!inFlight)schedule(400);
+ }
+ addEventListener('online',flush);
+ return {scope,token,session,capture,stop,flush,get revoked(){return revoked},
+   read(id){return session.resumed && session.runId===id?session.checkpoint:null}};
+}
+async function joinOrResume({scope,api,target,closed}){
+ const session=await api('student/join',{body:scope});
+ if(!session.resume)return session;
+ const action=crypto.randomUUID();
+ return new Promise(resolve=>{
+   const description=document.createElement('p');
+   description.setAttribute('role','status');
+   description.textContent=session.running?'Đang có bài làm trên máy khác. Tiếp tục sẽ giữ thời hạn ban đầu.':'Bạn đã chuẩn bị bài trên máy khác.';
+   const button=document.createElement('button');button.type='button';button.className='button';
+   button.textContent='Tiếp tục trên máy này';
+   const box=document.createElement('dialog');
+   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Quay lại chọn tên';
+   box.style.cssText='max-width:min(90vw,440px);padding:20px;border:1px solid #9eb3d3;border-radius:12px;color:#16355b';
+   box.append(description,button,cancel);
+   if(!target.isConnected||closed())return resolve(null);
+   document.body.append(box);
+   for(const item of [button,cancel]){
+     item.style.cssText='display:inline-block!important;visibility:visible!important;opacity:1!important;min-height:44px;margin:8px;padding:8px 14px;border:1px solid #225384;border-radius:8px;background:white;color:#16355b;font:600 16px system-ui';
+   }
+   button.style.background='#164e88';button.style.color='white';
+   box.showModal();
+   cancel.onclick=()=>box.close();
+   box.onclose=()=>{box.remove();resolve(null);};
+   button.onclick=async()=>{
+     if(button.disabled||closed()||!target.isConnected||!box.isConnected)return;
+     button.disabled=true;cancel.disabled=true;box.oncancel=e=>e.preventDefault();
+     try{
+       const accepted=await api('student/join',{body:{...scope,offer:session.offer,action}});
+       box.remove();resolve(accepted);
+     }catch(e){
+       cancel.disabled=false;box.oncancel=null;description.textContent=e.code==='TRANSFER_STALE'?'Phiên đã thay đổi. Hãy chọn lại lớp và tên.':'Chưa chuyển được phiên. Hãy kiểm tra kết nối và thử lại.';
+       button.disabled=e.code==='TRANSFER_STALE';
+     }
+   };
+ });
+}
+
 import { findAssignmentTest } from './assignment-catalog.mjs';
 
 function element(tag, text, props = {}) {
@@ -355,6 +455,7 @@ export async function mountAssignmentWaiting(target, { api, scope, start, storag
         token=null;
         try{
           const waiting=await api('student/join',{body:scope});
+          if(waiting.resume){stop();button.disabled=true;message.textContent='Phiên đã thay đổi. Hãy chọn lại lớp và tên để tiếp tục.';return;}
           if(closed)return;
           token=waiting.token;
           storage.setItem(key,token);
@@ -395,10 +496,25 @@ export async function mountAssignmentWaiting(target, { api, scope, start, storag
   };
   try {
     if (!token) {
-      const session = await api('student/join',{body:scope});
+      const session = await joinOrResume({scope,api,target,closed:()=>closed});
+      if(closed||!session){message.textContent='Hãy chọn lại lớp và tên.';return stop;}
+      globalThis.substituteContinuation=createContinuation(api,scope,session.token,session);
       token = session.token; storage.setItem(key,token);
     }
+    if(globalThis.substituteContinuation?.token!==token){
+      try{
+        globalThis.substituteContinuation=createContinuation(api,scope,token,await api('student/recovery',{body:scope,token}));
+      }catch(error){
+        if((error.code??error.message)!=='WAITING_SESSION_REQUIRED')throw error;
+        storage.removeItem(key);
+        const session=await joinOrResume({scope,api,target,closed:()=>closed});
+        if(!session || closed)return stop;
+        token=session.token;storage.setItem(key,token);
+        globalThis.substituteContinuation=createContinuation(api,scope,token,session);
+      }
+    }
     await refresh();
+    if(globalThis.substituteContinuation?.session?.resumed && keepMonitoring && !closed && !button.disabled)button.click();
   } catch (error) {
     message.textContent = preparationMessages[error.code??error.message]??'Chưa mở được phiên chờ. Hãy kiểm tra lớp, tên và ca thi với giảng viên.';
   }
