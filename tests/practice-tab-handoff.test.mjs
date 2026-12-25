@@ -18,6 +18,33 @@ for(const skill of ['reading','listening']){
   vm.runInNewContext(method('persist')+'\n'+method('recoverLocal'),ctx);
   return {a,data,ctx};
  }
+ for(const kind of ['different','blank','notes','identical','newer','pending','session']){
+  test(skill+' opening equal revision before choosing a draft: '+kind,()=>{
+   const {ctx,a,data}=setup();
+   Object.assign(ctx.identity,{classCode:'C',assignmentId:'A'});
+   data.reviewOwner={...ctx.identity};
+   a.answers={1:'server'};a.annotations=[{note:'server note'}];
+   const expected=['different','blank','notes'].includes(kind);
+   data.snapshot={sequence:kind==='newer'?6:5,activeMs:7,
+    answers:{1:kind==='blank'?'':kind==='identical'||kind==='notes'?'server':'local'},
+    annotations:[{note:kind==='identical'?'server note':'local note'}]};
+   const op={action:'submit',payload:{operationId:'sent'}};
+   if(kind==='pending')data.pendingOperation=op;
+   if(kind==='session')ctx.sessionStorage.getItem=()=>JSON.stringify(op);
+   const raw=JSON.stringify(data);
+   ctx.recoverLocal();
+   assert.equal(a.answers[1],expected?'server':data.snapshot.answers[1]);
+   assert.equal(a.annotations[0].note,expected?'server note':data.snapshot.annotations[0].note);
+   assert.equal(a.status,'paused');
+   assert.equal(ctx.pendingOperation?.payload?.operationId,['pending','session'].includes(kind)?'sent':undefined);
+   assert.equal(ctx.writes.length,0);
+   assert.equal(JSON.stringify(data),raw);
+   if(expected){
+    assert.equal(ctx.lease,null);
+    assert.equal(practiceRecovery(a,data).snapshot,data.snapshot);
+   }
+  });
+ }
  for(const key of ['bindingId','studentRef','classCode','assignmentId','missing','malformed','same']){
   test(skill+' restore requires matching explicit owner '+key,()=>{
    const {ctx,data,a}=setup();

@@ -8,7 +8,7 @@ const [{renderGradingStatus},{listeningSnapshotPosition}]=await Promise.all([
    return {listeningSnapshotPosition:a=>a.audioPosition||0};
  })
 ]);
-const {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=23');
+const {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=24');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -1092,7 +1092,7 @@ document.addEventListener('submit',async event=>{
 function recoverLocal(){
  const a=current();try{pendingOperation=JSON.parse(sessionStorage.getItem(`listening-operation:${identity.bindingId}`)||'null');}catch{pendingOperation=null;}if(!a||!['running','paused'].includes(a.status))return;
  try{const local=ownedPracticeDraft(localStorage.getItem(cacheKey()),identity);
-  const recovery=practiceRecovery(a,local);
+  const recovery=practiceRecovery(a,local,{operation:pendingOperation});
   if(recovery){Object.assign(a,recovery.snapshot);a.remainingMs=Math.min(a.remainingMs,local.remainingMs);lease=local.lease;activeMs=local.snapshot.activeMs;pendingOperation=pendingOperation||local.pendingOperation||null;}
   else{lease=null;activeMs=0;}
   a.status='paused';a.owner=null;

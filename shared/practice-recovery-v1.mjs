@@ -8,12 +8,22 @@ export function ownedPracticeDraft(raw,identity) {
   return draft;
 }
 
-export function practiceRecovery(attempt, local) {
+export function practiceRecovery(attempt, local, opening = null) {
   if (!attempt?.id || local?.attemptId !== attempt.id ||
       !attempt.leaseId || local.lease?.id !== attempt.leaseId) return null;
   const {snapshot, lease} = local;
   if (!Number.isSafeInteger(attempt.sequence) || attempt.sequence < 0 ||
       !Number.isSafeInteger(snapshot?.sequence) || snapshot.sequence < attempt.sequence) return null;
+  // A passive open must not install a competing local answer or its lease.
+  // Resume will read the original draft again and compare against fresh server state.
+  if (opening && !opening.operation && !local.pendingOperation &&
+      snapshot.sequence===attempt.sequence && snapshot.answers) {
+    try {
+      if (answerKey(attempt)!==answerKey(snapshot) ||
+          (snapshot.annotations && JSON.stringify(snapshot.annotations)!==JSON.stringify(attempt.annotations??[])) ||
+          (snapshot.notes!=null && snapshot.notes!==(attempt.notes??''))) return null;
+    } catch { return null; }
+  }
   return {lease, snapshot};
 }
 
