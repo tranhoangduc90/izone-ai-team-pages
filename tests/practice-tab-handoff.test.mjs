@@ -1261,3 +1261,43 @@ for(const change of ['accepted','owner','lease','sequence','payload','offline'])
   else assert.equal(h.log.at(-1),'wait');
  });
 }
+
+{
+const clone=structuredClone;
+async function probe(edit=()=>{},product='reading'){
+ const f=reviewFixture();f.identity.assignmentId='assigned';f.local.reviewOwner=clone(f.identity);f.state.identity=clone(f.identity);f.state.lesson={code:'fake',lesson:1};
+ const A=clone(f.operation),B=clone(A);B.payload.operationId='second';B.payload.snapshot.answers={1:'second'};f.local.pendingOperation=B;
+ const data=new Map(),events=[],radios=[];let accept,hook=()=>{};
+ const storage={get length(){return data.size},key:i=>[...data.keys()][i],getItem:k=>data.get(k)??null,setItem(k,v){data.set(k,v);hook(k,v)}};
+ const scope={...f.identity,product,attemptId:f.attempt.id};
+ const node=tag=>{const n={tag,children:[],style:{},append(...v){this.children.push(...v)},addEventListener(e,fn){this[e]=fn}};if(tag==='input')radios.push(n);return n};
+ const doc={createElement:node},box=node('div'),button={};box.ownerDocument=doc;
+ const ui={storage,key:'draft',product,tab:'probe',modal:{querySelector:s=>s==='[data-drafts]'?box:button},read:()=>({...f,lesson:f.state.lesson,ready:true}),state:async()=>{events.push('read');return clone(f.state)},snapshotFrom:a=>clone(a),openModal:(...v)=>{events.push(v.slice(0,3));accept=v[3]},retry:op=>events.push(['retry',clone(op)]),resume:x=>events.push(['resume',x]),result:(s,n)=>events.push(['result',n]),notify:()=>events.push('wait')};
+ const put=(tag,op=B,extra={})=>assert.equal(practiceBackup(storage,scope,tag).save({...clone(f.local),pendingOperation:clone(op),...extra}),true);
+ const h={f,A,B,data,storage,ui,events,radios,box,button,put,setHook:fn=>hook=fn,pick:i=>{radios[i].checked=true;radios[i].change()},confirm:async()=>{accept?.();await new Promise(setImmediate)}};
+ data.set('draft',JSON.stringify(f.local));edit(h);await reviewPracticeResume(ui);return h;
+}
+const calls=h=>h.events.filter(x=>Array.isArray(x)&&['retry','resume','result'].includes(x[0]));
+const text=n=>typeof n==='string'?n:(n.textContent??'')+n.children.map(text).join('');
+for(const product of ['reading','listening'])for(const mirrors of [false,true])for(const equal of [false,true])test(`render/retry ${product}/${mirrors}/${equal}`,async()=>{
+ const h=await probe(h=>{if(equal)h.B.payload.snapshot=clone(h.A.payload.snapshot);h.f.local.pendingOperation=clone(h.B);h.data.set('draft',JSON.stringify(h.f.local));if(mirrors){h.put('old-A',h.A);h.put('old-B');delete h.f.local.reviewOwner;delete h.f.local.pendingOperation;h.ui.key=product+'-practice67-draft:'+h.f.identity.bindingId;h.data.set(h.ui.key,JSON.stringify(h.f.local));}},product);
+ assert.equal(h.radios.length,2);assert.equal(h.button.disabled,true);assert.equal(h.box.children.length,2);
+ assert.deepEqual(h.box.children.map(text),['Bản gửi 1Câu 1 · sent','Bản gửi 2Câu 1 · '+(equal?'sent':'second')]);
+ assert.equal(h.radios[1].type,'radio');assert.equal(h.radios[1].name,'practice-answer-choice');
+ h.radios[1].checked=false;h.radios[1].change();await h.confirm();assert.deepEqual(calls(h),[]);
+ h.pick(1);assert.equal(h.button.disabled,false);await Promise.all([h.confirm(),h.confirm()]);assert.deepEqual(calls(h),[['retry',h.B]]);
+ for(const op of [h.A,h.B]){const saved=JSON.parse(h.data.get('practice-backup-v1:'+JSON.stringify([product,'binding','student','one'])+':probe:selected:'+op.payload.operationId));assert.deepEqual(saved,{reviewOwner:h.f.identity,attemptId:'one',lease:op.payload.lease,snapshot:op.payload.snapshot,pendingOperation:op});}
+});
+const changes={identity:h=>h.f.identity.studentRef='elsewhere',attempt:h=>h.f.attempt={...h.f.attempt,id:'other'},lease:h=>h.f.operation.payload.lease.id='other',receipt:h=>h.f.operation.payload.reason='changed',primary:h=>h.data.set(h.ui.key,'{}')};
+for(const when of ['before','review','selected'])for(const [name,change] of Object.entries(changes))test(`stale ${when}/${name}`,async()=>{
+ const h=await probe();h.pick(1);if(when==='before')change(h);else h.setHook(k=>{if(k.includes(':'+when+':')){h.setHook(()=>{});change(h)}});await h.confirm();assert.deepEqual(calls(h),[]);
+});
+for(const kind of ['owner','attempt','lease','action','missing','answers','blank','conflict'])test('malformed '+kind,async()=>{
+ const h=await probe(h=>{delete h.f.local.pendingOperation;h.data.set('draft',JSON.stringify(h.f.local));const op=clone(h.B),extra={};if(kind==='owner')extra.reviewOwner={...h.f.identity,studentRef:'foreign'};if(kind==='attempt')op.payload.attemptId='other';if(kind==='lease')op.payload.lease.id='other';if(kind==='action')op.action='pause';if(kind==='missing')delete op.payload;if(kind==='answers')op.payload.snapshot.answers=[];if(kind==='blank')op.payload.operationId=' ';if(kind==='conflict'){op.payload.operationId=h.A.payload.operationId;}h.put('foreign',op,extra)});
+ if(['owner','action'].includes(kind)){assert.equal(h.radios.length,0);assert.equal(text(h.box).includes('second'),false);await h.confirm();assert.deepEqual(calls(h),[['retry',h.A]])}else{assert.deepEqual(calls(h),[]);assert.equal(h.events.at(-1),'wait')}
+});
+for(const stale of [false,true])test('late accepted result '+stale,async()=>{const h=await probe();h.pick(1);Object.assign(h.f.latest,{status:'submitted',no:2});if(stale)h.f.identity.studentRef='other';await h.confirm();assert.deepEqual(calls(h),stale?[]:[['result',2]])});
+for(const name of ['lease','id'])test('guard in-place attempt '+name+' during archive',async()=>{const h=await probe();h.pick(1);h.setHook(k=>{if(k.includes(':selected:')){h.setHook(()=>{});h.f.attempt[name==='lease'?'leaseId':'id']='changed'}});await h.confirm();assert.deepEqual(calls(h),[])});
+test('no primary still confirms original',async()=>{const h=await probe(h=>h.data.set('draft','null'));assert.deepEqual(h.box.children.map(text),['Bài đã gửi trước đóCâu 1 · sent','Nháp giữ lạiCâu 1 · device']);await h.confirm();assert.deepEqual(calls(h),[['retry',h.A]])});
+test('guard foreign owner written after identity changes during archive',async()=>{const h=await probe();h.pick(1);h.setHook(k=>{if(k.includes(':selected:')){h.setHook(()=>{});h.f.identity.studentRef='foreign'}});await h.confirm();assert.deepEqual(calls(h),[]);assert.equal([...h.data.values()].some(v=>JSON.parse(v)?.reviewOwner?.studentRef==='foreign'),false)});
+}

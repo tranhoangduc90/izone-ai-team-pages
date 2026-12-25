@@ -488,6 +488,7 @@ export async function reviewPracticeResume(ui) {
   const {read,storage,key,product,tab,notify,snapshotFrom}=ui;
   const {identity,lesson,attempt,operation}=read();
   const owner=practicePauseGuard(identity,lesson);
+  const reviewOwner=identity&&{bindingId:identity.bindingId,studentRef:identity.studentRef,classCode:identity.classCode,assignmentId:identity.assignmentId??null};
   const same=()=>{
     const now=read();
     return owner(now.identity,now.lesson)&&now.attempt===attempt&&now.operation===operation&&now.ready;
@@ -496,8 +497,9 @@ export async function reviewPracticeResume(ui) {
   try {
     const raw=storage.getItem(key);
     let local;
-    const before=JSON.stringify([attempt.answers,attempt.sequence,operation]);
-    const stable=()=>same()&&storage.getItem(key)===raw&&before===JSON.stringify([attempt.answers,attempt.sequence,operation]);
+    const fingerprint=()=>JSON.stringify([attempt.id,attempt.leaseId,attempt.answers,attempt.sequence,operation]);
+    const before=fingerprint();
+    const stable=()=>same()&&storage.getItem(key)===raw&&before===fingerprint();
     const inspect=async()=>{
       const state=await ui.state();
       if (!stable()) return {};
@@ -508,8 +510,9 @@ export async function reviewPracticeResume(ui) {
     };
     const archive=plan=>{
       const scope={product,bindingId:identity.bindingId,studentRef:identity.studentRef,attemptId:attempt.id};
-      const reviewOwner={bindingId:identity.bindingId,studentRef:identity.studentRef,classCode:identity.classCode,assignmentId:identity.assignmentId??null};
+      // The owner is captured before the first server read.
       const save=(tag,draft)=>{
+        if(!stable())throw Error('ARCHIVE_FAILED');
         if(!practiceBackup(storage,scope,tab+':review:'+tag+':'+draft.snapshot.sequence).save(draft))throw Error('ARCHIVE_FAILED');
       };
       if (local) save('local',local);
@@ -551,7 +554,8 @@ export async function reviewPracticeResume(ui) {
           const scope={product,bindingId:identity.bindingId,studentRef:identity.studentRef,attemptId:attempt.id};
           for(const op of next.plan.choices){
             const {lease,snapshot,operationId}=op.payload;
-            const copy={reviewOwner:{bindingId:identity.bindingId,studentRef:identity.studentRef,classCode:identity.classCode,assignmentId:identity.assignmentId??null},
+            if(!stable())return warn();
+            const copy={reviewOwner,
               attemptId:attempt.id,lease,snapshot,pendingOperation:op};
             if(!practiceBackup(storage,scope,tab+':selected:'+operationId).save(copy))throw Error('ARCHIVE_FAILED');
           }
