@@ -23,6 +23,23 @@ function pauseReview(){
   root.replaceChildren(status,button('Xác minh trong thẻ này để chép chữ',()=>start(true).catch(retry)));
   card.hidden=false;
 }
+function revealLine(input,end){
+  if(!input.isConnected||!Number.isInteger(end)||!input.clientWidth)return;
+  const mirror=document.createElement('div'),marker=document.createElement('span');
+  const css=getComputedStyle(input);
+  for(const key of ['font','lineHeight','letterSpacing','wordSpacing','padding','wordBreak','overflowWrap','whiteSpace','tabSize','textIndent','direction'])
+    mirror.style[key]=css[key];
+  Object.assign(mirror.style,{position:'fixed',top:'0',left:'0',visibility:'hidden',
+    boxSizing:'border-box',width:input.clientWidth+'px',pointerEvents:'none'});
+  mirror.setAttribute('aria-hidden','true');
+  marker.textContent='\u200b';
+  mirror.append(input.value.slice(0,end),marker,input.value.slice(end));
+  document.body.append(mirror);
+  try{
+    const rect=marker.getBoundingClientRect();
+    input.scrollTop=rect.top-mirror.getBoundingClientRect().top+(rect.height-input.clientHeight)/2;
+  }finally{mirror.remove();}
+}
 async function review(ticket,room,version,draft9){
   if(version!==epoch)return;
   const student=room.students[0].studentRef;
@@ -46,6 +63,21 @@ async function review(ticket,room,version,draft9){
   }
   status.textContent='Chỉ xem và chép chữ cần giữ. Trang này không gửi hay lưu bài. Chép xong, mở bài ở thẻ mới.';
   root.replaceChildren(status,button('Ẩn phần chưa lưu',pauseReview),view);
+  status.scrollIntoView?.({block:'start'});
+  const end=held.fields[0]?.[2];
+  if(Number.isInteger(end)){
+    const reveal=()=>{
+      if(version===epoch&&reviewing&&!document.hidden)revealLine(root.querySelector('textarea'),end);
+    };
+    reveal();
+    const initial=root.querySelector('textarea')?.scrollTop;
+    document.fonts?.ready?.then(()=>{
+      if(version!==epoch||!reviewing||document.hidden)return;
+      const field=root.querySelector('textarea');
+      if(field&&field.scrollTop===initial&&field!==document.activeElement&&
+          field.selectionStart===field.selectionEnd)reveal();
+    });
+  }
 }
 function conceal(){
   if(held&&reviewing)pauseReview();
@@ -99,7 +131,7 @@ async function enter({ticket,room},version){
     },
     showOpeningError(){if(version===epoch)retry();},finishOpening(){if(version===epoch){card.hidden=true;style.remove();}}
   });
-  await import('../shared/loader.mjs?v=20261206-verified-class-label&ideas=20261215-ideas&save9=3');
+  await import('../shared/loader.mjs?v=20261206-verified-class-label&ideas=20261215-ideas&save9=4');
 }
 async function start(forceGoogle=false){
   const version=++epoch;

@@ -24,7 +24,7 @@ if(!protectedEntry&&(query.has('documentId')||query.has('assignment'))){
  document.head.append(accessStyle);
  document.getElementById('lesson-access').hidden=false;
  document.getElementById('lesson-loading').hidden=true;
- void import('../lesson4/start.mjs?v=20261211-writing-private-profile&ideas=20261215-ideas&picker=20261217c&fashion=20261225&save9=3');
+ void import('../lesson4/start.mjs?v=20261211-writing-private-profile&ideas=20261215-ideas&picker=20261217c&fashion=20261225&save9=4');
 }else{
- void import('./direct.mjs?v=20261225-3');
+ void import('./direct.mjs?v=20261225-4');
 }

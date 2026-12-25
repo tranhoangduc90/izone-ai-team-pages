@@ -46,7 +46,7 @@ const lesson8=lesson.activity==='lesson8';
 const lesson9=lesson.activity==='lesson9';
 const draft9=lesson9&&verifiedOpening?writingHandoff.draft9:null;
 let rosterBlock=null;
-let owned9=null,entryRevoked9=false;
+let owned9=null,entryRevoked9=false,lastInput9;
 function earlierForReview9(){
  try{return draft9.earlierDrafts(draftStorage(),draftKey(),state,writingHandoff.verifiedDocsStudent);}
  catch{
@@ -682,7 +682,14 @@ function note(text){$('connection-note').textContent=text;$('connection-note').h
 // Only the verified entry can invalidate its own session.
 if(draft9){
  writingHandoff.onPause?.(()=>{
-  const owner=scope9(),fields=Object.entries(dirty).map(([key,value])=>[labels[key]||key,value]);
+  clearTimeout(toastTimer);$('toast').hidden=true;
+  const owner=scope9(),fields=[];
+  for(const [key,value] of Object.entries(dirty)){
+   const item=[labels[key]||key,value];
+   if(lastInput9?.field===key&&lastInput9.ref===state.ref)fields.unshift([...item,lastInput9.end]);
+   else fields.push(item);
+  }
+  lastInput9=undefined;
   const snapshot=owner&&fields.length?{owner,ref:state.ref,fields,stored:currentEditStored9()}:null;
   handoutAccessLost();
   return snapshot;
@@ -908,7 +915,7 @@ async function startLesson5Verified(classRef,studentRef,isCurrent){
 }
 function displayHandout(result){
  rosterBlock=null;
- owned9=null;entryRevoked9=false;
+ owned9=null;entryRevoked9=false;lastInput9=undefined;
  if(draft9){document.getElementById('earlier9-preview')?.remove();document.getElementById('compare-earlier9')?.remove();}
  outlineWritingAccessLost=false;
  if(lesson8){fashionTargetCheckedAt=0;fashionTargetReady=false;fashionTargetRead=null;fashionTransferRegion?.(null,false);}
@@ -1139,6 +1146,7 @@ $('workspace').addEventListener('input',event=>{
    state.supplementalIdeas??={};state.supplementalIdeas[bodyIndexOf(field)]=true;
  }
  state.responses[field]=event.target.value;dirty[field]=event.target.value;
+ if(draft9&&writingHandoff.onPause)lastInput9={field,end:event.target.selectionEnd,ref:state.ref};
  if(field==='agreementLevel'||field==='positionLimit')syncPositionLimit(field==='agreementLevel');
  keepDraft();checkFeedback.sync(state.responses,state.ref);$('save-state').textContent='Đang lưu…';clearTimeout(saveTimer);saveTimer=setTimeout(()=>void flush(),600);
  if(state.ideaPolicy)updateProgress();
