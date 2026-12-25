@@ -4,11 +4,11 @@ import { installStudentMemory } from "./shared-student-memory-ui.js?v=20261115-v
 import { SECTION_KEYS, canUnlockDraft2, claimSectionSubmission, createRequestId, draftPrerequisitesPassed, gradingFailureMessage, hasMeaningfulText, isConflict, normalizeProgress, pollingDelayWithJitter, randomDelay, rebaseLocalProgress, retryDelay, safeHttpUrl, safeLmsUrl, sectionSubmitLabel, terminalResult, wordCount } from "./core.js?v=20260921-draft-result-v1";
 import { getDraft, getLatestDraft, putDraft } from "./idb.js";
 import { appendInlineMarkdown, appendMarkdown } from "./markdown.js?v=20260818-numbering-v3";
-import { renderStudentFieldComments } from "./teacher-comments-ui.js?v=20261024-master170-thread2";
+import { renderStudentFieldComments, captureStudentReplies, restoreStudentReplies, deferReplyPaint } from "./teacher-comments-ui.js?read=2512a&v=20261024-master170-thread2";
 import { renderLmsDraftResult } from "./lms-draft-result.js?v=20260818-numbering-v3";
 import { createVocabularySection, manifestVocabularyRows } from "./vocabulary-ui.js?v=20260818-vocabulary-scroll";
 
-import { installTask1Entry, decorateStudent, preserveView, renderTimeline, decorateTask } from "./task1-ui.js?v=20261025-rollout1&reading=20261027-v1";
+import { installTask1Entry, decorateStudent, preserveView, renderTimeline, decorateTask } from "./task1-ui.js?read=2512a&v=20261025-rollout1&reading=20261027-v1";
 const $ = (id) => document.getElementById(id);
 const SECTION_INFO = {
   overview: { title: "Overview", kicker: "Phần 1", fields: [{ key: "overview", label: "Overview", placeholder: "Nêu những đặc điểm nổi bật nhất của biểu đồ…" }] },
@@ -238,19 +238,36 @@ function addTextarea(card, section, field, disabled) {
   renderTeacherCommentsForField(teacherComments, field.key);
 }
 
+function studentReplyScope() {
+  const ids = [app.activitySlug, app.identity?.classRef, app.identity?.studentRef, app.sessionRef];
+  return ids.every(id => typeof id === 'string' && id.trim()) ? JSON.stringify(ids) : null;
+}
 function renderTeacherCommentsForField(root, fieldKey) {
+  const scope = studentReplyScope();
   renderStudentFieldComments(root, {
-    fieldKey,
+    fieldKey, replyScope:scope,
     text: app.state?.texts?.[fieldKey] || "",
     threads: app.teacherComments,
     onReply: async (thread, body) => {
+      if (!scope || scope !== studentReplyScope() || !thread.threadRef ||
+          !app.teacherComments.some(t => t.threadRef === thread.threadRef && t.fieldKey === fieldKey)) {
+        throw new Error("Phiên hoặc nhận xét đã thay đổi. Hãy kiểm tra lại trước khi trả lời.");
+      }
       await app.api.replyTeacherComment(app.sessionRef, thread.threadRef, body);
-      await refreshTeacherComments(true);
+      if (scope === studentReplyScope()) await refreshTeacherComments(true);
     },
   });
 }
 
+function deferReplyRefresh() {
+  const scope = studentReplyScope();
+  return deferReplyPaint($("sections"),scope,app.teacherComments,() => {
+    if (scope === studentReplyScope()) renderAll();
+  });
+}
+
 function renderTeacherCommentPanels() {
+  if (deferReplyRefresh()) return;
   for (const root of document.querySelectorAll("[data-teacher-comment-field]")) renderTeacherCommentsForField(root, root.dataset.teacherCommentField);
   for(const workspace of document.querySelectorAll(".section-workspace"))markStudentRegion(workspace,workspace.dataset.section);
 }
@@ -260,12 +277,16 @@ function scheduleTeacherComments() {
   if (app.sessionRef && !document.hidden) app.teacherCommentTimer = setTimeout(() => refreshTeacherComments(), randomDelay(12_000, 18_000));
 }
 
+let commentRead = 0, appliedCommentRead = 0;
 async function refreshTeacherComments(force = false) {
   clearTimeout(app.teacherCommentTimer);
   if (!app.sessionRef || document.hidden) return;
-  if (!force && document.activeElement?.closest?.(".teacher-comment-reply")) { scheduleTeacherComments(); return; }
+  const scope = studentReplyScope();
+  const ref = app.sessionRef, read = ++commentRead;
   try {
-    const result = await app.api.teacherComments(app.sessionRef, force ? null : app.teacherCommentsEtag);
+    const result = await app.api.teacherComments(ref, force ? null : app.teacherCommentsEtag);
+    if (!scope || scope !== studentReplyScope() || ref !== app.sessionRef || read <= appliedCommentRead) return;
+    appliedCommentRead = read;
     if (!result.notModified) {
       app.teacherComments = result.data.threads || [];
       app.teacherCommentsEtag = result.etag || null;
@@ -386,11 +407,12 @@ function markStudentRegion(workspace,section){
  markReadingRegion(workspace,section,[app.state.sections[section],fields.map(key=>app.state.texts[key]),(app.state.comments||[]).filter(c=>c.section===section),app.teacherComments.filter(t=>fields.includes(t.fieldKey)),app.conflict,app.submittingSections.has(section),section==='draft'?[app.state.draft2Unlocked,draftPrerequisitesPassed(app.state.sections)]:null]);
 }
 function renderAll(){
- const root=$("sections"),next=document.createElement('div'),restore=preserveView(root);
+ if (deferReplyRefresh()) return;
+ const root=$("sections"),next=document.createElement('div'),restore=preserveView(root),replies=captureStudentReplies(root);
  renderSections(next);renderComments(next);decorateStudent(app,next);
  for(const workspace of next.querySelectorAll('.section-workspace'))markStudentRegion(workspace,workspace.dataset.section);
  updateReadingRoot(root,next,JSON.stringify([app.activitySlug,app.identity?.classRef,app.identity?.studentRef,app.sessionRef]));
- updatePollingStates();restore();
+ updatePollingStates();restore();restoreStudentReplies(root,replies);
 }
 function resetAutosave() { clearTimeout(app.saveTimer); if (app.dirty) app.saveTimer = setTimeout(async () => { await saveRemote("timer"); resetAutosave(); }, randomDelay(9 * 60_000, 11 * 60_000)); }
 function markDirty() { const wasClean = !app.dirty; app.dirty = true; app.changeSequence = (app.changeSequence || 0) + 1; setSaveState("Có thay đổi chưa lưu"); clearTimeout(app.idbTimer); app.idbTimer = setTimeout(saveLocal, 500); if (wasClean) resetAutosave(); }
@@ -534,9 +556,12 @@ function updatePollingStates() {
 async function pollAttempts() {
   if (document.hidden) return schedulePoll();
   let retryAfterMs = 0,changed=false;
+  const ref = app.sessionRef;
   for (const attempt of activeAttempts()) {
+    if (ref !== app.sessionRef || app.pendingAttempts.get(attempt.ref) !== attempt) continue;
     try {
       const result = await app.api.attempt(attempt.ref, attempt.etag);
+      if (ref !== app.sessionRef || app.pendingAttempts.get(attempt.ref) !== attempt) continue;
       if (result.notModified) continue;
       const payload = result.data.attempt || result.data; attempt.etag = result.etag || attempt.etag;
       if (terminalResult(payload)) {
