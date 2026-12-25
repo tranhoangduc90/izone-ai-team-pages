@@ -51,6 +51,7 @@ body.hw-homework #history-detail .history-response,body.hw-homework .feedback{fo
 body.hw-homework .hw-legacy>p,body.hw-homework .hw-legacy-original{font-size:14px}
 body.hw-homework .hw-legacy button{font-size:14px}
 @media(max-width:800px){
+ .hw-homework .hw-entry-layout > .access{order:-1;min-width:0}
  .hw-homework .hw-entry-layout{grid-template-columns:minmax(0,1fr);width:calc(100% - 32px);gap:28px;margin:24px auto 48px}
  .hw-homework .hw-entry-intro{padding:0}
  .hw-homework .hw-entry-intro h1{font-size:26px}
