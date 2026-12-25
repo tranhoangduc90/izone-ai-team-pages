@@ -53,6 +53,11 @@ const done=list=>list.filter(t=>val(t.id)).length;
 function showDialog(title,body,actions=''){
  modal.classList.remove('cards');
  modal.innerHTML=`<div class="dialog-head"><h2 id="dialog-title">${title}</h2>${btn('close','Đóng','quiet')}</div><div class="dialog-body">${body}</div>${actions?'<div class="dialog-footer">'+actions+'</div>':''}`;
+ if($('#annotation-note')&&$('#warning[data-draft-limit]')){
+  const hint=document.createElement('p');
+  hint.className='draft-limit-hint';hint.textContent=warning;
+  $('#annotation-note').before(hint);
+ }
  if(!modal.open)modal.showModal();
  modal.scrollTop=0
 }
@@ -64,16 +69,17 @@ function render(){
  app.innerHTML=`<section class="lesson"><header class="lesson-heading">
  <img src="logo.png" alt="IZONE"><h1>Athletes and stress</h1><span class="course-meta">Reading 67 · Buổi 6 · Sentence Completion · Câu 19–22</span>
  <div class="learner">${remote.teacher?'Giáo viên xem':'Học viên'} ${btn('entry','Đổi tài khoản','quiet')}</div></header>
+ <div class="mobile-tabs draft-navigation">
  <div id="warning" role="alert">${warning}</div>
-
- 
  <nav class="mobile-nav">${btn('passage','Bài đọc','step-tab')}${btn('work','Làm bài','step-tab')}</nav>
+ </div>
  <div class="study" id="study" data-pane="passage"><section class="pane" id="passage"><div class="pane-header"><h2>Bài đọc</h2><nav class="jump-group">${passages.map(p=>btn('jump'+p.id,p.id,'jump','aria-label="Đoạn '+p.id+'"')).join('')}</nav></div>
  <div class="pane-scroll" id="passage-scroll">${passages.map(p=>`<article class="paragraph" id="para${p.id}"><h3 id="paragraph-title-${p.id}">${p.id}</h3><p lang="en" data-mark-root="${p.id}">${esc(p.text)}</p></article>`).join('')}${btn('work','Sang phần làm bài →','primary mobile-only')}</div></section>
  <div class="splitter" role="separator" aria-label="Điều chỉnh độ rộng bài đọc" aria-orientation="vertical" tabindex="0" aria-valuemin="34" aria-valuemax="65" aria-valuenow="50"></div>
  <section class="pane" id="work"><nav id="steps" aria-label="Chọn câu hỏi">${tabs.map(k=>btn('unit'+k,isNaN(+k)?label(k):k,'stage','aria-label="'+label(k)+'"')).join('')}<span id="counter"></span></nav><div id="work-scroll" class="pane-scroll"></div></section></div>
  <footer class="lesson-footer"><div class="progress" id="progress"></div><span id="status" role="status"></span><span id="follow"></span><div class="footer-actions">${btn('more','Thêm ⋯','quiet more')}${btn('tools','Công cụ','quiet')}${demo?btn('history','Lịch sử','quiet'):''}${btn('check','Rà soát','quiet')}${btn('submit','Nộp bài','primary')}</div></footer></section>`;
 
+ remote.placeWarning();
  $('#study').classList.toggle('keywords-step',ph===0);
  if(!view&&!remote?.teacher)stop=AthletesAnnotations.mount({passage:$('#study'),dialog:modal,showDialog,getAnnotations:()=>record.notes,saveAnnotations:notes=>{record.notes=notes;return save()}});
 
