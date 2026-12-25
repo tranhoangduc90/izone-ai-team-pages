@@ -19,7 +19,7 @@ function editor(){
  const $=id=>controls[id]??={hidden:false,after(){},append(el){events.push(el.textContent);},
   addEventListener(name,cb){this[name]=cb;}};
  const c={$,state,lastInput9:undefined,toastTimer:0,clearTimeout(){},window:{addEventListener(){}},dirty:{idea1:'new'},draft9,owned9:null,entryRevoked9:false,
-  document:{getElementById:id=>controls[id],createElement:()=>({style:{}})},
+  document:{getElementById:id=>controls[id],createElement:()=>({style:{},addEventListener(){}})},
   localStorage:{getItem:k=>store.get(k)??null,setItem(){throw Error('quota')}},
   writingHandoff:{verifiedDocsStudent:'A',isCurrent:()=>true},
   labels:{idea1:'Idea'},busy:false,editingLocked:false,rosterBlock:null,
@@ -35,7 +35,7 @@ function editor(){
   section('function currentEditStored9()', 'async function flush()'),
   section('async function openHandout(', 'async function startLesson5Verified('),
   section('async function openVerifiedHandout()', 'function students()'),
-  section("$('restore-draft').addEventListener", "$('workspace').addEventListener('input'")
+  section("$('read-latest').addEventListener", "$('workspace').addEventListener('input'")
  ].join('\n'),c);
  c.entryCurrent=c.active9;
  c.writingHandoff.onPause=read=>{c.capture9=read;};
@@ -204,4 +204,24 @@ for(const disabled of ['draft9','onPause'])test('input does not track caret with
  if(disabled==='draft9')c.draft9=null;else c.writingHandoff.onPause=undefined;
  $('workspace').input({target:{dataset:{field:'idea2'},value:'Synthetic',selectionEnd:2}});
  assert.equal(c.lastInput9,undefined);
+});
+
+test('Giữ nháp cùng thẻ khi đọc bản mới và khi không đủ dung lượng',async()=>{
+ const {c,$,key,store}=editor();
+ let reads=0;
+ Object.assign(c,{mutationVersion:0,api:{read:async()=>{reads++;return {session:{version:2}};}},apply:s=>Object.assign(c.state,s)});
+ await $('read-latest').click();
+ assert.equal(reads,0);
+ assert.equal(c.dirty.idea1,'new');
+ c.localStorage.setItem=(k,v)=>store.set(k,v);
+ store.delete(key);
+ await $('read-latest').click();
+ assert.equal(reads,1);
+ assert.equal(c.state.version,2);
+ assert.equal(c.owned9,null);
+ c.dirty={idea1:'next'};
+ assert.ok(c.keepDraft());
+ assert.equal(c.earlierForReview9().length,1);
+ assert.equal(c.earlierForReview9()[0].changes.idea1,'new');
+ assert.equal(JSON.parse(store.get(key)).changes.idea1,'next');
 });
