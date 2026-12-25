@@ -242,7 +242,7 @@ async function editorFixture() {
   const field=control(key, 'textarea', true);
   const editable=control('other-open', 'textarea', false);
   const locked=control('other-locked', 'select', true);
-  let visible=[field, editable, locked], form, action;
+  let visible=[field, editable, locked], form, action, requestSerial=0;
   const details=['inner', 'outer'].map(name=>{
     let open=false;
     return Object.defineProperty({}, 'open', {
@@ -250,7 +250,7 @@ async function editorFixture() {
       set: value=>{ open=value; events.push(['open', name, value]); }
     });
   });
-  details[0].parentElement={closest: ()=>details[1]};
+  details[0].parentElement={closest: selector=>selector==='details' ? details[1] : null};
   details[1].parentElement=null;
   const node=tag=>({
     dataset: {}, style: {}, children: [], isConnected: true,
@@ -303,7 +303,7 @@ async function editorFixture() {
     ORDER: ['outline'], FIELDS: {outline: [key]}, outline: true,
     labels: {[key]: 'Condition'}, isPrepared: ()=>false,
     entryCurrent: ()=>true, canChangeField: name=>name==='other-open',
-    crypto: {randomUUID: ()=>'synthetic-edit'},
+    crypto: {randomUUID: ()=>++requestSerial===1 ? 'synthetic-edit' : 'synthetic-edit-'+requestSerial},
     apply: session=>{ h.applied=session; c.state=session; },
     note() {}, message() {}, schedulePoll() {}
   });
@@ -387,3 +387,92 @@ test('Current reply applies without handoff or Check', async ()=>{
     baseVersion: 8, requestId: 'synthetic-edit'});
   equal(h.calls.length, 2); deepEqual(h.opened, []);
 });
+
+async function replyToEdit(h, status=200, changeReply=()=>{}) {
+  const release=h.hold(status);
+  changeReply(h.c.reply);
+  const pending=h.submit();
+  await new Promise(setImmediate);
+  release(); await pending;
+}
+for (const shape of ['missing', 'null', 'foreign']) {
+  test('Edit rejects a ' + shape + ' reply session without losing input', async ()=>{
+    const h=await editorFixture(); h.open(); h.form().input.value=editText;
+    await replyToEdit(h, 200, reply=>{
+      if (shape==='missing') delete reply.session;
+      if (shape==='null') reply.session=null;
+      if (shape==='foreign') reply.session.ref='foreign-session';
+    });
+    equal(h.applied, undefined); equal(h.form().input.value, editText);
+    equal(h.calls.length, 2); equal(h.c.busy, false); equal(h.c.editingLocked, false);
+    equal(h.editable.disabled, false); equal(h.locked.disabled, true);
+  });
+}
+for (const mismatch of ['old version', 'other field', 'missing details']) {
+  test('Repair offer rejects server details: ' + mismatch, async ()=>{
+    const h=await editorFixture(); h.error.textContent='';
+    if (mismatch==='old version') h.c.reply.details.baseVersion=7;
+    if (mismatch==='other field') h.c.reply.details.missingField='other';
+    if (mismatch==='missing details') delete h.c.reply.details;
+    await h.run();
+    equal(h.action().isConnected, false); equal(h.form(), undefined);
+    assert.match(h.error.textContent, /Dàn ý đã thay đổi/);
+    equal(h.calls.length, 2);
+  });
+}
+test('Connected replacement field cannot use an earlier repair action', async ()=>{
+  const h=await editorFixture(), lookup=h.c.$;
+  const replacement={...lookup('field-positionLimit')};
+  h.c.$=id=>id==='field-positionLimit' ? replacement : lookup(id);
+  h.open();
+  equal(h.form(), undefined); equal(h.roots.length, 0); equal(h.calls.length, 1);
+});
+test('Empty and whitespace Save never dispatch an edit', async ()=>{
+  const h=await editorFixture(); h.open();
+  for (const value of ['', '   ']) {
+    h.form().input.value=value; await h.submit();
+    equal(h.calls.length, 1); equal(h.applied, undefined);
+    equal(h.c.busy, false); equal(h.c.editingLocked, false);
+  }
+});
+for (const change of ['failed flush', 'entry lost', 'version changed']) {
+  test('Save rechecks state during flush: ' + change, async ()=>{
+    const h=await editorFixture(); h.open(); h.form().input.value=editText;
+    h.c.flush=async ()=>{
+      if (change==='entry lost') h.c.entryCurrent=()=>false;
+      if (change==='version changed') h.c.state.version++;
+      return change!=='failed flush';
+    };
+    await h.submit();
+    equal(h.calls.length, 1); equal(h.applied, undefined);
+    equal(h.form().input.value, editText);
+    assert.match(h.form().status.textContent, /Chưa lưu được|Phiên hoặc dàn ý/);
+    equal(h.c.busy, false); equal(h.c.editingLocked, false);
+    equal(h.editable.disabled, false); equal(h.locked.disabled, true);
+  });
+}
+test('Lost reply retries exact bytes; changed text creates a new request ID', async ()=>{
+  const h=await editorFixture(); h.open(); h.form().input.value=editText;
+  await replyToEdit(h, 503); await replyToEdit(h, 503);
+  deepEqual(h.calls[2], h.calls[1]);
+  h.form().input.value='different synthetic condition';
+  await replyToEdit(h, 503);
+  const first=h.calls[1], changed=h.calls[3];
+  equal(first.requestId, 'synthetic-edit');
+  assert.notEqual(changed.requestId, first.requestId);
+  equal(changed.field, key); equal(changed.baseVersion, first.baseVersion);
+  equal(changed.value, 'different synthetic condition');
+  equal(h.calls.length, 4); equal(h.applied, undefined);
+});
+for (const change of ['generation', 'ref']) {
+  test('Old input cannot clear feedback after only ' + change + ' changes', async ()=>{
+    const h=await editorFixture(); h.open(); h.form().input.value=editText;
+    h.error.textContent='Current feedback';
+    if (change==='generation') h.c.generation++;
+    else h.c.state.ref='new-session';
+    h.form().oninput();
+    equal(h.error.textContent, 'Current feedback');
+    equal(h.detail.dataset.positionHint, '1');
+    equal(h.form().input.value, editText); equal(h.calls.length, 1);
+  });
+}
