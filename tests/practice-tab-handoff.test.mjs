@@ -1392,3 +1392,32 @@ test('owned draft stays hidden until identity is available',()=>{
  assert.equal(ownedPracticeDraft(JSON.stringify(draft),null),null);
  assert.deepEqual(ownedPracticeDraft(JSON.stringify(draft),draft.reviewOwner),draft);
 });
+
+for(const [name,server,device,restore] of [
+ ['same answer and same notes',{notes:'one'},{notes:'one'},true],
+ ['answer only',{}, {answers:{1:'device'}},false],
+ ['cleared answer',{}, {answers:{1:''}},false],
+ ['empty and absent',{answers:{}},{answers:{1:''}},true],
+ ['only annotations',{annotations:[{note:'A'}]},{annotations:[{note:'B'}]},false],
+ ['matching annotations',{annotations:[{note:'X'}]},{annotations:[{note:'X'}]},true],
+ ['empty annotations default',{}, {annotations:[]},true],
+ ['omit annotations',{annotations:[{note:'A'}]}, {},true],
+ ['top-level note only',{notes:'same'},{notes:'changed'},false],
+ ['clear the note',{notes:'keep'},{notes:''},false],
+ ['local note only',{}, {notes:'keep'},false],
+ ['empty note default',{}, {notes:''},true],
+ ['omitted note',{notes:'keep'}, {},true],
+ ['invalid answer type',{}, {answers:{1:42}},false],
+ ['invalid answer key',{}, {answers:{x:'typo'}},false],
+]){
+ test('passive restore isolates '+name,()=>{
+  const attempt={id:'one',leaseId:'lease',sequence:4,answers:{1:'server'},...server};
+  const local={attemptId:'one',lease:{id:'lease'},snapshot:{sequence:4,answers:{1:'server'},...device}};
+  const before=structuredClone({attempt,local});
+  const opened=practiceRecovery(attempt,local,{operation:null});
+  if(restore)assert.equal(opened?.snapshot,local.snapshot);
+  else assert.equal(opened,null);
+  assert.equal(practiceRecovery(attempt,local).snapshot,local.snapshot);
+  assert.deepEqual({attempt,local},before);
+ });
+}
