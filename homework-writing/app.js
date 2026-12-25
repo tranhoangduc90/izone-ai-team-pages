@@ -1279,6 +1279,14 @@ window.addEventListener('beforeunload', e => {
 });
 async function start() {
   frontend=frontendConfiguration(runtime);
+  if(frontend.mode==='online'&&new URLSearchParams(location.search).get('workspace')==='k67'&&!new URLSearchParams(location.search).has('documentId')){
+    const course=await import('./course-writing.js?v=20261225a');
+    if(course.courseRoute(new URLSearchParams(location.search))){
+      const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('./course-writing.css?v=20261225a',import.meta.url).href;
+      document.head.append(css);
+      return course.mountCourse($('#app'),frontend.apiBase);
+    }
+  }
   if(runtime.richReviewDemo) $('.brand').removeAttribute('href');
   if(frontend.mode==='online'){onlineAccess=createOnlineAccess(frontend,{onWarning:message=>requestAnimationFrame(()=>notice(message)),onTeacherChanged:changeOnlineAccess,onReady:session=>completeOnlineSession(session).catch(showPageError)});$('.brand').onclick=async e=>{e.preventDefault();try{if(lesson3Experience(model?.state.assignment)||integratedTeacherExperience(teacherView?.data.assignment))return;if(me?.role==='student')await studentWorkspace();else if(me&&mayLeaveReview()){await preserveLocalWork();setRoute({});await home();}else if(!me)await loginView();}catch(error){if(model)editorError(error);else showPageError(error);}};await loginView();return;}
   try { const session = await api('/session'); me = session.person; csrf = session.csrf; await home(); }
