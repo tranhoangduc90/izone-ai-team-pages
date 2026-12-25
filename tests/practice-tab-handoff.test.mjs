@@ -976,3 +976,88 @@ for(const [name,change] of Object.entries({
 }))test('refuse to retry after change in '+name,()=>{
  const f=reviewFixture();change(f);assert.equal(practiceReviewPlan(f),null);
 });
+
+test('incomplete state, receipt or lease is never a replay instruction',()=>{
+ for(const change of [f=>f.state=null,f=>f.attempt=null,f=>delete f.operation.payload,
+   f=>delete f.operation.payload.lease,f=>delete f.local.reviewOwner,
+   f=>{delete f.operation;delete f.local.reviewOwner;},
+   f=>{f.latest.status='submitted';f.latest.no=1;f.local.reviewOwner.bindingId='other';}]){
+   const f=reviewFixture();change(f);assert.equal(practiceReviewPlan(f),null);
+ }
+});
+test('when only the paused tab has an edit keep just that alternative',()=>{
+ const f=reviewFixture();delete f.local;f.latest.status='running';
+ const plan=practiceReviewPlan(f);
+ assert.equal(plan.kind,'confirm');assert.equal(plan.other,f.attempt);assert.equal(plan.extra,null);
+});
+test('newer device sequence remains recoverable and is not a choice',()=>{
+ const f=reviewFixture();delete f.operation;f.local.snapshot.sequence++;
+ const plan=practiceReviewPlan(f);
+ assert.equal(plan.kind,'recover');
+ for(const p of [plan,null])assert.throws(()=>practiceAnswerChoice(p,'server',f.local,a=>a),/CHOOSE_DRAFT/);
+ f.latest.sequence=f.local.snapshot.sequence=Number.MAX_SAFE_INTEGER;
+ assert.throws(()=>practiceAnswerChoice(practiceReviewPlan(f),'device',f.local,a=>a),/INVALID_SEQUENCE/);
+});
+
+import {reviewPracticeResume} from '../shared/practice-recovery-v1.mjs';
+async function openReview(mode){
+ const f=reviewFixture();
+ if(mode==='choose')delete f.operation;
+ const log=[],data=new Map([['draft',JSON.stringify(f.local)]]);
+ const radios=[],button={},doc={createElement:tag=>{
+  const element={append(){},addEventListener:(event,fn)=>element.select=()=>{element.checked=true;fn();}};
+  if(tag==='input')radios.push(element);
+  return element;
+ }};
+ const box={ownerDocument:doc,append(){}};
+ const modal={querySelector:s=>s==='[data-drafts]'?box:button};
+ const storage={getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)};
+ let confirm;
+ const ui={read:()=>({...f,lesson:{code:'fake',lesson:1},ready:true}),
+  state:async()=>{log.push('read');return structuredClone(f.state);},
+  storage,key:'draft',product:'listening',tab:'test',modal,
+  openModal:(title,body,label,fn)=>{log.push('show');confirm=fn;},
+  snapshotFrom:a=>({sequence:a.sequence,answers:a.answers,notes:a.notes,audioPosition:a.audioPosition}),
+  result:(state,no)=>log.push(['result',no]),retry:op=>log.push(['retry',op]),
+  resume:recovery=>log.push(['resume',recovery]),notify:()=>log.push('wait')};
+ await reviewPracticeResume(ui);
+ return {f,log,data,radios,button,storage,confirm:async()=>{confirm();await new Promise(resolve=>setImmediate(resolve));}};
+}
+for(const mode of ['choose','submit']){
+ test(mode+' display leaves drafts and requests untouched',async()=>{
+  const h=await openReview(mode);
+  assert.deepEqual(h.log,['read','show']);assert.equal(h.data.size,1);
+  assert.equal(h.button.disabled,mode==='choose');
+  if(mode==='choose'){await h.confirm();assert.deepEqual(h.log,['read','show']);}
+ });
+ for(const conflict of ['local','user','attempt','storage','offline','accepted']){
+  test(mode+' reconcile before confirmation after '+conflict,async()=>{
+   const {f,log,data,radios,storage,confirm}=await openReview(mode);
+   radios[0]?.select();
+   if(conflict==='local')data.set('draft','null');
+   if(conflict==='user')f.identity={...f.identity,studentRef:'someone else'};
+   if(conflict==='attempt')f.latest.id='another';
+   if(conflict==='storage')storage.setItem=()=>{throw Error('full');};
+   if(conflict==='offline')f.state=null;
+   if(conflict==='accepted')Object.assign(f.latest,{status:'submitted',no:1});
+   await confirm();
+   assert.deepEqual(log.filter(Array.isArray),conflict==='accepted'?[['result',1]]:[]);
+   if(!['user','accepted'].includes(conflict))assert.equal(log.at(-1),'wait');
+  });
+ }
+}
+for(const choice of ['device','server','retry']){
+ test('confirmed '+choice+' keeps draft and rechecks',async()=>{
+  const {f,log,data,radios,button,confirm}=await openReview(choice==='retry'?'submit':'choose');
+  if(choice!=='retry')radios[choice==='device'?0:1].select();
+  assert.equal(button.disabled,false);
+  await confirm();
+  assert.deepEqual(log.slice(0,3),['read','show','read']);
+  assert.equal(log.length,4);
+  assert.equal(data.get('draft'),JSON.stringify(f.local));
+  assert.ok(data.size>=2);
+  if(choice==='retry')assert.equal(log[3][1],f.operation);
+  else if(choice==='server')assert.deepEqual(log[3],['resume',null]);
+  else assert.deepEqual(log[3],['resume',{lease:f.local.lease,snapshot:{sequence:6,answers:{1:'device'},notes:'server note',audioPosition:10,activeMs:321}}]);
+ });
+}
