@@ -1266,7 +1266,13 @@ function openInline(button,repair=null){
   box.querySelector('footer').before(warning);
   box.querySelector('[role="status"]').textContent='';
  }
- text.hidden=true;button.hidden=true;root.append(box);(box.querySelector('textarea')||box.querySelector('select')).focus();
+ text.hidden=true;button.hidden=true;root.append(box);
+ const control=box.querySelector('textarea')||box.querySelector('select');
+ if(repair){
+  for(let details=box.closest('details');details;details=details.parentElement?.closest('details'))details.open=true;
+  control.focus({preventScroll:true});
+  box.scrollIntoView({behavior:'auto',block:'center'});
+ }else control.focus();
  let inFlight=false,requestBody=null;
  box.querySelector('[data-cancel-inline]').addEventListener('click',()=>{if(inFlight)return;if(repair)return repair.cancel();box.remove();text.hidden=false;button.hidden=false;button.focus();});
  box.addEventListener('submit',async event=>{

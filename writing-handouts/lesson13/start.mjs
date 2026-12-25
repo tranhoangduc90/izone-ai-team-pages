@@ -28,7 +28,7 @@ if(embedded){
     bind(true);track();
     window.addEventListener('pagehide',()=>bind(false));
     window.addEventListener('pageshow',()=>{bind(true);track();});
-    await import('../shared/loader.mjs?position=6&young=13&v=20261211-traffic&ideas=20261215-ideas');
+    await import('../shared/loader.mjs?position=7&young=13&v=20261211-traffic&ideas=20261215-ideas');
   }
 }else{
   await import('../shared/loader.mjs?young=13&v=20261102-l13-v1&startup=20261026-v2&check=20261101-v1&poll=20261104-v1&ideas=20261215-ideas');
