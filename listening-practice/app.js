@@ -619,7 +619,8 @@ function reviewResume(){
  const token={};reviewResume.active=token;
  const attempt=current();
  if(!attempt)return;
- const read=()=>({identity,lesson:LESSON,attempt:current(),operation:pendingOperation,
+ // Lesson 8 uses the original player and intentionally leaves LESSON null.
+ const read=()=>({identity,lesson:LESSON??{code:CODE,lesson:8},attempt:current(),operation:pendingOperation,
   ready:reviewResume.active===token&&!busy&&!activating&&!changingStudent&&!modal.open&&navigator.onLine&&route==='resume'});
  void reviewPracticeResume({
   read,storage:localStorage,key:cacheKey(),product:'listening',tab:TAB,notify,snapshotFrom,modal,openModal,

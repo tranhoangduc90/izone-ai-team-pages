@@ -1093,3 +1093,17 @@ for(const product of ['reading','listening']){
   assert.equal(legacyPrimaryForReview(f),f.local);assert.deepEqual(f.local,before);
  });
 }
+
+for(const authored of [false,true])test('Listening keeps the verified lesson in review including original lesson 8 / '+authored,()=>{
+ const source=readFileSync(new URL('../listening-practice/app.js',import.meta.url),'utf8');
+ const original='67-practice-listening_mcq_flowchart';
+ const LESSON=authored?{code:'demo',lesson:15}:null;
+ let context;
+ const ctx={LESSON,CODE:authored?'demo':original,identity:{},busy:false,activating:false,changingStudent:false,
+  modal:{open:false},current:()=>({}),pendingOperation:null,navigator:{onLine:true},route:'resume',
+  localStorage:{},cacheKey:()=>'',TAB:'demo',notify(){},snapshotFrom(){},openModal(){},
+  reviewPracticeResume:ui=>{context=ui.read();}};
+ vm.runInNewContext(source.match(/function reviewResume\(\)\{[^]*?\n}/)[0],ctx);
+ ctx.reviewResume();
+ assert.deepEqual(structuredClone(context.lesson),LESSON||{code:original,lesson:8});
+});
