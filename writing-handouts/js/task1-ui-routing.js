@@ -3,3 +3,14 @@ export function task1UiRoute(search,pathname){
  const slug=new URLSearchParams(search).get('task');
  return TASK1_UI_SLUGS.includes(slug)?{slug,role:pathname.endsWith('/teacher.html')?'teacher':'student'}:null;
 }
+
+
+// Validate against the requested activity before either role opens a roster.
+export function matchesTask1Manifest(manifest, requested) {
+  const nested = manifest?.activity?.slug;
+  const flat = manifest?.slug;
+  return typeof requested === 'string' && requested.length > 0 &&
+    (nested ?? flat) === requested &&
+    (flat === undefined || flat === requested) &&
+    (nested === undefined || nested === requested);
+}

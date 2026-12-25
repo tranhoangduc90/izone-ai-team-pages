@@ -1,3 +1,4 @@
+import { matchesTask1Manifest } from './task1-ui-routing.js?identity=2612a&v=20261025-rollout1';
 import {createCommentRecovery} from "./teacher-comment-recovery.mjs?v=1";
 import {createRosterReader, guardTeacherAction} from "./teacher-roster-reader.mjs?v=1";
 import {createTeacherAuthState} from "../../shared/teacher-auth-state.js?v=20261026-startup1";
@@ -725,7 +726,9 @@ async function init() {
       fetch("./config.json", { cache: "no-store" }),
     ]);
     if (!manifestResponse.ok || !configResponse.ok) throw new Error("Thiếu cấu hình dashboard.");
-    state.manifest = await manifestResponse.json();
+    const manifest = await manifestResponse.json();
+    if (!matchesTask1Manifest(manifest, slug)) throw new Error("Thiếu cấu hình dashboard.");
+    state.manifest = manifest;
     const config = await configResponse.json();
     if (config.socraticTask1Slugs?.includes(state.manifest.activity?.slug || slug)) state.manifest.feedbackMode = "socratic-v2";
     if (!config.googleClientId) throw new Error("Dashboard chưa được cấu hình đăng nhập giảng viên.");

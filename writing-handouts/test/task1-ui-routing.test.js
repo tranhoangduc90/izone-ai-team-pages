@@ -15,3 +15,20 @@ test('Task 1 timelines show only the original fields for that section, including
  assert.deepEqual(snapshotFields({snapshot},'draft').map(x=>x.text),['old first','old second']);
  assert.equal(snapshotFields({feedback:'no original snapshot',draft2:'new text'},'draft'),null);
 });
+
+import {matchesTask1Manifest} from '../js/task1-ui-routing.js';
+
+test('Task 1 accepts only the requested identity across both manifest formats', () => {
+  for (const slug of TASK1_UI_SLUGS) {
+    assert.equal(matchesTask1Manifest({activity:{slug}},slug),true);
+    assert.equal(matchesTask1Manifest({slug},slug),true);
+    assert.equal(matchesTask1Manifest({activity:{slug},slug},slug),true);
+    for(const bad of [null,{}, {slug:''},{activity:{slug:'other'}},
+      {slug,activity:{slug:null}}, {slug:'other',activity:{slug}},
+      {slug,activity:{slug:'other'}}, {slug:null,activity:{slug}}]) {
+      assert.equal(matchesTask1Manifest(bad,slug),false);
+    }
+  }
+  assert.equal(matchesTask1Manifest({slug:''},''),false);
+  assert.equal(matchesTask1Manifest({},undefined),false);
+});

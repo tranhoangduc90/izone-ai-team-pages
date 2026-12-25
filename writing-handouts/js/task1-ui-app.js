@@ -1,3 +1,4 @@
+import { matchesTask1Manifest } from './task1-ui-routing.js?identity=2612a&v=20261025-rollout1';
 import { createApi } from "./task1-ui-api.js?v=20260911-load-guard-v1&startup=20261026-v2&roster=20261115-v1";
 import { clearLegacySwInvitation } from "../../shared/sw-class-roster.mjs?v=20261115-v1";
 import { installStudentMemory } from "./shared-student-memory-ui.js?v=20261115-v1";
@@ -38,7 +39,9 @@ async function loadManifest() {
     fetch("./config.json", { cache: "no-store" }).catch(() => null),
   ]);
   if (!response.ok) throw new Error("Không tìm thấy cấu hình bài luyện.");
-  app.manifest = await response.json();
+  const manifest = await response.json();
+  if (!matchesTask1Manifest(manifest, slug)) throw new Error("Không tìm thấy cấu hình bài luyện.");
+  app.manifest = manifest;
   app.activitySlug = app.manifest.activity?.slug || app.manifest.slug;
   if (!app.activitySlug) throw new Error("Cấu hình bài luyện thiếu mã hoạt động.");
   const publicConfig = configResponse?.ok ? await configResponse.json() : {};
