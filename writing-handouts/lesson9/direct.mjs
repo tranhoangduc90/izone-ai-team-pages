@@ -30,7 +30,7 @@ function retry(){
 async function enter({ticket,room},version){
   if(version!==epoch)return;
   const apiBase=base+'/access/handout9/editor';
-  const draft9=await import('../shared/lesson9-draft.mjs?v=1');
+  const draft9=await import('../shared/lesson9-draft.mjs?v=2');
   if(version!==epoch)return;
   root.replaceChildren(status);status.textContent='Đang mở dàn ý của bạn…';
   globalThis.handout67WritingHandoff=Object.freeze({
@@ -51,7 +51,7 @@ async function enter({ticket,room},version){
     },
     showOpeningError:retry,finishOpening(){card.hidden=true;style.remove();}
   });
-  await import('../shared/loader.mjs?v=20261206-verified-class-label&ideas=20261215-ideas&save9=1');
+  await import('../shared/loader.mjs?v=20261206-verified-class-label&ideas=20261215-ideas&save9=2');
 }
 async function start(forceGoogle=false){
   const version=++epoch;
