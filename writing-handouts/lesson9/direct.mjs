@@ -13,6 +13,46 @@ const button=(label,action)=>{
   node.type='button';node.className='primary';node.textContent=label;node.onclick=action;return node;
 };
 let epoch=0;
+let capture,held,reviewing=false;
+function pauseReview(){
+  ++epoch;
+  reviewing=false;
+  host.replaceChildren();
+  const saved=held.stored?'Có nháp trên thiết bị.':'Chữ mới chỉ còn trong thẻ này. Đừng tải lại hoặc đóng thẻ.';
+  status.textContent='Phiên hết hạn hoặc quyền đã thay đổi. Đã dừng lưu. '+saved;
+  root.replaceChildren(status,button('Xác minh trong thẻ này để chép chữ',()=>start(true).catch(retry)));
+  card.hidden=false;
+}
+async function review(ticket,room,version,draft9){
+  if(version!==epoch)return;
+  const student=room.students[0].studentRef;
+  if(held.owner!==draft9.lesson9Scope({activity:'lesson9',classRef:room.classRef,studentRef:student,ref:held.ref},student))
+    throw Error('MISMATCH');
+  reviewing=true;
+  root.replaceChildren(status);
+  status.textContent='Đang kiểm tra quyền xem phần chưa lưu…';
+  const reply=await fetch(base+'/access/handout9/editor/practice-scope',{
+    credentials:'include',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000),
+    headers:{'X-HW-Access':'1',Authorization:'Bearer '+ticket}});
+  const data=await reply.json();
+  if(version!==epoch)return;
+  if(!reply.ok||data?.ok!==true||document.hidden||!held.owner||
+    held.owner!==draft9.lesson9Scope(data.scope,student))throw Error('MISMATCH');
+  const view=document.createElement('section');
+  for(const [label,text] of held.fields){
+    const line=document.createElement('label'),input=document.createElement('textarea');
+    line.textContent=label;input.readOnly=true;input.value=text;input.rows=3;
+    line.append(input);view.append(line);
+  }
+  status.textContent='Chỉ xem và chép chữ cần giữ. Trang này không gửi hay lưu bài. Chép xong, mở bài ở thẻ mới.';
+  root.replaceChildren(status,button('Ẩn phần chưa lưu',pauseReview),view);
+}
+function conceal(){
+  if(held&&reviewing)pauseReview();
+}
+for(const type of ['storage','pagehide'])window.addEventListener(type,conceal,true);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)conceal();});
+
 async function access(path,body){
   const response=await fetch(base+path,{method:body?'POST':'GET',credentials:'include',redirect:'error',cache:'no-store',
     signal:AbortSignal.timeout(12000),headers:{'Content-Type':'application/json','X-HW-Access':'1','X-HW-Csrf':'1'},
@@ -22,6 +62,11 @@ async function access(path,body){
   return value;
 }
 function retry(){
+  if(held){
+    pauseReview();
+    status.textContent='Chưa xác minh được quyền xem chữ. Hãy kiểm tra lớp và tài khoản. Giữ thẻ này mở, không tải lại.';
+    return;
+  }
   ++epoch;
   status.textContent='Chưa mở được bài. Hãy kiểm tra kết nối và xác minh lại. Bài đã lưu vẫn được giữ.';
   root.replaceChildren(status,button('Xác minh lại để mở bài',()=>location.reload()));
@@ -36,25 +81,29 @@ async function enter({ticket,room},version){
   globalThis.handout67WritingHandoff=Object.freeze({
     apiBase,verifiedDocsStudent:room.students[0].studentRef,openingHost:root,draft9,
     isCurrent:()=>version===epoch,
+    onPause(read){if(version===epoch&&!capture)capture=read;},
     request(input,options={}){
       if(!input.startsWith(apiBase+'/')||version!==epoch)throw Object.assign(Error('ACCOUNT_CHANGED'),{status:401});
       const headers=new Headers(options.headers);
       headers.set('X-HW-Access','1');headers.set('Authorization','Bearer '+ticket);
       return fetch(input,{...options,headers,redirect:'error',cache:'no-store'}).then(response=>{
-        if([401,403].includes(response.status)&&card.hidden){
+        if(version===epoch&&[401,403].includes(response.status)&&card.hidden){
           document.getElementById('workspace')?.setAttribute('hidden','');
           document.head.append(style);
-          retry();
+          held=capture?.();
+          capture=null;
+          if(held)pauseReview();else retry();
         }
         return response;
       });
     },
-    showOpeningError:retry,finishOpening(){card.hidden=true;style.remove();}
+    showOpeningError(){if(version===epoch)retry();},finishOpening(){if(version===epoch){card.hidden=true;style.remove();}}
   });
-  await import('../shared/loader.mjs?v=20261206-verified-class-label&ideas=20261215-ideas&save9=2');
+  await import('../shared/loader.mjs?v=20261206-verified-class-label&ideas=20261215-ideas&save9=3');
 }
 async function start(forceGoogle=false){
   const version=++epoch;
+  if(held){forceGoogle=true;reviewing=true;}
   host.replaceChildren();
   root.replaceChildren(status,host);
   const display=nameFields(root);
@@ -83,6 +132,11 @@ async function start(forceGoogle=false){
       if(version!==epoch)return;
       const {ticket,room}=result;
       if(!ticket||room.classRef!==classRef||room.students.length!==1||!room.students[0].studentRef)throw Error('MISMATCH');
+      if(held){
+        try{await review(ticket,room,version,await import('../shared/lesson9-draft.mjs?v=2'));}
+        catch{if(version===epoch)retry();}
+        return;
+      }
       display(room.students[0].displayName,classRef);
       status.textContent='Kiểm tra đúng lớp và tên trước khi vào bài.';
       const open=button('Vào bài →',()=>{open.disabled=true;enter(result,version).catch(retry);});
@@ -103,6 +157,7 @@ async function start(forceGoogle=false){
         google.hidden=true;
         try{await identify(value.credential);}catch(e){
           if(version!==epoch)return;
+          if(held){retry();return;}
           status.textContent=e.status===403?'Tài khoản chưa khớp lớp này. Hãy chọn lại hoặc nhờ giáo viên kiểm tra hồ sơ.':'Chưa xác minh được. Hãy chọn lại tài khoản.';
         }
       }});

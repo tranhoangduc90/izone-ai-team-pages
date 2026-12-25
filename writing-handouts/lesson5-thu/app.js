@@ -681,6 +681,12 @@ function note(text){$('connection-note').textContent=text;$('connection-note').h
 // A different remembered identity alone does not revoke this tab.
 // Only the verified entry can invalidate its own session.
 if(draft9){
+ writingHandoff.onPause?.(()=>{
+  const owner=scope9(),fields=Object.entries(dirty).map(([key,value])=>[labels[key]||key,value]);
+  const snapshot=owner&&fields.length?{owner,ref:state.ref,fields,stored:currentEditStored9()}:null;
+  handoutAccessLost();
+  return snapshot;
+ });
  const recheck=()=>{if(state?.ref&&!entryRevoked9)entryCurrent();};
  for(const event of ['storage','focus','pageshow','visibilitychange'])window.addEventListener(event,recheck,true);
 }
