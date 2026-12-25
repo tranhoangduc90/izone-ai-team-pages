@@ -135,7 +135,7 @@ for(const skill of ['reading','listening']){
    if(kind==='absent')ctx.localStorage.getItem=()=>null;
    const fits=(id,value)=>{checked.push(id);return value.snapshot.annotations.length<=200};
    Object.assign(ctx,{navigator:{onLine:true},TAB:'demo',annotationLimit:200,fitsRecovery:fits,fitsResume:fits,
-    reviewRecoveryAnnotations:id=>reviewed.push(id),perform:(action,input)=>calls.push([action,input]),
+    reviewRecoveryAnnotations:id=>reviewed.push(id),reviewResume:()=>calls.push(['review',{}]),perform:(action,input)=>calls.push([action,input]),
     emitReadingJournal:(event,info)=>journal.push([event,info])});
    ctx.recoverLocal();
    const match=kind==='valid'||kind==='overLimit';
@@ -152,6 +152,9 @@ for(const skill of ['reading','listening']){
    if(kind==='overLimit'){
     assert.deepEqual(reviewed,['one']);
     assert.equal(calls.length,0);
+   }else if(kind==='valid'){
+    assert.deepEqual(calls,[['review',{}]]);
+    assert.deepEqual(checked,['one']);
    }else{
     assert.equal(calls.length,1);
     assert.equal(calls[0][0],'resume');
@@ -990,7 +993,7 @@ test('equal sequence needs a deliberate choice and changes only answers',()=>{
  assert.deepEqual(f,before);
 });
 test('a difference in position alone never asks for answer choice',()=>{
- const f=reviewFixture();delete f.operation;
+ const f=reviewFixture();delete f.operation;f.local.snapshot.notes=f.latest.notes;
  f.local.snapshot.answers={1:'server',2:''};
  assert.equal(practiceReviewPlan(f).kind,'server');
  f.local.snapshot.sequence++;
@@ -1336,7 +1339,7 @@ const text=n=>typeof n==='string'?n:(n.textContent??'')+n.children.map(text).joi
 for(const product of ['reading','listening'])for(const mirrors of [false,true])for(const equal of [false,true])test(`render/retry ${product}/${mirrors}/${equal}`,async()=>{
  const h=await probe(h=>{if(equal)h.B.payload.snapshot=clone(h.A.payload.snapshot);h.f.local.pendingOperation=clone(h.B);h.data.set('draft',JSON.stringify(h.f.local));if(mirrors){h.put('old-A',h.A);h.put('old-B');delete h.f.local.reviewOwner;delete h.f.local.pendingOperation;h.ui.key=product+'-practice67-draft:'+h.f.identity.bindingId;h.data.set(h.ui.key,JSON.stringify(h.f.local));}},product);
  assert.equal(h.radios.length,2);assert.equal(h.button.disabled,true);assert.equal(h.box.children.length,2);
- assert.deepEqual(h.box.children.map(text),['Bản gửi 1Câu 1 · sent','Bản gửi 2Câu 1 · '+(equal?'sent':'second')]);
+ assert.deepEqual(h.box.children.map(text),['Bản gửi 1Câu 1 · sent\nNotes · device note','Bản gửi 2Câu 1 · '+(equal?'sent':'second')+'\nNotes · device note']);
  assert.equal(h.radios[1].type,'radio');assert.equal(h.radios[1].name,'practice-answer-choice');
  h.radios[1].checked=false;h.radios[1].change();await h.confirm();assert.deepEqual(calls(h),[]);
  h.pick(1);assert.equal(h.button.disabled,false);await Promise.all([h.confirm(),h.confirm()]);assert.deepEqual(calls(h),[['retry',h.B]]);
@@ -1352,7 +1355,7 @@ for(const kind of ['owner','attempt','lease','action','missing','answers','blank
 });
 for(const stale of [false,true])test('late accepted result '+stale,async()=>{const h=await probe();h.pick(1);Object.assign(h.f.latest,{status:'submitted',no:2});if(stale)h.f.identity.studentRef='other';await h.confirm();assert.deepEqual(calls(h),stale?[]:[['result',2]])});
 for(const name of ['lease','id'])test('guard in-place attempt '+name+' during archive',async()=>{const h=await probe();h.pick(1);h.setHook(k=>{if(k.includes(':selected:')){h.setHook(()=>{});h.f.attempt[name==='lease'?'leaseId':'id']='changed'}});await h.confirm();assert.deepEqual(calls(h),[])});
-test('no primary still confirms original',async()=>{const h=await probe(h=>h.data.set('draft','null'));assert.deepEqual(h.box.children.map(text),['Bài đã gửi trước đóCâu 1 · sent','Nháp giữ lạiCâu 1 · device']);await h.confirm();assert.deepEqual(calls(h),[['retry',h.A]])});
+test('no primary still confirms original',async()=>{const h=await probe(h=>h.data.set('draft','null'));assert.deepEqual(h.box.children.map(text),['Bài đã gửi trước đóCâu 1 · sent\nNotes · device note','Nháp giữ lạiCâu 1 · device\nNotes · device note']);await h.confirm();assert.deepEqual(calls(h),[['retry',h.A]])});
 test('guard foreign owner written after identity changes during archive',async()=>{const h=await probe();h.pick(1);h.setHook(k=>{if(k.includes(':selected:')){h.setHook(()=>{});h.f.identity.studentRef='foreign'}});await h.confirm();assert.deepEqual(calls(h),[]);assert.equal([...h.data.values()].some(v=>JSON.parse(v)?.reviewOwner?.studentRef==='foreign'),false)});
 
 for(const product of ['reading','listening'])for(const pick of [0,1])for(const equal of [true,false]){

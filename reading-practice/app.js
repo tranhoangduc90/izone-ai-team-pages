@@ -1,7 +1,7 @@
 (async () => {
 'use strict';
 const {renderGradingStatus}=await import('../shared/grading-status.mjs?v=1');
-const {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=24');
+const {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=25');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -443,6 +443,7 @@ function resume(){
  let recovery;
  try{const local=ownedPracticeDraft(localStorage.getItem(cacheKey()),identity);
   recovery=practiceRecovery(a,local);
+  if(recovery&&recovery.snapshot.sequence===a.sequence&&!Array.isArray(recovery.snapshot.annotations))return reviewResume();
   if(recovery){
    if(recovery.snapshot.annotations.length>annotationLimit||!fitsResume(a.id,recovery)){
     reviewRecoveryAnnotations(a.id,local);
@@ -450,7 +451,7 @@ function resume(){
    }
   }
  }catch{notify('Chưa đọc được nháp. Giữ thẻ này mở và kiểm tra bộ nhớ thiết bị.');return;}
- if(recovery?.snapshot.answers&&recovery.snapshot.sequence===a.sequence)return reviewResume();
+ if(recovery&&recovery.snapshot.sequence===a.sequence)return reviewResume();
  perform('resume',{attemptId:a.id,owner:TAB,...(recovery?{recovery}:{})});
 }
 function reviewResume(){

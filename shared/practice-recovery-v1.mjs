@@ -17,11 +17,9 @@ export function practiceRecovery(attempt, local, opening = null) {
   // A passive open must not install a competing local answer or its lease.
   // Resume will read the original draft again and compare against fresh server state.
   if (opening && !opening.operation && !local.pendingOperation &&
-      snapshot.sequence===attempt.sequence && snapshot.answers) {
+      snapshot.sequence===attempt.sequence) {
     try {
-      if (answerKey(attempt)!==answerKey(snapshot) ||
-          (snapshot.annotations && JSON.stringify(snapshot.annotations)!==JSON.stringify(attempt.annotations??[])) ||
-          (snapshot.notes!=null && snapshot.notes!==(attempt.notes??''))) return null;
+      if (contentKey(attempt)!==contentKey(snapshot,attempt)) return null;
     } catch { return null; }
   }
   return {lease, snapshot};
@@ -199,13 +197,36 @@ function studentText(value) {
   if (Array.isArray(value)) return value.filter(item=>typeof item==='string').join(', ');
   return '';
 }
+function safeLocation(item) {
+  const root=/^(reading-passage|reading-questions|listening-section)-(?:p)?(\d{1,3})$/.exec(item?.rootKey??'');
+  const place=root?(root[1]==='reading-passage'?'Bài đọc ':root[1]==='reading-questions'?'Nhóm câu hỏi ':'Phần nghe ')+(Number(root[2])+1):'Vị trí đã lưu';
+  const range=Number.isSafeInteger(item?.start)&&item.start>=0&&Number.isSafeInteger(item.end)&&item.end>item.start?' · ký tự '+item.start+'–'+item.end:'';
+  return place+range;
+}
 function studentDraft(snapshot) {
   const answers=Object.entries(snapshot.answers??{})
     .filter(([number])=>/^[1-9]\d*$/.test(number))
     .map(([number,value])=>[number,studentText(value)]);
-  const notes=Array.isArray(snapshot.annotations)
-    ? snapshot.annotations.map(item=>studentText(item?.note)).filter(Boolean):[];
-  return {answers,notes:studentText(snapshot.notes),annotations:notes};
+  const notes=Array.isArray(snapshot.annotations)?snapshot.annotations.map(item=>{
+    const note=studentText(item?.note);
+    if(!item?.rootKey&&!Number.isSafeInteger(item?.start))return note;
+    return (item.kind==='note'?'Ghi chú':'Highlight')+' · '+safeLocation(item)+(note?' · '+note:'');
+  }).filter(Boolean):[];
+  const result={answers,notes:studentText(snapshot.notes),annotations:notes};
+  if(Array.isArray(snapshot.flags)&&snapshot.flags.length)result.flags=snapshot.flags.filter(n=>Number.isSafeInteger(n)&&n>0&&n<=999);
+  if(Array.isArray(snapshot.highlighted)&&snapshot.highlighted.length)result.highlights=snapshot.highlighted.map(id=>{
+    const safe=/^(?:paragraph-)?([A-Z])$/.exec(String(id));
+    return safe?'Đoạn '+safe[1]:'Đoạn đã đánh dấu';
+  });
+  return result;
+}
+function studentLines(snapshot){
+ const data=studentDraft(snapshot),lines=data.answers.map(([n,a])=>'Câu '+n+' · '+(a||'Chưa trả lời'));
+ if(data.notes)lines.push('Notes · '+data.notes);
+ lines.push(...data.annotations);
+ if(data.flags?.length)lines.push('Câu đánh dấu · '+data.flags.join(', '));
+ if(data.highlights?.length)lines.push('Highlight đoạn · '+data.highlights.join(', '));
+ return lines.join('\n')||'Chưa có đáp án hoặc ghi chú';
 }
 
 export function practiceComparison(storage,product,identity,attempt) {
@@ -306,6 +327,8 @@ export function showPracticeComparison(root,product,context) {
     const lines=data.answers.map(([n,value])=>'Câu '+n+' · '+(value||'Chưa nhập'));
     if(data.notes) lines.push('Notes · '+data.notes);
     data.annotations.forEach((note,i)=>lines.push('Ghi chú '+(i+1)+' · '+note));
+    if(data.flags?.length)lines.push('Câu đánh dấu · '+data.flags.join(', '));
+    if(data.highlights?.length)lines.push('Highlight đoạn · '+data.highlights.join(', '));
     body.append(el('p',lines.join('\n')||'Chưa nhập câu trả lời hoặc ghi chú.'));
   }
   // One observer per mounted comparison. No storage reads or DOM
@@ -390,6 +413,13 @@ function answerKey(snapshot) {
   return JSON.stringify(entries.filter(([,v])=>v.length>0));
 }
 
+// Learner content only. Omitted legacy fields inherit the known baseline.
+function contentKey(snapshot,baseline={}) {
+  const read=(key,fallback)=>Object.hasOwn(snapshot??{},key)?snapshot[key]:baseline[key]??fallback;
+  return JSON.stringify([answerKey({answers:read('answers',{})}),read('notes',''),
+    read('annotations',[]),read('flags',[]),read('highlighted',[])]);
+}
+function sameContent(baseline,candidate){return contentKey(baseline)===contentKey(candidate,baseline);}
 function sameOwner(identity,other) {
   return ['bindingId','studentRef','classCode'].every(key=>validId(identity?.[key])&&identity[key]===other?.[key]) &&
     (identity.assignmentId??null)===(other.assignmentId??null);
@@ -409,19 +439,21 @@ export function practiceReviewPlan({identity,attempt,local,operation,state}) {
   if (operation) {
     if (!validId(latest.leaseId)||operation.payload.lease?.id!==latest.leaseId) return null;
     const sent=operation.payload.snapshot;
-    const key=answerKey(sent);
-    const others=[attempt,local?.snapshot].filter(Boolean).filter(item=>answerKey(item)!==key);
+    const key=contentKey(sent);
+    const freshMetadata=answerKey(latest)===answerKey(sent)&&!sameContent(sent,latest)?latest:null;
+    const seen=new Set([key]);
+    const others=[attempt,local?.snapshot,freshMetadata].filter(Boolean).filter(item=>{const value=contentKey(item,sent);if(seen.has(value))return false;seen.add(value);return true;});
     if (!others.length) return {kind:'retry'};
     if (local && !sameOwner(identity,local.reviewOwner)) return null;
-    return {kind:'confirm',sent,other:others[0],extra:others.length>1 &&
-      answerKey(others[1])!==answerKey(others[0])?others[1]:null};
+    return {kind:'confirm',sent,other:others[0],...(others.length>2?{more:others.slice(2)}:{}),...(others.every(item=>answerKey(item)===answerKey(sent))?{metadata:true}:{}),extra:others.length>1 &&
+      !sameContent(others[0],others[1])?others[1]:null};
   }
   const recovery=practiceRecovery(latest,local);
   if (!recovery || local.pendingOperation) return null;
   if (latest.sequence<recovery.snapshot.sequence) return {kind:'recover',recovery};
-  if (answerKey(latest)===answerKey(recovery.snapshot)) return {kind:'server'};
+  if (sameContent(latest,recovery.snapshot)) return {kind:'server'};
   if (!sameOwner(identity,local.reviewOwner)) return null;
-  return {kind:'choose',latest,device:recovery.snapshot};
+  return {kind:'choose',latest,device:recovery.snapshot,...(answerKey(latest)===answerKey({answers:recovery.snapshot.answers??latest.answers})?{content:true}:{})};
 }
 
 // Consume a deliberate answer choice only. Keep server notes, audio and timer state.
@@ -430,7 +462,10 @@ export function practiceAnswerChoice(plan,choice,local,snapshotFrom) {
   if (choice==='server') return null;
   const sequence=plan.latest.sequence+1;
   if (!Number.isSafeInteger(sequence)) throw Error('INVALID_SEQUENCE');
-  return {lease:local.lease,snapshot:{...snapshotFrom(plan.latest),answers:plan.device.answers,sequence,activeMs:plan.latest.activeMs}};
+  const chosen={answers:plan.device.answers??plan.latest.answers};
+  if(plan.content)for(const key of ['notes','annotations','flags','highlighted'])
+    if(Object.hasOwn(plan.device,key))chosen[key]=plan.device[key];
+  return {lease:local.lease,snapshot:{...snapshotFrom(plan.latest),...chosen,sequence,activeMs:plan.latest.activeMs}};
 }
 
 // Reconcile only already sent submissions for this learner and the current lease.
@@ -458,33 +493,38 @@ function submittedChoices({storage,product,identity,attempt,operation,local,stat
 function reviewDialog({modal,openModal},plan,accept) {
   const submit=plan.kind==='confirm';
   const picking=plan.kind==='pickSubmit';
+  const retryChoice=submit&&plan.metadata;
   const rows=picking?plan.choices.map((op,index)=>['Bản gửi '+(index+1),op.payload.snapshot]):submit?[['Bài đã gửi trước đó',plan.sent],['Nháp giữ lại',plan.other]]:
     [['Đáp án trên thiết bị',plan.device],['Đáp án trên máy chủ',plan.latest]];
-  if (plan.extra) rows.push(['Nháp khác trên thiết bị',plan.extra]);
-  const explanation=picking?'Máy chủ chưa ghi nhận bài nộp. So sánh các bản bên dưới, chọn một bản rồi xác nhận gửi lại đúng bản đó. Các bản khác được giữ để đối chiếu.':submit?'Chưa thấy biên nhận. Nếu thử lại, hệ thống chỉ gửi đúng bài đã gửi trước đó. Nháp khác vẫn được giữ trên thiết bị.':
-    'Hai bản có đáp án khác nhau. Chọn đáp án để tiếp tục. Ghi chú, thời gian và vị trí làm bài theo máy chủ. Bản trên thiết bị vẫn được giữ để đối chiếu.';
+  if (plan.extra) rows.push(['Bản khác để đối chiếu',plan.extra]);
+  for(const extra of plan.more??[])rows.push(['Bản nội dung khác',extra]);
+  const explanation=picking?'Máy chủ chưa ghi nhận bài nộp. So sánh các bản bên dưới, chọn một bản rồi xác nhận gửi lại đúng bản đó. Các bản khác được giữ để đối chiếu.':retryChoice?'Đáp án giống nhau nhưng ghi chú hoặc đánh dấu khác nhau. Chọn bài đã gửi để thử lại đúng lệnh cũ. Chọn bản khác để giữ các bản đối chiếu và không gửi.':submit?'Chưa thấy biên nhận. Nếu thử lại, hệ thống chỉ gửi đúng bài đã gửi trước đó. Nháp khác vẫn được giữ trên thiết bị.':
+    (plan.content?'Hai bản có ghi chú hoặc đánh dấu khác nhau. Chọn bản nội dung để tiếp tục. Thời gian và vị trí làm bài theo máy chủ.':'Hai bản có đáp án khác nhau. Chọn đáp án để tiếp tục. Ghi chú, thời gian và vị trí làm bài theo máy chủ.')+' Bản trên thiết bị vẫn được giữ để đối chiếu.';
   let choice;
-  openModal(picking?'Chọn bản đã gửi để thử lại':submit?'Kiểm tra trước khi gửi lại':'Chọn bản đáp án',
+  openModal(picking?'Chọn bản đã gửi để thử lại':submit?'Kiểm tra trước khi gửi lại':plan.content?'Chọn bản ghi chú và đánh dấu':'Chọn bản đáp án',
     '<p>'+explanation+'</p><div data-drafts style="max-height:42dvh;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap"></div>',
-    picking?'Xác nhận gửi lại bản đã chọn':submit?'Gửi lại đúng bài trước':'Dùng đáp án đã chọn',()=>{if(submit||choice)accept(choice);});
+    picking?'Xác nhận gửi lại bản đã chọn':submit?'Gửi lại đúng bài trước':plan.content?'Dùng nội dung đã chọn':'Dùng đáp án đã chọn',()=>{if(submit&&!retryChoice||choice)accept(choice);});
   const button=modal.querySelector('[data-action="confirm-modal"]');
-  button.disabled=!submit;
+  button.disabled=!submit||Boolean(retryChoice);
   const box=modal.querySelector('[data-drafts]');
   const doc=box.ownerDocument;
   for (const [i,[title,data]] of rows.entries()) {
     const section=doc.createElement('section');
     const label=doc.createElement('label');
-    if (!submit) {
+    if (!submit||retryChoice) {
       const radio=doc.createElement('input');
       radio.type='radio';radio.name='practice-answer-choice';
       radio.addEventListener('change',()=>{
-        if (radio.checked) {choice=picking?plan.choices[i].payload.operationId:i===0?'device':'server';button.disabled=false;}
+        if (radio.checked) {choice=picking?plan.choices[i].payload.operationId:retryChoice?(i===0?'retry':'keep'):i===0?'device':'server';
+          if(retryChoice)button.textContent=i===0?'Gửi lại đúng bài trước':'Giữ các bản, không gửi';
+          button.disabled=false;
+        }
       });
       label.append(radio);
     }
-    label.append(title);
+    label.append(plan.content?(i===0?'Bản trên thiết bị':'Bản trên máy chủ'):title);
     const content=doc.createElement('p');
-    content.textContent=studentDraft(data).answers.map(([question,answer])=>'Câu '+question+' · '+(answer||'Chưa trả lời')).join('\n')||'Chưa có đáp án';
+    content.textContent=studentLines(data);
     section.append(label,content);box.append(section);
   }
 }
@@ -515,7 +555,7 @@ export async function reviewPracticeResume(ui) {
   try {
     const raw=storage.getItem(key);
     let local;
-    const fingerprint=()=>JSON.stringify([attempt.id,attempt.leaseId,attempt.answers,attempt.sequence,operation]);
+    const fingerprint=()=>JSON.stringify([attempt.id,attempt.leaseId,contentKey(attempt),attempt.sequence,operation]);
     const before=fingerprint();
     const stable=()=>same()&&storage.getItem(key)===raw&&before===fingerprint();
     const inspect=async()=>{
@@ -548,9 +588,14 @@ export async function reviewPracticeResume(ui) {
         throw Error('ARCHIVE_FAILED');
       };
       if (local) save('local',local);
+      if(plan.kind==='confirm'&&plan.metadata){
+        for(const [index,snapshot] of [plan.sent,plan.other,plan.extra,...(plan.more??[])].filter(Boolean).entries())
+          save('content'+index,{reviewOwner,attemptId:attempt.id,lease:operation.payload.lease,snapshot,
+            remainingMs:attempt.remainingMs,...(index===0?{pendingOperation:operation}:{})});
+      }
       if (plan.kind==='choose') {
         save('server',{reviewOwner,attemptId:attempt.id,lease:local.lease,snapshot:{...snapshotFrom(plan.latest),activeMs:plan.latest.activeMs},remainingMs:plan.latest.remainingMs});
-      } else if (operation && (!local || answerKey(attempt)!==answerKey(local.snapshot))) {
+      } else if (operation && (!local || !sameContent(attempt,local.snapshot))) {
         save('tab',{reviewOwner,attemptId:attempt.id,lease:operation.payload.lease,snapshot:snapshotFrom(attempt),remainingMs:attempt.remainingMs});
       }
     };
@@ -594,7 +639,10 @@ export async function reviewPracticeResume(ui) {
           if(!stable())return warn();
           return ui.retry(chosen);
         }
-        if(plan.kind==='confirm')return ui.retry(operation);
+        if(plan.kind==='confirm'){
+          if(plan.metadata&&choice!=='retry'){notify('Đã giữ các bản để chép thủ công. Chưa gửi lại bài.');return;}
+          return ui.retry(operation);
+        }
         return ui.resume(practiceAnswerChoice(next.plan,choice,local,snapshotFrom));
       }catch{warn();}
     });
