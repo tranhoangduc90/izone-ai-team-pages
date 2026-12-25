@@ -85,7 +85,7 @@ async function leaveCurrent({reset=false,abandon=false}={}){
  const url=new URL(location.href);if(reset)url.searchParams.set('class','DEMO');else url.searchParams.delete('class');location.replace(url.href);
 }
 
-const persist=()=>{if(!ownerHeld)throw Object.assign(Error(),{code:'OWNER_BUSY'});state.savedAt=Date.now();return storage.put(testId,state);};
+const persist=()=>{if(!ownerHeld)throw Object.assign(Error(),{code:'OWNER_BUSY'});state.savedAt=Date.now();globalThis.substituteContinuation?.capture(state,state.identity?.attemptId);return storage.put(testId,state);};
 function now(){const n=baseNow+performance.now()-baseMono;return Math.max(n,state?.lastTime||0);}
 function anchor(value){baseNow=value.serverNow;baseMono=performance.now();}
 function payload(){return {...state.identity,revision:state.revision,capturedAt:Math.min(now(),state.deadlineAt??Infinity),snapshot:{tasks:content.writing.tasks.map(t=>({taskNumber:t.taskNumber,essay:state.native.drafts.writing[t.id]||'',outline:state.outlines?.[t.id]||''}))}};}
@@ -205,8 +205,21 @@ function tick(){if(state?.phase!=='draft'||state.sealed||!ownerHeld)return;const
 async function prepare(){if(busy)return;busy=true;let budget=(!state?.startedAt&&!state?.sealed&&state?.phase!=='submitted')?preparationBudget():null;preparationFailure=null;const wait=value=>budget?budget.wait(value):Promise.resolve(value);try{
  const learner=roster.find(r=>r.studentRef===$('student').value)||state?.prepareOperation&&{name:state.name,studentRef:state.studentRef};if(!learner)return;
  if(!state?.prepareOperation)await restorePerson($('class').value,learner.studentRef,budget);if(state?.startedAt||state?.sealed||state?.phase==='submitted'){budget?.close();budget=null;}if(await checkAssignmentEntry(learner.studentRef))return;if(state?.sealed||state?.phase==='submitted'){resultView();busy=false;await synchronize();await check();return;}state??={prepareOperation:crypto.randomUUID(),classCode:$('class').value,studentRef:learner.studentRef,name:learner.name};await wait(persist());
- const v=state.identity?await wait(api('status',state.identity)):await wait(api('prepare',{classCode:state.classCode,studentRef:state.studentRef,operationId:state.prepareOperation}));if(v.status!=='prepared'){budget?.close();budget=null;}state.identity=v.identity;emitSubmission('owner_acquired');state.phase=v.status;state.revision=Math.max(state.revision||0,v.revision);state.lastServer=v;state.deadlineAt=v.deadlineAt;state.startedAt=v.startedAt;await wait(persist());
- content=await wait(api('content',state.identity));if(content.skill!=='writing'||content.testId!==testId||content.contentHash!==state.identity.contentHash)throw Error('CONTENT_MISMATCH');emitSubmission('content_verified');state.content=content;state.native??={drafts:{writing:{}},writingLayout:{activeTask:null,splits:{}},writingRevision:0};await wait(persist());anchor(v);if(v.status==='submitted'){resultView(v);return;}if(v.status==='draft'){displayExam();tick();return;}text('prepare-status','Đang lưu đề và giao diện để phục hồi khi mất mạng…');const offline=await wait(prepareWritingOffline({signal:budget?.signal}));state.offlineBuild=offline.build;await wait(persist());if(offline.updated){location.reload();return;}text('prepare-status','Đã sẵn sàng · '+content.durationMinutes+' phút · '+content.writing.tasks.map(t=>t.label).join(', '));$('start').disabled=false;show('identity-form',false);show('ready');
+ const v=state.identity?await wait(api('status',state.identity)):await wait(api('prepare',{classCode:state.classCode,studentRef:state.studentRef,operationId:state.prepareOperation}));if(v.status!=='prepared'){budget?.close();budget=null;}state.identity=v.identity;
+ const transferred=globalThis.substituteContinuation?.read(v.identity.attemptId);
+ if(transferred && v.status==='draft'){
+   if(transferred.audioCheckpoint)state.audioCheckpoint=transferred.audioCheckpoint;
+   if(transferred.answers && transferred.revision>=v.revision)state.answers=transferred.answers;
+ }
+ emitSubmission('owner_acquired');state.phase=v.status;state.revision=Math.max(state.revision||0,v.revision);state.lastServer=v;state.deadlineAt=v.deadlineAt;state.startedAt=v.startedAt;await wait(persist());
+ content=await wait(api('content',state.identity));if(content.skill!=='writing'||content.testId!==testId||content.contentHash!==state.identity.contentHash)throw Error('CONTENT_MISMATCH');emitSubmission('content_verified');state.content=content;state.native??={drafts:{writing:{}},writingLayout:{activeTask:null,splits:{}},writingRevision:0};
+ if(v.status==='draft' && v.snapshot?.tasks){
+   state.outlines??={};
+   for(const task of content.writing.tasks){
+     const old=v.snapshot.tasks.find(item=>item.taskNumber===task.taskNumber);
+     if(old){state.native.drafts.writing[task.id]=old.essay;state.outlines[task.id]=old.outline||'';}
+   }
+ }await wait(persist());anchor(v);if(v.status==='submitted'){resultView(v);return;}if(v.status==='draft'){displayExam();tick();return;}text('prepare-status','Đang lưu đề và giao diện để phục hồi khi mất mạng…');const offline=await wait(prepareWritingOffline({signal:budget?.signal}));state.offlineBuild=offline.build;await wait(persist());if(offline.updated){location.reload();return;}text('prepare-status','Đã sẵn sàng · '+content.durationMinutes+' phút · '+content.writing.tasks.map(t=>t.label).join(', '));$('start').disabled=false;show('identity-form',false);show('ready');
  }catch(e){if(e?.code==='ASSIGNMENT_PREPARATION_TIMEOUT'){preparationFailure=e;$('start').disabled=true;if($('preview'))$('preview').disabled=true;text('prepare-status','Chưa chuẩn bị xong sau 10 giây. Hãy thử lại cùng lượt.');}fail(e);if(preparationFailure)text('prepare-status','Chưa chuẩn bị xong sau 10 giây. Hãy thử lại cùng lượt.');}finally{budget?.close();busy=false;updateNativeShell(state,content,undefined,()=>persist());}}
 async function start(){
  if(managedAssignmentClasses.has(state?.identity?.classCode)&&!state?.startedAt&&

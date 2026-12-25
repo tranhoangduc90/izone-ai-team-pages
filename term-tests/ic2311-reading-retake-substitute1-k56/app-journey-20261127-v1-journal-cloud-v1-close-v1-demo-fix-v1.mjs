@@ -14,7 +14,7 @@ let ownerEpoch=0,lastSaved=state?._savedSeq||0,pageLeaving=false;
 const tabId=crypto.randomUUID(),ownerId=state?.identity?.ownerId||preparation?.ownerId||crypto.randomUUID();
 const journal=new Telemetry({tabId,ownerId});
 journal.snapshot=()=>({controllerStateBefore:state?.phase||'initialization',elapsedExamMs:state?.elapsedMs??0,timerRemainingMs:DURATION_MS-(state?.elapsedMs??0),savedRevision:state?.revision??0,startedAt:state?.startedAt||null});
-const persist=async()=>{const saved=await storage.put('current',state);lastSaved=Math.max(lastSaved,saved._savedSeq);};
+const persist=async()=>{const saved=await storage.put('current',state);globalThis.substituteContinuation?.capture(state,state?.identity?.attemptId);lastSaved=Math.max(lastSaved,saved._savedSeq);};
 function note(message){text('notice',message);show('notice');}
 const ownerConflict=()=>Object.assign(Error(),{code:'READING_OWNER_CONFLICT'});
 async function acquireOwner(){
@@ -212,6 +212,32 @@ async function prepare(){
    if(r.value.identity.contentVersion!==CONTENT_VERSION||r.value.identity.contentHash!==CONTENT_HASH||
       r.value.identity.studentRef!==studentRef||r.value.identity.classCode!==classCode)throw Object.assign(Error(),{code:'CONTENT_MISMATCH'});
    state={permit:r.value.permit,identity:r.value.identity,name:student.name,phase:'prepared',revision:r.value.revision,answers:Object.fromEntries(Array.from({length:26},(_,i)=>[i+1,''])),elapsedMs:0,pending:null,serverConfirmed:false,clockOffset:Date.parse(r.value.serverNow)-Date.now(),ui:{flags:{reading:{}},activeSection:{reading:0},fontSize:{reading:100}}};
+   const transfer=globalThis.substituteContinuation;
+   if(transfer?.session.running && transfer.session.runId===state.identity.attemptId){
+     const saved=transfer.read(state.identity.attemptId);
+     if(!journal.permit)journal.bind(state.identity,state.permit);
+     const current=await wait(journal.request('/attempt',{attemptId:state.identity.attemptId},{permit:state.permit}));
+     const latest=current.value;
+     if(['submitted','technical_stop'].includes(latest.status))throw Error('ALREADY_SUBMITTED');
+     state.startedAt=await confirmAssignmentStart();
+     state.revision=Math.max(latest.revision,saved?.revision||0);
+     const answers=saved?.revision>=latest.revision?saved?.answers:latest.snapshot?.answers;
+     Object.assign(state.answers,answers??latest.snapshot?.answers??{});
+     state.phase='playing';
+     await wait(acquireOwner());
+     
+     state.elapsedMs=Math.max(0,Date.parse(r.value.serverNow)-Date.parse(state.startedAt));
+     state.wallAt=Date.now();await persist();
+     if(!await restoreClock())return;
+     if(state.elapsedMs>=DURATION_MS){await seal('deadline');return;}
+     for(const field of document.querySelectorAll('#readingView [data-question]'))
+       field.value=state.answers?.[field.dataset.question]||'';
+     await nativeAnnotations({content,identity:state.identity,storage,onError:saveFailure,onChange:raw=>{
+       if(ownerHeld&&state?.phase==='playing'){state.annotationRaw=raw;void queueDraft();}
+     }});
+     ready=true;showExam();drawClock();return;
+     
+   }
   }
   await wait(acquireOwner());await wait(persist());if(!journal.permit)journal.bind(state.identity,state.permit);$('student').disabled=true;
   await wait(prepareOffline({journal,signal:budget.signal,onProgress:(n,total)=>{$('download').value=n/total;text('prepare-status','Đang tải và xác minh '+n+'/'+total+' tài nguyên…');}}));
