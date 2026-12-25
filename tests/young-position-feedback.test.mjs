@@ -98,3 +98,18 @@ test('Young Leaders successful handoff opens the verified target once',async()=>
  assert.deepEqual(h.calls,[['/sessions/test/continue-writing','POST']]);
  assert.equal(h.output.textContent,'');assert.equal(h.ctx.writingHandoffInFlight,false);
 });
+
+test('Young Leaders replaces only the next-step detail during a matching field alert',async()=>{
+ const h=handoffHarness(),display=[];
+ const detail={dataset:{},classList:{contains:name=>name==='lesson7-writing-detail'},
+  style:{setProperty:(...args)=>display.push(args),removeProperty:name=>display.push([name])}};
+ h.output.previousElementSibling=detail;
+ await h.run();
+ assert.equal(h.output.textContent,missing);
+ assert.deepEqual(display,[['display','none','important']]);
+ h.ctx.reply.details.baseVersion=7;
+ await h.run();
+ assert.equal(h.output.textContent,changed);
+ assert.deepEqual(display.at(-1),['display']);
+ assert.equal(detail.dataset.positionHint,undefined);
+});

@@ -534,7 +534,11 @@ function syncFixedWritingBar(visible){
    document.documentElement.style.setProperty('--lesson7-writing-height',Math.ceil(writingBar.getBoundingClientRect().height)+'px');
   }).observe(writingBar);
  }
- if(!visible||writingBarRef!==state.ref)$('lesson5-writing-error').textContent='';
+ if(!visible||writingBarRef!==state.ref){
+  const error=$('lesson5-writing-error');
+  restoreWritingDetail(error);
+  error.textContent='';
+ }
  writingBarRef=state.ref;
  writingBar.hidden=!visible;
 }
@@ -570,15 +574,31 @@ async function continueLesson5Writing(){
    const same=baseVersion===state.version&&mutation===mutationVersion&&
     !Object.keys(dirty).length&&!conflict&&!outlineWritingAccessLost;
    const limit=failure.outlineLimit;
-   error.textContent=same&&Number.isSafeInteger(baseVersion)&&limit?.baseVersion===baseVersion&&limit.missingField==='positionLimit'
+   const missingLimit=same&&Number.isSafeInteger(baseVersion)&&limit?.baseVersion===baseVersion&&limit.missingField==='positionLimit';
+   restoreWritingDetail(error);
+   const detail=error.previousElementSibling;
+   if(missingLimit&&detail?.classList.contains('lesson7-writing-detail')){
+    detail.style.setProperty('display','none','important');
+    detail.dataset.positionHint='1';
+   }
+   error.textContent=missingLimit
     ?'Điền ô “Giới hạn hoặc điều kiện” rồi xác nhận.'
     :'Dàn ý đã thay đổi. Em hãy kiểm và xác nhận lại bản hiện tại.';
    return;
   }
+  if(epoch===generation&&error)restoreWritingDetail(error);
   if(epoch===generation&&error)error.textContent=fixedWritingBar
    ? 'Chưa mở được màn viết. Hãy bấm lại để thử.'
    : 'Chưa mở được màn viết. Em hãy bấm Tiếp tục viết để thử lại.';
  }finally{writingHandoffInFlight=false;}
+}
+function restoreWritingDetail(error){
+ const detail=error?.previousElementSibling;
+ if(detail?.dataset.positionHint==='1'){
+  detail.style.removeProperty('display');
+  delete detail.dataset.positionHint;
+  error.textContent='';
+ }
 }
 function outlineWritingReady(){
  return state.ref&&outlineRelation(state)==='passed'&&!Object.keys(dirty).length&&!conflict&&!outlineWritingAccessLost;
@@ -1122,6 +1142,7 @@ $('workspace').addEventListener('input',event=>{
    state.supplementalIdeas??={};state.supplementalIdeas[bodyIndexOf(field)]=true;
  }
  state.responses[field]=event.target.value;dirty[field]=event.target.value;
+ if(lesson.activity==='lesson13'&&trafficHandoff)restoreWritingDetail($('lesson5-writing-error'));
  if(field==='agreementLevel'||field==='positionLimit')syncPositionLimit(field==='agreementLevel');
  keepDraft();checkFeedback.sync(state.responses,state.ref);$('save-state').textContent='Đang lưu…';clearTimeout(saveTimer);saveTimer=setTimeout(()=>void flush(),600);
  if(state.ideaPolicy)updateProgress();
