@@ -39,13 +39,24 @@ window.scRemote=(()=>{
    retain();clearTimeout(timer);timer=setTimeout(()=>flush().catch(report),320);return true
   }catch(e){report(e);return false}
  }
- async function flush(){
+ // Object order can change in storage. Array order and all saved values still matter.
+ function sameValue(a,b){
+  if(a===b)return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&sameValue(a[k],b[k]));
+ }
+ function sameDraft(a,b){
+  return ['fields','flags','notes','step'].every(k=>sameValue(a[k],b[k]));
+ }
+ async function flush(restoreInto){
   clearTimeout(timer);
   if(writing)await writing;
   if(!dirty&&!pending)return;
   writing=(async()=>{
    while(dirty||pending){
     if(!pending){pending=validateDraft({...dirty,version,mutationId:uid(),baseRevision:revision});dirty=null;retain()}
+    const retained=restoreInto?localStorage.getItem(cache):null;
     let result;
     try{result=await api('draft',pending)}
     catch(e){
@@ -56,7 +67,15 @@ window.scRemote=(()=>{
      if(newer)continue;
      throw e;
     }
-    revision=result.revision;pending=null;retain();
+    const sent=pending;
+    revision=result.revision;pending=null;
+    if(restoreInto){
+     // Keep the original receipt on disk until a matching state is available.
+     const saved=await api('state');
+     if(saved.context!==context||saved.version!==version||saved.teacher||saved.revision!==revision||!sameDraft(sent,saved))throw Error('RESTORE');
+     Object.assign(restoreInto,saved);
+     if(localStorage.getItem(cache)===retained)localStorage.removeItem(cache);
+    }else retain();
    }
    report()
   })();
@@ -75,7 +94,7 @@ window.scRemote=(()=>{
    if(copy){
     const backup=copy.dirty||copy.pending;
     const conflict=restoreOld?copy.revision!==d.previousRevision||d.revision!==1:copy.revision!==revision;
-    const same=['fields','flags','notes','step'].every(k=>JSON.stringify(backup[k])===JSON.stringify(d[k]));
+    const same=sameDraft(backup,d);
     let use=!same;
     if(conflict&&!same){
      localStorage.setItem(cache+':conflict:'+uid(),JSON.stringify({local:backup,server:{fields:d.fields,notes:d.notes,flags:d.flags,step:d.step}}));
@@ -89,10 +108,7 @@ window.scRemote=(()=>{
        pending=validateDraft(backup);dirty=null;
       }
       retain();
-      await flush();
-      const saved=await api('state');
-      if(saved.revision!==revision||Object.keys(backup.fields).some(k=>saved.fields[k]!==backup.fields[k]))throw Error('RESTORE');
-      Object.assign(d,saved);
+      await flush(d);
      }catch(e){
       if(!dirty||!['SC3_NOTE_LIMIT','DRAFT_TOO_LARGE','ANNOTATIONS'].includes(e.message))throw e;
       // Keep the server context, revision and history. Do not carry checks onto unsaved answers.

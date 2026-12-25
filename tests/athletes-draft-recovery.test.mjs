@@ -229,3 +229,43 @@ for(const accept of [true,false]){
   else assert.equal(f.cache.has(key),false);
  });
 }
+
+const restoreKey='sc:'+version+':a';
+for(const [mode,alter] of Object.entries({
+ notes:d=>d.notes.pop(),flag:d=>d.flags[0]++,step:d=>d.step++,
+ order:d=>d.notes.reverse(),text:d=>d.notes[0].note='y',
+ missing:d=>delete d.notes[0].start,fields:d=>delete d.fields,
+ extra:d=>d.fields.more='new',context:d=>d.context='b',teacher:d=>d.teacher=true,
+ version:d=>d.version='other',revision:d=>d.revision++,shape:d=>d.flags={0:3},
+ offline:()=>{throw Error('WEB_UNAVAILABLE')}
+})){
+ test('keep recovery receipt when second read differs: '+mode,async()=>{
+  const f=cached((d,n)=>{if(n===2)alter(d)});
+  await assert.rejects(f.open(),{message:mode==='offline'?'WEB_UNAVAILABLE':'RESTORE'});
+  const local=JSON.parse(f.cache.get(restoreKey));
+  assert.deepEqual(local.pending,f.calls[0]);
+  await f.online();assert.equal(f.calls.length,1);
+  const next=fixture(f.cache,f.server);
+  const d=await next.open();
+  assert.equal(next.calls.length,0);assert.equal(d.notes.length,2);
+  assert.equal(f.cache.has(restoreKey),false);
+ });
+}
+test('key order alone never prompts or writes again',async()=>{
+ const f=cached((d,n)=>{if(n===2){
+  d.fields={other:'unchanged',id:'original'};
+  d.notes=d.notes.map(({note,start,end,paragraph})=>({note,end,start,paragraph}));
+ }});
+ const original=f.cache.get(restoreKey);
+ const saved=await f.open();assert.equal(f.cache.size,0);
+ f.cache.set(restoreKey,original);
+ const next=fixture(f.cache,saved);await next.open();assert.equal(next.calls.length,0);
+});
+for(const failure of [false,true]){
+ test('a newer device draft survives restore confirmation, failure='+failure,async()=>{
+  const newer=JSON.stringify({revision:1,dirty:{fields:{id:'new'},notes:[],flags:[],step:0},pending:null});
+  const f=cached((d,n)=>{if(n===2){f.cache.set(restoreKey,newer);if(failure)d.notes=[]}});
+  if(failure)await assert.rejects(f.open(),{message:'RESTORE'});else await f.open();
+  assert.equal(f.cache.get(restoreKey),newer);
+ });
+}
