@@ -113,3 +113,34 @@ test('Task 1 GV: không mang node kết quả sang người/phiên khác dù n�
  assert.equal(await f.page.locator('#teacher-detail .feedback-content').count(),6);
  }finally{await f.close();await browser.close();}
 });
+
+test('Task 1 HV: nhận xét về giữa lúc ghép chữ chỉ cập nhật sau khi gõ xong',async()=>{
+ const browser=await chromium.launch({channel:'chrome',headless:true});
+ const f=await fixture(browser,{editable:true,width:390});
+ try{
+  const thread={threadRef:'thread-a',fieldKey:'overview',createdAt:new Date().toISOString(),
+   status:'open',messages:[{body:'Initial fixture',authorRole:'teacher',createdAt:new Date().toISOString()}]};
+  f.state.threads=[thread];
+  const locator=f.page.locator('.teacher-comment-reply textarea').first();
+  await locator.waitFor({state:'visible',timeout:25000});
+  const input=await locator.elementHandle();
+  await input.focus();
+  const cdp=await f.context.newCDPSession(f.page);
+  try{
+   await cdp.send('Input.imeSetComposition',{text:'にほん',selectionStart:3,selectionEnd:3});
+   const received=f.page.waitForResponse(r=>r.request().method()==='GET'&&r.url().includes('/teacher-comments'),{timeout:25000});
+   thread.messages[0].body='Updated fixture';
+   await (await received).finished();
+   await f.page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+   assert(await input.evaluate(el=>el.isConnected&&document.activeElement===el));
+   await cdp.send('Input.imeSetComposition',{text:'日本語',selectionStart:3,selectionEnd:3});
+   await cdp.send('Input.insertText',{text:'日本語'});
+   await f.page.getByText('Updated fixture',{exact:true}).first().waitFor({state:'visible',timeout:4000});
+   assert.equal(await locator.inputValue(),'日本語');
+   assert(await locator.evaluate(el=>el===document.activeElement));
+   await f.page.locator('textarea[name="overview"]').fill('Updated main answer');
+   assert.equal(await locator.inputValue(),'日本語');
+   assert.equal(f.state.calls.filter(c=>c.method==='POST'&&c.path.includes('teacher-comments')).length,0);
+  }finally{await cdp.detach();}
+ }finally{await f.close();await browser.close();}
+});

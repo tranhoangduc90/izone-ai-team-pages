@@ -95,7 +95,75 @@ export function createTeacherCommentThreadCard(thread, { allowReply = true, allo
   card.append(feedback); return card;
 }
 
-export function renderStudentFieldComments(root, { fieldKey, text, threads, onReply }) {
+// Keep the live form and its pending request together, within the same tab.
+const replyOwners = new WeakMap();
+// Detaching the focused textarea during composition commits unfinished text.
+const composingReplies = new WeakMap();
+export function deferReplyPaint(root, scope, threads, paint) {
+  const input = document.activeElement;
+  const state = composingReplies.get(input);
+  if (!state || !scope || !root.contains(input) || state.scope !== scope) return false;
+  if (!threads.some(t => t.threadRef === state.thread && t.fieldKey === state.field)) return false;
+  state.paint = paint;
+  return true;
+}
+function trackReply(input, scope, field, thread) {
+  input.addEventListener('compositionstart', () => {
+    composingReplies.set(input,{scope,field,thread});
+  });
+  input.addEventListener('compositionend', () => {
+    const pending = composingReplies.get(input);
+    composingReplies.delete(input);
+    if (pending?.paint) setTimeout(() => {
+      if (input.isConnected) pending.paint();
+    },0);
+  });
+}
+function replyKey(form) {
+  const scope = replyOwners.get(form);
+  const field = form.closest('[data-teacher-comment-field]')?.dataset.teacherCommentField;
+  const thread = form.closest('[data-thread-ref]')?.dataset.threadRef;
+  return scope && field && thread ? JSON.stringify([scope,field,thread]) : null;
+}
+export function captureStudentReplies(root) {
+  const records = new Map();
+  for (const form of root.querySelectorAll('.teacher-comment-reply')) {
+    const key = replyKey(form);
+    if (!key) continue;
+    const input = form.querySelector('textarea');
+    const focused = document.activeElement === input;
+    if (!focused && !input.value && !input.readOnly) continue;
+    records.set(key, records.has(key) ? null : {
+      form, notice:form.nextElementSibling, input, focused,
+      start:input.selectionStart, end:input.selectionEnd,
+      direction:input.selectionDirection, scroll:input.scrollTop
+    });
+  }
+  return records;
+}
+export function restoreStudentReplies(root, records) {
+  if (!records.size) return;
+  const targets = new Map();
+  for (const form of root.querySelectorAll('.teacher-comment-reply')) {
+    const key = replyKey(form);
+    if (key) targets.set(key, targets.has(key) ? null : form);
+  }
+  for (const [key,old] of records) {
+    const fresh = targets.get(key);
+    if (!old || !fresh || fresh === old.form) continue;
+    const notice = fresh.nextElementSibling;
+    fresh.replaceWith(old.form);
+    notice.replaceWith(old.notice);
+    if (old.focused) {
+      old.input.focus({preventScroll:true});
+      old.input.setSelectionRange(old.start,old.end,old.direction);
+    }
+    old.input.scrollTop = old.scroll;
+  }
+}
+
+export function renderStudentFieldComments(root, { fieldKey, text, threads, onReply, replyScope }) {
+  const retained = replyScope && captureStudentReplies(root);
   root.replaceChildren();
   const fieldThreads = threadsForField(threads, fieldKey, text);
   root.hidden = !fieldThreads.length;
@@ -105,6 +173,15 @@ export function renderStudentFieldComments(root, { fieldKey, text, threads, onRe
   const list = document.createElement("div"); list.className = "teacher-comment-thread-list";
   const focusThread = (threadRef) => list.querySelector(`[data-thread-ref="${CSS.escape(threadRef)}"]`)?.scrollIntoView({ behavior: masterScrollBehavior(), block: "nearest" });
   renderAnnotatedText(preview, text, fieldThreads, focusThread); root.append(preview);
-  for (const thread of fieldThreads) list.append(createTeacherCommentThreadCard(thread, { onReply }));
+  for (const thread of fieldThreads) {
+    const card = createTeacherCommentThreadCard(thread, { onReply });
+    if (replyScope) {
+      const form = card.querySelector('.teacher-comment-reply');
+      replyOwners.set(form,replyScope);
+      trackReply(form.querySelector('textarea'),replyScope,fieldKey,thread.threadRef);
+    }
+    list.append(card);
+  }
   root.append(list);
+  if (retained) restoreStudentReplies(root,retained);
 }

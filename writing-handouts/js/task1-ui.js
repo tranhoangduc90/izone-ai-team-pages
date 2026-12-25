@@ -46,9 +46,9 @@ export function renderTimeline(root,items,{section,onRetry,api,sessionRef}={}){
 export function preserveView(root){
  const open=new Map([...root.querySelectorAll('details[data-history-key],details[data-section-key]')].map(x=>[x.dataset.historyKey||x.dataset.sectionKey,x.open]));
  const active=document.activeElement,field=active?.tagName==='TEXTAREA'?active.name:null;
- const selection=field?{start:active.selectionStart,end:active.selectionEnd,scroll:active.scrollTop}:null;
+ const selection=field?{start:active.selectionStart,end:active.selectionEnd,direction:active.selectionDirection,scroll:active.scrollTop}:null;
  return ()=>{for(const d of root.querySelectorAll('details[data-history-key],details[data-section-key]')){const key=d.dataset.historyKey||d.dataset.sectionKey;if(open.has(key))d.open=open.get(key);}
-  if(field){const target=[...root.querySelectorAll('textarea[name]')].find(x=>x.name===field);if(target&&!target.disabled){target.focus({preventScroll:true});target.setSelectionRange(selection.start,selection.end);target.scrollTop=selection.scroll;}}
+  if(field){const target=[...root.querySelectorAll('textarea[name]')].find(x=>x.name===field);if(target&&!target.disabled){target.focus({preventScroll:true});target.setSelectionRange(selection.start,selection.end,selection.direction);target.scrollTop=selection.scroll;}}
  };
 }
 
