@@ -85,7 +85,7 @@ function active9(){
 const sharePractice=lesson.activity==='lesson4'||lesson6||lesson8;
 const lesson5=lesson.activity==='lesson5';
 const fixedOutlineWritingBar=lesson.activity==='lesson3'&&outline&&writingHandoff?.fixedWritingBar===true;
-const trafficHandoff=['lesson11','lesson13'].includes(lesson.activity)&&typeof writingHandoff?.openWriting==='function';
+const trafficHandoff=['lesson11','lesson13','lesson15'].includes(lesson.activity)&&typeof writingHandoff?.openWriting==='function';
 const fixedWritingBar=fixedOutlineWritingBar||((lesson5||lesson7||lesson9)&&writingHandoff?.fixedWritingBar===true);
 const homeworkTransferKey='izone-handout67:lesson5-homework-transfer';
 const homeworkResumeKey='izone-handout67:lesson5-homework-resume';
