@@ -222,7 +222,10 @@ async function changeStudent(){
  if(comparison)comparison.open=false;
  if(changingStudent)return;
  resultView.close();
- if(current()&&!persist(false))return;
+ // recoverLocal marks a paused read-only copy with a null owner. Leaving
+ // that view must not advance the sequence before an answer is chosen.
+ const leaving=current();
+ if(leaving&&!(leaving.status==='paused'&&leaving.owner===null)&&!persist(false))return;
  changingStudent=true;
  resultRead++;
  try{

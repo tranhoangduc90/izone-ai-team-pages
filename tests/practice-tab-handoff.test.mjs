@@ -794,12 +794,12 @@ for(const skill of ['reading','listening']){
 for(const skill of ['reading','listening']){
  const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
  const change=src.match(/async function changeStudent\(\)\{[^]*?\n}/)[0];
- for(const mode of ['save-error','rejected','empty','no-attempt','classroom','no-review']){
+ for(const mode of ['save-error','rejected','empty','no-attempt','classroom','no-review','unselected','owned','running']){
   test(skill+' switch cleanup: '+mode,async()=>{
    const events=[],comparison={open:true},identity={studentRef:'old'};
    const ctx={identity,changingStudent:false,resumeGeneration:0,resultRead:1,sessionToken:'old',studentId:'old',
     app:{querySelector:selector=>selector==='.resume-card details[open]'?comparison:null},resume(){},
-    current:()=>mode==='no-attempt'?null:({status:'paused'}),resultView:{close:()=>events.push('close')},
+    current:()=>mode==='no-attempt'?null:({status:mode==='running'?'running':'paused',owner:mode==='unselected'||mode==='running'?null:mode==='owned'?'tab':undefined}),resultView:{close:()=>events.push('close')},
     persist:schedule=>{events.push('save '+schedule);return mode!=='save-error';},
     pause:()=>events.push('pause'),queue:Promise.resolve(),classroomBinding:mode==='classroom',
     notify:msg=>events.push(msg),
@@ -814,7 +814,7 @@ for(const skill of ['reading','listening']){
    await ctx.changeStudent();
    assert.equal(ctx.resume.afterPause,undefined);
    assert.equal(comparison.open,false);assert.equal(ctx.changingStudent,false);
-   const expected=mode==='no-attempt'?['close']:['close','save false'];
+   const expected=['no-attempt','unselected'].includes(mode)?['close']:['close','save false'];
    if(mode==='save-error'||mode==='rejected'){
     if(mode==='rejected')expected.push('pause','forget','Chưa đổi được người học. Bài và nháp vẫn được giữ.');
     assert.equal(ctx.identity,identity);assert.equal(ctx.sessionToken,'old');assert.equal(ctx.studentId,'old');
