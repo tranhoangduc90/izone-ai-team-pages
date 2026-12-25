@@ -33,7 +33,8 @@
   if(!content.practice||!client)return;
   readonlyView=readonly;activeClient=client;
   const person=client.identity,key=[person.ownerId,person.courseId,content.code,content.version,teacher?'teacher':'student',attemptId||'draft'].join(':');
-  if(scope!==key){
+  const changedScope=scope!==key;
+  if(changedScope){
    unwatch?.();unwatch=null;scope=key;generation++;value=null;localUrl=null;wasLocked=true;clearTimeout(timer);if(!readonly)try{localUrl=localStorage.getItem('reading-share-draft:'+scope);}catch{}
    const current=generation;unwatch=client.watchPractice?.(attemptId,next=>{if(current!==generation)return;value=next;const input=document.querySelector('#practice-share');if(input&&localUrl===null&&next.url)input.value=next.url;paint();},()=>{if(current!==generation)return;unwatch?.();unwatch=null;refresh(client,current,attemptId);})||null;
    if(!unwatch)refresh(client,current,attemptId);
@@ -48,7 +49,7 @@
    }guide.append(gallery);
   }
   if(input.chain&&!input.chain.alive()){input.chain.stop();delete input.chain;}
-  input.readOnly=readonly;if(button)button.hidden=readonly;input.value=localUrl??value?.url??'';paint();
+  input.readOnly=readonly;if(button){button.hidden=readonly;if(changedScope)button.disabled=false;}input.value=localUrl??value?.url??'';paint();
   input.oninput=()=>{localUrl=input.value;if(value?.url)paint();try{localStorage.setItem('reading-share-draft:'+scope,localUrl);}catch{}};
   const bound=generation;
   if(!readonly&&!teacher&&button&&!attemptId&&window.mountPracticeChain){
