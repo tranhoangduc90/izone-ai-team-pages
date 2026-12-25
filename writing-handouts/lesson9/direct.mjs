@@ -12,7 +12,7 @@ const button=(label,action)=>{
   const node=document.createElement('button');
   node.type='button';node.className='primary';node.textContent=label;node.onclick=action;return node;
 };
-let epoch=0;
+let epoch=0,scopeRead=0;
 let capture,held,reviewing=false;
 function pauseReview(){
   ++epoch;
@@ -42,17 +42,24 @@ function revealLine(input,end){
 }
 async function review(ticket,room,version,draft9){
   if(version!==epoch)return;
+  const read=++scopeRead;
   const student=room.students[0].studentRef;
   if(held.owner!==draft9.lesson9Scope({activity:'lesson9',classRef:room.classRef,studentRef:student,ref:held.ref},student))
     throw Error('MISMATCH');
   reviewing=true;
   root.replaceChildren(status);
   status.textContent='Đang kiểm tra quyền xem phần chưa lưu…';
-  const reply=await fetch(base+'/access/handout9/editor/practice-scope',{
+  let reply,data;
+  try{
+    reply=await fetch(base+'/access/handout9/editor/practice-scope',{
     credentials:'include',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000),
     headers:{'X-HW-Access':'1',Authorization:'Bearer '+ticket}});
-  const data=await reply.json();
-  if(version!==epoch)return;
+    data=await reply.json();
+  }catch(error){
+    if(version!==epoch||read!==scopeRead)return;
+    throw error;
+  }
+  if(version!==epoch||read!==scopeRead)return;
   if(!reply.ok||data?.ok!==true||document.hidden||!held.owner||
     held.owner!==draft9.lesson9Scope(data.scope,student))throw Error('MISMATCH');
   const view=document.createElement('section');
@@ -67,6 +74,7 @@ async function review(ticket,room,version,draft9){
   const end=held.fields[0]?.[2];
   if(Number.isInteger(end)){
     const reveal=()=>{
+      if(read!==scopeRead)return;
       if(version===epoch&&reviewing&&!document.hidden)revealLine(root.querySelector('textarea'),end);
     };
     reveal();
@@ -185,7 +193,7 @@ async function start(forceGoogle=false){
       status.textContent='Dùng tài khoản Google của lớp để xác nhận tên.';
       const google=document.createElement('div');host.replaceChildren(google,change);
       window.google.accounts.id.initialize({client_id:config.googleClientId,nonce:challenge.nonce,callback:async value=>{
-        if(version!==epoch)return;
+        if(version!==epoch||google.hidden)return;
         google.hidden=true;
         try{await identify(value.credential);}catch(e){
           if(version!==epoch)return;

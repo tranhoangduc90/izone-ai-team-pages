@@ -18,7 +18,7 @@ function editor(){
  const controls={},events=[];
  const $=id=>controls[id]??={hidden:false,after(){},append(el){events.push(el.textContent);},
   addEventListener(name,cb){this[name]=cb;}};
- const c={$,state,dirty:{idea1:'new'},draft9,owned9:null,entryRevoked9:false,
+ const c={$,state,lastInput9:undefined,toastTimer:0,clearTimeout(){},window:{addEventListener(){}},dirty:{idea1:'new'},draft9,owned9:null,entryRevoked9:false,
   document:{getElementById:id=>controls[id],createElement:()=>({style:{}})},
   localStorage:{getItem:k=>store.get(k)??null,setItem(){throw Error('quota')}},
   writingHandoff:{verifiedDocsStudent:'A',isCurrent:()=>true},
@@ -38,6 +38,10 @@ function editor(){
   section("$('restore-draft').addEventListener", "$('workspace').addEventListener('input'")
  ].join('\n'),c);
  c.entryCurrent=c.active9;
+ c.writingHandoff.onPause=read=>{c.capture9=read;};
+ c.handoutAccessLost=()=>events.push('revoked');
+ const pause=app.slice(app.indexOf('writingHandoff.onPause?.('));
+ vm.runInNewContext(prelude+'\n'+pause.slice(0,pause.search(/const recheck\s*=/)),c);
  return {c,$,key,primary,store,events};
 }
 
@@ -167,3 +171,37 @@ for(const change of ['before','roster','open','none','optional','superseded','la
   assert.deepEqual(events,expected);
  });
 }
+
+function installInput(c){
+ Object.assign(c,{ORDER:['topic'],FIELDS:{topic:['idea1','idea2']},canChangeField:()=>true,
+  supplementalField:()=>false,checkFeedback:{sync(){}},saveTimer:0,setTimeout:()=>1,
+  lesson6:false,lesson8:false,lesson9:true,outlineWritingAccessLost:false});
+ c.document.querySelector=()=>null;
+ const input=section("$('workspace').addEventListener('input'", "$('workspace').addEventListener('click'");
+ vm.runInNewContext(input,c);
+}
+test('latest actual input is first on pause and toast is hidden without saving',()=>{
+ const {c,$,events}=editor();
+ installInput(c);
+ $('workspace').input({target:{dataset:{field:'idea2'},value:'Latest synthetic text',selectionEnd:7}});
+ $('toast').hidden=false;events.length=0;
+ const held=c.capture9();
+ assert.deepEqual(JSON.parse(JSON.stringify(held.fields)),[['idea2','Latest synthetic text',7],['Idea','new']]);
+ assert.equal($('toast').hidden,true);assert.equal(c.lastInput9,undefined);
+ assert.deepEqual(events,['revoked']);
+});
+test('last input in another session cannot reorder the captured fields',()=>{
+ const {c}=editor();c.dirty.idea2='second';c.lastInput9={field:'idea2',end:3,ref:'other'};
+ assert.deepEqual(JSON.parse(JSON.stringify(c.capture9().fields)),[['Idea','new'],['idea2','second']]);
+ assert.equal(c.lastInput9,undefined);
+});
+
+test('pause before any input preserves field order and handles absent caret',()=>{
+ const {c}=editor();assert.deepEqual(JSON.parse(JSON.stringify(c.capture9().fields)),[['Idea','new']]);
+});
+for(const disabled of ['draft9','onPause'])test('input does not track caret without '+disabled,()=>{
+ const {c,$}=editor();installInput(c);
+ if(disabled==='draft9')c.draft9=null;else c.writingHandoff.onPause=undefined;
+ $('workspace').input({target:{dataset:{field:'idea2'},value:'Synthetic',selectionEnd:2}});
+ assert.equal(c.lastInput9,undefined);
+});
