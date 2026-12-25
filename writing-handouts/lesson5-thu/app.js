@@ -1179,9 +1179,13 @@ if(!verifiedOpening)$('logout').addEventListener('click',changeStudent);
 for(const view of ['identity','confirm']){const change=document.createElement('button');change.type='button';change.className='secondary';change.textContent='Đổi người học';change.addEventListener('click',changeStudent);$(view).append(change);}
 $('read-latest').addEventListener('click',async()=>{
  if(busy||editingLocked)return;
- const epoch=generation,ref=state.ref;keepDraft();busy=true;editingLocked=true;mutationVersion++;
+ const epoch=generation,ref=state.ref;
+ if(draft9&&Object.keys(dirty).length){
+  if(!keepDraft())return;
+ }else keepDraft();
+ busy=true;editingLocked=true;mutationVersion++;
  fieldControls().forEach(el=>el.disabled=true);
- try{const result=await api.read(ref);if(epoch!==generation||ref!==state.ref||!entryCurrent())return;dirty={};conflict=false;busy=false;apply(result.session);note('');$('read-latest').hidden=true;$('restore-draft').hidden=false;$('save-state').textContent='Đã đọc bản mới từ máy chủ';}
+ try{const result=await api.read(ref);if(epoch!==generation||ref!==state.ref||!entryCurrent())return;if(draft9)owned9=null;dirty={};conflict=false;busy=false;apply(result.session);note('');$('read-latest').hidden=true;$('restore-draft').hidden=false;$('save-state').textContent='Đã đọc bản mới từ máy chủ';}
  catch(error){if(epoch===generation&&ref===state.ref)failure(error);}
  finally{if(epoch===generation&&ref===state.ref){busy=false;editingLocked=false;fieldControls().forEach(el=>{el.disabled=conflict||!canChangeField(el.dataset.field);});}}
 });

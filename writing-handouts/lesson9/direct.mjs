@@ -139,7 +139,7 @@ async function enter({ticket,room},version){
     },
     showOpeningError(){if(version===epoch)retry();},finishOpening(){if(version===epoch){card.hidden=true;style.remove();}}
   });
-  await import('../shared/loader.mjs?v=20261206-verified-class-label&ideas=20261215-ideas&save9=4');
+  await import('../shared/loader.mjs?v=20261206-verified-class-label&ideas=20261215-ideas&save9=5');
 }
 async function start(forceGoogle=false){
   const version=++epoch;
