@@ -1,6 +1,6 @@
 {
   "testId": "substitute-test-1-k67-writing-makeup",
-  "build": "issue611-716e2290c36ecfeb",
+  "build": "issue611-3d24110caa5ba9dc",
   "assets": [
     {
       "path": "../../recordings/assets/fonts/SourceSansPro-Bold.ttf",
@@ -124,11 +124,11 @@
     },
     {
       "path": "../substitute-assignment-full/assignment-browser-journey-v2.mjs?v=preparation-recovery-20261125",
-      "sha256": "9a20e33ac444c78758f16bca8fc7e5aad881ff7002e3d2727ffe66d7dd7609c4"
+      "sha256": "6eae9ca0746133b9260a36c74464bbc6aef5aada926c81807a8e5e42a98e22c0"
     },
     {
       "path": "../substitute-assignment-full/assignment-browser-journey-v2.mjs?v=sitting-release-20261122",
-      "sha256": "9a20e33ac444c78758f16bca8fc7e5aad881ff7002e3d2727ffe66d7dd7609c4"
+      "sha256": "6eae9ca0746133b9260a36c74464bbc6aef5aada926c81807a8e5e42a98e22c0"
     },
     {
       "path": "../substitute-assignment-full/assignment-browser.mjs?v=sitting-release-20261122",
@@ -284,7 +284,7 @@
     },
     {
       "path": "../substitute-skill-shared/writing-controller-journey-20261127-v1-journal-cloud-v1-close-v1.mjs",
-      "sha256": "743d48c4d7daf534e21fdbafb0df8e93677cb4c27cea7c5b17c0c7fb3f50035b"
+      "sha256": "9301785621830ad3c176a47594a0d39b710457174377ae70c322c6185e27eb70"
     },
     {
       "path": "../substitute-skill-shared/writing-controller-journey-20261127-v1.mjs?v=20261126-v3",
@@ -360,5 +360,5 @@
     }
   ],
   "preparationRelease": "skills-journey-20261127-v1",
-  "previousBuild": "issue611-0c9499a26ff337bc"
+  "previousBuild": "issue611-716e2290c36ecfeb"
 }

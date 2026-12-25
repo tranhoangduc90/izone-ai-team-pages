@@ -44,7 +44,7 @@ const note=message=>{text('notice',message);show('notice');};
 const done=id=>$(id).classList.add('done');
 async function persist(){
  const operationId=state?.pending?.operationId??null;
- const saved=await storage.put('current',state);lastSavedAt=Math.max(lastSavedAt,saved._savedAt);
+ const saved=await storage.put('current',state);globalThis.substituteContinuation?.capture(state,state?.identity?.attemptId);lastSavedAt=Math.max(lastSavedAt,saved._savedAt);
  if(operationId===(state?.pending?.operationId??null))durablePending=operationId;
 }
 async function flushListeningReport(){
@@ -341,7 +341,36 @@ async function prepare(retry=false){
    if(preparation?.studentRef!==studentRef)preparation={studentRef,audioOwnerId,operationId:crypto.randomUUID()};await wait(storage.put('preparation',preparation));const operationId=preparation.operationId;
    const r=await wait(journal.request(cohort?'/self-enrollment/prepare':'/prepare',{classCode,studentRef,audioOwnerId,tabId,operationId},{permit:null,operationId,assignmentSession:lookupAssignmentSession(classCode,studentRef)}));
    if(r.value.identity.contentVersion!==CONTENT_VERSION||r.value.identity.audioHash!==AUDIO.hash||r.value.identity.studentRef!==studentRef||r.value.identity.classCode!==classCode)throw Error('PREPARE_CONTRACT_MISMATCH');
-   state={permit:r.value.permit,identity:r.value.identity,learnerName:student.name,revision:r.value.revision,answers:Object.fromEntries(Array.from({length:40},(_,i)=>[i+1,''])),phase:'prepared',pending:null,serverConfirmed:false};await wait(persist());
+   state={permit:r.value.permit,identity:r.value.identity,learnerName:student.name,revision:r.value.revision,answers:Object.fromEntries(Array.from({length:40},(_,i)=>[i+1,''])),phase:'prepared',pending:null,serverConfirmed:false};
+   const transfer=globalThis.substituteContinuation;
+   if(transfer?.session.running && transfer.session.runId===state.identity.attemptId){
+     const saved=transfer.read(state.identity.attemptId);
+     if(!journal.permit)journal.bind(state.identity,state.permit);
+     const current=await wait(journal.request('/attempt',{attemptId:state.identity.attemptId},{permit:state.permit}));
+     const latest=current.value;
+     if(['submitted','technical_stop'].includes(latest.status))throw Error('ALREADY_SUBMITTED');
+     state.startedAt=await confirmAssignmentStart();
+     state.revision=Math.max(latest.revision,saved?.revision||0);
+     const answers=saved?.revision>=latest.revision?saved?.answers:latest.snapshot?.answers;
+     Object.assign(state.answers,answers??latest.snapshot?.answers??{});
+     state.phase='playing';
+     await wait(acquireOwner());
+     
+     state.startedMono=performance.now();
+     state.audioEndedAt=saved?.audioEndedAt??latest.snapshot?.audioEndedAt;
+     if(state.audioEndedAt){
+       state.phase='review';state.eofPlayedSeconds=saved?.eofPlayedSeconds??AUDIO.seconds;
+     }else{
+       const position=saved?.playbackCheckpoint?.position??latest.snapshot?.playedSeconds;
+       if(!Number.isFinite(position))throw Error('AUDIO_CHECKPOINT_MISSING');
+       state.playbackCheckpoint=playbackCheckpoint(state.identity,AUDIO.hash,position,AUDIO.seconds);
+     }
+     await persist();prepared=true;
+     if(state.phase==='review')await restoreReview();else await restorePlayback();
+     return;
+     
+   }
+   await wait(persist());
   }
   await wait(acquireOwner());if(!journal.permit)journal.bind(state.identity,state.permit);done('check-permit');$('student').disabled=true;
   const shellPreparation=prepareOfflineShell();
