@@ -1,3 +1,4 @@
+import {practiceTimer} from './timed-writing.js?v=20261225b';
 // Personal Docs, teacher, receipt and handoff URLs keep their original entry path.
 export function courseRoute(q){
   if(q.get('workspace')!=='k67'||!['student',null].includes(q.get('mode'))||
@@ -36,7 +37,7 @@ export async function mountCourse(root,base){
     const a=node('a',item.title,{href:'?workspace=k67&cta='+encodeURIComponent(code)});
     return a;
   }
-  function editor({ticket,code,name,classRef},{item,draft,copies,outline}){
+  function editor({ticket,code,name,classRef},{item,draft,copies,outline,timer,scope}){
     const who=node('p',name+' · '+classRef);
     header.textContent=item.title;
     const reset=btn('Đổi tài khoản',()=>{location.replace('?workspace=k67&fresh=1&cta='+encodeURIComponent(code))});
@@ -53,8 +54,9 @@ export async function mountCourse(root,base){
     }
     if(item.activity)card.append(node('p',item.question));
     if(item.timed){
-      card.append(node('p','Đây là bài có tính giờ. Đề chỉ hiện khi bắt đầu lượt viết. Chưa có lượt nào được tạo khi mở trang này.'));
-      if(!copies.length)card.append(node('p','Lớp chưa có bản giao đã xác minh cho bạn. Hãy kiểm tra lại lớp và tài khoản.'));
+      if(timer)practiceTimer({card,timer,scope,node,btn,code,markDirty:value=>{dirty=value},
+        request:(action,data)=>call('student/writing/timed',{code,action,...data},ticket)});
+      else card.append(node('p','Chưa kết nối được đồng hồ. Hãy tải lại trang.'),reload);
     }
     if(item.activity){
       const handout=node('a','Mở Handout '+item.activity.slice(6)+' ↗',{href:'../writing-handouts/'+item.activity+'/',target:'_blank',rel:'noopener'});

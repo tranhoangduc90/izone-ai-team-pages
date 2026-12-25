@@ -18,3 +18,13 @@
   .course-writing h1{font-size:20px}
   .course-writing textarea{min-height:150px;height:29vh}
 }
+
+.course-writing .timed-writing{display:grid;gap:12px;min-width:0}
+.course-writing .timer-bar{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#e6f3fa;color:#133e59;padding:10px;border-radius:8px;font-variant-numeric:tabular-nums}
+.course-writing .timed-writing textarea{box-sizing:border-box;scroll-margin-block:95px;max-width:100%;padding:12px}
+.course-writing .timed-writing textarea:read-only{background:#f0f3f6}
+.course-writing .timed-writing [hidden]{display:none}
+.course-writing .timed-writing button{background:#124970;color:white}
+.course-writing .timed-writing [role=status]{color:#143d5e}
+.course-writing .timed-writing table{border-collapse:collapse;font-variant-numeric:tabular-nums}
+.course-writing .timed-writing th{background:#e6f3fa}
