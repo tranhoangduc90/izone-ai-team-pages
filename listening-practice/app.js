@@ -27,7 +27,14 @@ const classroomRoute=/(?:^|[?&])classroom=/.test(location.hash.slice(1));
 const ClassroomUI=classroomRoute?await import('../shared/classroom-practice-entry.mjs?v=20261205-practice2&picker=20261217'):null;
 const classroomBinding=ClassroomUI?.classroomBindingFromHash(location.hash);
 let classroomPreparation,stopClassroomRefresh;
-const entryQuery=new URLSearchParams(location.search),requestedLesson=entryQuery.get('lesson')||entryQuery.get('assignmentCode')||CODE;
+const entryQuery=new URLSearchParams(location.search);
+const {sharedLesson}=await import('../shared/practice-links.mjs?v=20261225');
+const requestedLesson=classroomRoute||entryQuery.has('documentId')||location.pathname.endsWith('/teacher.html')
+ ?(entryQuery.get('lesson')||entryQuery.get('assignmentCode')||CODE):sharedLesson('listening',entryQuery,CODE);
+if(requestedLesson===null){
+ app.textContent='Mã bài trong đường dẫn bị thiếu hoặc không khớp. Hãy kiểm tra lại đường dẫn của bài bạn muốn mở.';
+ return;
+}
 const docId=classroomBinding?'classroom:'+classroomBinding:entryQuery.get('documentId')||`lesson:${requestedLesson}`;
 const personalEntry=entryQuery.has('documentId');
 const forceNamePicker=!personalEntry&&entryQuery.get('fresh')==='1';
