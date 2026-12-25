@@ -469,3 +469,43 @@ for(const product of ['reading','listening'])test(product+' known rejection keep
  assert.match(b.c.practiceSubmissionHint(b.c.pendingOperation,b.c.current()),/bị từ chối/,
   'a persisted rejection must not revert to a no-receipt retry hint');
 });
+
+for(const product of ['reading','listening']){
+ for(const action of ['resume','submit'])for(const change of ['studentRef','classCode','assignmentId','bindingId','code','lesson','attempt','late','lease','pending','lateError']){
+  test(product+' ignores mismatched '+action+' response: '+change,async()=>{
+   const h=fixture(product),c=h.c,notices=[],before=h.local.get(h.key),initial=c.current();
+   const reply={identity:clone(c.identity),lesson:clone(c.LESSON),attempts:[clone(initial)]};
+   let apply=0;
+   c.apply=()=>apply++;c.notify=x=>notices.push(x);c.recoveryNotice='old';
+   c.fetch=async()=>{
+    if(change==='lateError'){
+      c.identity.studentRef='different';
+      return Response.json({error:{code:'INVALID_DRAFT',message:'old error'}},{status:400});
+    }
+    if(change==='late')c.identity.studentRef='different';
+    else if(change==='lease')c.current().leaseId='other';
+    else if(change==='pending')c.pendingOperation=clone(c.pendingOperation);
+    else if(change==='attempt')reply.attempts[0].id='different';
+    else if(change==='code'||change==='lesson')reply.lesson[change]='different';
+    else reply.identity[change]='different';
+    return Response.json(reply);
+   };
+   await c.perform(action,action==='resume'?{attemptId:initial.id}:h.op.payload,true);
+   assert.equal(apply,0);
+   assert.equal(c.current(),initial);
+   assert.equal(h.local.get(h.key),before);
+   assert.equal(c.recoveryNotice,'old');
+   assert.equal(notices.length,['late','lateError','lease','pending'].includes(change)?0:1);
+   assert.equal(c.pendingOperation.action,action);
+   assert.equal(c.busy,false);
+  });
+ }
+ test(product+' cannot rebind pending ID while another retry is in flight',()=>{
+   const h=fixture(product),c=h.c;
+   const args=[c.localStorage,product,c.identity,c.current()];
+   const finish=recovery.rememberPracticeRejection(...args,h.op,'one');
+   const other=clone(h.op);other.payload.snapshot.answers[1]='different';
+   assert.equal(recovery.rememberPracticeRejection(...args,other,'two'),false);
+   assert.equal(finish(false),true);
+ });
+}

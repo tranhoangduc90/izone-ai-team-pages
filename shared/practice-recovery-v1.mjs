@@ -408,6 +408,15 @@ export function practicePauseGuard(identity,lesson) {
     current.classCode===classCode&&current.assignmentId===assignmentId;
 }
 
+// The response can grant a new lease. Match the original attempt and
+// owner before touching either the session receipt or the learner's draft.
+export function practiceReplyMatches(identity,lesson,attempt,response){
+  const latest=Array.isArray(response?.attempts)&&response.attempts.at(-1);
+  return sameOwner(identity,response?.identity)&&validId(attempt?.id)&&latest?.id===attempt.id&&
+    validId(lesson?.code)&&response.lesson?.code===lesson.code&&
+    (lesson.lesson==null||lesson.lesson===response.lesson?.lesson);
+}
+
 // Only compare learner responses. Timer ticks, focus and audio do not change an answer.
 function answerKey(snapshot) {
   const answers=snapshot?.answers;
@@ -502,8 +511,11 @@ export function rememberPracticeRejection(storage,product,identity,attempt,opera
   const {attemptId,lease,snapshot,operationId}=operation.payload;
   if(attempt?.id!==attemptId||lease?.id!==attempt.leaseId||!validId(operationId))return false;
   const scope={product,bindingId,studentRef,attemptId};
-  if(rejectedCopies(storage,product,identity,attempt).some(d=>
-    d.rejectedOperation.payload.operationId===operationId))return false;
+  const prior=practiceBackup(storage,scope,'review').candidates();
+  if(prior.some(d=>sameOwner(identity,d.reviewOwner)&&d.lease?.id===lease.id&&
+    d.rejectedOperation?.payload?.operationId===operationId&&
+    (!d.reviewGate||storage.getItem(d.reviewGate)===null||
+     JSON.stringify(d.rejectedOperation)!==JSON.stringify(operation))))return false;
   // Reserve space before retry. Only a definitive rejection removes the
   // gate while retaining the record. Interrupted requests stay unknown.
   if(reservation){
