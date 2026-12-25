@@ -1,7 +1,7 @@
 (async () => {
 'use strict';
 const {renderGradingStatus}=await import('../shared/grading-status.mjs?v=1');
-const {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,practiceSubmissionHint,showPracticeRecoveryNotice,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=25');
+const {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,practiceSubmissionHint,rejectedPracticeReview,rememberPracticeRejection,showPracticeRecoveryNotice,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=25');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -376,6 +376,7 @@ function clearPendingOperation(){
  try{sessionStorage.removeItem(`reading-operation:${identity.bindingId}`);}catch{}
 }
 async function perform(action,payload,reviewed=false){
+ const sentOwner=identity,sentAttempt=current();
  if(busy||activating||changingStudent)return;busy=true;clearTimeout(debounce);
  const generation=resumeGeneration,staleResume=()=>action==='resume'&&generation!==resumeGeneration;
  const op=pendingOperation?.action===action?pendingOperation:{action,payload:{operationId:crypto.randomUUID(),...payload}};pendingOperation=op;
@@ -396,7 +397,14 @@ async function perform(action,payload,reviewed=false){
   }else{lastTick=0;current().status='paused';lease=null;navigate('resume');}
  });}catch(e){
   if(staleResume())return;
-  if(['ANNOTATION_LIMIT','DRAFT_TOO_LARGE','INVALID_DRAFT'].includes(e.code))clearPendingOperation();
+  if(reviewed&&action==='submit'&&e.status===409&&e.code==='STALE_DRAFT'){
+   if(pendingOperation!==op||identity!==sentOwner||current()!==sentAttempt)return;
+   pendingOperation={...op,rejectedDraft:true};
+   try{sessionStorage.setItem(`reading-operation:${identity.bindingId}`,JSON.stringify(pendingOperation));}catch{}
+   let saved=false;
+   try{saved=rememberPracticeRejection(localStorage,'reading',identity,sentAttempt,op);}catch{}
+   e.message=saved?'Bản gửi trước đã bị từ chối. Nhấn Tiếp tục để đối chiếu nháp, không gửi lại bản đó.':'Chưa giữ được bản bị từ chối. Giữ thẻ này mở và kiểm tra dung lượng thiết bị.';
+  }else if(['ANNOTATION_LIMIT','DRAFT_TOO_LARGE','INVALID_DRAFT'].includes(e.code))clearPendingOperation();
   if(['PRE_HOMEWORK_REQUIRED','FROZEN_PRE_HOMEWORK_REQUIRED','READING14_PRE_REQUIRED','PRE_HOMEWORK_STATUS_UNAVAILABLE'].includes(e.code)&&['begin','reset'].includes(action)){
    clearPendingOperation();
    if(action==='reset'&&current()?.status==='running')pause('manual',false);
@@ -756,7 +764,7 @@ function resumeScreen() {
     const a=current(); if(!a) { navigate('prep'); return; }
     const offline=!isOnline(), conflict=a.pauseReason==='conflict';
     const pendingHint=practiceSubmissionHint(pendingOperation,a);
-    app.innerHTML=hero(`BUỔI ${LESSON.lesson} · TIẾP TỤC BÀI READING`,offline?'Bài đang tạm dừng':conflict?'Bài vừa được mở ở tab khác':pendingHint?'Chưa có biên nhận':'Bạn còn thời gian để làm tiếp',offline?'Đáp án đã được giữ trên thiết bị. Khôi phục kết nối rồi tiếp tục đúng chỗ đang dừng.':pendingHint?'Thời gian làm bài đã tạm dừng. Nhấn Tiếp tục để kiểm tra lần nộp trước.':'Thời gian không trôi khi bạn rời màn làm bài. Tiếp tục lần hiện tại hoặc reset để bắt đầu lại.')+identityBar()+`<section class="card resume-card"><div><span class="kicker">LẦN LÀM BÀI SỐ ${a.no}</span><div class="remaining-big">${timeLabel(a.remainingMs)}</div><p class="muted">Thời gian còn lại</p><div class="resume-stats"><div><strong>${countAnswered(a)}/${total()}</strong><span>Đã trả lời</span></div><div><strong>${a.flags.length}</strong><span>Câu đánh dấu</span></div><div><strong>${a.no-1}</strong><span>Lần reset</span></div></div><span class="pill good">✓ Đã giữ bản nháp</span></div><div><h2>${offline?'Kết nối đang tạm ngắt':pendingHint?'Kiểm tra lần nộp trước':'Sẵn sàng tiếp tục?'}</h2><p class="muted">${conflict?'Tiếp tục tại đây sẽ chuyển quyền làm bài về tab này. Tab kia sẽ tạm dừng. ':''}${pendingHint||(conflict?'':'Bạn sẽ quay lại phần câu hỏi đã mở, với toàn bộ đáp án và ghi chú.')}</p>${offline?`<div class="note warning">Đồng hồ đã dừng. Trong lúc mất mạng, vùng đề và câu hỏi được đóng lại.</div>${btn('Kiểm tra kết nối','check-network','outline')}`:btn(`Tiếp tục lần ${a.no} →`,'resume','full')}<div style="margin-top:16px">${textBtn('Reset và làm lại từ đầu','request-reset',offline?'disabled':'')}</div></div></section>`+footer();
+    app.innerHTML=hero(`BUỔI ${LESSON.lesson} · TIẾP TỤC BÀI READING`,offline?'Bài đang tạm dừng':conflict?'Bài vừa được mở ở tab khác':pendingHint?(pendingOperation.rejectedDraft?'Bản gửi trước bị từ chối':'Chưa có biên nhận'):'Bạn còn thời gian để làm tiếp',offline?'Đáp án đã được giữ trên thiết bị. Khôi phục kết nối rồi tiếp tục đúng chỗ đang dừng.':pendingHint?'Thời gian làm bài đã tạm dừng. Nhấn Tiếp tục để kiểm tra lần nộp trước.':'Thời gian không trôi khi bạn rời màn làm bài. Tiếp tục lần hiện tại hoặc reset để bắt đầu lại.')+identityBar()+`<section class="card resume-card"><div><span class="kicker">LẦN LÀM BÀI SỐ ${a.no}</span><div class="remaining-big">${timeLabel(a.remainingMs)}</div><p class="muted">Thời gian còn lại</p><div class="resume-stats"><div><strong>${countAnswered(a)}/${total()}</strong><span>Đã trả lời</span></div><div><strong>${a.flags.length}</strong><span>Câu đánh dấu</span></div><div><strong>${a.no-1}</strong><span>Lần reset</span></div></div><span class="pill good">✓ Đã giữ bản nháp</span></div><div><h2>${offline?'Kết nối đang tạm ngắt':pendingHint?'Kiểm tra lần nộp trước':'Sẵn sàng tiếp tục?'}</h2><p class="muted">${conflict?'Tiếp tục tại đây sẽ chuyển quyền làm bài về tab này. Tab kia sẽ tạm dừng. ':''}${pendingHint||(conflict?'':'Bạn sẽ quay lại phần câu hỏi đã mở, với toàn bộ đáp án và ghi chú.')}</p>${offline?`<div class="note warning">Đồng hồ đã dừng. Trong lúc mất mạng, vùng đề và câu hỏi được đóng lại.</div>${btn('Kiểm tra kết nối','check-network','outline')}`:btn(`Tiếp tục lần ${a.no} →`,'resume','full')}<div style="margin-top:16px">${textBtn('Reset và làm lại từ đầu','request-reset',offline?'disabled':'')}</div></div></section>`+footer();
     showPracticeComparison(app,'reading',()=>({identity,attempt:current(),lesson:LESSON,switching:changingStudent,visible:route==='resume'&&!saveError}));
   }
 
@@ -1137,6 +1145,7 @@ function recoverLocal(){
   emitReadingJournal('restore',{state:local?recovery?'local':'rejected':'server',
    serverSequence,...(Number.isSafeInteger(local?.snapshot?.sequence)?{localSequence:local.snapshot.sequence}:{}),
    leaseMatches:Boolean(a.leaseId&&local?.lease?.id===a.leaseId),attemptMatches:Boolean(local&&local.attemptId===a.id),remainingMs:Math.max(0,Math.round(a.remainingMs))});
+  pendingOperation=pendingOperation||rejectedPracticeReview(localStorage,'reading',identity,a);
   a.status='paused';a.owner=null;
   observeReadingTimer('paused','unknown');
  }catch{emitReadingJournal('restore',{state:'storage_unavailable',serverSequence,remainingMs:Math.max(0,Math.round(a.remainingMs))});observeReadingTimer('paused','storage');saveError=true;showStorageError();}

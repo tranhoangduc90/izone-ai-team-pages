@@ -98,3 +98,89 @@ for(const position of ['above','visible','below','button','tooTall'])test('passi
   assert.equal(created,1);
   assert.equal(scrolls,['visible','tooTall'].includes(position)?0:2);
 });
+
+function rejectedFixture(product){
+  const h=uiFixture(product,true),{f,ui}=h;
+  f.operation.payload.snapshot.answers={1:'refused A'};
+  f.local.snapshot.answers={1:'edited B'};
+  f.local.pendingOperation=clone(f.operation);
+  h.data.set(ui.key,JSON.stringify(f.local));
+  assert.equal(fixed.rememberPracticeRejection(ui.storage,product,f.identity,f.attempt,f.operation),true);
+  f.operation=fixed.rejectedPracticeReview(ui.storage,product,f.identity,f.attempt);
+  assert.equal(f.operation.rejectedDraft,true);
+  return h;
+}
+for(const product of ['reading','listening']){
+  for(const choice of [0,1])for(const version of [4,5,6])test(product+' refused copy read only, choose '+choice+' at '+version,async()=>{
+    const h=rejectedFixture(product);
+    h.f.latest.sequence=version;
+    const original=h.data.get(h.ui.key);
+    await fixed.reviewPracticeResume(h.ui);
+    const radios=h.radios();
+    assert.equal(radios.length,2);
+    assert.equal(h.box.children.length,3);
+    assert.match(h.box.children[2].children.at(-1).textContent,/refused A/);
+    assert.equal(h.button.disabled,true);
+    assert.deepEqual(h.events,[]);
+    radios[choice].checked=true;radios[choice].change();
+    await h.confirm();
+    assert.equal(h.events.length,1);
+    const [[kind,selected]]=h.events;
+    assert.equal(kind,'resume');
+    if(choice===1)assert.equal(selected,null);
+    else {
+      assert.equal(selected.snapshot.answers[1],'edited B');
+      assert.equal(selected.snapshot.notes,'device note');
+      assert.equal(selected.snapshot.sequence,version+1);
+      assert.equal(selected.snapshot.activeMs,h.f.latest.activeMs);
+    }
+    assert.equal(h.data.get(h.ui.key),original);
+  });
+  for(const change of ['owner','lease','other','new-content','submitted'])test(product+' rechecks after rejection / '+change,async()=>{
+    const h=rejectedFixture(product),{f,ui}=h;
+    ui.result=()=>h.events.push(['result']);
+    await fixed.reviewPracticeResume(ui);
+    const first=h.radios()[0];first.checked=true;first.change();
+    if(change==='owner')f.state.identity.studentRef='another';
+    if(change==='lease')f.latest.leaseId='another';
+    if(change==='new-content')f.latest.answers={1:'changed'};
+    if(change==='submitted')f.latest.status='submitted';
+    if(change==='other'){
+      const extra=clone(f.local);extra.pendingOperation.payload.operationId='other';
+      assert(fixed.practiceBackup(ui.storage,{product,...f.identity,attemptId:f.attempt.id},'other').save(extra));
+    }
+    await h.confirm();
+    assert.deepEqual(h.events.map(([name])=>name),[change==='submitted'?'result':'notice']);
+  });
+}
+for(const product of ['reading','listening']){
+  test(product+' never reuses refused content as another local draft',async()=>{
+    const h=rejectedFixture(product),{f,ui}=h;
+    f.local.snapshot=clone(f.operation.payload.snapshot);
+    h.data.set(ui.key,JSON.stringify(f.local));
+    await fixed.reviewPracticeResume(ui);
+    assert.equal(h.radios().length,1);
+    const first=h.radios()[0];first.checked=true;first.change();
+    await h.confirm();
+    assert.deepEqual(h.events,[['resume',null]]);
+  });
+  test(product+' another pending command still needs explicit selection',async()=>{
+    const h=rejectedFixture(product),{f,ui}=h;
+    f.operation=clone(f.local.pendingOperation);
+    f.operation.payload.operationId='another';
+    f.operation.payload.snapshot=clone(f.local.snapshot);
+    f.attempt=clone(f.latest);
+    f.attempt.answers=f.local.snapshot.answers;
+    f.attempt.notes=f.local.snapshot.notes;
+    f.local.pendingOperation=clone(f.operation);
+    h.data.set(ui.key,JSON.stringify(f.local));
+    await fixed.reviewPracticeResume(ui);
+    assert.deepEqual(h.events,[]);
+    assert.equal(h.radios().length,1);
+    assert.equal(h.button.disabled,true);
+    const first=h.radios()[0];first.checked=true;first.change();
+    await h.confirm();
+    assert.equal(h.events[0][0],'retry');
+    assert.equal(h.events[0][1].payload.operationId,'another');
+  });
+}

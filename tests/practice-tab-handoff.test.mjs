@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft} from '../shared/practice-recovery-v1.mjs';
+import {ownedPracticeDraft,rejectedPracticeReview,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft} from '../shared/practice-recovery-v1.mjs';
 
 for(const skill of ['reading','listening']){
  const src=readFileSync(new URL('../'+skill+'-practice/app.js',import.meta.url),'utf8');
@@ -10,7 +10,7 @@ for(const skill of ['reading','listening']){
  function setup(){
   const a={id:'one',leaseId:'mine',sequence:5,status:'paused',remainingMs:1000};
   const data={attemptId:'one',lease:{id:'mine'},snapshot:{sequence:10,notes:'new',activeMs:7},remainingMs:900};
-  const ctx={ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,TAB:'tab',current:()=>a,identity:{bindingId:'demo',studentRef:'student'},cacheKey:()=>'demo',
+  const ctx={ownedPracticeDraft,rejectedPracticeReview,practiceRecovery,observePracticeDraft,savePracticeDraft,TAB:'tab',current:()=>a,identity:{bindingId:'demo',studentRef:'student'},cacheKey:()=>'demo',
    snapshot:()=>({sequence:a.sequence}),lease:{id:'mine'},sessionStorage:{getItem:()=>null},
    localStorage:{getItem:()=>JSON.stringify(data),setItem:(key,value)=>ctx.writes.push(JSON.parse(value))},
    writes:[],performance:{now:()=>1},emitReadingJournal(){},observeReadingTimer(){},hasAnnotationBackup:()=>true,

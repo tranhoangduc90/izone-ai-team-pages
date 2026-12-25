@@ -466,6 +466,7 @@ export function practiceReviewPlan({identity,attempt,local,operation,state}) {
 export function practiceAnswerChoice(plan,choice,local,snapshotFrom) {
   if (plan?.kind!=='choose' || !['device','server'].includes(choice)) throw Error('CHOOSE_DRAFT');
   if (choice==='server') return null;
+  if(plan.serverOnly)throw Error('REJECTED_DRAFT');
   const sequence=plan.latest.sequence+1;
   if (!Number.isSafeInteger(sequence)) throw Error('INVALID_SEQUENCE');
   const chosen={answers:plan.device.answers??plan.latest.answers};
@@ -476,13 +477,39 @@ export function practiceAnswerChoice(plan,choice,local,snapshotFrom) {
 
 // Reconcile only already sent submissions for this learner and the current lease.
 // Backup records never grant permission to send anything without a fresh server read.
+// A 409 STALE_DRAFT is a definitive rejection of these bytes, never a receipt.
+// Keep the rejected operation out of the queue of selectable submissions.
+function rejectedCopies(storage,product,identity,attempt){
+  const scope={product,bindingId:identity.bindingId,studentRef:identity.studentRef,attemptId:attempt.id};
+  return practiceBackup(storage,scope,'review').candidates().filter(d=>
+    d.rejectedOperation?.action==='submit'&&sameOwner(identity,d.reviewOwner)&&
+    d.lease.id===attempt.leaseId&&d.rejectedOperation.payload?.lease?.id===attempt.leaseId&&
+    d.rejectedOperation.payload.attemptId===attempt.id&&validId(d.rejectedOperation.payload.operationId));
+}
+
+export function rejectedPracticeReview(storage,product,identity,attempt){
+  const op=rejectedCopies(storage,product,identity,attempt)[0]?.rejectedOperation;
+  return op?{...op,rejectedDraft:true}:null;
+}
+
+export function rememberPracticeRejection(storage,product,identity,attempt,operation){
+  const {bindingId,studentRef,classCode,assignmentId=null}=identity;
+  const {attemptId,lease,snapshot,operationId}=operation.payload;
+  if(attempt?.id!==attemptId||lease?.id!==attempt.leaseId||!validId(operationId))return false;
+  const scope={product,bindingId,studentRef,attemptId};
+  const slot=practiceBackup(storage,scope,'rejected:'+lease.id+':'+operationId);
+  return slot.save({reviewOwner:{bindingId,studentRef,classCode,assignmentId},attemptId,lease,snapshot,
+    rejectedOperation:operation});
+}
+
 function submittedChoices({storage,product,identity,attempt,operation,local,state,plan}) {
   if(!plan || plan.kind==='result' || operation?.action!=='submit')return plan;
   const leaseId=state.attempts.at(-1).leaseId;
   const scope={product,bindingId:identity.bindingId,studentRef:identity.studentRef,attemptId:attempt.id};
   const entries=practiceBackup(storage,scope,'review').candidates();
   if(local)entries.push(local);
-  const choices=new Map([[operation.payload.operationId,operation]]);
+  const {rejectedDraft,...original}=operation;
+  const choices=new Map([[operation.payload.operationId,original]]);
   for(const entry of entries){
     const op=entry.pendingOperation;
     if(!op||op.action!=='submit'||entry.lease?.id!==leaseId||!sameOwner(identity,entry.reviewOwner))continue;
@@ -492,7 +519,32 @@ function submittedChoices({storage,product,identity,attempt,operation,local,stat
     if(choices.has(id)&&JSON.stringify(choices.get(id))!==JSON.stringify(op))return null;
     choices.set(id,op);
   }
-  if(choices.size===1)return plan;
+  const denied=new Map();
+  for(const entry of entries){
+    if(!sameOwner(identity,entry.reviewOwner)||entry.lease?.id!==leaseId)continue;
+    const rejected=entry.rejectedOperation;
+    if(!rejected)continue;
+    const id=rejected.payload?.operationId;
+    if(rejected.action!=='submit'||!validId(id)||rejected.payload.attemptId!==attempt.id||
+       rejected.payload.lease?.id!==leaseId)return null;
+    denied.set(id,rejected);
+  }
+  if(operation.rejectedDraft&&!denied.has(operation.payload.operationId))return null;
+  for(const [id,rejected] of denied){
+    if(choices.has(id)&&JSON.stringify(choices.get(id))!==JSON.stringify(rejected))return null;
+    choices.delete(id);
+  }
+  if(!choices.size){
+    const latest=state.attempts.at(-1);
+    if(!sameOwner(identity,local?.reviewOwner)||local.lease?.id!==leaseId||
+       !validId(leaseId)||attempt.leaseId!==leaseId||!Number.isSafeInteger(latest.sequence)||latest.sequence<0||
+       practiceDraftTarget(null,null,local)!=='current')return null;
+    answerKey(latest);answerKey(local.snapshot);
+    const serverOnly=[...denied.values()].some(op=>sameContent(op.payload.snapshot,local.snapshot));
+    return {kind:'choose',content:true,latest,device:local.snapshot,serverOnly,
+      rejected:[...denied.values()].map(op=>op.payload.snapshot)};
+  }
+  if(choices.size===1&&!denied.size)return plan;
   return {kind:'pickSubmit',choices:[...choices.values()],leaseId,sequence:state.attempts.at(-1).sequence};
 }
 
@@ -500,14 +552,14 @@ function reviewDialog({modal,openModal,closeModal},plan,accept,current,invalidat
   const submit=plan.kind==='confirm';
   const picking=plan.kind==='pickSubmit';
   const retryChoice=submit&&plan.metadata;
-  const rows=picking?plan.choices.map((op,index)=>['Bản gửi '+(index+1),op.payload.snapshot]):submit?[['Bài đã gửi trước đó',plan.sent],['Nháp giữ lại',plan.other]]:
+  const rows=plan.serverOnly?[['Bản trên máy chủ',plan.latest]]:picking?plan.choices.map((op,index)=>['Bản gửi '+(index+1),op.payload.snapshot]):submit?[['Bài đã gửi trước đó',plan.sent],['Nháp giữ lại',plan.other]]:
     [['Đáp án trên thiết bị',plan.device],['Đáp án trên máy chủ',plan.latest]];
   if (plan.extra) rows.push(['Bản khác để đối chiếu',plan.extra]);
   for(const extra of plan.more??[])rows.push(['Bản nội dung khác',extra]);
-  const explanation=picking?'Máy chủ chưa ghi nhận bài nộp. So sánh các bản bên dưới, chọn một bản rồi xác nhận gửi lại đúng bản đó. Các bản khác được giữ để đối chiếu.':retryChoice?'Đáp án giống nhau nhưng ghi chú hoặc đánh dấu khác nhau. Chọn bài đã gửi để thử lại đúng lệnh cũ. Chọn bản khác để giữ các bản đối chiếu và không gửi.':submit?'Chưa thấy biên nhận. Nếu thử lại, hệ thống chỉ gửi đúng bài đã gửi trước đó. Nháp khác vẫn được giữ trên thiết bị.':
+  const explanation=plan.serverOnly?'Bản trên thiết bị trùng bài bị từ chối. Bạn có thể xem lại và chọn bản máy chủ để làm tiếp. Không gửi lại bài bị từ chối.':plan.rejected?'Máy chủ chưa ghi nhận bài nộp. Chọn nháp trên thiết bị hoặc bản máy chủ để làm tiếp. Bài bị từ chối chỉ để xem, không gửi lại.':picking?'Máy chủ chưa ghi nhận bài nộp. So sánh các bản bên dưới, chọn một bản rồi xác nhận gửi lại đúng bản đó. Các bản khác được giữ để đối chiếu.':retryChoice?'Đáp án giống nhau nhưng ghi chú hoặc đánh dấu khác nhau. Chọn bài đã gửi để thử lại đúng lệnh cũ. Chọn bản khác để giữ các bản đối chiếu và không gửi.':submit?'Chưa thấy biên nhận. Nếu thử lại, hệ thống chỉ gửi đúng bài đã gửi trước đó. Nháp khác vẫn được giữ trên thiết bị.':
     (plan.content?'Hai bản có ghi chú hoặc đánh dấu khác nhau. Chọn bản nội dung để tiếp tục. Thời gian và vị trí làm bài theo máy chủ.':'Hai bản có đáp án khác nhau. Chọn đáp án để tiếp tục. Ghi chú, thời gian và vị trí làm bài theo máy chủ.')+' Bản trên thiết bị vẫn được giữ để đối chiếu.';
   let choice,lifecycle;
-  openModal(picking?'Chọn bản đã gửi để thử lại':submit?'Kiểm tra trước khi gửi lại':plan.content?'Chọn bản ghi chú và đánh dấu':'Chọn bản đáp án',
+  openModal(plan.rejected?'Chọn bản để làm tiếp':picking?'Chọn bản đã gửi để thử lại':submit?'Kiểm tra trước khi gửi lại':plan.content?'Chọn bản ghi chú và đánh dấu':'Chọn bản đáp án',
     '<style>dialog[data-practice-review][open]{display:flex;flex-direction:column;box-sizing:border-box;max-height:calc(100dvh - 24px);overflow:hidden}dialog[data-practice-review]>h2,dialog[data-practice-review]>.actions{flex:none}dialog[data-practice-review]>.actions{display:flex;flex-wrap:wrap;margin-top:12px}dialog[data-practice-review]>.actions>button{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}dialog[data-practice-review] [data-review-body]{min-height:0;overflow:auto;overflow-wrap:anywhere}dialog[data-practice-review] [data-drafts]{white-space:pre-wrap;overflow-wrap:anywhere}</style><div data-review-body><p>'+explanation+'</p><div data-drafts></div></div>',
     picking?'Xác nhận gửi lại bản đã chọn':submit?'Gửi lại đúng bài trước':plan.content?'Dùng nội dung đã chọn':'Dùng đáp án đã chọn',()=>{if(submit&&!retryChoice||choice)return lifecycle?lifecycle.accept(choice):accept(choice);});
   const button=modal.querySelector('[data-action="confirm-modal"]');
@@ -521,17 +573,22 @@ function reviewDialog({modal,openModal,closeModal},plan,accept,current,invalidat
       const radio=doc.createElement('input');
       radio.type='radio';radio.name='practice-answer-choice';
       radio.addEventListener('change',()=>{
-        if (radio.checked) {choice=picking?plan.choices[i].payload.operationId:retryChoice?(i===0?'retry':'keep'):i===0?'device':'server';
+        if (radio.checked) {choice=plan.serverOnly?'server':picking?plan.choices[i].payload.operationId:retryChoice?(i===0?'retry':'keep'):i===0?'device':'server';
           if(retryChoice)button.textContent=i===0?'Gửi lại đúng bài trước':'Giữ các bản, không gửi';
           button.disabled=false;
         }
       });
       label.append(radio);
     }
-    label.append(plan.content?(i===0?'Bản trên thiết bị':'Bản trên máy chủ'):title);
+    label.append(plan.serverOnly?title:plan.content?(i===0?'Bản trên thiết bị':'Bản trên máy chủ'):title);
     const content=doc.createElement('p');
     content.textContent=studentLines(data);
     section.append(label,content);box.append(section);
+  }
+  for(const snapshot of plan.rejected??[]){
+    const record=doc.createElement('section'),body=doc.createElement('p');
+    body.textContent=studentLines(snapshot);
+    record.append('Bài bị từ chối · Chỉ xem',body);box.append(record);
   }
   // This lifetime belongs only to this comparison, including a pending recheck.
   const view=modal.ownerDocument?.defaultView;
@@ -624,6 +681,7 @@ export function showPracticeRecoveryNotice(root,message) {
 export function practiceSubmissionHint(operation,attempt) {
   if(operation?.action!=='submit'||!validId(attempt?.id)||operation.payload?.attemptId!==attempt.id||
      !validId(operation.payload.operationId)||!['paused','running'].includes(attempt.status))return '';
+  if(operation.rejectedDraft)return 'Lần nộp trước bị từ chối vì bản nháp đã thay đổi. Nhấn Tiếp tục để kiểm tra và đối chiếu các bản.';
   return '“Tiếp tục” sẽ kiểm tra kết quả và có thể thử lại đúng lần nộp trước. Nếu có bản khác, bạn sẽ được hỏi trước khi gửi lại.';
 }
 
@@ -712,7 +770,7 @@ export async function reviewPracticeResume(ui) {
     if(!plan)return warn();
     if(plan.kind==='retry')return ui.retry(operation);
     if(plan.kind==='recover'||plan.kind==='server')return ui.resume(plan.recovery);
-    const signature=p=>p?.kind==='choose'?JSON.stringify([p.kind,p.latest.id,p.latest.leaseId,p.latest.sequence,snapshotFrom(p.latest),p.device]):JSON.stringify(p);
+    const signature=p=>p?.kind==='choose'?JSON.stringify([p.kind,p.latest.id,p.latest.leaseId,p.latest.sequence,snapshotFrom(p.latest),p.device,p.rejected,p.serverOnly]):JSON.stringify(p);
     const stamp=signature(plan);
     let confirming=false;
     reviewDialog(ui,plan,async choice=>{
