@@ -94,8 +94,22 @@ export function protectReceipt(source){
     '          if (!saved.receiptOnly) state.writingDirty = false;\n          saveSession();\n          elements.writingView.dispatchEvent');
 }
 
+export async function readLegacyMiniReceipt(send, pending) {
+  const result = await send('status', {section:pending.section,operationId:pending.operationId});
+  if (result?.ok !== true || typeof result.persisted !== 'boolean' || result.conflict
+    || (!result.persisted && (result.receipt || result.held))) {
+    throw new Error('Chưa xác nhận được biên nhận của phần thi.');
+  }
+  return result;
+}
+
+export function protectMiniReceipt(source){
+  const point="        const checked=(submissionReadback||paper)?await send('status',{section:pending.section,operationId:pending.operationId}):null;";
+  const replacement=point.slice(0,-5)+"\n          slug===miniSlug && scope.classCode!=='CODEXDEMO806' ? await readLegacyMiniReceipt(send,pending) : null;";
+  return readLegacyMiniReceipt.toString()+'\n'+once(source,point,replacement);
+}
+
 export async function build(key, receipt=false){
-  assert(!receipt || key!=='mini');
   assert(['term1','term2','mini'].includes(key));
   const mini=key==='mini';
   const dir=mini?'mini-test-lesson-5-computer-based':'term-test-'+key.at(-1)+'-computer-based';
@@ -122,13 +136,15 @@ export async function build(key, receipt=false){
   const current=await read(index);
   const link=(s,p,n)=>once(s,path.basename(p),path.basename(next(p)),n);
   const landing=link(html,boot);
-  const successor=!mini&&!receipt && current===landing.replace(path.basename(next(boot)),path.basename(next(boot)).replace('.js','-receipt1.js'));
+  const successor=!receipt && current===landing.replace(path.basename(next(boot)),path.basename(next(boot)).replace('.js','-receipt1.js'));
   assert(current===html || current===landing || successor,'Unexpected entry');
   out.set(index,successor?current:landing);
   out.set(next(entry),landing);
-  out.set(next(runtime),(receipt?protectReceipt:protectDraft)(await original(runtime)));
-  out.set(next(boot),link(link(await original(boot),runtime),journey,3));
-  out.set(next(journey),link(await original(journey),worker));
+  if(!mini || !receipt)out.set(next(runtime),(receipt?protectReceipt:protectDraft)(await original(runtime)));
+  const bootstrap=await original(boot);
+  out.set(next(boot),link(mini && receipt ? bootstrap : link(bootstrap,runtime),journey,3));
+  const linkedJourney=link(await original(journey),worker);
+  out.set(next(journey),mini && receipt ? protectMiniReceipt(linkedJourney) : linkedJourney);
   const linkedWorker=link(await original(worker),manifest);
   if(mini){
     const shell=dir+'/shell-worker-'+suffix+'.mjs';
