@@ -597,6 +597,34 @@ export function legacyPrimaryForReview({key,product,identity,lesson,attempt,stat
   return {...local,reviewOwner:{bindingId,studentRef,classCode,assignmentId:assignmentId??null}};
 }
 
+export function showPracticeRecoveryNotice(root,message) {
+  const button=root?.querySelector?.('.resume-card [data-action="resume"],.resume-card [data-action="check-network"]');
+  if(!button||!message)return false;
+  const card=button.closest('.resume-card');
+  let notice=card.querySelector('[data-practice-recovery-notice]');
+  if(!notice){
+    notice=button.ownerDocument.createElement('p');
+    notice.setAttribute('data-practice-recovery-notice','');
+    notice.className='note warning';
+    notice.setAttribute('role','status');
+    notice.setAttribute('aria-live','polite');
+    notice.style.overflowWrap='anywhere';
+    button.before(notice);
+  }
+  notice.textContent=message;
+  const prior=root.querySelector('#listening-recovery-notice');
+  if(prior&&prior.textContent===message)prior.hidden=true;
+  const rect=notice.getBoundingClientRect();
+  if(rect.top<0||rect.bottom>button.ownerDocument.defaultView.innerHeight)notice.scrollIntoView({block:'nearest'});
+  return true;
+}
+
+export function practiceSubmissionHint(operation,attempt) {
+  if(operation?.action!=='submit'||!validId(attempt?.id)||operation.payload?.attemptId!==attempt.id||
+     !validId(operation.payload.operationId)||!['paused','running'].includes(attempt.status))return '';
+  return '“Tiếp tục” sẽ kiểm tra kết quả và có thể thử lại đúng lần nộp trước. Nếu có bản khác, bạn sẽ được hỏi trước khi gửi lại.';
+}
+
 export async function reviewPracticeResume(ui) {
   const {read,storage,key,product,tab,notify,snapshotFrom}=ui;
   const {identity,lesson,attempt,operation}=read();
@@ -648,6 +676,16 @@ export async function reviewPracticeResume(ui) {
         throw Error('ARCHIVE_FAILED');
       };
       if (local) save('local',local);
+      // Older tabs can leave the command only in session storage. Keep a
+      // read-only copy before retry without adding a new retry candidate.
+      if(plan.kind==='confirm'&&!plan.metadata){
+        const bytes=JSON.stringify(operation);
+        const retained=practiceBackup(storage,scope,'review').candidates().some(draft=>
+          sameOwner(identity,draft.reviewOwner)&&
+          JSON.stringify(draft.pendingOperation??draft.archivedOperation)===bytes);
+        if(!retained)save('sent',{reviewOwner,attemptId:attempt.id,lease:operation.payload.lease,
+          snapshot:operation.payload.snapshot,remainingMs:attempt.remainingMs,archivedOperation:operation});
+      }
       if(plan.kind==='confirm'&&plan.metadata){
         for(const [index,snapshot] of [plan.sent,plan.other,plan.extra,...(plan.more??[])].filter(Boolean).entries())
           save('content'+index,{reviewOwner,attemptId:attempt.id,lease:operation.payload.lease,snapshot,

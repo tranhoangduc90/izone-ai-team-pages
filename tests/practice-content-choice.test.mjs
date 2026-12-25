@@ -52,3 +52,46 @@ for(const product of ['reading','listening'])for(const change of ['attempt','ope
     assert.deepEqual(h.events,[]);
   });
 }
+
+for(const product of ['reading','listening'])test(product+' resume explains only a pending submission for this attempt',()=>{
+  const h=uiFixture(product,true),{operation,attempt}=h.f;
+  assert.equal(fixed.practiceSubmissionHint(operation,attempt),'“Tiếp tục” sẽ kiểm tra kết quả và có thể thử lại đúng lần nộp trước. Nếu có bản khác, bạn sẽ được hỏi trước khi gửi lại.');
+  for(const op of [null,{action:'submit'},{...operation,action:'reset'},{...operation,action:'resume'},
+    {...operation,payload:{...operation.payload,attemptId:'other'}},{...operation,payload:{...operation.payload,operationId:''}}])
+    assert.equal(fixed.practiceSubmissionHint(op,attempt),'');
+  assert.equal(fixed.practiceSubmissionHint(operation,{...attempt,status:'running'}),fixed.practiceSubmissionHint(operation,attempt));
+  for(const status of ['submitted','expired'])assert.equal(fixed.practiceSubmissionHint(operation,{...attempt,status}),'');
+  assert.equal(fixed.practiceSubmissionHint(operation,null),'');
+});
+
+for(const position of ['above','visible','below'])test('passive recovery notice inside the resume card / '+position,()=>{
+  let created=0,scrolls=0,notice;
+  const prior={textContent:'Changed',hidden:false};
+  const attrs={};
+  const doc={defaultView:{innerHeight:480},createElement:tag=>{
+    assert.equal(tag,'p');created++;
+    return {style:{},setAttribute:(k,v)=>attrs[k]=v,
+      getBoundingClientRect:()=>({top:position==='above'?-1:100,bottom:position==='below'?481:160}),
+      scrollIntoView:({block})=>{assert.equal(block,'nearest');scrolls++;}};
+  }};
+  const button={ownerDocument:doc,closest:selector=>{
+    assert.equal(selector,'.resume-card');return {querySelector:s=>s==='[data-practice-recovery-notice]'?notice:null};
+  },before:n=>{notice=n;}};
+  const root={querySelector:s=>s==='#listening-recovery-notice'?prior:button};
+  assert.equal(fixed.showPracticeRecoveryNotice(null,'Changed'),false);
+  assert.equal(fixed.showPracticeRecoveryNotice(root,''),false);
+  assert.equal(created,0);
+  assert.equal(fixed.showPracticeRecoveryNotice(root,'Changed'),true);
+  assert.equal(prior.hidden,true);
+  assert.equal(notice.textContent,'Changed');
+  assert.equal(attrs.role,'status');
+  assert.equal(attrs['aria-live'],'polite');
+  assert.equal(attrs['data-practice-recovery-notice'],'');
+  assert.equal(notice.style.overflowWrap,'anywhere');
+  prior.hidden=false;
+  assert.equal(fixed.showPracticeRecoveryNotice(root,'Second'),true);
+  assert.equal(prior.hidden,false);
+  assert.equal(notice.textContent,'Second');
+  assert.equal(created,1);
+  assert.equal(scrolls,position==='visible'?0:2);
+});

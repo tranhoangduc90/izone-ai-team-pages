@@ -131,3 +131,148 @@ for(const product of ['reading','listening']){
   assert.equal(JSON.parse(h.local.get(h.key)).pendingOperation.payload.operationId,h.op.payload.operationId);
  });
 }
+
+function installBehavior(product,c,names){
+ const source=fs.readFileSync(new URL('../'+product+'-practice/app.js',import.meta.url),'utf8');
+ vm.runInNewContext(names.map(n=>method(source,n)).join('\n'),c);
+}
+for(const product of ['reading','listening']){
+ for(const preserve of [false,true])for(const saveError of [false,true]){
+  test(`${product} failure captures clock/scroll; preserve=${preserve}; storage=${saveError}`,async()=>{
+   const h=fixture(product);await h.conflict();h.reload();const c=h.c,a=c.current();
+   const reason=saveError?'OTHER':'NETWORK',events=[],panels={
+    '#passage-scroll':{scrollTop:11,clientHeight:1},
+    '#question-scroll':{scrollTop:29,clientHeight:1}};
+   const audio={paused:false,pause(){this.paused=true;events.push('audio')}};
+   Object.assign(c,{route:'exercise',saveError,lastTick:100,activeMs:0,FULL_TIME:1000,
+    leaseBaseline:100,REVIEW_TIME:200,performance:{now:()=>150},debounce:42,
+    document:{querySelector:s=>panels[s]??null},audio,
+    playbackGeneration:0,audioStarted:true,audioFetchController:{abort:()=>events.push('abort')},
+    clearBufferingCheck:noop,clearTimeout:id=>events.push(['timeout',id]),
+    closeModal:()=>events.push('close'),setActivating:v=>events.push(['activating',v]),
+    observeReadingTimer:(...x)=>events.push(x),observeListeningAudio:(...x)=>events.push(x)});
+   Object.assign(a,{status:'running',owner:c.TAB,phase:'review'});
+   installBehavior(product,c,['consumeTime','rememberScroll',...(product==='listening'?['stopAudio']:[])]);
+   const before=h.local.get(h.key);
+   if(product==='reading')c.stopLocal(reason,preserve);else c.stopLocal(reason,'shown failure',preserve);
+   assert.equal(c.activeMs,50);assert.equal(a.remainingMs,850);assert.equal(c.lastTick,0);
+   assert.equal(a.status,'paused');assert.equal(a.pauseReason,reason);
+   assert.equal(a.scroll.passage,11);assert.equal(a.scroll.questions.all,29);
+   assert(events.some(x=>Array.isArray(x)&&x[0]==='timeout'&&x[1]===42));
+   assert.equal(events.filter(x=>x==='close').length,1);
+   assert.equal(c.route,saveError?'exercise':'resume');assert.equal(h.posts.length,0);
+   if(preserve)assert.equal(h.local.get(h.key),before);
+   else{const d=JSON.parse(h.local.get(h.key));assert.equal(d.snapshot.activeMs,50);
+    assert.equal(d.snapshot.scroll.passage,11);assert.equal(d.snapshot.scroll.questions.all,29)}
+   if(product==='listening'){
+    assert.equal(audio.paused,true);assert.equal(c.audioStarted,false);
+    assert.equal(c.playbackGeneration,1);assert.equal(c.audioFetchController,null);
+    assert(events.includes('abort'));assert.equal(c.recoveryNotice,'shown failure');
+    assert(events.some(x=>Array.isArray(x)&&x[0]==='activating'&&x[1]===false));
+    assert(events.some(x=>Array.isArray(x)&&x[0]==='failed'&&x[1]===(reason==='NETWORK'?'network':'unknown')));
+   }else assert(events.some(x=>Array.isArray(x)&&x[0]==='paused'&&x[1]===reason));
+  });
+ }
+ test(product+' reviewed failure displays notice and releases busy/activity',async()=>{
+  const h=fixture(product,{status:500,code:'SYNTHETIC_SERVER_ERROR'});await h.conflict();h.reload();
+  const notices=[];let activity=0;h.c.notify=x=>notices.push(x);
+  h.c.showActivity=()=>()=>activity++;await h.review();
+  assert.deepEqual(notices,['synthetic rejection']);assert.equal(activity,1);
+  assert.equal(h.c.busy,false);assert.equal(h.c.route,'resume');
+  assert.equal(h.c.pendingOperation.payload.operationId,h.op.payload.operationId);
+ });
+}
+for(const stale of [false,true])test('Reading resume error generation stale='+stale,async()=>{
+ const h=fixture('reading');await h.conflict();h.reload();const c=h.c,notices=[];
+ let release;c.fetch=async()=>new Promise(resolve=>{release=resolve});c.notify=x=>notices.push(x);
+ c.lastTick=123;const before=h.local.get(h.key),task=c.perform('resume',{attemptId:c.current().id},true);
+ await settle();const op=clone(c.pendingOperation);if(stale)c.resumeGeneration++;
+ release(Response.json({error:{code:'INVALID_DRAFT',message:'visible failure'}},{status:400}));await task;
+ assert.equal(c.busy,false);
+ if(stale){assert.equal(h.local.get(h.key),before);assert.deepEqual(notices,[]);
+  assert.equal(c.lastTick,123);assert.deepEqual(clone(c.pendingOperation),op)}
+ else{assert.equal(JSON.parse(h.local.get(h.key)).snapshot.sequence,7);
+  assert.deepEqual(notices,['visible failure']);assert.equal(c.pendingOperation,null);assert.equal(c.lastTick,0)}
+});
+for(const code of ['PRE_HOMEWORK_REQUIRED','FROZEN_PRE_HOMEWORK_REQUIRED','READING14_PRE_REQUIRED','PRE_HOMEWORK_STATUS_UNAVAILABLE'])
+ for(const action of ['begin','reset'])for(const saveError of [false,true])
+ test(`Reading prerequisite effects ${code}/${action}/storage=${saveError}`,async()=>{
+  const h=fixture('reading');await h.conflict();h.reload();const c=h.c,events=[];
+  Object.assign(c,{saveError,navigator:{onLine:false},
+   stopClassroomRefresh:()=>events.push('refresh'),resultView:{close:()=>events.push('result')},
+   closeExplanation:()=>events.push('explanation'),
+   document:{body:{classList:{remove:(...xs)=>events.push(xs)}}},
+   supportPreparation:(fresh,cb)=>{events.push(['prep',fresh]);cb()},
+   fetch:async()=>Response.json({error:{code,message:'prerequisite'}},{status:400})});
+  if(action==='reset'){Object.assign(c.current(),{status:'running',owner:c.TAB});c.route='exercise'}
+  await c.perform(action,{attemptId:c.current().id},true);
+  assert.equal(c.pendingOperation,null);assert.equal(c.busy,false);
+  assert.equal(c.sessionStorage.getItem('reading-operation:'+c.identity.bindingId),null);
+  if(saveError)assert.deepEqual(events,[]);
+  else{assert.deepEqual(events,['refresh','result','explanation',['reading','cbt-mode'],['prep',true]]);
+   assert.equal(c.route,'resume')}
+  assert.equal(JSON.parse(h.local.get(h.key)).snapshot.sequence,action==='reset'?7:6);
+  if(action==='reset'){assert.equal(c.current().status,'paused');assert.equal(c.current().pauseReason,'manual')}
+ });
+for(const code of ['ANNOTATION_LIMIT','DRAFT_TOO_LARGE'])test('Reading clears invalid pending '+code,async()=>{
+ const h=fixture('reading',{status:400,code});await h.conflict();h.reload();
+ const before=h.local.get(h.key);await h.review();
+ assert.equal(h.c.pendingOperation,null);
+ assert.equal(h.c.sessionStorage.getItem('reading-operation:'+h.c.identity.bindingId),null);
+ assert.equal(h.local.get(h.key),before);h.reload();assert.equal(h.c.pendingOperation,null);
+});
+test('Listening consumes audio position before stopping playback',async()=>{
+ const h=fixture('listening');await h.conflict();h.reload();const c=h.c;
+ Object.assign(c.current(),{status:'running',owner:c.TAB,phase:'listening',audioPosition:1});
+ Object.assign(c,{lastTick:100,activeMs:0,FULL_TIME:1000,leaseBaseline:100,REVIEW_TIME:200,
+  AUDIO_DURATION:10,seekingAudio:false,performance:{now:()=>150},playbackGeneration:0,
+  audioStarted:true,audioFetchController:null,clearBufferingCheck:noop,
+  audio:{paused:false,currentTime:1.05,pause(){this.paused=true}}});
+ installBehavior('listening',c,['consumeTime','stopAudio']);const before=h.local.get(h.key);
+ c.stopLocal('NETWORK','offline',true);
+ assert(Math.abs(c.activeMs-50)<1e-8);assert(Math.abs(c.current().remainingMs-850)<1e-8);
+ assert.equal(c.current().audioPosition,1.05);assert.equal(c.audio.paused,true);
+ assert.equal(h.local.get(h.key),before);
+});
+for(const product of ['reading','listening'])test(product+' stop with no current attempt is storage-safe',()=>{
+ const h=fixture(product),before=h.local.get(h.key);h.c.current=()=>null;
+ h.c.stopLocal('NETWORK');assert.equal(h.local.get(h.key),before);assert.equal(h.posts.length,0);
+});
+test('Reading prerequisite callback keeps submitted route in preparation',async()=>{
+ const h=fixture('reading');await h.conflict();h.reload();const c=h.c;
+ c.current().status='submitted';c.route='result';
+ Object.assign(c,{stopClassroomRefresh:null,resultView:{close:noop},closeExplanation:noop,
+  document:{body:{classList:{remove:noop}}},supportPreparation:(_fresh,cb)=>cb(),
+  fetch:async()=>Response.json({error:{code:'PRE_HOMEWORK_REQUIRED',message:'prerequisite'}},{status:400})});
+ const before=h.local.get(h.key);await c.perform('begin',{},true);
+ assert.equal(c.route,'prep');assert.equal(h.local.get(h.key),before);assert.equal(c.pendingOperation,null);
+});
+
+for(const product of ['reading','listening']){
+  for(const error of failures)test(product+' keeps a session-only command outside retry discovery '+error.name,async()=>{
+    const h=fixture(product,error);
+    const before=h.local.get(h.key);
+    await h.review();
+    assert.deepEqual(h.posts,[JSON.stringify(h.op.payload)]);
+    assert.equal(h.local.get(h.key),before);
+    const copy=h.archives().find(d=>d.archivedOperation);
+    assert.deepEqual(copy.archivedOperation,h.op);
+    assert.deepEqual(copy.snapshot,h.op.payload.snapshot);
+    assert.equal(copy.pendingOperation,undefined);
+    h.reload();
+    assert.equal(h.posts.length,1);
+  });
+  for(const submitted of [false,true])test(product+' full storage for missing command / submitted='+submitted,async()=>{
+    const h=fixture(product),before=h.local.get(h.key);
+    const put=h.c.localStorage.setItem;
+    h.c.localStorage.setItem=(key,raw)=>{
+      if(JSON.parse(raw).archivedOperation)throw Error('full');
+      put(key,raw);
+    };
+    if(submitted){h.submitted();h.c.reviewResume();await settle();}
+    else await h.review();
+    assert.deepEqual(h.results,submitted?[1]:[]);
+    assert.equal(h.posts.length,0);
+    assert.equal(h.local.get(h.key),before);
+  });
+}
