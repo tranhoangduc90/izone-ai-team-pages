@@ -1,0 +1,20 @@
+.course-writing{margin:clamp(12px,4vw,36px) auto;padding:clamp(16px,4vw,32px);max-width:760px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;background:white;color:#173956;border:1px solid #d7dfe7;border-top:4px solid #cc0033;border-radius:14px}
+.course-writing :is(h1,h2,p){margin:0;line-height:1.45}
+.course-writing h1{font-size:clamp(21px,4vw,28px)}
+.course-writing h2{font-size:19px}
+.course-writing :is(button,a,select,textarea){box-sizing:border-box;max-width:100%;min-height:44px;padding:11px 13px;font:inherit;border:1px solid #8193a7;border-radius:8px;background:white;color:#164468;overflow-wrap:anywhere}
+.course-writing button{cursor:pointer}
+.course-writing button:first-of-type:not(:only-of-type),.course-writing select+ p+button,.course-writing textarea+p+button{background:#124970;color:white}
+.course-writing nav{display:grid;gap:9px}
+.course-writing textarea{width:100%;font-size:17px;line-height:1.55;resize:vertical;scroll-margin-block:75px}
+.course-writing .course-table{overflow:auto}
+.course-writing :is(td,th){padding:7px;border:1px solid #becbd6}
+.course-writing :focus-visible{outline:3px solid #0074bb;outline-offset:3px}
+.course-writing [role=status]{margin:0;line-height:1.35}
+.course-writing [role=status]+button{background:#124970;color:white}
+@media(max-width:600px){
+  .course-writing{padding:14px;gap:9px;margin:8px auto}
+  .course-writing :is(h1,p,label){font-size:16px}
+  .course-writing h1{font-size:20px}
+  .course-writing textarea{min-height:150px;height:29vh}
+}

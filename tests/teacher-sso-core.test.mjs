@@ -331,3 +331,112 @@ test('Pending direct restore reports false if another tab changes the account',a
  assert.equal(await restoring,false);
  assert.equal(calls.length,1);
 });
+
+for(const product of ['reading','listening']){
+ for(const [action,status,hold] of [['logout',200,1],['logout',401,1],['login',200,1],['logout',200,2],['login',200,2]]){
+  test(product+' stale '+action+' '+status+' step '+hold+' cannot change shared identity',async()=>{
+   const events=[];
+   const {box,calls,listeners}=setup(()=>{
+    if(calls.length===hold)listeners.get('storage')({key:'izone:teacher-sso-login'});
+    return response(calls.length===1?status:200);
+   });
+   box.localStorage.setItem=key=>events.push(key);
+   await assert.rejects(box.fetch(origin+'/'+product+'-practice-api/api/teacher/'+action,{method:'POST'}),/Phiên giảng viên/);
+   assert.equal(calls.length,hold);
+   assert.deepEqual(events,[]);
+  });
+ }
+}
+for(const action of ['login','logout']){
+ test('shared '+action+' never announces an expired response',async()=>{
+  const events=[];
+  const {box,calls,listeners}=setup(()=>{
+   listeners.get('storage')({key:'izone:teacher-sso-logout'});
+   return response(200);
+  });
+  box.localStorage.setItem=key=>events.push(key);
+  await assert.rejects(box.IzoneTeacherSso[action]('handout67','fake'),/Phiên giảng viên/);
+  assert.equal(calls.length,1);
+  assert.deepEqual(events,[]);
+ });
+}
+
+for(const key of ['izone:teacher-sso-login','izone:teacher-sso-logout']){
+ test('identity permission read ignores delayed response after '+key,async()=>{
+  const {box,calls,listeners}=setup((url,options)=>{
+   if(options.method==='GET')listeners.get('storage')({key});
+   return response(200);
+  });
+  await assert.rejects(box.fetch(origin+'/api/handout67/v1/teacher/session',{method:'POST',body:'{}'}),/Phiên giảng viên/);
+  assert.deepEqual(calls.map(c=>c.options.method),['POST','GET']);
+ });
+}
+for(const action of ['login','logout']){
+ for(const status of [200,401,500]){
+  test('only approved '+action+' status '+status+' triggers shared notification',async()=>{
+   const {box,calls}=setup(()=>response(calls.length===1?status:200));
+   const events=[];
+   box.localStorage.setItem=k=>events.push(k);
+   const path=origin+'/reading-practice-api/api/teacher/'+action;
+   assert.equal((await box.fetch(path,{method:'POST'})).status,status);
+   const accepted=status===200||(status===401&&action==='logout');
+   assert.deepEqual(calls.map(c=>c.url),accepted?[path,origin+(action==='login'?'/reading-practice-api/api/teacher/shared-session':'/teacher-session-api/v1/logout')]:[path]);
+   assert.deepEqual(events,accepted?['izone:teacher-sso-'+action]:[]);
+  });
+ }
+ test('failed shared '+action+' is never announced or retried',async()=>{
+  const {box,calls}=setup(()=>response(calls.length===1?200:500));
+  box.localStorage.setItem=()=>assert.fail('broadcast');
+  await assert.rejects(box.fetch(origin+'/reading-practice-api/api/teacher/'+action,{method:'POST'}),action==='login'?/chưa lưu được phiên/:/Chưa đăng xuất hết/);
+  assert.equal(calls.length,2);
+ });
+}
+test('direct shared logout failure stays unconfirmed',async()=>{
+ const {box,calls}=setup(()=>response(500));
+ await assert.rejects(box.IzoneTeacherSso.logout(),/Chưa đăng xuất hết/);
+ assert.deepEqual(calls.map(c=>c.url),[origin+'/teacher-session-api/v1/logout']);
+});
+
+for(const action of ['login','logout']){
+ test('new '+action+' cannot make an earlier login current again',async()=>{
+  let release;
+  const {box,calls,listeners}=setup(()=>calls.length===1?new Promise(resolve=>{release=resolve;}):response(200));
+  const base=origin+'/reading-practice-api/api/teacher/';
+  const old=box.fetch(base+'login',{method:'POST'});
+  listeners.get('storage')({key:'izone:teacher-sso-login'});
+  await box.fetch(base+action,{method:'POST'});
+  release(response(200));
+  await assert.rejects(old,/Phiên giảng viên/);
+  assert.equal(calls.length,3);
+ });
+ test('after '+action+' restore before reading classes again',async()=>{
+  const {box,calls}=setup(()=>response(200));
+  const base=origin+'/reading-practice-api/api/teacher/';
+  await box.IzoneTeacherSso.restore('reading');
+  await box.fetch(base+action,{method:'POST'});
+  await box.fetch(base+'classes');
+  assert.deepEqual(calls.slice(3).map(c=>c.url),[origin+'/teacher-session-api/v1/restore/reading',base+'classes']);
+ });
+}
+test('session change between login and permission check prevents GET',async()=>{
+ const {box,calls,listeners}=setup(()=>response(200));
+ box.localStorage.setItem=()=>queueMicrotask(()=>listeners.get('storage')({key:'izone:teacher-sso-login'}));
+ await assert.rejects(box.fetch(origin+'/api/handout67/v1/teacher/session',{method:'POST',body:'{}'}),/Phiên giảng viên/);
+ assert.equal(calls.length,1);
+});
+test('current permission GET carries cookies and no credential body',async()=>{
+ const {box,calls}=setup(()=>response(200));
+ await box.fetch(origin+'/api/handout67/v1/teacher/session',{method:'POST',body:'{}'});
+ assert.equal(calls.length,2);
+ assert.equal(calls[1].options.method,'GET');
+ assert.equal(calls[1].options.credentials,'include');
+ assert.equal(calls[1].options.body,undefined);
+});
+test('current direct logout is acknowledged after handout restore',async()=>{
+ const {box,calls}=setup(()=>response(200));
+ await box.IzoneTeacherSso.login('handout67','fixture',false);
+ assert.equal(await box.IzoneTeacherSso.restore('handout67'),true);
+ await box.IzoneTeacherSso.logout();
+ assert.equal(calls.length,3);
+ assert.equal(calls[2].url,origin+'/teacher-session-api/v1/logout');
+});

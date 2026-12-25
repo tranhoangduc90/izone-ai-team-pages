@@ -3,6 +3,7 @@ const fields=['essay','essay-body1','essay-body2','essay-conclusion'];
 export function mountCheck(m,{api,saveDraft,locateRevision,current,busy}){
   const host=document.querySelector('#young-check');
   if(!host)return;
+  const law=m.id.includes('lesson15-');
   const by=id=>document.getElementById(id);
   const active=()=>current()&&host.isConnected;
   const submit=by('submit');
@@ -62,7 +63,7 @@ export function mountCheck(m,{api,saveDraft,locateRevision,current,busy}){
     retry.disabled=working;
     start.disabled=!!(!state||problem||state.revision!==m.baseRevision||pending||state?.remaining===0||!m.text.trim()||state?.remaining===1&&!state.current&&missing()>=0);
     start.textContent=state?'Tự kiểm · Còn '+state.remaining+'/3 lượt':'Tự kiểm';
-    status.textContent=(state?.failed?'Chưa có kết quả mới. Không trừ lượt. Nếu lỗi lặp lại, báo GV mã TK13. ':'')+tip();
+    status.textContent=(state?.failed?law?'Chưa có kết quả mới. Không trừ lượt. Nếu mới có vài từ, em viết rõ ý rồi thử lại. Nếu vẫn lỗi, báo GV mã TK15. ':'Chưa có kết quả mới. Không trừ lượt. Nếu lỗi lặp lại, báo GV mã TK13. ':'')+tip();
   }
   function render(){
     const rows=[...state.results].reverse().sort((a,b)=>Number(b.id===state.current&&!b.seen)-Number(a.id===state.current&&!a.seen));
@@ -78,6 +79,20 @@ export function mountCheck(m,{api,saveDraft,locateRevision,current,busy}){
       const clear=r.result.verdict==='all_clear',partial=r.result.coverage==='partial';
       const title=line(i?'summary':'h4','Bản '+r.revision+' · '+(clear?'Đạt 7/7 tiêu chí':partial?'Chỉ nhận xét phần đã viết':'Góp ý toàn bài'));
       if(!i&&r.id===state.current&&!r.seen)required.push(title);
+      if(law){
+        const criteria={introduction:'Mở bài',topic:'Câu chủ đề',discussion:'Hai quan điểm và lựa chọn',reasoning:'Lập luận',clarity:'Độ rõ nghĩa',objectivity:'Tính khách quan',conclusion:'Kết bài'};
+        const summary=document.createElement('details');
+        const heading=document.createElement('summary');
+        heading.textContent='Xem 7 tiêu chí';
+        summary.append(heading);
+        for(const [key,label] of Object.entries(criteria)){
+          const row=document.createElement('p');
+          row.textContent=label+' · '+({pass:'Đạt',revise:'Cần sửa',unknown:'Chưa đủ dữ liệu'}[r.result.checks[key]]);
+          summary.append(row);
+        }
+        box.append(summary);
+        if(partial&&!r.result.feedback.length)line('p','Chưa có góp ý cho phần đã viết. Em hoàn thành các phần còn thiếu rồi Tự kiểm cả bài nhé.');
+      }
       const items=clear?[r.result.strength]:r.result.feedback;
       for(const f of items){
         const nodes=[line('strong',labels[f.section]),line('blockquote',f.quote),line('p',f.observation)];
@@ -152,7 +167,7 @@ export function mountCheck(m,{api,saveDraft,locateRevision,current,busy}){
       }
     }catch(error){
       requested=false;
-      problem=(error.message||'Chưa xác nhận được kết quả.')+' Nếu vẫn gặp lỗi, em báo GV mã TK13.';
+      problem=(error.message||'Chưa xác nhận được kết quả.')+(law?' Nếu vẫn gặp lỗi, em báo GV mã TK15.':' Nếu vẫn gặp lỗi, em báo GV mã TK13.');
       if(action==='seen')rendered='';
       if(action!=='state'||state?.pending)timer=setTimeout(()=>run(),3500);
     }finally{working=false;refresh();}

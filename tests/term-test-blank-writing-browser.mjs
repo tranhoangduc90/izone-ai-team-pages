@@ -40,6 +40,7 @@ for(const slug of ['term-test-1','term-test-2'])test(`${slug}: giảng viên m�
     if(path.endsWith('/api/auth/session'))data={ok:true,reviewer};
     else if(path.endsWith('/teacher/options'))data={ok:true,reviewer,classes:[cls],tests:[{slug,title:slug,version:1}]};
     else if(path.endsWith('/teacher/results'))data={ok:true,reviewer,class:cls,test:{slug,title:slug,version:1},students:[{ref,name:'Học viên giả',status:'completed',result:{listening:section,reading:section,typeStats:[],performance:{best:[],needsImprovement:[]}},writing:{status:'ready',task1State:'complete',task2State:'complete',task1Score:slug==='term-test-2'?0:null,task2Score:0,writingScore:0}}]};
+    else if(path.endsWith('/teacher/explanations'))data={ok:true,review:{identity:{studentRef:ref,testSlug:slug,className:cls.name},result:{listening:section,reading:section}}};
     else if(path.endsWith('/teacher/writing-detail'))data={ok:true,studentName:'Học viên giả',writing:{...blank(2),prompt:'Đề giả',essay:''}};
     else throw Error('API ngoài fixture: '+path);
     await route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify(data)});

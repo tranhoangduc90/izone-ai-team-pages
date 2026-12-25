@@ -345,7 +345,7 @@ export const ASSET_HASHES={
   "../../shared/practice-teacher-tracking.mjs": "4464215d09662f36bda2c20ac8b401f399776b2cae18cfb28d7fd3a800c3b636",
   "../../shared/public-audio-audio-status-v1.mjs": "b0111fb9c2bb3e93f347a742ecc0eebb94d9c27ddebbc50de51d458978505eb2",
   "../../shared/reading-homework-journal.mjs": "66693d370b2c7ed00f3487357c9de68be1281df448de0c190228086c7a133cc6",
-  "../../shared/reading-practice-journal.mjs": "35917c8e4e510eebfa66e1e8e4d1b316bf476c3cb2789adc488f1580396d7416",
+  "../../shared/reading-practice-journal.mjs": "dc1b95b3c2fb77bbf1daba82972ee09cb325d8b6dda30901d82261dfb3794649",
   "../../shared/reading-view.mjs": "a1f5410bf3f634af3e828428a4880199c38a38aef27ebe5146286fd93b6600ec",
   "../../shared/red-focus-glow.css": "92ec0173cb14704d3d2f3beafd12356ccc3e47ca5ff9fe13a1d4c3f6aba80438",
   "../../shared/red-focus-glow.js": "21bdf68ed43d91865eb6116b03759741c54a88f2274d28e63754afc4dc34e50c",
@@ -583,4 +583,4 @@ export const ASSET_HASHES={
   "worker-mini-student-cache-v2.mjs": "fe9ffdd0b41d50c2cd7f2a67970e7e1a4c6f55670a91d02066e938fb873b4551",
   "worker-shell-v3.mjs": "2fcf27265779afb0e342830072870cdb48890c683027ee04e901059b06c3d6b0"
 };
-export const ASSET_BUILD_ID="b05466ccdcbed05b003bd2ce3eab4b39ffd3b157ab3115085eea4cb820c7e4d9";
+export const ASSET_BUILD_ID="000b1104b227572734da9f1ffb21ed242456792056b996eefe02d3d9f4e7c880";

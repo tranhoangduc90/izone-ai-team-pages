@@ -54,6 +54,8 @@ document.body.dataset.teacherCode = validPageCode ? assignmentCode : expectedAss
 const classHint = query.get('class') || '';
 const $ = id => document.getElementById(id);
 const practiceSlots = validPageCode && assignmentCode === `${lesson13Code}-clone` ? [] : [1, 2];
+// Chỉ các phần bổ trợ của bài đang mở mới có ô chọn trong trang.
+const exercisePrefixes = [...practiceSlots.map(slot => `practice-${slot}`), 'extra'];
 if (practiceSlots.length === 0) {
   $('doctor-section').hidden = true;
   $('completion-message').textContent = 'Biên nhận đã được lưu. Bạn có thể đóng trang và quay lại để xem bài.';
@@ -262,13 +264,9 @@ function doctorOptions() {
 }
 function updateExerciseLinks() {
   const choices = new Map(doctorOptions().map(item => [item.exercise_id, item]));
-  for (const [selectId, linkId] of [
-    ['practice-1-exercise', 'practice-1-open'],
-    ['practice-2-exercise', 'practice-2-open'],
-    ['extra-exercise', 'extra-open']
-  ]) {
-    const link = $(linkId);
-    const chosen = choices.get($(selectId).value);
+  for (const prefix of exercisePrefixes) {
+    const link = $(`${prefix}-open`);
+    const chosen = choices.get($(`${prefix}-exercise`).value);
     let url;
     try { url = new URL(chosen?.exercise_url || ''); } catch { url = null; }
     link.hidden = url?.protocol !== 'https:';
@@ -285,7 +283,8 @@ function renderDoctor() {
     const message = unavailable ? 'Chưa tải được danh sách bài bổ trợ.' : 'Đang tải danh sách bài tập của bạn…';
     if ($('doctor-sync').textContent !== message) $('doctor-sync').textContent = message;
     const placeholder = unavailable ? 'Chưa tải được danh sách' : 'Đang tải danh sách…';
-    for (const id of ['practice-1-exercise', 'practice-2-exercise', 'extra-exercise']) {
+    for (const prefix of exercisePrefixes) {
+      const id = `${prefix}-exercise`;
       const option = $(id).options[0];
       if (option?.value === '' && option.text !== placeholder) option.text = placeholder;
     }
@@ -326,7 +325,8 @@ function renderDoctor() {
   $('doctor-fallback').hidden = Number(doctor.personalCount) >= 2;
   const choices = doctorOptions();
   const optionsSignature=JSON.stringify([state.studentRef,choices.map(item=>[item.exercise_id,item.title,item.source,item.recommendation_count])]);
-  for (const select of [$('practice-1-exercise'), $('practice-2-exercise'), $('extra-exercise')]) {
+  for (const prefix of exercisePrefixes) {
+    const select = $(`${prefix}-exercise`);
     const selected = select.value || select.dataset.draft || '';
     if(select.dataset.optionsSignature!==optionsSignature){
     select.replaceChildren(new Option('Chọn bài luyện tập', ''));
@@ -752,7 +752,8 @@ const identityController = createSpeakingIdentity({
     for (const slot of practiceSlots) {
       $(`practice-${slot}-link`).value = '';
     }
-    for (const id of ['practice-1-exercise', 'practice-2-exercise', 'extra-exercise']) {
+    for (const prefix of exercisePrefixes) {
+      const id = `${prefix}-exercise`;
       const select = $(id);
       select.replaceChildren(new Option('Đang tải danh sách…', ''));
       delete select.dataset.optionsSignature;

@@ -1,6 +1,6 @@
 {
   "testId": "substitute-test-2-k56-reading-makeup",
-  "build": "issue611-c1266018c23f884c",
+  "build": "issue611-66ca9f77f41bdb65",
   "assets": [
     {
       "path": "../../recordings/assets/fonts/SourceSansPro-Bold.ttf",
@@ -64,11 +64,11 @@
     },
     {
       "path": "../substitute-assignment-full/assignment-browser-journey-v2.mjs?v=preparation-recovery-20261125",
-      "sha256": "9a20e33ac444c78758f16bca8fc7e5aad881ff7002e3d2727ffe66d7dd7609c4"
+      "sha256": "6eae9ca0746133b9260a36c74464bbc6aef5aada926c81807a8e5e42a98e22c0"
     },
     {
       "path": "../substitute-assignment-full/assignment-browser-journey-v2.mjs?v=sitting-release-20261122",
-      "sha256": "9a20e33ac444c78758f16bca8fc7e5aad881ff7002e3d2727ffe66d7dd7609c4"
+      "sha256": "6eae9ca0746133b9260a36c74464bbc6aef5aada926c81807a8e5e42a98e22c0"
     },
     {
       "path": "../substitute-assignment-full/assignment-browser.mjs?v=sitting-release-20261122",
@@ -184,7 +184,7 @@
     },
     {
       "path": "../substitute-skill-shared/objective-controller-journey-20261127-v1-journal-cloud-v1-close-v1.mjs",
-      "sha256": "05cd267e1fee99a5898c0b0b37b2113d5eb504673293f0a8c4f7f592760dfbdb"
+      "sha256": "34365df3e6d6ae16eb76a079d9b994e1d0edbd0c09e1bd8c6c07ea0607341f4f"
     },
     {
       "path": "../substitute-skill-shared/objective-controller-journey-20261127-v1.mjs?v=20261125",
@@ -288,5 +288,5 @@
     }
   ],
   "preparationRelease": "skills-journey-20261127-v1",
-  "previousBuild": "issue611-3fbd0858c6a435fa"
+  "previousBuild": "issue611-c1266018c23f884c"
 }

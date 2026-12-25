@@ -25,6 +25,7 @@ for(const client of clients)test(`${client}: giữ DOM/focus/cuộn, toggle và 
     const state={attemptToken:'fake-a',studentRef:'student-a',writingSubmitted:true};
     const elements=Object.fromEntries(['resultStudentName','resultMeta','summaryGrid','resultStatus','continueReadingFromResult','questionDetails','skillPerformanceSections'].map(id=>[id,document.createElement('div')]));
     document.body.append(...Object.values(elements));
+    const fallbackSkill='',listeningInterruption=null;
     const demoMode=false,serverGradingMode=false,twoTaskWriting=false,storageKey='fake',classCode='FAKE',testConfig={title:'Bài giả',slug:'fake-test'};let resultDetailSignature='';
     const rows=Array.from({length:40},(_,i)=>({number:i+1,studentAnswer:'A',correctAnswer:'A',result:'correct'}));
     const payload={studentName:'Người giả',className:'FAKE',attemptToken:'fake-a',completed:true,writing:{submitted:true,grading:{ready:false,status:'processing'}},result:{listening:{correct:40,total:40,details:rows},reading:{correct:40,total:40,details:structuredClone(rows)}}};

@@ -49,6 +49,7 @@ Phạm vi từng sản phẩm/entry và các ngoại lệ vận hành: [bảng p
 1. Một lần Google thật ở sản phẩm A → mở URL thật của B, link bài cụ thể, tải lại và tab mới; không có bước Google lần hai khi phiên còn hợp lệ. Kiểm origin/path/cookie thực tế, không chỉ URL giả trong fixture.
 2. Đúng tài khoản nhưng thiếu quyền, bị khóa/gỡ quyền, khác Google subject, sai lớp/bài đều bị từ chối. Không tự cấp thêm quyền để ca kiểm xanh.
 3. Đăng xuất từ một sản phẩm → sản phẩm khác không khôi phục phiên đã thu hồi; kiểm race/kết quả muộn và phiên cũ còn ở tab khác.
+   - Giữ phản hồi đăng xuất 200/401 rồi đăng nhập ở thẻ khác. Thả phản hồi cũ, kiểm không gửi đăng xuất chung. Nếu yêu cầu chung đã gửi, không phát thông báo cũ hoặc gửi lại. Đổi tài khoản ngay trước và trong khi đọc quyền cũng phải loại kết quả cũ. Kiểm riêng bản đóng gói và bộ nạp cục bộ.
 4. Kiểm hạn 90/365 ngày bằng đồng hồ giả lập và metadata máy chủ; đây không phải quan sát sử dụng suốt 90 ngày. Kiểm không ghi nhớ nếu sản phẩm có lựa chọn.
 5. Lỗi broker/consumer, CSRF/origin sai, giả Google token, truy cập internal công khai phải bị chặn. API ghi và nháp/học viên không bị thư viện đăng nhập can thiệp.
 6. Kiểm màn máy tính/điện thoại; ghi rõ giả lập viewport hay thiết bị vật lý. Dùng lại bằng chứng còn giá trị, chạy phần bị tác động; không gọi mọi nghiệp vụ AI/Docs/Portal đã kiểm lại chỉ vì phiên đạt.

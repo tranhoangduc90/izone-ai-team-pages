@@ -147,6 +147,17 @@ function revokeResultView(){
 
 let explanationAttempt=null,explanationNumber=14,explanationTrigger=null;
 let teacherGoogleScript;
+let teacherReads,clearTeacherResult;
+if(location.pathname.endsWith('/teacher.html')){
+ try{
+  const {createTeacherResultScope,clearTeacherResult:clearResult}=await import('../shared/practice-teacher-result.mjs?v=1');
+  clearTeacherResult=clearResult;
+  teacherReads=createTeacherResultScope('reading',()=>new URLSearchParams(location.hash.slice(1)).get('submission')||routeParams.get('submission'));
+ }catch{
+  app.textContent='Chưa tải được màn xem kết quả. Hãy tải lại trang.';
+  return;
+ }
+}
 const student=()=>({name:identity?.name});
 const record=()=>db.students[studentId];
 const current=()=>record()?.attempts.at(-1);
@@ -169,9 +180,17 @@ function notify(message){const t=document.querySelector('#toast');delete t.datas
 function footer(){return `<footer class="page-footer">IZONE · Reading thực chiến · Buổi ${LESSON.lesson}${hasAnnotationBackup()?textBtn('Xem Highlight/Note đã sao lưu','show-annotation-backup'):''}</footer>`;}
 courseIdentity.subscribe(()=>{if(identity)notify('Người đã nhớ ở tab khác vừa đổi. Bài tại đây vẫn giữ nguyên người và nháp.');});
 async function loginSelected(id,classCode,{selection=null,remember=true}={}){
- const context=selection?courseIdentity.automaticContext(selection):courseIdentity.prepare(id,sharedEntry?CLASSES.find(c=>c.id===classCode)?.classCode:classCode);
- const response=sharedEntry?await request('/shared-login',{code:LESSON.code,classId:classCode,studentRef:id}):await request('/login',{entryToken,studentRef:id,classCode});
  const expectedClass=sharedEntry?CLASSES.find(c=>c.id===classCode)?.classCode:classCode;
+ const generation=rosterGeneration,form=document.querySelector('#login-form');
+ const currentSelection=()=>generation===rosterGeneration&&(selection?courseIdentity.isCurrent(selection):
+  form?.isConnected&&form.querySelector('#student-select').value===id&&form.querySelector('#class-select').value===classCode);
+ const {accountTicket}=await import('../shared/practice-account.js?v=20261225-1');
+ if(!currentSelection())return false;
+ const ticket=await accountTicket({classRef:expectedClass,studentRef:id,code:LESSON.code},Boolean(selection));
+ if(!ticket||!currentSelection())return false;
+ const context=selection?courseIdentity.automaticContext(selection):courseIdentity.prepare(id,expectedClass);
+ const response=sharedEntry?await request('/shared-login',{code:LESSON.code,classId:classCode,studentRef:id},false,false,{ticket}):await request('/login',{entryToken,studentRef:id,classCode},false,false,{ticket});
+ if(!currentSelection())return false;
  if(selection&&!courseIdentity.isCurrent(selection))throw new Error('Người đã nhớ vừa đổi. Chưa dùng phản hồi cũ; hãy mở lại bài.');
  if(!response.token||response.identity?.studentRef!==id||response.identity.classCode!==expectedClass
    ||(entryInfo?.bindingId&&response.identity.bindingId!==entryInfo.bindingId))throw new Error('Phiên trả về chưa khớp người và bài; chưa mở bài của người khác.');
@@ -201,7 +220,7 @@ async function autoLoginRemembered(){
  }else selected=await courseIdentity.resolve({classCode,studentRefs:STUDENTS.map(s=>s.id||s.studentRef),expectedRef:personalEntry?entryInfo?.selectedStudentRef:''});
  if(selected.status==='wrong_owner'){notify('Link bài thuộc người khác với người đã nhớ. Hãy kiểm tra link hoặc dùng Đổi người học.');return false;}
  if(selected.status!=='unique')return false;
- await loginSelected(selected.alias.studentRef,sharedEntry?selectedClassId:classCode,{selection:selected});return true;
+ return (await loginSelected(selected.alias.studentRef,sharedEntry?selectedClassId:classCode,{selection:selected}))!==false;
 }
 let changingStudent=false,resumeGeneration=0;
 async function changeStudent(){
@@ -265,14 +284,14 @@ function apply(response,{preserve=false}={}){
  return a;
 }
 function snapshotFrom(a){return{answers:a.answers,flags:a.flags,notes:a.notes,annotations:a.annotations,scroll:a.scroll,activeQuestion:a.activeQuestion,tab:a.tab,mobilePane:a.mobilePane,notesOpen:a.notesOpen,highlighted:a.highlighted,sequence:a.sequence};}
-async function request(path,body,teacher=false,keepalive=false,{signal}={}){
- const timeout=path==='/classroom-login'?22000:5000;
+async function request(path,body,teacher=false,keepalive=false,{signal,ticket}={}){
+ const timeout=ticket?18000:path==='/classroom-login'?22000:5000;
  if(!teacher)path=practiceHistoryPath(path);
  let token=sessionToken;
  if(teacher){try{token=sessionStorage.getItem('reading-teacher-token');}catch{token='';}}
  const journalFinish=teacher?null:readingJournalRequest(path,body);
  let response;try{
-  let options={method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:`Bearer ${token}`}:{ }),...(personalEntry&&entryValidated&&!teacher?{'X-Izone-Document':docId,'X-Izone-Assignment':entryInfo.assignmentCode}:{}),...(classroomBinding&&identity?.documentId&&!teacher?{'X-Izone-Document':identity.documentId,'X-Izone-Assignment':requestedLesson}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(timeout)]):AbortSignal.timeout(timeout),keepalive};
+  let options={method:body?'POST':'GET',headers:{...(ticket?{'X-Izone-Practice-Account':ticket}:{}),...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:`Bearer ${token}`}:{ }),...(personalEntry&&entryValidated&&!teacher?{'X-Izone-Document':docId,'X-Izone-Assignment':entryInfo.assignmentCode}:{}),...(classroomBinding&&identity?.documentId&&!teacher?{'X-Izone-Document':identity.documentId,'X-Izone-Assignment':requestedLesson}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(timeout)]):AbortSignal.timeout(timeout),keepalive};
   if(teacher){const {teacherSessionRequestOptions}=await import('../shared/teacher-session-client.js?startup=20261026-v2');options=teacherSessionRequestOptions({...options,cache:'no-store'});}
   response=await fetch(`${API}${path}`,options);}
  catch(error){journalFinish?.('unknown',undefined,'NETWORK');if(signal?.aborted)throw signal.reason||error;networkFailed=true;throw Object.assign(new Error('Chưa kết nối được máy chủ. Bài đã tạm dừng; bản nháp được giữ trên thiết bị.'),{code:'NETWORK'});}
@@ -325,7 +344,7 @@ async function perform(action,payload){
  });}catch(e){
   if(staleResume())return;
   if(['ANNOTATION_LIMIT','DRAFT_TOO_LARGE','INVALID_DRAFT'].includes(e.code))clearPendingOperation();
-  if(['PRE_HOMEWORK_REQUIRED','FROZEN_PRE_HOMEWORK_REQUIRED','PRE_HOMEWORK_STATUS_UNAVAILABLE'].includes(e.code)&&['begin','reset'].includes(action)){
+  if(['PRE_HOMEWORK_REQUIRED','FROZEN_PRE_HOMEWORK_REQUIRED','READING14_PRE_REQUIRED','PRE_HOMEWORK_STATUS_UNAVAILABLE'].includes(e.code)&&['begin','reset'].includes(action)){
    clearPendingOperation();
    if(action==='reset'&&current()?.status==='running')pause('manual',false);
    if(saveError)return;
@@ -454,7 +473,7 @@ function login(){
  const memory=personalEntry?{studentId:entryInfo.selectedStudentRef,classCode:entryInfo.classCode}:{}; // Chỉ chọn chủ đã được máy chủ đối chiếu.
  const selected=STUDENTS.some(s=>s.id===memory.studentId)&&(!sharedEntry||CLASSES.find(c=>c.id===selectedClassId)?.classCode===memory.classCode)?memory.studentId:'';
  const classOptions=sharedEntry?CLASSES.map(c=>`<option value="${escape(c.id)}" ${c.id===selectedClassId?'selected':''}>${escape(c.classCode)}</option>`).join(''):`<option value="${escape(entryInfo?.classCode)}" ${selected?'selected':''}>${escape(entryInfo?.classCode)}</option>`;
- app.innerHTML=`<div class="login-layout"><section><span class="kicker">BUỔI ${LESSON.lesson} · READING THỰC CHIẾN</span><h1>${escape(LESSON.title)}</h1><p class="login-copy">${LESSON.passages?'Luyện trọn 3 passage, 40 câu':'Luyện trọn một passage'} trong ${FULL_TIME/60000} phút.<br>Đọc kỹ, chốt ý và chọn đáp án.</p><ul class="login-tasks"><li><span>01</span><div><strong>Chuẩn bị</strong><p>${LESSON.authored?escape(LESSON.groups.map(AuthoredUI.groupDisplayLabel).join(' · ')):isRobots()?'Nhắc nhanh cách ghép tên, ghép vế câu và MCQ.':'Nhắc nhanh cách làm Headings và MCQ.'}</p></div></li><li><span>02</span><div><strong>Làm bài</strong><p>${total()} câu · Tự lưu · Có thể tiếp tục lần đang làm.</p></div></li><li><span>03</span><div><strong>Xem kết quả</strong><p>Điểm, đáp án và số lần làm bài.</p></div></li></ul></section><section class="card login-card"><h2>${personalEntry?'Xác nhận người học':'Bạn học lớp nào?'}</h2><p class="muted">${personalEntry?`Bài của ${escape(STUDENTS[0]?.name)} · ${escape(entryInfo.classCode)}. Nếu không phải bạn, hãy mở link Homework của mình.`:'Chọn đúng lớp và tên trước khi bắt đầu.'}</p><form id="login-form"><label for="class-select">Lớp</label><select id="class-select" required ${personalEntry?'disabled':''}><option value="">Chọn lớp của bạn</option>${classOptions}</select><label for="student-select">Học viên</label><select id="student-select" required ${(sharedEntry?selectedClassId:personalEntry||selected)?'':'disabled'}><option value="">Chọn tên của bạn</option>${STUDENTS.map(s=>`<option value="${escape(s.id)}" ${s.id===selected?'selected':''}>${escape(s.name)}</option>`).join('')}</select><p class="memory-help">Trình duyệt sẽ nhớ người học sau khi mở bài. Dùng Đổi người học khi dùng chung thiết bị.</p><button class="button full" id="login-submit" ${selected?'':'disabled'}><span>Mở bài Reading</span><span>→</span></button><p class="form-error" role="status" id="login-error"></p></form></section></div>`;
+ app.innerHTML=`<div class="login-layout"><section><span class="kicker">BUỔI ${LESSON.lesson} · READING THỰC CHIẾN</span><h1>${escape(LESSON.title)}</h1><p class="login-copy">${LESSON.passages?'Luyện trọn 3 passage, 40 câu':'Luyện trọn một passage'} trong ${FULL_TIME/60000} phút.<br>Đọc kỹ, chốt ý và chọn đáp án.</p><ul class="login-tasks"><li><span>01</span><div><strong>Chuẩn bị</strong><p>${LESSON.authored?escape(LESSON.groups.map(AuthoredUI.groupDisplayLabel).join(' · ')):isRobots()?'Nhắc nhanh cách ghép tên, ghép vế câu và MCQ.':'Nhắc nhanh cách làm Headings và MCQ.'}</p></div></li><li><span>02</span><div><strong>Làm bài</strong><p>${total()} câu · Tự lưu · Có thể tiếp tục lần đang làm.</p></div></li><li><span>03</span><div><strong>Xem kết quả</strong><p>Điểm, đáp án và số lần làm bài.</p></div></li></ul></section><section class="card login-card"><h2>${personalEntry?'Xác nhận người học':'Bạn học lớp nào?'}</h2><p class="muted">${personalEntry?`Bài của ${escape(STUDENTS[0]?.name)} · ${escape(entryInfo.classCode)}. Nếu không phải bạn, hãy mở link Homework của mình.`:'Chọn đúng lớp và tên trước khi bắt đầu.'}</p><form id="login-form"><label for="class-select">Lớp</label><select id="class-select" required ${personalEntry?'disabled':''}><option value="">Chọn lớp của bạn</option>${classOptions}</select><label for="student-select">Học viên</label><select id="student-select" required ${(sharedEntry?selectedClassId:personalEntry||selected)?'':'disabled'}><option value="">Chọn tên của bạn</option>${STUDENTS.map(s=>`<option value="${escape(s.id)}" ${s.id===selected?'selected':''}>${escape(s.name)}</option>`).join('')}</select><p class="memory-help">Xác minh bằng tài khoản Google của lớp để mở bài. Khi dùng chung thiết bị, hãy chọn Đổi người học.</p><button class="button full" id="login-submit" ${selected?'':'disabled'}><span>Mở bài Reading</span><span>→</span></button><p class="form-error" role="status" id="login-error"></p></form></section></div>`;
 }
 // Đổi lớp chỉ cập nhật danh sách tương ứng; bỏ phản hồi cũ nếu học viên đã chọn lớp khác.
 async function selectSharedClass(classId){
@@ -491,35 +510,44 @@ function render(){
  if(route==='login'&&!app.querySelector('[data-action="change-student"]'))app.insertAdjacentHTML('beforeend',textBtn('Đổi người học','change-student'));
 }
 async function teacherScreen(afterLogin=false){
- const submissionId=new URLSearchParams(location.hash.slice(1)).get('submission')||routeParams.get('submission');
+ const {submissionId,current:stillViewing}=teacherReads.begin();
+ closeModal();modal.replaceChildren();closeExplanation();explanationDialog.replaceChildren();
+ clearTeacherResult(app);
  if(!submissionId){app.innerHTML='<section class="card card-pad"><h1>Mở bài từ link kết quả</h1><p>Giảng viên mở link trong tài liệu homework của học viên.</p></section>';return;}
- try{const response=await request(`/teacher/result/${encodeURIComponent(submissionId)}`,undefined,true);apply(response);resultCache.set(response.attempt.id,response);MCQ=response.definition.mcq;
+ try{const response=await request(`/teacher/result/${encodeURIComponent(submissionId)}`,undefined,true);if(!stillViewing())return;apply(response);resultCache.set(response.attempt.id,response);MCQ=response.definition.mcq;
   const a=response.attempt;app.innerHTML='<div class="teacher-banner">Giảng viên xem bài · Chỉ xem '+textBtn('Đăng xuất','teacher-logout')+'</div>'+hero(`BUỔI ${LESSON.lesson} · KẾT QUẢ READING`,LESSON.title,`${escape(identity.name)} · ${escape(identity.classCode)} · Lần làm ${a.no}`)+`<section class="card card-pad"><h2>${a.finalScore}/${total()} câu đúng</h2><p>${completionCopy(a)}</p><p>Bắt đầu: ${dateLabel(a.startedAt)} · Nộp bài: ${dateLabel(a.completedAt)}</p><p>${a.method==='timeout'?'Hệ thống thu bài khi hết giờ':'Học viên chủ động nộp bài'} · ${a.no-1} lần reset trước lượt này</p></section>`+teacherHistory(response,a)+resultTable(a)+`<section class="card card-pad"><h3>Ghi chú học viên</h3><p style="white-space:pre-wrap">${escape(a.notes||'Chưa có ghi chú.')}</p></section>`+footer();
- }catch(e){if(e.code!=='TEACHER_LOGIN_REQUIRED'){app.innerHTML=`<section class="card card-pad"><h1>Chưa mở được kết quả</h1><p>${escape(e.message)}</p>${e.code==='ACCESS_DENIED'?btn('Đăng xuất và đổi tài khoản','teacher-logout'):''}</section>`;return;}
+ }catch(e){if(!stillViewing())return;if(e.code!=='TEACHER_LOGIN_REQUIRED'){app.innerHTML=`<section class="card card-pad"><h1>Chưa mở được kết quả</h1><p>${escape(e.message)}</p>${e.code==='ACCESS_DENIED'?btn('Đăng xuất và đổi tài khoản','teacher-logout'):''}</section>`;return;}
   app.innerHTML=hero(`BUỔI ${LESSON.lesson} · GIẢNG VIÊN`,'Đăng nhập để xem kết quả','Dùng tài khoản Google đã có quyền lớp.')+'<section class="card card-pad"><label class="teacher-login-remember"><input id="teacher-remember" type="checkbox" checked> Tự đăng nhập Google trên thiết bị này</label><div id="google-signin"></div><p id="teacher-error" role="status"></p></section>';
   if(afterLogin)document.querySelector('#teacher-error').textContent='Trình duyệt chưa giữ được phiên. Hãy cho phép cookie cho trang này rồi đăng nhập lại.';
-  const config=await request('/config');if(!config.googleClientId){document.querySelector('#teacher-error').textContent='Chưa cấu hình đăng nhập Google.';return;}
+  let config;try{config=await request('/config');}catch(error){if(stillViewing())document.querySelector('#teacher-error').textContent=error.message;return;}if(!stillViewing())return;if(!config.googleClientId){document.querySelector('#teacher-error').textContent='Chưa cấu hình đăng nhập Google.';return;}
   try{
    if(!window.google?.accounts?.id){
     teacherGoogleScript ||= new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.onload=resolve;script.onerror=()=>{teacherGoogleScript=null;reject(new Error('Không tải được đăng nhập Google. Hãy tải lại trang để thử lại.'));};document.head.append(script);});
-    await teacherGoogleScript;
+    await teacherGoogleScript;if(!stillViewing())return;
    }
-   google.accounts.id.initialize({client_id:config.googleClientId,callback:async response=>{try{
-    await request('/teacher/login',{credential:response.credential,remember:document.querySelector('#teacher-remember').checked},true);
+   google.accounts.id.initialize({client_id:config.googleClientId,callback:async response=>{if(!stillViewing())return;try{
+    await request('/teacher/login',{credential:response.credential,remember:document.querySelector('#teacher-remember').checked},true);if(!stillViewing())return;
     try{sessionStorage.removeItem('reading-teacher-token');}catch{}
     await teacherScreen(true);
-   }catch(error){const status=document.querySelector('#teacher-error');if(status)status.textContent=error.message;}}});
+   }catch(error){if(!stillViewing())return;const status=document.querySelector('#teacher-error');if(status)status.textContent=error.message;}}});
    google.accounts.id.renderButton(document.querySelector('#google-signin'),{theme:'outline',size:'large',text:'signin_with'});
-  }catch(error){document.querySelector('#teacher-error').textContent=error.message;}
+  }catch(error){if(stillViewing())document.querySelector('#teacher-error').textContent=error.message;}
  }
 }
 async function teacherLogout(){
+ const {current:stillViewing}=teacherReads.begin();
+ closeModal();modal.replaceChildren();closeExplanation();explanationDialog.replaceChildren();
+ resultCache.clear();db={students:{}};identity=null;
+ app.textContent='Đang đăng xuất…';
  try{
-  await request('/teacher/logout',{},true);
+  await request('/teacher/logout',{},true);if(!stillViewing())return;
   try{sessionStorage.removeItem('reading-teacher-token');localStorage.setItem('reading-teacher-logout',crypto.randomUUID());}catch{}
-  window.google?.accounts?.id?.disableAutoSelect();resultCache.clear();db={students:{}};identity=null;
+  window.google?.accounts?.id?.disableAutoSelect();
   await teacherScreen();
- }catch(error){notify(error.message);}
+ }catch(error){
+  if(!stillViewing())return;
+  app.textContent='Chưa xác nhận được đăng xuất. Hãy tải lại trang để kiểm tra phiên trước khi rời máy.';
+ }
 }
 function teacherHistory(response,selected){
  return '<section class="section"><h2>Lịch sử làm bài</h2><p class="small muted">Lần hoàn thành đầu tiên: '+(response.firstCompleted||'Chưa có')+'</p><div class="history">'+response.attempts.map(a=>a.status==='submitted'?`<button type="button" data-action="teacher-result" data-submission="${a.submissionId}" class="${a.id===selected.id?'selected':''}">Lần ${a.no}<span>${a.finalScore}/${total()} · Đã nộp</span></button>`:`<details class="card card-pad"><summary>Lần ${a.no} · ${a.status==='reset'?'Đã reset':'Chưa nộp'} · ${countAnswered(a)}/${total()} đã nhập</summary><p>Bắt đầu: ${dateLabel(a.startedAt)} · Còn ${timeLabel(a.remainingMs)}</p><div class="table-wrap"><table><thead><tr><th>Câu</th><th>Bài làm đã lưu</th></tr></thead><tbody>${Object.keys(KEY).map(n=>`<tr><td>${n}</td><td>${escape(a.answers[n]||'—')}</td></tr>`).join('')}</tbody></table></div><p style="white-space:pre-wrap">${escape(a.notes||'Chưa có ghi chú.')}</p></details>`).join('')+'</div></section>';
@@ -563,7 +591,7 @@ function hero(kicker,title,copy) { return `<section class="hero"><div><span clas
 
 function legacyPrep() {
     const a=current();
-    app.innerHTML=hero(`BUỔI ${LESSON.lesson} · CHUẨN BỊ LÀM BÀI`,LESSON.title,'Dành 20 phút tập trung cho một passage. Nhớ lại cách làm trước khi bắt đầu.')+identityBar()+`<div class="meta-row section"><span><strong>Cam 18 · Test 3 · Passage 2</strong></span><span>${total()} câu · 14–26</span><span>20 phút</span></div><section class="card"><div class="section-heading"><h2><span class="step-number">01</span>Nhắc nhanh phương pháp</h2><span class="pill">Đọc trong 30 giây</span></div><div class="method-grid"><section><h3>Matching Headings</h3><ul><li><strong>Đọc đoạn trước</strong>, chưa nhìn headings.</li><li>Nén từng câu → nối mạch → chốt <strong>ý bao trùm</strong>.</li><li>Mới đối chiếu heading; tránh ý chỉ đúng một chi tiết.</li></ul></section><section><h3>Multiple Choice</h3><ul><li><strong>Đọc câu hỏi, định vị</strong>; chưa nhìn A–D.</li><li>Tự nén ý: hỏi chi tiết giữ chi tiết, hỏi ý chính tìm mạch.</li><li>Mới mở A–D, chọn ý khớp; không bám từ giống nhau.</li></ul></section></div></section><div class="prep-bottom"><section><h3>Trước khi bắt đầu</h3><p class="muted">Đáp án được lưu khi bạn thao tác. Nếu đóng bài, chuyển sang tab khác hoặc mất mạng, đồng hồ dừng; khi quay lại, bạn dùng tiếp thời gian còn lại.</p><p class="small muted">Summary Completion: điền <strong>ONE WORD AND/OR A NUMBER</strong> từ passage, rồi kiểm giới hạn từ và ngữ pháp.</p><p class="small muted">Reset tạo một lần làm bài mới. Kết quả và trạng thái nộp bài sẽ ghi rõ số lần làm.</p></section><section class="start-panel"><span class="kicker">${a?.status==='submitted'?'BẠN ĐÃ CÓ KẾT QUẢ':'SẴN SÀNG LÀM BÀI'}</span><h3>${a?.status==='submitted'?`Lần ${a.no} · ${a.finalScore}/${total()} câu đúng`:`20 phút · ${total()} câu`}</h3><p class="small muted">${a?.status==='submitted'?'Bạn có thể xem lại kết quả hoặc reset để thử một lượt mới.':'Khi nhấn bắt đầu, tài liệu bài tập sẽ ghi nhận lần làm đầu tiên.'}</p>${a?.status==='submitted'?btn('Xem kết quả →','show-result')+textBtn('Reset và làm lại từ đầu','request-reset'):btn('Bắt đầu làm bài →','begin')}</section></div>`+footer();
+    app.innerHTML=hero(`BUỔI ${LESSON.lesson} · CHUẨN BỊ LÀM BÀI`,LESSON.title,'Dành 20 phút tập trung cho một passage. Nhớ lại cách làm trước khi bắt đầu.')+identityBar()+`<div class="meta-row section"><span><strong>Cam 18 · Test 3 · Passage 2</strong></span><span>${total()} câu · 14–26</span><span>20 phút</span></div><section class="card"><div class="section-heading"><h2><span class="step-number">01</span>Nhắc nhanh phương pháp</h2><span class="pill">Đọc trong 30 giây</span></div><div class="method-grid"><section><h3>Matching Headings</h3><ul><li><strong>Đọc đoạn trước</strong>, chưa nhìn headings.</li><li>Nén từng câu → nối mạch → chốt <strong>ý bao trùm</strong>.</li><li>Mới đối chiếu heading; tránh ý chỉ đúng một chi tiết.</li></ul></section><section><h3>Multiple Choice</h3><ul><li><strong>Đọc câu hỏi, định vị</strong>; chưa nhìn A–D.</li><li>Tự nén ý: hỏi chi tiết giữ chi tiết, hỏi ý chính tìm mạch.</li><li>Mới mở A–D, chọn ý khớp; không bám từ giống nhau.</li></ul></section></div></section><div class="prep-bottom"><section><h3>Trước khi bắt đầu</h3><p class="muted">Đáp án được lưu khi bạn thao tác. Nếu đóng bài, chuyển sang tab khác hoặc mất mạng, đồng hồ dừng; khi quay lại, bạn dùng tiếp thời gian còn lại.</p><p class="small muted">Summary Completion: điền <strong>ONE WORD AND/OR A NUMBER</strong> từ passage, rồi kiểm giới hạn từ và ngữ pháp.</p><p class="small muted">Reset tạo một lần làm bài mới. Kết quả và trạng thái nộp bài sẽ ghi rõ số lần làm.</p></section><section class="start-panel"><span class="kicker">${a?.status==='submitted'?'BẠN ĐÃ CÓ KẾT QUẢ':'SẴN SÀNG LÀM BÀI'}</span><h3>${a?.status==='submitted'?`Lần ${a.no} · ${a.finalScore}/${total()} câu đúng`:`20 phút · ${total()} câu`}</h3><p class="small muted">${a?.status==='submitted'?'Bạn có thể xem lại kết quả hoặc reset để thử một lượt mới.':identity.entryMode==='shared'?'Khi nhấn bắt đầu, hệ thống sẽ ghi nhận lần làm đầu tiên của bạn.':'Khi nhấn bắt đầu, tài liệu bài tập sẽ ghi nhận lần làm đầu tiên.'}</p>${a?.status==='submitted'?btn('Xem kết quả →','show-result')+textBtn('Reset và làm lại từ đầu','request-reset'):btn('Bắt đầu làm bài →','begin')}</section></div>`+footer();
   }
 
 function robotsPrep() {
@@ -571,13 +599,13 @@ function robotsPrep() {
  app.innerHTML=hero('BUỔI 9 · CHUẨN BỊ LÀM BÀI','Robots and us','Dành 20 phút tập trung cho một passage. Nhớ lại cách làm trước khi bắt đầu.')+identityBar()+`<div class="meta-row section"><span><strong>Cam 20 · Test 3 · Passage 3</strong></span><span>14 câu · 27–40</span><span>20 phút</span></div><section class="card"><div class="section-heading"><h2><span class="step-number">01</span>Nhắc nhanh phương pháp</h2><span class="pill">Đọc trong 30 giây</span></div><div class="method-grid lesson9-methods"><section><h3>Matching Names</h3><ul><li>Nén phát biểu, giữ chi tiết phân biệt để dựng <strong>radar</strong>.</li><li>Định vị tên, rồi đọc ý quanh tên; tránh nhầm người nói.</li><li>Đối chiếu ý, không chỉ ghép từ giống nhau. Một tên có thể dùng nhiều lần.</li></ul></section><section><h3>Matching Sentence Endings</h3><ul><li>Đọc đầu câu và xác định <strong>quan hệ giữa hai người</strong>.</li><li>Tìm đủ quan điểm của cả hai, rồi chọn vế khớp nghĩa.</li><li>Đọc lại cả câu hoàn chỉnh để kiểm logic.</li></ul></section><section><h3>Multiple Choice</h3><ul><li>Đọc câu hỏi, định vị; chưa nhìn A–D.</li><li>Tự nén ý cần tìm rồi mới đối chiếu lựa chọn.</li><li>Loại ý sai đối tượng, sai quan hệ hoặc thiếu căn cứ.</li></ul></section></div></section><div class="prep-bottom"><section><h3>Trước khi bắt đầu</h3><p class="muted">Nếu đóng bài, chuyển tab hoặc mất mạng, đồng hồ dừng. Khi quay lại, bạn dùng tiếp thời gian còn lại.</p><p class="small muted">Reset tạo lượt mới; lịch sử và kết quả lượt cũ vẫn được giữ.</p></section><section>${a?.status==='submitted'?btn('Xem kết quả lần '+a.no,'show-result')+textBtn('Reset và làm lại từ đầu','request-reset'):btn('Bắt đầu làm bài →','begin')}</section></div>`+footer();
 }
 
-const preparationLessons=new Set(['67-practice-reading_c19_t4_p2_deep_sea_mining',FROZEN_FOOD_CODE]);
+const preparationLessons=new Set(['67-practice-reading_c19_t4_p2_deep_sea_mining',FROZEN_FOOD_CODE,'67-practice-reading_c21_t1_full_test']);
 let preparationUi,preparationLoading;
 function practiceSupport() {
  if(!preparationLessons.has(LESSON.code)||!identity)return Promise.resolve(null);
  if(preparationUi)return Promise.resolve(preparationUi);
  if(!preparationLoading){
-  preparationLoading=import('./reading-pre-homework.js?v=20261217-frozen1')
+  preparationLoading=import('./reading-pre-homework.js?v=2412a')
    .then(mod=>preparationUi=mod.createPreHomeworkUi({request,app,
     identity:()=>identity&&({...identity,attemptId:current()?.id,code:LESSON.code}),
     frozen:()=>LESSON.code===FROZEN_FOOD_CODE}))
@@ -1015,9 +1043,11 @@ document.addEventListener('visibilitychange',()=>{if(readingJournalScope)emitRea
 window.addEventListener('pagehide',()=>{resultView.close();pause('closed',false);});
 window.addEventListener('beforeunload',()=>{resultView.close();pause('closed',false);});
 window.addEventListener('storage',event=>{
- if(event.key==='reading-teacher-logout'&&location.pathname.endsWith('/teacher.html')){
+ if(teacherReads?.changed(event.key)&&location.pathname.endsWith('/teacher.html')){
   try{sessionStorage.removeItem('reading-teacher-token');}catch{}
-  resultCache.clear();db={students:{}};identity=null;app.replaceChildren();teacherScreen();return;
+  resultCache.clear();db={students:{}};identity=null;
+  // teacherScreen clears results synchronously, preserving the reading position.
+  teacherScreen();return;
  }
  if(event.key!==checkpointKey||!event.newValue||!current())return;
  try{const fresh=JSON.parse(event.newValue);if(fresh.attemptId!==current().id||fresh.lease?.id!==lease?.id){lastTick=0;current().status='paused';current().pauseReason='conflict';lease=null;observeReadingTimer('paused','conflict');navigate('resume');}}catch{}

@@ -1,6 +1,6 @@
 import {createCourseStudentIdentity} from './identity/course-student-identity.js';
 import {createStudentIdentityMemory} from './identity/student-identity.js';
-import {mountStudentEntry} from './student-entry.js?subject=1&young=13&v=20261212-traffic-entry-title&practice=20261214&picker=20261217';
+import {mountStudentEntry} from './student-entry.js?subject=1&young=13&law=15&v=20261212-traffic-entry-title&practice=20261214&picker=20261217';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const changed=()=>Object.assign(Error('Người hoặc bài đang mở đã đổi. Chưa dùng phản hồi cũ.'),{stale:true,handled:true});
@@ -248,6 +248,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
       const picker=mountStudentEntry(root,{
         personal:!!context,
         practice:q51DocsEntry()?(context.assignmentId.startsWith('hw-classroom-writing-subject-choices-')?'subject-choices':context.assignmentId.startsWith('hw-classroom-writing-practice02-')?'02':'01'):null,
+        law:/^hw-classroom-writing-lesson15-[0-9]+-[0-9]+$/.test(context?.assignmentId??''),
         young:/^hw-classroom-writing-lesson13-[0-9]+-[0-9]+$/.test(context?.assignmentId??''),
         traffic:/^hw-classroom-writing-lesson11-[0-9]+-[0-9]+$/.test(context?.assignmentId??''),
         compact:compactStudentEntry&&!!context,

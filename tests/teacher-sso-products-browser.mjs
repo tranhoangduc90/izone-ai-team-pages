@@ -73,7 +73,7 @@ for(const width of [1440,390])test('Phiên chung mở Handout, K56 thật/demo v
     const demo=url.pathname.startsWith('/mapping-api-demo/'),name=demo?'CODEXDEMO56':'IC2264';
     if(url.pathname.endsWith('/auth/session'))return reply({});
     if(url.pathname.endsWith('/teacher/options'))return reply({reviewer:{displayName:'Giảng viên thử'},classes:[{id:'class-'+name,name}],tests:[{slug:'term-test-1-k56',title:'Bài thi giả',scoreMode:'raw',sectionTotals:{listening:40,reading:26},writingTasks:[2]}]});
-    if(url.pathname.endsWith('/teacher/results'))return reply({students:[]});
+    if(url.pathname.endsWith('/teacher/results'))return reply({class:{id:'class-'+name,name},test:{slug:'term-test-1-k56'},students:[]});
    }
    if(url.pathname.startsWith('/substitute-teacher-api/teacher/')){
     if(url.pathname.endsWith('/config'))return reply({googleClientId:'fixture.apps.googleusercontent.com'});
