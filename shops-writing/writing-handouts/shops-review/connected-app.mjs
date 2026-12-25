@@ -7,6 +7,7 @@ import {renderLmsDraftResult} from '../js/lms-draft-result.js';
 import {installStyles} from '../lesson5-thu/features.mjs';
 import {renderActivityDetail} from '../lesson5/activity-ui.mjs';
 import {renderGoogleLogin} from './teacher-google.mjs?startup=20261026-v2';
+import {createDraftRefresh} from '../../../shared/writing-draft-refresh.mjs?v=20261225-1';
 import {patchReadingView} from '../../../shared/reading-view.mjs?v=20261027-draft-reading-v1';
 installStyles();
 const root=document.querySelector('#app'),teacher=document.body.dataset.view==='teacher',$=s=>root.querySelector(s);
@@ -85,6 +86,7 @@ function draw({background=false}={}){
  const attest=root.querySelector('#attest-dialog');if(attest&&!attest.open){attest.showModal();attest.querySelector('input')?.focus();}
  checkFeedback.sync(responses,current?.sessionRef);
  if(drawNotice)message(drawNotice);
+ else if(!teacher&&current&&conflict)message(notice);
  if(root.querySelector('#connected-draft-result'))void loadResult(current.sessionRef);
 }
 function loginView(){
@@ -106,25 +108,56 @@ async function openPerson(p,accessCode,rememberedRef){
  }catch{}
  threads=(await api('sessions/'+current.sessionRef+'/teacher-comments')).threads;draw();startPoll();
 }
+const draftReads=createDraftRefresh(root,{
+ teacher,cancelSave:()=>clearTimeout(saveTimer),
+ resumeSave:()=>{
+  if(!current||!dirty||conflict)return;
+  clearTimeout(saveTimer);saveTimer=setTimeout(()=>save().catch(()=>{}),900);
+ }
+});
+const {composing}=draftReads;
 async function save(){
- clearTimeout(saveTimer);if(!current||!dirty)return;if(conflict)throw Error('Bản đang gõ khác máy chủ. Hãy đối chiếu trước khi lưu.');
- if(busy){const end=Date.now()+32000;while(busy&&Date.now()<end)await new Promise(resolve=>setTimeout(resolve,30));if(busy)throw Error('Máy chủ vẫn đang lưu; chữ được giữ. Hãy thử lại.');if(!dirty)return;}
+ clearTimeout(saveTimer);if(!current)return;
+ if(conflict)throw Error('Bản đang gõ khác máy chủ. Hãy đối chiếu trước khi lưu.');
+ if(!dirty)return;
+ if(composing.has(document.activeElement))throw Error('Hãy hoàn tất nhập liệu trước khi lưu.');
+ if(busy){const end=Date.now()+32000;while(busy&&Date.now()<end)await new Promise(resolve=>setTimeout(resolve,30));if(busy)throw Error('Máy chủ vẫn đang lưu; chữ được giữ. Hãy thử lại.');return save();}
  busy=true;
  const epoch=generation,ref=current.sessionRef,submitted={...responses},version=current.draftVersion;
  try{
   const result=await api('lesson-sessions/'+ref+'/responses','PUT',{baseVersion:version,requestId:id(),responses:submitted});
-  if(epoch!==generation)return;current=result.session;current={...(await api('lesson9/sessions/'+ref)).session};
+  if(epoch!==generation||current?.sessionRef!==ref)return;
+  current=result.session;
+  const latest=(await api('lesson9/sessions/'+ref)).session;
+  if(epoch!==generation||current?.sessionRef!==ref)return;
+  if(latest.draftVersion>current.draftVersion){conflict=true;message('Máy chủ có bản mới. Hãy đối chiếu hai bản.');}
+  else if(latest.draftVersion===current.draftVersion)current=latest;
   dirty=JSON.stringify(submitted)!==JSON.stringify(responses);cache();if($('#save-state'))$('#save-state').textContent=dirty?'Có chỉnh sửa mới chưa lưu':'✓ Đã lưu máy chủ';
  }catch(error){if(epoch===generation){if(error.status===409)conflict=true;dirty=true;cache();message(error.message+' Nội dung đang gõ được giữ, chưa ghi đè máy chủ.');}throw error;}finally{busy=false;}
+ if(conflict)throw Error('Máy chủ có bản mới. Hãy đối chiếu hai bản.');
 }
 async function refresh({background=false}={}){
  if(!current)return;const ref=current.sessionRef,epoch=generation;
+ const read=draftReads.begin(document.activeElement);
  const path=teacher?'admin/lesson9/sessions/':'lesson9/sessions/';
  const result=await api(path+ref);const threadData=await api((teacher?'admin/live/':'')+'sessions/'+ref+'/teacher-comments');
- if(epoch!==generation||ref!==current.sessionRef)return;
+ if(epoch!==generation||ref!==current?.sessionRef)return;
  // A read started before our latest save cannot replace its acknowledged version.
  // During a learner save, the save response owns reconciliation (including 409).
- if(result.session.draftVersion<current.draftVersion||!teacher&&busy)return;
+ const decision=draftReads.reconcile(read,{
+  version:current.draftVersion,incoming:result.session.draftVersion,
+  busy,editor,dirty,conflict,comparing:!!$('#conflict-dialog')
+ });
+ if(decision==='ignore')return;
+ if(decision==='compare'){
+  conflict=true;clearTimeout(saveTimer);
+  message('Máy chủ có bản mới. Hãy đối chiếu hai bản.');
+  return;
+ }
+ if(decision==='replace'){
+  current=result.session;responses=working(current);threads=threadData.threads;
+  draw({background});return;
+ }
  if(!dirty){current=result.session;responses=working(current);}else if(result.session.draftVersion!==current.draftVersion){conflict=true;message('Máy chủ có bản mới. Bản đang gõ được giữ, chưa ghi đè.');}
  threads=threadData.threads;
  if(!editor&&!attestKey&&!document.activeElement?.matches('textarea,input,select'))draw({background});
@@ -240,7 +273,10 @@ async function requestVocabulary(retry=false){
 }
 root.addEventListener('input',e=>{
  const el=e.target;
- if(el.dataset.field){responses[serverField(el.dataset.field,responses.body_choice)]=el.value;dirty=true;cache();checkFeedback.sync(responses,current.sessionRef);if($('#save-state'))$('#save-state').textContent='Chưa lưu máy chủ';clearTimeout(saveTimer);saveTimer=setTimeout(()=>save().catch(()=>{}),900);
+ if(el.dataset.field&&current){
+  const keyName=serverField(el.dataset.field,responses.body_choice);
+  if(!teacher&&responses[keyName]===el.value)return;
+  responses[keyName]=el.value;dirty=true;cache();checkFeedback.sync(responses,current.sessionRef);if($('#save-state'))$('#save-state').textContent='Chưa lưu máy chủ';clearTimeout(saveTimer);if(!conflict&&!composing.has(el))saveTimer=setTimeout(()=>save().catch(()=>{}),900);
   if(el.dataset.field.startsWith((responses.body_choice||'body1')+'_idea')){const mirror=$('#field-idea'+el.dataset.field.at(-1));if(mirror)mirror.value=el.value;}
   if(['idea1','idea2'].includes(el.dataset.field)){const mirror=$('#field-'+(responses.body_choice||'body1')+'_'+el.dataset.field);if(mirror)mirror.value=el.value;}
   const view=state(),key=Object.keys(SECTION_FIELDS).find(k=>SECTION_FIELDS[k].includes(el.dataset.field))||'topic';
@@ -291,20 +327,25 @@ root.addEventListener('click',async e=>{
   if(a==='reload'){location.reload();return;}
   if(a==='save'){await save();message('Đã lưu máy chủ.');}
   if(a==='compare-conflict'){
-   conflictServer=(await api('lesson9/sessions/'+current.sessionRef)).session;
+   if(!current||!conflict||$('#conflict-dialog'))return;
+   const ref=current.sessionRef,epoch=generation;
+   const remote=(await api('lesson9/sessions/'+ref)).session;
+   if(epoch!==generation||ref!==current?.sessionRef||!conflict||$('#conflict-dialog'))return;
+   conflictServer=remote;
    root.insertAdjacentHTML('beforeend',`<dialog id="conflict-dialog" class="feature-dialog"><h3>Đối chiếu bản nháp</h3><p>Cả hai bản được giữ trong thiết bị. Chọn bản dùng tiếp.</p><h4>Bản đang gõ</h4><pre>${esc(JSON.stringify(responses,null,2))}</pre><h4>Bản máy chủ</h4><pre>${esc(JSON.stringify(working(conflictServer),null,2))}</pre><footer><button class="secondary" data-action="conflict-server">Dùng bản máy chủ</button><button class="primary" data-action="conflict-local">Lưu bản đang gõ</button><button class="secondary" data-action="conflict-cancel">Để tôi đối chiếu thêm</button></footer></dialog>`);$('#conflict-dialog').showModal();return;
   }
   if(a==='conflict-cancel'){$('#conflict-dialog').remove();return;}
   if(a==='conflict-server'||a==='conflict-local'){
+   if(!current||!conflict||conflictServer?.sessionRef!==current.sessionRef)return;
    localStorage.setItem(namespace+current.sessionRef+':conflict-backup:'+Date.now(),JSON.stringify({local:responses,server:conflictServer.responses}));
-   current=conflictServer;conflict=false;conflictServer=null;
+   draftReads.invalidate();current=conflictServer;conflict=false;conflictServer=null;
    if(a==='conflict-server'){responses=working(current);dirty=false;cache();}else{dirty=true;await save();}
    draw();message('Đã chọn bản dùng tiếp; bản đối chiếu vẫn giữ trên thiết bị.');return;
   }
   if(a==='retry-login'){await restoreTeacher();}
   if(a==='teacher-logout'){try{await api('auth/session','DELETE');}catch(error){if(error.status!==401)throw error;}invalidateTeacher('Đã đăng xuất phiên dùng chung. Lời đang soạn được giữ trong tab.');return;}
-  if(a==='refresh'){if(dirty)await save();await refresh();draw();}
-  if(a==='identity'){await save();current=null;generation++;clearTimeout(pollTimer);draw();fillPeople();}
+  if(a==='refresh'){if(dirty)await save();await refresh();if(teacher)draw();}
+  if(a==='identity'){if(dirty)await save();conflict=false;conflictServer=null;current=null;generation++;clearTimeout(pollTimer);draw();fillPeople();}
   if(a==='close-detail'){if(person&&composer)composers.set(person.id,composer);detailOpen=false;draw();$(`[data-student="${person.id}"]`)?.focus();}
   if(a==='cancel-attest'){attestKey=null;draw();}
   if(a==='copy-draft'){const overwrite=!!responses.draft2?.trim();if(overwrite&&!confirm('Sao chép lại sẽ thay Draft 2. Tiếp tục?'))return;await action('copy_draft',{confirmed:overwrite});draw();$('#field-draft2').focus();}
