@@ -66,8 +66,6 @@ function renderHandout(item, classRef) {
   const {lesson, allowed, failed, number} = item;
   const access = allowed.find(row=>row.classRef===classRef);
   const enabled = Boolean(access&&lesson&&!failed);
-  const lesson9FromHomework = number===9 && classRef==='IC2363';
-  const requiresDocs = number===4 || lesson9FromHomework;
   const opened = lesson?.classes?.includes(classRef);
   const label = failed?'Chưa tải được dữ liệu':!classRef?'Chưa có lớp được cấp quyền':enabled?'Đã mở cho '+classRef:opened?'Chưa có quyền xem lớp '+classRef:'Chưa mở cho '+classRef;
   const card = element('article','handout-card');
@@ -85,22 +83,19 @@ function renderHandout(item, classRef) {
   }
   const visibleClasses = allowed.map(row=>row.className).join(', ');
   if (visibleClasses&&!failed) body.append(element('p','handout-availability','Lớp bạn có quyền xem: '+visibleClasses));
-  if (number===4) body.append(element('p','handout-availability','Học viên mở bài bằng link riêng trong Homework Docs.'));
-  if (lesson9FromHomework && enabled) {
-    body.append(element('p','handout-availability','Học viên mở Homework Writing Lesson 8 từ Docs cá nhân. Sau khi Check đạt cả hai thân và lập trường khớp với phần chốt, bấm nút chuyển sang Handout Lesson 9.'));
+  if (number===9 && enabled) {
+    body.append(element('p','handout-availability','Link chung mở Handout 9 mà không tự nhập ý. Để chuyển ý, học viên mở Homework Writing Lesson 8 từ Docs cá nhân. Sau khi Check đạt cả hai thân và lập trường khớp với phần chốt, bấm nút chuyển sang Handout Lesson 9.'));
   }
   const actions = element('div','handout-actions');
-  if (!requiresDocs) {
-    actions.append(button('Xem handout','button-secondary',()=>window.open(handoutUrl(item,enabled?classRef:''),'_blank','noopener'),Boolean(lesson)));
-    actions.append(button('Sao chép link học viên','button-primary',async()=>{
-      try {
-        await navigator.clipboard.writeText(handoutUrl(item,classRef));
-        notice('Đã sao chép link “'+lesson.title+'” cho lớp '+classRef+'.');
-      } catch {
-        notice('Trình duyệt chưa cho sao chép link. Bạn có thể mở handout và sao chép địa chỉ trên thanh trình duyệt.',true);
-      }
-    },enabled));
-  }
+  actions.append(button('Xem handout','button-secondary',()=>window.open(handoutUrl(item,enabled?classRef:''),'_blank','noopener'),Boolean(lesson)));
+  actions.append(button('Sao chép link học viên','button-primary',async()=>{
+    try {
+      await navigator.clipboard.writeText(handoutUrl(item,classRef));
+      notice('Đã sao chép link “'+lesson.title+'” cho lớp '+classRef+'.');
+    } catch {
+      notice('Trình duyệt chưa cho sao chép link. Bạn có thể mở handout và sao chép địa chỉ trên thanh trình duyệt.',true);
+    }
+  },enabled));
   actions.append(button('Xem dashboard','button-quiet',()=>window.open(handoutUrl(item,classRef,true),'_blank','noopener'),enabled));
   body.append(actions);
   card.append(count,body);
