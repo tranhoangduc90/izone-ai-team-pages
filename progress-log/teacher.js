@@ -2473,12 +2473,13 @@ function initializeGoogle(attempt = 0) {
   }
 }
 
-function clearTeacherLogin() {
+function clearTeacherLogin({explicitLogout=false}={}) {
   state.activePanel=null;state.classPanel=null;state.panelScroll=new Map();state.suspendedDialogs=[];
   for(const dialog of [elements.draftDialog,elements.journeyDetailDialog]){if(dialog.open)dialog.close();dialog.hidden=false;}
   liveUpdates.stop();classPortal.replaceChildren();classPortal.hidden=true;
   state.liveEnabled=false;state.dashboardGeneration++;
-  if(state.reviewer?.email)clearCommentDrafts(state.reviewer.email);
+  // Session expiry and class changes hide the editor but keep its owner-scoped drafts.
+  if(explicitLogout && state.reviewer?.email)clearCommentDrafts(state.reviewer.email);
   document.querySelectorAll('.journey-link-dialog[open]').forEach(dialog=>dialog.close());
   closeThuyCommentDialogs();
   formEditor?.clear();
@@ -2664,7 +2665,7 @@ elements.rememberTeacherLogin.addEventListener('change', () => {
 });
 elements.teacherLogoutButton.addEventListener('click', async () => {
   if(formEditor&&!formEditor.confirmDiscard())return;
-  clearTeacherLogin();
+  clearTeacherLogin({explicitLogout:true});
   const generation=state.authGeneration;
   try { await sessionClient.logout(); } catch { /* Đã xóa dữ liệu hiển thị trên máy dùng chung. */ }
   if(generation!==state.authGeneration)return;
@@ -2722,7 +2723,7 @@ window.addEventListener('online',()=>{
 });
 window.addEventListener('storage',event=>{
   if(!['izone:teacher-sso-login','izone:teacher-sso-logout'].includes(event.key))return;
-  clearTeacherLogin();
+  clearTeacherLogin({explicitLogout:event.key==='izone:teacher-sso-logout'});
   if(event.key==='izone:teacher-sso-login')void initializeAuthentication();else {authView.signedOut();setNotice('Bạn đã đăng xuất ở tab khác.');initializeGoogle();}
 });
 window.addEventListener('pagehide',()=>liveUpdates.stop());
