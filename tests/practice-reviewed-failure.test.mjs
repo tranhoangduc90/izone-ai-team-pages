@@ -77,7 +77,7 @@ function fixture(product,{status=409,code='DRAFT_CONFLICT',timeout=false,pending
  };
  const archives=()=>[...local].filter(([k])=>k.startsWith('practice-backup-v1:')).map(([,v])=>JSON.parse(v));
  return {c,key,local,posts,results,dispatch,op,reload,conflict,review,archives,
-  submitted:()=>{saved={...saved,status:'submitted'}}};
+  submitted:()=>{saved={...saved,status:'submitted',submissionId:'fixture-receipt'}}};
 }
 const failures=[
  {name:'timeout',timeout:true},
@@ -393,7 +393,7 @@ function fullBoot(product,image,{session=true,submitted=false}={}){
  const h=fixture(product,{status:409,code:'STALE_DRAFT'}),c=h.c,posts=[];
  h.local.clear();for(const [k,v]of image.local)h.local.set(k,v);
  if(session)for(const [k,v]of image.session)c.sessionStorage.setItem(k,v);
- const server={...clone(h.op.payload.snapshot),answers:{1:'S'},sequence:5,status:submitted?'submitted':'paused',no:1};
+ const server={...clone(h.op.payload.snapshot),answers:{1:'S'},sequence:5,status:submitted?'submitted':'paused',submissionId:submitted?'fixture-receipt':null,no:1};
  let view=clone(server),confirm;const state=()=>({identity:clone(c.identity),lesson:clone(c.LESSON),attempts:[clone(server)]});
  Object.assign(c,{current:()=>view,lease:null,pendingOperation:null,annotationLimit:100,
   fitsResume:()=>true,fitsRecovery:()=>true,apply:value=>{view=clone(value.attempts.at(-1))},
@@ -510,4 +510,148 @@ for(const product of ['reading','listening']){
    assert.equal(recovery.rememberPracticeRejection(...args,other,'two'),false);
    assert.equal(finish(false),true);
  });
+}
+
+for(const product of ['reading','listening']){
+ for(const mode of ['received','lost','changed session','different owner','wrong attempt','missing receipt']){
+  test(product+' final receipt behind pending draft: '+mode,async()=>{
+   const {c,key,local,results,op}=fixture(product);
+   local.clear();
+   c.pendingOperation=null;
+   const a=c.current();
+   a.status='running';a.owner=c.TAB;
+   const receipt={identity:clone(c.identity),lesson:clone(c.LESSON),
+    attempts:[{...clone(a),status:'submitted',submissionId:'submitted-1'}]};
+   if(mode==='different owner')receipt.identity.studentRef='another';
+   if(mode==='wrong attempt')receipt.attempts[0].no++;
+   if(mode==='missing receipt')delete receipt.attempts[0].submissionId;
+   const calls=[];
+   let backup;
+   c.request=async path=>{
+    calls.push(path);
+    if(path==='/submit'){
+     backup=local.get(key);
+     if(mode==='lost')throw Error('offline');
+     if(mode==='changed session')c.sessionToken='other';
+    }
+    return receipt;
+   };
+   await c.perform('submit',op.payload);
+   assert.equal(JSON.parse(backup).snapshot.sequence,6);
+   assert.equal(calls.filter(path=>path==='/submit').length,1);
+   if(mode==='received'||mode==='lost'){
+    assert.deepEqual(calls,mode==='lost'?['/submit','/state']:['/submit']);
+    assert.deepEqual(results,[1]);
+    assert.equal(c.current().status,'submitted');
+    assert.equal(c.lease,null);
+    assert.equal(c.pendingOperation,null);
+    assert.equal(local.get(key),backup);
+   }else{
+    assert.deepEqual(results,[]);
+    assert(c.pendingOperation);
+    if(mode==='changed session')assert.deepEqual(calls,['/submit']);
+   }
+  });
+ }
+}
+
+for(const product of ['reading','listening']){
+ for(const change of ['refresh','lease','attempt number','submitted','account','token']){
+  test(product+' queued submit after autosave: '+change,async()=>{
+   const {c,local,results,op}=fixture(product);
+   local.clear();c.pendingOperation=null;
+   const a=c.current();a.status='running';a.owner=c.TAB;
+   const reply={identity:clone(c.identity),lesson:clone(c.LESSON),
+    attempts:[{...clone(a),status:'submitted',submissionId:'receipt'}]};
+   let sent=0;
+   c.serial=async fn=>{
+    c.identity=clone(c.identity);
+    c.apply({attempts:[clone(a)]});
+    if(change==='lease')c.lease={id:'other'};
+    if(change==='attempt number')c.current().no++;
+    if(change==='submitted')c.current().status='submitted';
+    if(change==='account')c.identity.studentRef='other';
+    if(change==='token')c.sessionToken='other';
+    return fn();
+   };
+   c.request=async path=>{assert.equal(path,'/submit');sent++;return reply;};
+   await c.perform('submit',op.payload);
+   assert.equal(sent,Number(change==='refresh'));
+   assert.deepEqual(results,change==='refresh'?[1]:[]);
+  });
+ }
+}
+
+for(const product of ['reading','listening'])for(const stage of ['first','confirm']){
+ for(const fault of ['number','code','lesson','receipt','owner','ok']){
+  test(product+' resume receipt '+stage+' '+fault,async()=>{
+   const h=fixture(product,{pending:true}),c=h.c;
+   await h.conflict();
+   const before=h.local.get(h.key),pending=c.pendingOperation;
+   let reads=0;
+   c.request=async path=>{
+    assert.equal(path,'/state');reads++;
+    const last={...clone(h.op.payload.snapshot),status:'submitted',submissionId:'receipt-valid'};
+    const state={identity:clone(c.identity),lesson:clone(c.LESSON),attempts:[last]};
+    if(stage==='confirm'&&reads===1){
+     last.status='paused';delete last.submissionId;last.answers={1:'S'};return state;
+    }
+    if(fault==='number')last.no++;
+    if(fault==='code')state.lesson.code='different';
+    if(fault==='lesson')state.lesson.lesson++;
+    if(fault==='receipt')delete last.submissionId;
+    if(fault==='owner')state.identity.studentRef='other';
+    return state;
+   };
+   if(stage==='confirm')await h.review();else{c.reviewResume();await settle();}
+   assert.equal(reads,stage==='first'?1:2);
+   assert.deepEqual(h.results,fault==='ok'?[1]:[]);
+   assert.equal(c.pendingOperation,fault==='ok'?null:pending);
+   assert.equal(h.local.get(h.key),before);
+   assert.equal(h.posts.length,0);
+  });
+ }
+}
+
+for(const product of ['reading','listening'])for(const stage of ['first','confirm']){
+ for(const fault of ['number','missing','zero','negative','fraction','string','unsafe','code','lesson','no lesson','owner','attempt','class']){
+  test(product+' unfinished scope '+stage+' '+fault,async()=>{
+   const h=fixture(product,{pending:true}),c=h.c;
+   await h.conflict();
+   const before=[...h.local],pending=c.pendingOperation,bytes=JSON.stringify(pending);
+   let reads=0,opened=0,writes=0;
+   const open=c.openModal;
+   c.openModal=(...args)=>{opened++;return open(...args)};
+   c.request=async path=>{
+    if(path!=='/state'){writes++;throw Error('unexpected request')}
+    reads++;
+    const last={...clone(h.op.payload.snapshot),status:'paused',answers:{1:'S'}};
+    const state={identity:clone(c.identity),lesson:clone(c.LESSON),attempts:[last]};
+    if(stage==='confirm'&&reads===1)return state;
+    if(fault==='number')last.no++;
+    if(fault==='missing')delete last.no;
+    if(fault==='zero')last.no=0;
+    if(fault==='negative')last.no=-1;
+    if(fault==='fraction')last.no=1.5;
+    if(fault==='string')last.no='1';
+    if(fault==='unsafe')last.no=2**53;
+    if(fault==='code')state.lesson.code='different';
+    if(fault==='lesson')state.lesson.lesson++;
+    if(fault==='no lesson')delete state.lesson;
+    if(fault==='owner')state.identity.studentRef='other';
+    if(fault==='attempt')last.id='other';
+    if(fault==='class')state.identity.classCode='other';
+    return state;
+   };
+   if(stage==='confirm')await h.review();else{c.reviewResume();await settle();}
+   assert.equal(reads,stage==='first'?1:2);
+   assert.equal(opened,stage==='first'?0:1);
+   assert.equal(writes,0);
+   assert.equal(h.posts.length,0);
+   assert.deepEqual(h.results,[]);
+   assert.equal(c.pendingOperation,pending);
+   assert.equal(JSON.stringify(c.pendingOperation),bytes);
+   assert.deepEqual([...h.local],before);
+  });
+ }
 }
