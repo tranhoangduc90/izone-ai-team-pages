@@ -757,8 +757,7 @@ export async function reviewPracticeResume(ui) {
     const inspect=async()=>{
       const state=await ui.state();
       if (!stable()) return {};
-      if(state?.attempts?.at?.(-1)?.status==='submitted'&&
-         !practiceSubmissionReceipt(identity,lesson,attempt,state,tab))return {};
+      if(!practiceReviewMatches(identity,lesson,attempt,state,tab))return {};
       local=legacyPrimaryForReview({key,product,identity,lesson,attempt,state,local:JSON.parse(raw)});
       const base=practiceReviewPlan({identity,attempt,local,operation,state});
       const plan=submittedChoices({storage,product,identity,attempt,operation,local,state,plan:base});
@@ -898,9 +897,13 @@ export function practiceSubmitGuard(operation,read){
 }
 
 // The same receipt is required after submit and on both reads of a paused review.
-export function practiceSubmissionReceipt(identity,lesson,attempt,state,tab){
+function practiceReviewMatches(identity,lesson,attempt,state,tab){
   if(!practiceReplyMatches(identity,lesson,attempt,state,tab))return false;
   const last=state.attempts.at(-1);
   return Number.isSafeInteger(attempt.no)&&attempt.no>0&&last.no===attempt.no&&
-    last.status==='submitted'&&validId(last.submissionId);
+    (last.status!=='submitted'||validId(last.submissionId));
+}
+
+export function practiceSubmissionReceipt(identity,lesson,attempt,state,tab){
+  return practiceReviewMatches(identity,lesson,attempt,state,tab)&&state.attempts.at(-1).status==='submitted';
 }

@@ -7,7 +7,7 @@ const source=fs.readFileSync(new URL('../listening-practice/app.js',import.meta.
 const section=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start)));
 // Chạy hàm UI thật, API giả chỉ tại biên mạng. Bảo vệ lượt hiện có khi người dùng bấm Tiếp tục.
 function harness(error,routesAvailable=false){
- const requests=[],session=new Map(),local=new Map(),a={id:'attempt-1',no:1,status:'paused',sequence:1},context=vm.createContext({sessionToken:'demo',changingStudent:false,LESSON:{lesson:8},ownedPracticeDraft,practiceReplyMatches,practiceSubmitGuard,readPracticeSubmission,rememberPracticeRejection,rejectedPracticeReview,practiceRecovery,observePracticeDraft,savePracticeDraft,
+ const requests=[],session=new Map(),local=new Map(),a={id:'attempt-1',no:1,status:'paused',sequence:1},context=vm.createContext({sessionToken:'demo',changingStudent:false,LESSON:{lesson:8,code:'synthetic-eight'},ownedPracticeDraft,practiceReplyMatches,practiceSubmitGuard,readPracticeSubmission,rememberPracticeRejection,rejectedPracticeReview,practiceRecovery,observePracticeDraft,savePracticeDraft,
   cacheKey:()=>'draft',routesAvailable,navigator:{onLine:true},identity:{bindingId:'binding-1'},TAB:'tab-1',lease:{id:'lease-1'},current:()=>a,
   persist(){return true;},stopLocal(){},notify(){},showActivity:()=>()=>{},clearTimeout(){},crypto:{randomUUID:()=> 'operation-1'},serial:fn=>fn(),
   sessionStorage:{setItem:(k,v)=>session.set(k,v),removeItem:k=>session.delete(k)},localStorage:{get length(){return local.size},key:i=>[...local.keys()][i],getItem:k=>local.get(k)??null,setItem:(k,v)=>local.set(k,v),removeItem:k=>local.delete(k)},
@@ -42,7 +42,7 @@ test('Nộp gặp timeout vẫn giữ mã thao tác để đối chiếu/chống
  h.context.request=async(path,body)=>{
   if(path!=='/state')return send(path,body);
   h.requests.push({path});
-  return {identity:{...h.context.identity},attempts:[{...h.context.current()}]};
+  return {identity:{...h.context.identity},lesson:{...h.context.LESSON},attempts:[{...h.context.current()}]};
  };
  vm.runInContext('resume()',h.context);await new Promise(resolve=>setImmediate(resolve));
  assert.deepEqual(h.requests.map(r=>r.path),['/submit','/state','/state','/submit','/state']);assert.equal(h.requests[0].body.operationId,h.requests[3].body.operationId);
@@ -51,7 +51,7 @@ test('Nộp gặp timeout vẫn giữ mã thao tác để đối chiếu/chống
 
 test('Rời màn khi đang chờ kích hoạt audio vẫn cho Tiếp tục đúng lượt và giữ nháp',()=>{
  const a={id:'attempt-1',status:'running',owner:'tab-1',remainingMs:550000,answers:{21:'B'},notes:'nháp đang nghe'},buttons=[{disabled:true},{disabled:true}],requests=[];
- const context=vm.createContext({changingStudent:false,LESSON:{lesson:8},ownedPracticeDraft,practiceReplyMatches,practiceSubmitGuard,readPracticeSubmission,rememberPracticeRejection,rejectedPracticeReview,practiceRecovery,observePracticeDraft,savePracticeDraft,practicePauseGuard,identity:{bindingId:'b',studentRef:'s'},current:()=>a,TAB:'tab-1',navigator:{onLine:true},document:{querySelectorAll:()=>buttons},isOnline:()=>true,
+ const context=vm.createContext({changingStudent:false,LESSON:{lesson:8,code:'synthetic-eight'},ownedPracticeDraft,practiceReplyMatches,practiceSubmitGuard,readPracticeSubmission,rememberPracticeRejection,rejectedPracticeReview,practiceRecovery,observePracticeDraft,savePracticeDraft,practicePauseGuard,identity:{bindingId:'b',studentRef:'s'},current:()=>a,TAB:'tab-1',navigator:{onLine:true},document:{querySelectorAll:()=>buttons},isOnline:()=>true,
   consumeTime(){},stopAudio(){},observeListeningAudio(){},journalPauseReason:r=>r,rememberScroll(){},persist(){return true;},snapshot:()=>({answers:a.answers,notes:a.notes}),clearTimeout(){},closeModal(){},serial(){},navigate(){},
   perform:(action,input)=>requests.push({action,input}),sessionStorage:{getItem:()=>null},localStorage:{getItem:()=>null},cacheKey:()=> 'fixture-cache',identity:{bindingId:'binding-1'}});
  vm.runInContext('let activating=true,lease={id:"lease-1"},lastTick=0,debounce,saveError=false,pendingOperation=null;\n'+section('function setActivating(','async function sendPulse(')+'\n'+section('function resume(){','function pause(')+'\n'+section('function pause(','function finish('),context);
@@ -70,7 +70,7 @@ test('Nháp 201 mục giữ bản sao đầy đủ và chỉ gửi phần tô s�
  const copy=new Map([['draft',JSON.stringify(original)]]),requests=[];
  const notice={},confirmButton={},checkboxList={addEventListener(){}};
  let confirm;
- const context=vm.createContext({changingStudent:false,identity:{bindingId:'demo',studentRef:'student',classCode:'C'},LESSON:{lesson:8},ownedPracticeDraft,practiceReplyMatches,practiceSubmitGuard,readPracticeSubmission,rememberPracticeRejection,rejectedPracticeReview,practiceRecovery,observePracticeDraft,savePracticeDraft,navigator:{onLine:true},current:()=>a,TAB:'tab-1',TextEncoder,
+ const context=vm.createContext({changingStudent:false,identity:{bindingId:'demo',studentRef:'student',classCode:'C'},LESSON:{lesson:8,code:'synthetic-eight'},ownedPracticeDraft,practiceReplyMatches,practiceSubmitGuard,readPracticeSubmission,rememberPracticeRejection,rejectedPracticeReview,practiceRecovery,observePracticeDraft,savePracticeDraft,navigator:{onLine:true},current:()=>a,TAB:'tab-1',TextEncoder,
   localStorage:{getItem:key=>copy.get(key),setItem:(key,value)=>copy.set(key,value)},cacheKey:()=> 'draft',
   modal:{querySelector(selector){return selector==='ol'?checkboxList:selector==='[data-recovery-status]'?notice:confirmButton;},
    querySelectorAll(){return annotations.slice(0,200).map((_,i)=>({value:String(i)}));}},

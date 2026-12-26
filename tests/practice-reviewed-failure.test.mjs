@@ -612,3 +612,46 @@ for(const product of ['reading','listening'])for(const stage of ['first','confir
   });
  }
 }
+
+for(const product of ['reading','listening'])for(const stage of ['first','confirm']){
+ for(const fault of ['number','missing','zero','negative','fraction','string','unsafe','code','lesson','no lesson','owner','attempt','class']){
+  test(product+' unfinished scope '+stage+' '+fault,async()=>{
+   const h=fixture(product,{pending:true}),c=h.c;
+   await h.conflict();
+   const before=[...h.local],pending=c.pendingOperation,bytes=JSON.stringify(pending);
+   let reads=0,opened=0,writes=0;
+   const open=c.openModal;
+   c.openModal=(...args)=>{opened++;return open(...args)};
+   c.request=async path=>{
+    if(path!=='/state'){writes++;throw Error('unexpected request')}
+    reads++;
+    const last={...clone(h.op.payload.snapshot),status:'paused',answers:{1:'S'}};
+    const state={identity:clone(c.identity),lesson:clone(c.LESSON),attempts:[last]};
+    if(stage==='confirm'&&reads===1)return state;
+    if(fault==='number')last.no++;
+    if(fault==='missing')delete last.no;
+    if(fault==='zero')last.no=0;
+    if(fault==='negative')last.no=-1;
+    if(fault==='fraction')last.no=1.5;
+    if(fault==='string')last.no='1';
+    if(fault==='unsafe')last.no=2**53;
+    if(fault==='code')state.lesson.code='different';
+    if(fault==='lesson')state.lesson.lesson++;
+    if(fault==='no lesson')delete state.lesson;
+    if(fault==='owner')state.identity.studentRef='other';
+    if(fault==='attempt')last.id='other';
+    if(fault==='class')state.identity.classCode='other';
+    return state;
+   };
+   if(stage==='confirm')await h.review();else{c.reviewResume();await settle();}
+   assert.equal(reads,stage==='first'?1:2);
+   assert.equal(opened,stage==='first'?0:1);
+   assert.equal(writes,0);
+   assert.equal(h.posts.length,0);
+   assert.deepEqual(h.results,[]);
+   assert.equal(c.pendingOperation,pending);
+   assert.equal(JSON.stringify(c.pendingOperation),bytes);
+   assert.deepEqual([...h.local],before);
+  });
+ }
+}

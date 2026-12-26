@@ -975,7 +975,7 @@ import {practiceReviewPlan,practiceAnswerChoice} from '../shared/practice-recove
 function reviewFixture(){
  const identity={bindingId:'binding',studentRef:'student',classCode:'demo',assignmentId:null};
  const lease={id:'lease'};
- const latest={id:'one',leaseId:'lease',sequence:5,answers:{1:'server'},notes:'server note',activeMs:321,audioPosition:10,status:'paused'};
+ const latest={id:'one',no:1,leaseId:'lease',sequence:5,answers:{1:'server'},notes:'server note',activeMs:321,audioPosition:10,status:'paused'};
  const local={attemptId:'one',lease,reviewOwner:{...identity},snapshot:{sequence:5,answers:{1:'device'},notes:'device note',audioPosition:20,activeMs:654}};
  const attempt={...latest,...local.snapshot};
  const state={identity:{...identity},attempts:[latest]};
@@ -1356,7 +1356,7 @@ for(const kind of ['owner','attempt','lease','action','missing','answers','blank
  const h=await probe(h=>{delete h.f.local.pendingOperation;h.data.set('draft',JSON.stringify(h.f.local));const op=clone(h.B),extra={};if(kind==='owner')extra.reviewOwner={...h.f.identity,studentRef:'foreign'};if(kind==='attempt')op.payload.attemptId='other';if(kind==='lease')op.payload.lease.id='other';if(kind==='action')op.action='pause';if(kind==='missing')delete op.payload;if(kind==='answers')op.payload.snapshot.answers=[];if(kind==='blank')op.payload.operationId=' ';if(kind==='conflict'){op.payload.operationId=h.A.payload.operationId;}h.put('foreign',op,extra)});
  if(['owner','action'].includes(kind)){assert.equal(h.radios.length,0);assert.equal(text(h.box).includes('second'),false);await h.confirm();assert.deepEqual(calls(h),[['retry',h.A]])}else{assert.deepEqual(calls(h),[]);assert.equal(h.events.at(-1),'wait')}
 });
-for(const stale of [false,true])test('late accepted result '+stale,async()=>{const h=await probe(({f})=>{f.attempt.no=2;});h.pick(1);Object.assign(h.f.latest,{status:'submitted',no:2,submissionId:'accepted'});if(stale)h.f.identity.studentRef='other';await h.confirm();assert.deepEqual(calls(h),stale?[]:[['result',2]])});
+for(const stale of [false,true])test('late accepted result '+stale,async()=>{const h=await probe(({f})=>{f.attempt.no=f.latest.no=2;});h.pick(1);Object.assign(h.f.latest,{status:'submitted',no:2,submissionId:'accepted'});if(stale)h.f.identity.studentRef='other';await h.confirm();assert.deepEqual(calls(h),stale?[]:[['result',2]])});
 for(const name of ['lease','id'])test('guard in-place attempt '+name+' during archive',async()=>{const h=await probe();h.pick(1);h.setHook(k=>{if(k.includes(':selected:')){h.setHook(()=>{});h.f.attempt[name==='lease'?'leaseId':'id']='changed'}});await h.confirm();assert.deepEqual(calls(h),[])});
 test('no primary still confirms original',async()=>{const h=await probe(h=>h.data.set('draft','null'));assert.deepEqual(h.box.children.map(text),['Bài đã gửi trước đóCâu 1 · sent\nNotes · device note','Nháp giữ lạiCâu 1 · device\nNotes · device note']);await h.confirm();assert.deepEqual(calls(h),[['retry',h.A]])});
 test('guard foreign owner written after identity changes during archive',async()=>{const h=await probe();h.pick(1);h.setHook(k=>{if(k.includes(':selected:')){h.setHook(()=>{});h.f.identity.studentRef='foreign'}});await h.confirm();assert.deepEqual(calls(h),[]);assert.equal([...h.data.values()].some(v=>JSON.parse(v)?.reviewOwner?.studentRef==='foreign'),false)});
