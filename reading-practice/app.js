@@ -1,7 +1,7 @@
 (async () => {
 'use strict';
 const {renderGradingStatus}=await import('../shared/grading-status.mjs?v=1');
-const {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,practiceResultMatches,practiceReplyMatches,practiceSubmissionHint,rejectedPracticeReview,rememberPracticeRejection,showPracticeRecoveryNotice,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=25');
+const {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,practiceResultMatches,practiceReplyMatches,practiceSubmitGuard,readPracticeSubmission,practiceSubmissionHint,rejectedPracticeReview,rememberPracticeRejection,showPracticeRecoveryNotice,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=26');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -371,7 +371,7 @@ async function sendPulse(){
    response=expandPracticePulseAck(response,{identity,lesson:LESSON,record:record(),lease:proof,snapshot:draft,capabilities:serverCapabilities});
    if(response.attempts.at(-1)?.status!=='submitted'&&(current().status!=='running'||route!=='exercise'))return;
    apply(response,{preserve:true});activeMs=Math.max(activeMs,current().usedMs-leaseBaseline);savedStatus('Đã lưu trên máy chủ');
-   if(current().status==='submitted'){lastTick=0;await loadResult(current().no);}
+   if(current().status==='submitted'){lease=null;lastTick=0;await loadResult(current().no);}
   }catch(e){if(current()?.id!==id||!proof?.id||lease?.id!==proof.id)return;stopLocal(e.code);notify(e.message);}
  }).finally(()=>pulsePending=false);
 }
@@ -387,12 +387,17 @@ async function perform(action,payload,reviewed=false){
  const sentOwner=identity,sentAttempt=current();
  if(busy||activating||changingStudent)return;busy=true;clearTimeout(debounce);
  const generation=resumeGeneration,staleResume=()=>action==='resume'&&generation!==resumeGeneration;
- const op=pendingOperation?.action===action?pendingOperation:{action,payload:{operationId:crypto.randomUUID(),...payload}};pendingOperation=op;
+ const op=pendingOperation?.action===action?pendingOperation:{action,payload:{operationId:crypto.randomUUID(),...payload}};
+ if(action==='submit'&&op!==pendingOperation)op.payload=JSON.parse(JSON.stringify(op.payload));
+ pendingOperation=op;
  let reservation,received=false;
- const guarded=action==='resume'||(reviewed&&action==='submit');
+ const guarded=action==='resume'||action==='submit';
  const activeLesson=()=>LESSON;
  const scopeAtSend=()=>JSON.stringify([activeLesson()?.code,activeLesson()?.lesson,identity?.bindingId,identity?.studentRef,identity?.classCode,identity?.assignmentId,current()?.id,current()?.leaseId]);
  const sentScope=guarded?scopeAtSend():null;
+ const liveSubmit=action==='submit'?practiceSubmitGuard(op,()=>({
+  changingStudent,token:sessionToken,operation:pendingOperation,scope:scopeAtSend(),attempt:current(),lease
+ })):null;
  const clearActivity=action==='submit'?showActivity('Đang gửi bài…'):null;
  try{sessionStorage.setItem(`reading-operation:${identity.bindingId}`,JSON.stringify(op));if(!reviewed&&!persist(false))return;
  if(reviewed&&action==='submit'){
@@ -401,6 +406,17 @@ async function perform(action,payload,reviewed=false){
  }
  const observed=action==='submit'?undefined:observePracticeDraft(localStorage,cacheKey());
  await serial(async()=>{
+  if(action==='submit'){
+   const saved=await readPracticeSubmission({identity:sentOwner,lesson:activeLesson(),attempt:sentAttempt,operation:op,tab:TAB,
+    live:liveSubmit,send:()=>request(`/${action}`,op.payload),read:()=>request('/state')});
+   if(!liveSubmit())return;
+   if(!saved){if(reviewed){notify('Chưa xác minh được phản hồi cho lượt này. Giữ thẻ đang mở và nhấn Tiếp tục để kiểm tra lại.',true);return;}throw Error('Chưa xác minh được phản hồi cho lượt này. Giữ thẻ đang mở và nhấn Tiếp tục để kiểm tra lại.');}
+   received=true;
+   lastTick=0;clearTimeout(debounce);
+   apply(saved);lease=null;clearPendingOperation();
+   await loadResult(current().no);
+   return;
+  }
   const response=await request(`/${action}`,op.payload);
   if(staleResume())return;
   received=true;
@@ -423,6 +439,7 @@ async function perform(action,payload,reviewed=false){
   }else{lastTick=0;current().status='paused';lease=null;navigate('resume');}
  });}catch(e){
   if(staleResume())return;
+  if(!received&&action==='submit'&&!liveSubmit())return;
   const refused=!received&&reviewed&&action==='submit'&&e.status===409&&e.code==='STALE_DRAFT';
   if(!received&&guarded&&!refused&&(identity!==sentOwner||current()!==sentAttempt||pendingOperation!==op||sentScope!==scopeAtSend()))return;
   if(refused){
@@ -513,7 +530,7 @@ function reviewResume(){
  void reviewPracticeResume({
   read,storage:localStorage,key:cacheKey(),product:'reading',tab:TAB,notify:message=>notify(message,true),snapshotFrom,modal,openModal,closeModal:()=>closeModal(),
   state:()=>request('/state'),
-  result:(saved,no)=>{clearPendingOperation();apply(saved);void loadResult(no);},
+  result:(saved,no)=>{apply(saved);lease=null;clearPendingOperation();void loadResult(no);},
   retry:op=>{pendingOperation=op;return perform('submit',op.payload,true);},
   resume:recovery=>{
    if(recovery&&(!Array.isArray(recovery.snapshot.annotations)||recovery.snapshot.annotations.length>annotationLimit||!fitsResume(attempt.id,recovery))){
@@ -563,7 +580,7 @@ function pause(reason='manual',shouldRender=true){
   try{
    const response=await request('/pause',input,false,keepalive);
    if(!changingStudent&&sameOwner(identity,LESSON)&&current()?.id===input.attemptId&&lease?.id===input.lease.id){
-    apply(response,{preserve:true});persist(false);if(current().status==='submitted')await loadResult(current().no);
+    apply(response,{preserve:true});if(current().status==='submitted'){lease=null;await loadResult(current().no);}else if(!persist(false))return;
    }
   }catch(e){if(sameOwner(identity,LESSON))notify(e.message);}
  });

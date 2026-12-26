@@ -750,13 +750,15 @@ export async function reviewPracticeResume(ui) {
   try {
     const raw=storage.getItem(key);
     let local;
-    const fingerprint=()=>JSON.stringify([attempt.id,attempt.leaseId,contentKey(attempt),attempt.sequence,operation]);
+    const fingerprint=()=>JSON.stringify([attempt.id,attempt.no,attempt.leaseId,contentKey(attempt),attempt.sequence,operation]);
     const before=fingerprint();
     const id=attempt.id,lease=attempt.leaseId,sequence=attempt.sequence;
     const stable=()=>same()&&storage.getItem(key)===raw&&before===fingerprint();
     const inspect=async()=>{
       const state=await ui.state();
       if (!stable()) return {};
+      if(state?.attempts?.at?.(-1)?.status==='submitted'&&
+         !practiceSubmissionReceipt(identity,lesson,attempt,state,tab))return {};
       local=legacyPrimaryForReview({key,product,identity,lesson,attempt,state,local:JSON.parse(raw)});
       const base=practiceReviewPlan({identity,attempt,local,operation,state});
       const plan=submittedChoices({storage,product,identity,attempt,operation,local,state,plan:base});
@@ -855,4 +857,50 @@ export async function reviewPracticeResume(ui) {
       (!full||(storage.getItem(key)===raw&&before===fingerprint())),()=>{abandoned=true;});
   }catch{warn();}
   finally{doc?.removeEventListener('visibilitychange',leave);}
+}
+
+// A submitted attempt is terminal. Its sequence may precede the in-flight draft.
+// Resolve ambiguous delivery with a read only. Explicit retries remain in reviewPracticeResume.
+export async function readPracticeSubmission({identity,lesson,attempt,operation,tab,live,send,read}){
+  const payload=operation?.payload;
+  if(operation?.action!=='submit'||!validId(payload?.operationId)||!validId(attempt?.id)||
+     payload.attemptId!==attempt.id||!Number.isSafeInteger(attempt.no)||attempt.no<1||!live())return;
+  const matches=data=>practiceSubmissionReceipt(identity,lesson,attempt,data,tab);
+  let failure;
+  try{
+    const reply=await send();
+    if(!live())return;
+    if(matches(reply))return reply;
+  }catch(error){
+    const status=error.status??error.httpStatus;
+    if(status>=400&&status<500&&status!==408)throw error;
+    failure=error;
+  }
+  if(!live())return;
+  try{
+    const state=await read();
+    if(live()&&matches(state))return state;
+  }catch{}
+  if(failure&&live())throw failure;
+}
+
+// An earlier autosave can replace objects without changing the learner or attempt.
+// Capture scalar values so an in-place update cannot change the original scope.
+export function practiceSubmitGuard(operation,read){
+  const initial=read();
+  const {token,scope}=initial;
+  const no=initial.attempt?.no,leaseId=initial.lease?.id;
+  return ()=>{
+    const now=read();
+    return Number.isSafeInteger(no)&&no>0&&!now.changingStudent&&token===now.token&&operation===now.operation&&scope===now.scope&&
+      now.attempt?.no===no&&now.attempt.status!=='submitted'&&now.lease?.id===leaseId;
+  };
+}
+
+// The same receipt is required after submit and on both reads of a paused review.
+export function practiceSubmissionReceipt(identity,lesson,attempt,state,tab){
+  if(!practiceReplyMatches(identity,lesson,attempt,state,tab))return false;
+  const last=state.attempts.at(-1);
+  return Number.isSafeInteger(attempt.no)&&attempt.no>0&&last.no===attempt.no&&
+    last.status==='submitted'&&validId(last.submissionId);
 }
