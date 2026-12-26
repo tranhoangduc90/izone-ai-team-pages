@@ -1,11 +1,11 @@
 {
-  "shared/annotations/annotations.js.in": "6317d31cb12c19c92c85ff6b0b9b324578d201588ab2d219b7d4ad3afbdf74e9",
+  "shared/annotations/annotations.js.in": "a86672876aefb528ab887389edb7eee483bbb3fb72746815bb5b860cbd7585f7",
   "shared/annotations/profiles.json": "7f5ba0117b16710b46842a2afdc61eea71d5a2cb868eddeca08d4e5e5d1616e8",
   "shared/annotations/build.mjs": "acdb865ff705a71fcf74965db1e13273fa80c719011cd4a8358ce2e35fa58d09",
   "shared/annotations/reading-pages.mjs": "bd001d0fa746c425b21de7c9937031a97f976a939de70f0ef165410b70c7ce3e",
   "shared/annotations/reading-pages.json": "745477cd4593d0629a995b4fff6e20f27f6beece9d220da0ed59b490de00e36f",
-  "shared/annotations/reading.js": "aaf7440648ad1bb0c33badb4477f7998f07f14003389a0c5d21f282ff5703df4",
-  "reading-practice/annotations.js": "aaf7440648ad1bb0c33badb4477f7998f07f14003389a0c5d21f282ff5703df4",
-  "listening-practice/annotations.js": "0eb3da399374197811faa28a9f059968624e6d058c619d1f19ebe52dbffb3d32",
-  "reading-skills67/the-desolenator/next/annotations.js": "e823fe438260a09976915f3d7bca8ad41cfa3cd5ac605a1d5e2d233c970d0688"
+  "shared/annotations/reading.js": "7bcd3c3ec0a7bae847b6e80ad6a182214207e610f627a3c9f94a73d2d38d9464",
+  "reading-practice/annotations.js": "7bcd3c3ec0a7bae847b6e80ad6a182214207e610f627a3c9f94a73d2d38d9464",
+  "listening-practice/annotations.js": "46269799b950476d224f5207927b4ce78e4d12ecce716f7173f90f78de4d2e5e",
+  "reading-skills67/the-desolenator/next/annotations.js": "e1952d469ef0a67e545fcf1027564912994b55ec9b425f0b090f23369f7a3422"
 }
