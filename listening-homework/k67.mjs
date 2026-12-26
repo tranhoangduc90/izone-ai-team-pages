@@ -293,7 +293,7 @@ export async function prepare67(send,live=()=>true,optional=false){
     clock.textContent=(s.optional?'Luyện thêm':'Chuẩn bị')+' · Tối đa 15 phút';caption.textContent=s.count+' mục';
     title(s.optional?'Luyện thêm khi em muốn':'Ôn trước khi làm bài');node('p',s.goal,main);
     node('aside','Bài chính · '+mainLabel(s),main);
-    if(s.hasGloss??(s.lesson?.passages?.length||s.scope.includes('Passage')||s.scope.includes('Trọn bài · câu')))node('p','Khi làm bài đọc, em có thể chạm vào một số từ để xem nghĩa.',main);
+    if(s.hasGloss??(s.lesson?.passages?.length||s.scope.includes('Passage')||s.scope.includes('Trọn bài · câu')))node('p','Khi đọc, chạm vào từ hoặc chọn “Tra nghĩa” để xem các từ có chú giải ở phần đang đọc.',main);
     node('p','Điểm ôn được ghi riêng. Đồng hồ ôn bắt đầu khi em bấm nút dưới đây.',main);
     if(s.optional)node('p','Em có thể để sau và quay lại. Sau khi bắt đầu, đồng hồ luyện thêm vẫn chạy khi em rời phần này.',main);
     lead('Bắt đầu ôn',()=>submit('start'));if(s.optional)action(main,'Để sau',()=>close(s));return;
@@ -305,7 +305,7 @@ export async function prepare67(send,live=()=>true,optional=false){
     lead(s.optional?'Trở về bài':'Tiếp tục',()=>{if(!s.optional)signal('main_entry');close(s)});return;
    }
    due=Date.now()+(s.mapLeft??s.left);tick();if(s.mapTimedOut)node('p','Đã hết 4 phút bản đồ. Tiếp tục phần vận dụng.',main);
-   title(s.map?'Nghe và chọn vị trí':s.round===1?s.listening?'Nghe cụm từ':'Nhớ lại nghĩa':'Vận dụng trong tình huống mới');
+   title(s.map?'Ôn bản đồ riêng':s.round===1?s.listening?'Nghe cụm từ':'Nhớ lại nghĩa':'Vận dụng trong tình huống mới');
    if(s.map){
     const pane=node('div',null,main);pane.className='map';
     const img=new DOMParser().parseFromString(s.map,'image/svg+xml').documentElement;
@@ -313,7 +313,7 @@ export async function prepare67(send,live=()=>true,optional=false){
     pane.append(document.importNode(img,true));
     if(zoom){pane.firstChild.style.width=zoom;pane.scrollLeft=left;pane.scrollTop=top}
     action(main,'Phóng to / Thu nhỏ',()=>pane.firstChild.style.width=pane.firstChild.style.width==='165%'?'100%':'165%');
-    if(!s.feedback&&!s.pending)node('p','Đọc sơ đồ trong 30 giây. Nghe một lần, nhập A–I, rồi rà lại cả sáu ô trước khi kiểm.',main);
+    if(!s.feedback&&!s.pending)node('p','Sáu câu trên sơ đồ chỉ để ôn, không tính vào bài chính. Đọc trong 30 giây, nghe một lần rồi điền A–I.',main);
    }
    if(s.card){
     node('strong',s.card[0],main);node('p',s.card[1],main);
@@ -374,11 +374,22 @@ export async function prepare67(send,live=()=>true,optional=false){
 }
 
 let clear=()=>{};
+const normGloss=s=>s.replace(/[‘’]/gu,"'").replace(/[“”]/gu,'"').replace(/[\s\u00a0]+/gu,' ');
+// Position is relative to the approved excerpt, never a global word match.
+export function glossSpans(raw,rows){
+ const t=normGloss(raw),hits=[];
+ for(const a of rows){
+  const excerpt=normGloss(a.excerpt),i=t.indexOf(excerpt);
+  if(i<0||i!==t.lastIndexOf(excerpt)||!a.word||!Number.isInteger(a.at)||a.at<0)continue;
+  const word=normGloss(a.word),lo=i+normGloss(a.excerpt.slice(0,a.at)).length,hi=lo+word.length;
+  if(hi<=i+excerpt.length&&t.slice(lo,hi).toLowerCase()===word.toLowerCase())hits.push({a,lo,hi});
+ }
+ return hits.filter(x=>!hits.some(y=>y!==x&&x.lo<y.hi&&y.lo<x.hi));
+}
 export function bindGloss(rows,live,onLookup=()=>{}){
  clear();
  if(!rows?.length)return;
  const docs=new Set(),disposers=[];
- const norm=s=>s.replace(/[‘’]/gu,"'").replace(/[“”]/gu,'"').replace(/[\s\u00a0]+/gu,' ');
  function attach(doc){
   if(!doc?.body||docs.has(doc)||!live())return;
   docs.add(doc);
@@ -386,9 +397,117 @@ export function bindGloss(rows,live,onLookup=()=>{}){
   const card=doc.createElement('aside');card.setAttribute('role','status');
   card.setAttribute('data-k67-gloss','');card.hidden=true;doc.body.append(card);
   card.style.cssText='position:fixed;z-index:2147483000;box-sizing:border-box;max-width:min(92vw,390px);max-height:45dvh;overflow:auto;background:#15364a;color:white;border-radius:10px;padding:12px 14px;font:16px/1.5 system-ui;box-shadow:0 5px 18px #00152b30';
-  function hide(){card.hidden=true}
+  const signal=controller.signal;
+  const para='p,[data-paragraph],.passage-text,.paragraph-text,.passage-block,.cbt-passage-paragraph,article.paragraph,[data-annotation-root-key]';
+  const blocked='button,label,input,textarea,[contenteditable=true],dialog,.question,#question-scroll,[data-k67-gloss]';
+  const reading='#passage-scroll,#pane-passage,#passage>.pane-scroll';
+  const toolbar='#readingView .cbt-toolbar-controls,#passage>.pane-header,#pane-passage>.pane-heading';
+  const tool=doc.createElement('button');
+  tool.type='button';tool.textContent='Tra nghĩa';tool.setAttribute('data-k67-lookup','');
+  tool.setAttribute('aria-expanded','false');
+  tool.style.cssText='box-sizing:border-box;border:1px solid #326387;white-space:nowrap;border-radius:8px;color:#133a58;background:#eff8ff;cursor:pointer;min-height:40px;padding:6px 10px;font:600 14px/1.25 system-ui;flex:none';
+  const style='color:white;background:transparent;border:1px solid #fff9;border-radius:7px;padding:7px 10px;min-height:40px;cursor:pointer;font:inherit';
+  function mount(){
+   if(tool.isConnected||!live())return;
+   const host=doc.querySelector(toolbar);
+   if(host)host.insertBefore(tool,host.querySelector(':scope > nav.jump-group,:scope > nav.pane-jumps,:scope > .cbt-text-size'));
+  }
+  const observer=new win.MutationObserver(mount);
+  observer.observe(doc.body,{childList:true,subtree:true});mount();
+  function hide(restore=false){
+   card.hidden=true;
+   if(restore&&tool.getAttribute('aria-expanded')==='true')tool.focus({preventScroll:true});
+   tool.setAttribute('aria-expanded','false');
+  }
+  function place(x,y){
+   card.hidden=false;
+   card.style.left=Math.max(5,Math.min(win.innerWidth-card.offsetWidth-7,x||8))+'px';
+   card.style.top=(y+card.offsetHeight+12<win.innerHeight?y+6:Math.max(4,y-card.offsetHeight-42))+'px';
+   card.scrollTop=0;
+  }
+  function show(a,x,y,menu){
+   card.replaceChildren();
+   node('strong',a.word+' · ',card);node('span',a.meaning,card);
+   const close=action(card,'Đóng',()=>hide(true));
+   close.style.cssText=style+';margin-left:10px';
+   place(x,y);
+   if(menu)close.focus({preventScroll:true});
+   try{onLookup(rows.indexOf(a))}catch{}
+  }
+  // Walk text nodes without inserting spans into the annotated passage.
+  function wordRange(p,lo,hi){
+   const raw=p.textContent;
+   let from=0,to=0,n=0;
+   for(const m of raw.matchAll(/\s+|\S/g)){
+    if(n===lo)from=m.index;
+    if(++n===hi){to=m.index+m[0].length;break}
+   }
+   if(to<=from)return;
+   const walker=doc.createTreeWalker(p,win.NodeFilter.SHOW_TEXT),range=doc.createRange();
+   let at=0;
+   for(let t=walker.nextNode();t;t=walker.nextNode()){
+    const next=at+t.length;
+    if(from>=at&&from<next)range.setStart(t,from-at);
+    if(to<=next){range.setEnd(t,to-at);return range}
+    at=next;
+   }
+  }
+  function visible(p,{a,lo,hi}){
+   if(!p.isConnected||!p.closest(reading)||p.closest(blocked))return;
+   const r=wordRange(p,lo,hi);
+   if(!r||normGloss(r.toString()).toLowerCase()!==normGloss(a.word).toLowerCase())return;
+   const boxes=Array.from(r.getClientRects()).filter(b=>b.width&&b.height);
+   for(const b of boxes){
+    if(b.left<0||b.right>win.innerWidth||b.top<0||b.bottom>win.innerHeight)return;
+    for(const x of [b.left+1,b.right-1]){
+     const el=doc.elementFromPoint(x,(b.top+b.bottom)/2);
+     if(!el||el.closest(para)!==p||el.closest(blocked))return;
+    }
+   }
+   return boxes[0];
+  }
+  function choices(){
+   const items=new Map(),ambiguous=new Set();
+   for(const p of doc.querySelectorAll(para)){
+    if(!p.closest(reading)||p.closest(blocked)||!p.getClientRects().length)continue;
+    for(const hit of glossSpans(p.textContent,rows)){
+     if(!visible(p,hit))continue;
+     if(items.has(hit.a))ambiguous.add(hit.a);
+     items.set(hit.a,p);
+    }
+   }
+   for(const key of ambiguous)items.delete(key);
+   return items;
+  }
+  function pick(){
+   if(tool.getAttribute('aria-expanded')==='true'){hide(true);return}
+   hide();
+   if(!live())return;
+   const items=choices(),r=tool.getBoundingClientRect();
+   tool.setAttribute('aria-expanded','true');card.replaceChildren();
+   node('strong',items.size?'Chọn từ ở phần đang đọc':'Chưa thấy từ có chú giải',card);
+   const list=node('div',null,card);
+   list.style.cssText='display:flex;flex-wrap:wrap;gap:7px;margin-top:7px';
+   if(!items.size)node('span','Cuộn bài đọc rồi chọn Tra nghĩa để xem các từ ở đoạn khác.',list);
+   for(const [a,p] of items){
+    const b=action(list,a.word,()=>{
+     hide();
+     if(!live()||choices().get(a)!==p)return;
+     const hit=glossSpans(p.textContent,rows).find(h=>h.a===a);
+     const box=hit&&visible(p,hit);
+     if(!box)return;
+     tool.setAttribute('aria-expanded','true');
+     show(a,box.left,box.bottom,true);
+    });
+    b.style.cssText=style;
+   }
+   action(list,'Đóng',()=>hide(true)).style.cssText=style+';border-color:transparent;text-decoration:underline';
+   place(r.left,r.bottom);
+   list.querySelector('button').focus({preventScroll:true});
+  }
+  tool.addEventListener('click',pick,{signal});
   function inspect(e){
-   if(card.contains(e.target))return;
+   if(e.composedPath().includes(card)||e.composedPath().includes(tool))return;
    hide();
    if(!live())return;
    const sel=win.getSelection(),byKey=e.type==='keyup';
@@ -396,33 +515,23 @@ export function bindGloss(rows,live,onLookup=()=>{}){
    const r=byKey?(sel?.rangeCount?sel.getRangeAt(0):null):pos||doc.caretRangeFromPoint?.(e.clientX,e.clientY);
    const start=pos?.offsetNode||r?.startContainer;
    if(!start||start.nodeType!==3)return;
-   const p=start.parentElement?.closest('p,[data-paragraph],.passage-text,.paragraph-text,.passage-block,.cbt-passage-paragraph,article.paragraph,[data-annotation-root-key]');
-   if(!p||p.closest('button,label,input,textarea,[contenteditable=true],dialog,.question,[data-k67-gloss]'))return;
+   const p=start.parentElement?.closest(para);
+   if(!p?.closest(reading)||p.closest(blocked)||start.parentElement.closest(blocked))return;
    const rng=doc.createRange();rng.selectNodeContents(p);rng.setEnd(start,pos?.offset??r.startOffset);
-   const point=norm(rng.toString()).length,t=norm(p.textContent);
-   const found=rows.filter(a=>{
-    const excerpt=norm(a.excerpt),i=t.indexOf(excerpt);
-    if(i<0||i!==t.lastIndexOf(excerpt))return false;
-    const lo=i+norm(a.excerpt.slice(0,a.at)).length,word=norm(a.word);
-    return point>=lo&&point<lo+word.length&&t.slice(lo,lo+word.length).toLowerCase()===word.toLowerCase();
-   });
-   if(found.length!==1)return;
-   card.replaceChildren();
-   const a=found[0];node('strong',a.word+' · ',card);node('span',a.meaning,card);
-   const close=action(card,'Đóng',hide);
-   close.style.cssText='margin-left:10px;color:white;background:transparent;border:1px solid #fff9;border-radius:7px;padding:7px 10px;min-height:40px;font:inherit';
-   card.hidden=false;
+   const point=normGloss(rng.toString()).length;
+   const hit=glossSpans(p.textContent,rows).find(h=>point>=h.lo&&point<h.hi);
+   if(!hit)return;
    rng.collapse(false);
-   const y=byKey?rng.getBoundingClientRect().bottom:e.clientY+8;
-   card.style.left=Math.max(5,Math.min(win.innerWidth-card.offsetWidth-7,e.clientX||8))+'px';
-   card.style.top=(y+card.offsetHeight+12<win.innerHeight?y+6:Math.max(4,y-card.offsetHeight-42))+'px';
-   try{onLookup(rows.indexOf(a))}catch{}
+   show(hit.a,e.clientX,byKey?rng.getBoundingClientRect().bottom:e.clientY+8,false);
   }
-  for(const name of ['click','keyup'])doc.addEventListener(name,e=>{
-   if(name==='click'||e.key==='Enter')inspect(e);else hide();
-  },{signal:controller.signal});
-  doc.addEventListener('scroll',e=>{if(!card.contains(e.target))hide()},{capture:true,passive:true,signal:controller.signal});
-  disposers.push(()=>{controller.abort();card.remove()});
+  doc.addEventListener('click',inspect,{signal});
+  doc.addEventListener('keyup',e=>{
+   if(e.key==='Escape')hide(true);
+   else if(e.key==='Enter')inspect(e);
+   else if(!card.contains(e.target)&&e.target!==tool)hide();
+  },{signal});
+  doc.addEventListener('scroll',e=>{if(!card.contains(e.target))hide()},{capture:true,passive:true,signal});
+  disposers.push(()=>{observer.disconnect();controller.abort();tool.remove();card.remove()});
  }
  function bindFrame(frame){
   if(frame?.tagName!=='IFRAME')return;
