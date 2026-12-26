@@ -33,8 +33,19 @@ export function renderTimeline(root,items,{section,onRetry,api,sessionRef}={}){
    if(i===0&&api?.draftResult){
     const inline=el('div','lms-inline-result');content.append(inline);const key=sessionRef+':'+url;
     const draw=()=>{const cached=legacyCache.get(key);if(!inline.isConnected)return;if(cached?.data)renderLmsDraftResult(inline,cached.data);else inline.textContent=cached?.error?'Chưa đọc được thẻ LMS cũ. Bạn vẫn có thể mở link gốc bên trên.':'Đang đọc thẻ LMS lịch sử…';};
-    if(!legacyCache.has(key)){legacyCache.set(key,{});void api.draftResult(sessionRef).then(r=>legacyCache.set(key,{data:r.data.result})).catch(()=>legacyCache.set(key,{error:true})).finally(draw);}
-    queueMicrotask(draw);
+    if(!legacyCache.has(key)){
+     const pending=api.draftResult(sessionRef)
+      .then(r=>legacyCache.set(key,{data:r.data.result}))
+      .catch(()=>legacyCache.set(key,{error:true}));
+     legacyCache.set(key,{pending});
+    }
+    // Chỉ vùng còn hiện sau khi ghép trang mới chờ kết quả của lần đọc chung.
+    queueMicrotask(()=>{
+     if(!inline.isConnected)return;
+     const pending=legacyCache.get(key)?.pending;
+     draw();
+     if(pending)void pending.then(draw);
+    });
    }
   }
   if(item.status==='technical_error'&&item.attemptRef&&item.canRetry!==false&&onRetry){const retry=el('button','secondary','Check lại');retry.type='button';retry.onclick=()=>onRetry(item,retry);content.append(retry);}

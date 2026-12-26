@@ -18,7 +18,7 @@ import { createVocabularySection, manifestVocabularyRows } from "./vocabulary-ui
 import { createTeacherLoginPreference } from "../../shared/teacher-login-preference.js?rev=20260918-v1";
 import { createTeacherSessionClient } from "../../shared/teacher-session-client.js?rev=20261026-startup1&startup=20261026-v2";
 
-import { renderTimeline, preserveView, installTeacherTools, filterStudents, decorateTeacher } from "./task1-ui.js?read=2512a&v=20261025-rollout1&reading=20261027-v1";
+import { renderTimeline, preserveView, installTeacherTools, filterStudents, decorateTeacher } from "./task1-ui.js?read=2612b&v=20261025-rollout1&reading=20261027-v1";
 const $ = (id) => document.getElementById(id);
 const authView=createTeacherAuthState({panel:$("teacher-login"),notice:$("teacher-updated"),retry:()=>location.reload()});
 const loginPreference = createTeacherLoginPreference(() => window.localStorage);
