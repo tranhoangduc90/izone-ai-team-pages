@@ -1171,7 +1171,7 @@ for(const authored of [false,true])test('Listening keeps the verified lesson in 
   modal:{open:false},current:()=>({}),pendingOperation:null,navigator:{onLine:true},route:'resume',
   localStorage:{},cacheKey:()=>'',TAB:'demo',notify(){},snapshotFrom(){},openModal(){},
   reviewPracticeResume:ui=>{context=ui.read();}};
- vm.runInNewContext(source.match(/function reviewResume\(\)\{[^]*?\n}/)[0],ctx);
+ vm.runInNewContext(source.match(/function reviewResume\([^)]*\)\{[^]*?\n}/)[0],ctx);
  ctx.reviewResume();
  assert.deepEqual(structuredClone(context.lesson),LESSON||{code:original,lesson:8});
 });

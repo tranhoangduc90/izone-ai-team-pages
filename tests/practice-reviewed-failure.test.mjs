@@ -825,3 +825,123 @@ for(const product of ['reading','listening'])for(const fault of ['no lease','no 
   }else assert.equal(records[0].grant,undefined);
  });
 }
+
+function receiptFixture(product,{identical=false}={}){
+ const h=fixture(product,{pending:true}),{c}=h,log={actions:[],dialogs:0,notifications:[],calls:0};
+ if(identical){
+  const d=JSON.parse(h.local.get(h.key));d.snapshot=clone(h.op.payload.snapshot);
+  h.local.set(h.key,JSON.stringify(d));
+ }
+ const request=c.request;
+ c.request=async(...args)=>{log.actions.push(args[0]);return request(...args)};
+ c.notify=(message,inCard)=>log.notifications.push([message,inCard]);
+ c.openModal=()=>{log.dialogs++};
+ const original=c.reviewPracticeResume;
+ c.reviewPracticeResume=opts=>{
+  log.calls++;
+  log.canWrite=typeof opts.retry==='function'||typeof opts.resume==='function';
+  return original(opts);
+ };
+ return {...h,log,check:async()=>{c.reviewResume(true);await settle()}};
+}
+
+for(const product of ['reading','listening']){
+ for(const identical of [true,false]){
+  test(product+' receipt only reads once, no replay or confirmation even when same draft '+identical,async()=>{
+   const h=receiptFixture(product,{identical}),before=[...h.local];
+   await h.check();
+   assert.deepEqual(h.log.actions,['/state']);assert.equal(h.log.calls,1);assert.equal(h.log.canWrite,false);
+   assert.equal(h.log.dialogs,0);assert.deepEqual(h.posts,[]);assert.deepEqual(h.results,[]);
+   assert.equal(h.c.pendingOperation,h.op);assert.deepEqual([...h.local],before);
+   assert.deepEqual(h.log.notifications,[['Đang kiểm tra kết quả…',true],['Chưa thấy biên nhận cho lần này. Bài chưa được gửi lại. Bạn có thể kiểm tra lại sau.',true]]);
+   h.submitted();await h.check();
+   assert.deepEqual(h.log.actions,['/state','/state']);assert.deepEqual(h.results,[1]);assert.deepEqual(h.posts,[]);
+   assert.equal(h.c.pendingOperation,null);assert.equal(h.local.get(h.key),before[0][1]);
+   if(!identical)assert(h.archives().some(d=>d.snapshot.answers[1]==='B'));
+  });
+ }
+ test(product+' Continue is still a deliberate retry of the exact same command after a read',async()=>{
+  const h=receiptFixture(product,{identical:true});await h.check();
+  const replay=[];h.c.perform=(...args)=>replay.push(args);
+  h.c.reviewResume();await settle();
+  assert.deepEqual(h.log.actions,['/state','/state']);assert.equal(h.log.canWrite,true);
+  assert.equal(h.log.dialogs,0);assert.equal(replay.length,1);
+  assert.deepEqual(replay[0],['submit',h.op.payload,true]);
+ });
+ for(const type of ['offline','other route','no command','rejected','different attempt']){
+  test(product+' receipt lookup ignored for '+type,async()=>{
+   const h=receiptFixture(product);
+   if(type==='offline')h.c.navigator.onLine=false;
+   if(type==='other route')h.c.route='prep';
+   if(type==='no command')h.c.pendingOperation=null;
+   if(type==='rejected')h.op.rejectedDraft=true;
+   if(type==='different attempt')h.op.payload.attemptId='some-other-attempt';
+   await h.check();
+   assert.deepEqual(h.log.actions,[]);assert.deepEqual(h.log.notifications,[]);assert.equal(h.log.calls,0);
+   assert.deepEqual(h.posts,[]);assert.deepEqual(h.results,[]);
+  });
+ }
+ for(const type of ['network','wrong person','wrong lesson','wrong no','no receipt','changed user','changed snapshot','new request']){
+  test(product+' receipt lookup discards '+type+' without retry, stale result or dialog',async()=>{
+   const h=receiptFixture(product),{c}=h,orig=c.request;
+   h.submitted();
+   c.request=async(...args)=>{
+    const data=await orig(...args);
+    if(type==='network')throw Error('offline');
+    if(type==='wrong person')data.identity.studentRef='not-me';
+    if(type==='wrong lesson')data.lesson.code='different';
+    if(type==='wrong no')data.attempts[0].no=2;
+    if(type==='no receipt')delete data.attempts[0].submissionId;
+    if(type==='changed user')c.identity={...c.identity,bindingId:'different'};
+    if(type==='changed snapshot')h.local.set(h.key,h.local.get(h.key)+' ');
+    if(type==='new request')c.reviewResume.active={};
+    return data;
+   };
+   await h.check();
+   assert.deepEqual(h.log.actions,['/state']);assert.deepEqual(h.posts,[]);assert.deepEqual(h.results,[]);
+   assert.equal(h.c.pendingOperation,h.op);assert.equal(h.log.dialogs,0);assert.deepEqual(h.archives(),[]);
+   assert.deepEqual(h.log.notifications[0],['Đang kiểm tra kết quả…',true]);
+   if(type==='changed user'||type==='new request')assert.equal(h.log.notifications.length,1);
+   else assert.deepEqual(h.log.notifications[1],['Chưa xác minh được kết quả. Bài chưa được gửi lại. Giữ thẻ này mở và kiểm tra lại.',true]);
+  });
+ }
+}
+
+test('A network notice goes before both receipt actions and stays in the card',()=>{
+ for(const action of ['lookup-receipt','other','empty','no dataset']){
+  const before=[],view=[],notice={setAttribute(){},style:{},getBoundingClientRect:()=>({top:160,bottom:190})};
+  const previousElementSibling=action==='empty'?null:{dataset:action==='no dataset'?null:{action},before:x=>before.push(['first',x])};
+  const button={ownerDocument:{defaultView:{innerHeight:340},createElement:()=>notice},
+   previousElementSibling,before:x=>before.push(['resume',x]),scrollIntoView:({block})=>view.push(block),
+   closest:()=>({querySelector:()=>null}),getBoundingClientRect:()=>({bottom:400})};
+  const root={querySelector:s=>s.startsWith('.resume-card')?button:null};
+  assert.equal(recovery.showPracticeRecoveryNotice(root,'Synthetic notice'),true);
+  assert.deepEqual(before,[[action==='lookup-receipt'?'first':'resume',notice]]);
+  assert.equal(notice.textContent,'Synthetic notice');assert.deepEqual(view,['end']);
+ }
+});
+
+for(const product of ['reading','listening']){
+ test(product+' manual Continue keeps the original in-card notice on failed verification',async()=>{
+  const h=receiptFixture(product);
+  h.c.request=async()=>{throw Error('offline')};
+  h.c.reviewResume();await settle();
+  assert.deepEqual(h.log.notifications,[['Chưa xác minh được bản hiện tại. Giữ thẻ này mở và bấm Tiếp tục để kiểm tra lại.',true]]);
+  assert.deepEqual(h.posts,[]);assert.deepEqual(h.results,[]);
+ });
+ test(product+' receipt lookup cannot report a stale negative after comparison',async()=>{
+  const h=receiptFixture(product),get=h.c.localStorage.getItem;
+  let reads=0;
+  h.c.localStorage.getItem=k=>k===h.key&&++reads>=3?get(k)+' ':get(k);
+  await h.check();
+  assert(reads>=3);assert.deepEqual(h.posts,[]);assert.deepEqual(h.results,[]);
+  assert.deepEqual(h.log.notifications.at(-1),['Chưa xác minh được kết quả. Bài chưa được gửi lại. Giữ thẻ này mở và kiểm tra lại.',true]);
+ });
+ test(product+' only the submitted command may defer the warning until the resume card is present',()=>{
+  const source=fs.readFileSync(new URL('../'+product+'-practice/app.js',import.meta.url),'utf8');
+  const c={route:'exercise',saveError:false},op={action:'submit'};
+  vm.runInNewContext(method(source,'notify'),c);
+  c.notify('Waiting for the receipt',true,op);
+  assert.equal(c.notify.held.submission,op);assert.equal(c.notify.held.message,'Waiting for the receipt');
+ });
+}

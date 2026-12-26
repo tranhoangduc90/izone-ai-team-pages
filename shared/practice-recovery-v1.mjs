@@ -726,7 +726,8 @@ export function showPracticeRecoveryNotice(root,message) {
     notice.setAttribute('role','status');
     notice.setAttribute('aria-live','polite');
     notice.style.overflowWrap='anywhere';
-    button.before(notice);
+    const first=button.previousElementSibling;
+    (first?.dataset?.action==='lookup-receipt'?first:button).before(notice);
   }
   notice.textContent=message;
   const prior=root.querySelector('#listening-recovery-notice');
@@ -758,7 +759,9 @@ export async function reviewPracticeResume(ui) {
     const now=read();
     return !abandoned&&!doc?.hidden&&owner(now.identity,now.lesson)&&now.attempt===attempt&&now.operation===operation&&(!ready||now.ready);
   };
-  const warn=()=>{if(same())notify('Chưa xác minh được bản hiện tại. Giữ thẻ này mở và bấm Tiếp tục để kiểm tra lại.');};
+  const warn=()=>{if(same())notify(ui.receiptOnly
+    ?'Chưa xác minh được kết quả. Bài chưa được gửi lại. Giữ thẻ này mở và kiểm tra lại.'
+    :'Chưa xác minh được bản hiện tại. Giữ thẻ này mở và bấm Tiếp tục để kiểm tra lại.');};
   try {
     const raw=storage.getItem(key);
     let local;
@@ -829,6 +832,12 @@ export async function reviewPracticeResume(ui) {
     if(result(initial))return;
     const {plan}=initial;
     if(!plan)return warn();
+    // A learner may ask only for the receipt, even when retry would be safe.
+    if(ui.receiptOnly){
+      if(!stable())return warn();
+      notify('Chưa thấy biên nhận cho lần này. Bài chưa được gửi lại. Bạn có thể kiểm tra lại sau.');
+      return;
+    }
     if(plan.kind==='retry')return ui.retry(operation);
     if(plan.kind==='recover'||plan.kind==='server')return ui.resume(plan.recovery);
     const signature=p=>p?.kind==='choose'?JSON.stringify([p.kind,p.latest.id,p.latest.leaseId,p.latest.sequence,snapshotFrom(p.latest),p.device,p.rejected,p.serverOnly]):JSON.stringify(p);
