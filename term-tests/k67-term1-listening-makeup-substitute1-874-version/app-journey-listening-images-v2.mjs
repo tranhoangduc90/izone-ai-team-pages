@@ -1,3 +1,4 @@
+import {verifyReviewOwner} from '../substitute-skill-shared/review-owner-v1.mjs';
 import {verifyListeningMapWithRetry} from '../substitute-skill-shared/listening-map-retry-v1.mjs';
 import {preparationBudget} from '../substitute-skill-shared/preparation-budget-20261127-v1.mjs';
 let preparationFailure;
@@ -38,15 +39,15 @@ if(resumeOriginal){
 
 const tabId=crypto.randomUUID(),audioOwnerId=state?.identity?.audioOwnerId||preparation?.audioOwnerId||crypto.randomUUID();
 let releaseOwner,ownerHeld=false,ownerEpoch=0,leavingPage=false,lastSavedAt=state?._savedAt??0,durablePending=state?.pending?.operationId??null;
-async function acquireOwner(){
+async function acquireOwner(defer=false){
  if(ownerHeld)return;if(!navigator.locks?.request)throw Object.assign(Error(),{code:'BROWSER_OWNER_LOCK_UNAVAILABLE'});
- await new Promise((resolve,reject)=>{
+ return new Promise((resolve,reject)=>{
   navigator.locks.request('listening-retake:'+state.identity.attemptId,{ifAvailable:true},async lock=>{
    if(!lock||leavingPage){reject(Object.assign(Error(),{code:'AUDIO_OWNER_CONFLICT'}));return;}
    await new Promise(release=>{
-    ownerHeld=true;ownerEpoch++;
+    ownerHeld=!defer;ownerEpoch++;
     releaseOwner=()=>{ownerHeld=false;ownerEpoch++;releaseOwner=null;release();};
-    resolve();
+    resolve(releaseOwner);
    });
   }).catch(reject);
  });
@@ -206,7 +207,7 @@ async function presentInterruption(){
  }
 }
 async function technicalStop(reason,report){
- if(!state||['submitted','technical_stop'].includes(state.phase))return;
+ if((!ownerHeld&&releaseOwner)||!state||['submitted','technical_stop'].includes(state.phase))return;
  const learner=reason==='LEARNER_CANNOT_HEAR';
  state.phase='technical_stop';
  player.finish('technical_stop',reason,{stopAudio:learner});
@@ -269,7 +270,8 @@ async function prepareOfflineShell(){
   return await Promise.race([new Promise(resolve=>{timer=setTimeout(()=>resolve(false),6000);}), (async()=>{
    const worker=await activateListeningShell('./offline-sw-listening-images-v2.js');
    if(!worker)return false;
-   const urls=[new URL("../substitute-skill-shared/listening-map-retry-v1.mjs",location.href).href,
+   const urls=[new URL("../substitute-skill-shared/review-owner-v1.mjs",import.meta.url).href,
+    new URL("../substitute-skill-shared/listening-map-retry-v1.mjs",location.href).href,
     new URL("../shared/listening-required-images-v1.mjs",location.href).href,...performance.getEntriesByType('resource').map(entry=>entry.name),
     ...Array.from(document.querySelectorAll('script[src],link[href],img[src]'),element=>element.src||element.href)];
    const {port1,port2}=new MessageChannel();
@@ -482,7 +484,7 @@ $('alias-departure-apply').onclick=async()=>{
  }
 };
 
-player.onEnded=async()=>{if(state?.phase!=='playing')return;state.phase='review';state.audioEndedAt=new Date().toISOString();state.eofPlayedSeconds=player.snapshot().playerCurrentTime;reviewMono=performance.now();journal.emit('audio_natural_ended',{phase:'review',audioAfter:player.snapshot()});$('audio-problem').disabled=true;
+player.onEnded=async()=>{if(!ownerHeld||state?.phase!=='playing')return;state.phase='review';state.audioEndedAt=new Date().toISOString();state.eofPlayedSeconds=player.snapshot().playerCurrentTime;reviewMono=performance.now();journal.emit('audio_natural_ended',{phase:'review',audioAfter:player.snapshot()});$('audio-problem').disabled=true;
  const pending=queueDraft();
  journal.emit('audio_review_started',{phase:'review',reason:'natural_eof',timeoutMs:REVIEW_MS,
   operationId:state.pending?.operationId,positionAfter:state.eofPlayedSeconds,audioAfter:player.snapshot()});
@@ -530,11 +532,15 @@ addEventListener('pagehide',()=>{
 addEventListener('pageshow',event=>{
  leavingPage=false;
  if(!event.persisted||(!state?.pending&&!['playing','review','technical_hold'].includes(state?.phase)))return;
- void acquireOwner().then(async()=>{
-  const saved=await storage.get('current');
-  if(saved?.identity?.attemptId!==state.identity.attemptId||saved?._savedAt>lastSavedAt){
-   releaseOwner?.();location.reload();return;
-  }
+ void acquireOwner(true).then(async release=>{
+  if(!release||release!==releaseOwner)return;
+  const active=()=>release===releaseOwner&&!leavingPage;
+  const verified=await verifyReviewOwner({
+   read:()=>storage.get('current'),identity:()=>state?.identity,lastSavedAt:()=>lastSavedAt,
+   current:active,release,reload:()=>location.reload()
+  });
+  if(!verified||!active())return;
+  ownerHeld=true;
   if(['submitted','technical_stop'].includes(state.phase))return synchronize(true,!!pendingReview(state));
   if(state.phase==='review'){
    reviewMono=performance.now()-Math.min(REVIEW_MS,Math.max(0,Date.now()-Date.parse(state.audioEndedAt)));
