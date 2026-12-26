@@ -1,12 +1,13 @@
 (async () => {
 'use strict';
 const {renderGradingStatus}=await import('../shared/grading-status.mjs?v=1');
-const {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,practiceResultMatches,practiceReplyMatches,practiceSubmissionHint,rejectedPracticeReview,rememberPracticeRejection,showPracticeRecoveryNotice,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=25');
+const {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,practiceResultMatches,practiceReplyMatches,readPracticeSubmission,practiceDraftNotice,practiceSubmissionHint,rejectedPracticeReview,rememberPracticeRejection,showPracticeRecoveryNotice,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=26');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
 let serverCapabilities={};
-const AuthoredUI=await import('./authored-ui.js?v=20261029-r3-labels2');
+const {restorePassageQuestion}=await import('./passage-position.mjs?v=20261226');
+const AuthoredUI=await import('./authored-ui.js?k67=2612f&v=20261029-r3-labels2');
 let AUTHORED_DEF=null;
 // Nhận bài từ API sau bắt đầu. Nháp giữ trên máy; điểm, lượt và thời gian do máy chủ xác nhận.
 let FULL_TIME=1200000;const TAB=crypto.randomUUID();
@@ -323,7 +324,7 @@ function retryStorage(){
  }catch{saveError=true;showStorageError();}
 }
 function showStorageError(){app.innerHTML=`<section class="notice-panel card card-pad"><h1>Chưa lưu được bài trên thiết bị</h1><p>Đồng hồ đã dừng. Giữ nguyên tab và cho phép trình duyệt lưu dữ liệu để bảo toàn phần vừa nhập.</p>${btn('Thử lưu lại','retry-save')}</section>`;}
-let active67=false, seen67=null, busy67=null;
+let active67=false, seen67=null, busy67=null, assigned67='', glossary67=false;
 function before67(){
  if(!active67||current()||!sessionToken||sessionToken===seen67||classroomBinding&&!classroomPreparation?.canBegin)return false;
  if(busy67===sessionToken)return true;
@@ -332,9 +333,11 @@ function before67(){
  app.replaceChildren();
  const notice=document.createElement('p');notice.setAttribute('role','status');
  notice.textContent='Đang kiểm tra phần ôn của em…';app.append(notice);
- import('./k67.mjs').then(m=>m.prepare67(data=>request('/pre-homework/k67',data),live)).then(result=>{
+ import('./k67.mjs?v=2612f').then(m=>m.prepare67(data=>request('/pre-homework/k67',data),live)).then(result=>{
    if(!live())return;
    if(result.lesson)setLesson(result.lesson);
+   assigned67=result.enabled?result.scope||'':'';
+   if(assigned67&&preparationLessons.has(LESSON.code))glossary67=true;
    seen67=token;prep();
  }).catch(()=>{
    if(!live())return;
@@ -344,8 +347,12 @@ function before67(){
  return true;
 }
 function apply(response,{preserve=false}={}){
- if(identity?.bindingId!==response.identity?.bindingId)seen67=null;
- active67=!!response.hasSupport67;
+ // Compact pulse receipts carry the same owner and omit lesson configuration.
+ const sameLearner67=!!identity?.bindingId&&identity.bindingId===response.identity?.bindingId;
+ if(!sameLearner67){seen67=null;assigned67='';glossary67=false}
+ if(!sameLearner67||!preserve||response.hasSupport67!==undefined)active67=!!response.hasSupport67;
+ if(!preserve&&response.definition)glossary67=!!response.gloss67?.length;
+ if(response.gloss67?.length)glossary67=true;
 
  if(classroomBinding&&response.preparation)classroomPreparation=response.preparation;
  const journalContext=response.readingJournal;
@@ -357,8 +364,10 @@ function apply(response,{preserve=false}={}){
  identity=response.identity;studentId=identity.studentRef;checkpointKey=cacheKey();
  if(response.gloss67?.length){
   const owner=identity.bindingId,token=sessionToken;
-  const live=()=>identity?.bindingId===owner&&sessionToken===token;
-  import('./k67.mjs').then(m=>{if(live())m.bindGloss(response.gloss67,live)});
+  const live=()=>glossary67&&identity?.bindingId===owner&&sessionToken===token;
+  import('./k67.mjs?v=2612f').then(m=>{if(live())m.bindGloss(response.gloss67,live,index=>{
+   if(live())void request('/pre-homework/k67',{action:'signal',event:'lookup',index}).catch(()=>{});
+  })});
  }
  const local=current();db.students[studentId]={attempts:response.attempts,events:response.events,firstCompleted:response.firstCompleted};
  const a=current();if(preserve&&local&&a?.id===local.id&&a.status==='running'&&local.sequence>=a.sequence){Object.assign(a,snapshotFrom(local));a.remainingMs=Math.min(local.remainingMs,a.remainingMs);a.owner=TAB;}
@@ -413,14 +422,18 @@ function clearPendingOperation(){
 }
 async function perform(action,payload,reviewed=false){
  const sentOwner=identity,sentAttempt=current();
+ if(action==='submit'&&pendingOperation?.receiptOnly)return;
  if(busy||activating||changingStudent)return;busy=true;clearTimeout(debounce);
  const generation=resumeGeneration,staleResume=()=>action==='resume'&&generation!==resumeGeneration;
- const op=pendingOperation?.action===action?pendingOperation:{action,payload:{operationId:crypto.randomUUID(),...payload}};pendingOperation=op;
+ const tokenAtSend=action==='submit'?sessionToken:null;
+ const op=pendingOperation?.action===action?pendingOperation:{action,payload:{operationId:crypto.randomUUID(),...payload}};
+ if(action==='submit'&&op!==pendingOperation){op.receiptOnly=true;op.payload=JSON.parse(JSON.stringify(op.payload));}
+ pendingOperation=op;
  let reservation,received=false;
  const guarded=action==='resume'||(reviewed&&action==='submit');
  const activeLesson=()=>LESSON;
  const scopeAtSend=()=>JSON.stringify([activeLesson()?.code,activeLesson()?.lesson,identity?.bindingId,identity?.studentRef,identity?.classCode,identity?.assignmentId,current()?.id,current()?.leaseId]);
- const sentScope=guarded?scopeAtSend():null;
+ const sentScope=guarded||action==='submit'?scopeAtSend():null;
  const clearActivity=action==='submit'?showActivity('Đang gửi bài…'):null;
  try{sessionStorage.setItem(`reading-operation:${identity.bindingId}`,JSON.stringify(op));if(!reviewed&&!persist(false))return;
  if(reviewed&&action==='submit'){
@@ -429,6 +442,23 @@ async function perform(action,payload,reviewed=false){
  }
  const observed=action==='submit'?undefined:observePracticeDraft(localStorage,cacheKey());
  await serial(async()=>{
+  if(action==='submit'){
+   const live=()=>!changingStudent&&tokenAtSend===sessionToken&&pendingOperation===op&&scopeAtSend()===sentScope&&
+    (!reviewed||(identity===sentOwner&&current()===sentAttempt));
+   const saved=await readPracticeSubmission({identity:sentOwner,lesson:activeLesson(),attempt:sentAttempt,operation:op,tab:TAB,live,
+    send:()=>request(`/${action}`,op.payload),read:()=>request('/state')});
+   if(!live())return;
+   received=true;
+   if(!saved){
+    if(!reviewed)stopLocal('SUBMISSION_UNCONFIRMED',true);
+    notify('Chưa có biên nhận đúng lượt. Giữ thẻ này mở và kiểm tra kết quả khi có mạng.',true);
+    return;
+   }
+   lastTick=0;clearTimeout(debounce);
+   apply(saved);lease=null;clearPendingOperation();
+   await loadResult(current().no);
+   return;
+  }
   const response=await request(`/${action}`,op.payload);
   if(staleResume())return;
   received=true;
@@ -452,6 +482,7 @@ async function perform(action,payload,reviewed=false){
  });}catch(e){
   if(staleResume())return;
   const refused=!received&&reviewed&&action==='submit'&&e.status===409&&e.code==='STALE_DRAFT';
+  if(!received&&action==='submit'&&(changingStudent||sessionToken!==tokenAtSend||pendingOperation!==op||sentScope!==scopeAtSend()))return;
   if(!received&&guarded&&!refused&&(identity!==sentOwner||current()!==sentAttempt||pendingOperation!==op||sentScope!==scopeAtSend()))return;
   if(refused){
    let saved=false;
@@ -483,7 +514,7 @@ async function retryPendingOperation(operation){
  const unchanged=()=>generation===resumeGeneration&&pendingOperation===operation&&
   ['bindingId','studentRef','classCode','assignmentId'].every(field=>identity?.[field]===owner[field]);
  try{
-  const incomplete=()=>notify('Chưa xác nhận được lượt làm bài. Giữ thẻ này mở và thử Tiếp tục khi kết nối ổn định.');
+  const incomplete=()=>notify('Chưa xác nhận được lượt làm bài. Giữ thẻ này mở và thử Tiếp tục khi kết nối ổn định.',true);
   const valid=value=>typeof value==='string'&&value.trim().length>0;
   if(!valid(bindingId)||!valid(operation?.payload?.operationId))return incomplete();
   const saved=await request('/state');
@@ -507,7 +538,7 @@ async function retryPendingOperation(operation){
    clearPendingOperation();resume();return;
   }
   await perform(operation.action,operation.payload);
- }catch(error){if(unchanged())notify(error.message);}
+ }catch(error){if(unchanged())notify(error.message,true);}
  finally{readingStatusPending=false;}
 }
 function resume(){
@@ -541,7 +572,7 @@ function reviewResume(){
  void reviewPracticeResume({
   read,storage:localStorage,key:cacheKey(),product:'reading',tab:TAB,notify:message=>notify(message,true),snapshotFrom,modal,openModal,closeModal:()=>closeModal(),
   state:()=>request('/state'),
-  result:(saved,no)=>{clearPendingOperation();apply(saved);void loadResult(no);},
+  result:(saved,no)=>{apply(saved);lease=null;clearPendingOperation();void loadResult(no);},
   retry:op=>{pendingOperation=op;return perform('submit',op.payload,true);},
   resume:recovery=>{
    if(recovery&&(!Array.isArray(recovery.snapshot.annotations)||recovery.snapshot.annotations.length>annotationLimit||!fitsResume(attempt.id,recovery))){
@@ -774,10 +805,10 @@ function practiceSupport() {
  if(!preparationLessons.has(LESSON.code)||!identity)return Promise.resolve(null);
  if(preparationUi)return Promise.resolve(preparationUi);
  if(!preparationLoading){
-  preparationLoading=import('./reading-pre-homework.js?v=2412a')
+  preparationLoading=import('./reading-pre-homework.js?v=2612d')
    .then(mod=>preparationUi=mod.createPreHomeworkUi({request,app,
     identity:()=>identity&&({...identity,attemptId:current()?.id,code:LESSON.code}),
-    frozen:()=>LESSON.code===FROZEN_FOOD_CODE}))
+    assigned:()=>assigned67,frozen:()=>LESSON.code===FROZEN_FOOD_CODE}))
    .finally(()=>preparationLoading=null);
  }
  return preparationLoading;
@@ -823,7 +854,7 @@ function resumeScreen() {
     const a=current(); if(!a) { navigate('prep'); return; }
     const offline=!isOnline(), conflict=a.pauseReason==='conflict';
     const pendingHint=practiceSubmissionHint(pendingOperation,a);
-    app.innerHTML=hero(`BUỔI ${LESSON.lesson} · TIẾP TỤC BÀI READING`,offline?'Bài đang tạm dừng':conflict?'Bài vừa được mở ở tab khác':pendingHint?(pendingOperation.rejectedDraft?'Bản gửi trước bị từ chối':'Chưa có biên nhận'):'Bạn còn thời gian để làm tiếp',offline?'Đáp án đã được giữ trên thiết bị. Khôi phục kết nối rồi tiếp tục đúng chỗ đang dừng.':pendingHint?'Thời gian làm bài đã tạm dừng. Nhấn Tiếp tục để kiểm tra lần nộp trước.':'Thời gian không trôi khi bạn rời màn làm bài. Tiếp tục lần hiện tại hoặc reset để bắt đầu lại.')+identityBar()+`<section class="card resume-card"><div><span class="kicker">LẦN LÀM BÀI SỐ ${a.no}</span><div class="remaining-big">${timeLabel(a.remainingMs)}</div><p class="muted">Thời gian còn lại</p><div class="resume-stats"><div><strong>${countAnswered(a)}/${total()}</strong><span>Đã trả lời</span></div><div><strong>${a.flags.length}</strong><span>Câu đánh dấu</span></div><div><strong>${a.no-1}</strong><span>Lần reset</span></div></div><span class="pill good">✓ Đã giữ bản nháp</span></div><div><h2>${offline?'Kết nối đang tạm ngắt':pendingHint?'Kiểm tra lần nộp trước':'Sẵn sàng tiếp tục?'}</h2><p class="muted">${conflict?'Tiếp tục tại đây sẽ chuyển quyền làm bài về tab này. Tab kia sẽ tạm dừng. ':''}${pendingHint||(conflict?'':'Bạn sẽ quay lại phần câu hỏi đã mở, với toàn bộ đáp án và ghi chú.')}</p>${offline?`<div class="note warning">Đồng hồ đã dừng. Trong lúc mất mạng, vùng đề và câu hỏi được đóng lại.</div>${btn('Kiểm tra kết nối','check-network','outline')}`:btn(`Tiếp tục lần ${a.no} →`,'resume','full')}<div style="margin-top:16px">${textBtn('Reset và làm lại từ đầu','request-reset',offline?'disabled':'')}</div></div></section>`+footer();
+    app.innerHTML=hero(`BUỔI ${LESSON.lesson} · TIẾP TỤC BÀI READING`,offline?'Bài đang tạm dừng':conflict?'Bài vừa được mở ở tab khác':pendingHint?(pendingOperation.rejectedDraft?'Bản gửi trước bị từ chối':'Chưa có biên nhận'):'Bạn còn thời gian để làm tiếp',offline?'Đáp án đã được giữ trên thiết bị. Khôi phục kết nối rồi tiếp tục đúng chỗ đang dừng.':pendingHint?(pendingOperation.receiptOnly?'Kiểm tra kết quả lần nộp trước. Hệ thống chỉ đọc biên nhận.':'Thời gian làm bài đã tạm dừng. Nhấn Tiếp tục để kiểm tra lần nộp trước.'):'Thời gian không trôi khi bạn rời màn làm bài. Tiếp tục lần hiện tại hoặc reset để bắt đầu lại.')+identityBar()+`<section class="card resume-card"><div><span class="kicker">LẦN LÀM BÀI SỐ ${a.no}</span><div class="remaining-big">${timeLabel(a.remainingMs)}</div><p class="muted">Thời gian còn lại</p><div class="resume-stats"><div><strong>${countAnswered(a)}/${total()}</strong><span>Đã trả lời</span></div><div><strong>${a.flags.length}</strong><span>Câu đánh dấu</span></div><div><strong>${a.no-1}</strong><span>Lần reset</span></div></div><span class="pill good">✓ Đã giữ bản nháp</span></div><div><h2>${offline?'Kết nối đang tạm ngắt':pendingHint?'Kiểm tra lần nộp trước':'Sẵn sàng tiếp tục?'}</h2><p class="muted">${conflict?'Tiếp tục tại đây sẽ chuyển quyền làm bài về tab này. Tab kia sẽ tạm dừng. ':''}${pendingHint||(conflict?'':'Bạn sẽ quay lại phần câu hỏi đã mở, với toàn bộ đáp án và ghi chú.')}</p>${offline?`<div class="note warning">Đồng hồ đã dừng. Trong lúc mất mạng, vùng đề và câu hỏi được đóng lại.</div>${btn('Kiểm tra kết nối','check-network','outline')}`:btn(pendingHint&&pendingOperation.receiptOnly?'Kiểm tra kết quả':`Tiếp tục lần ${a.no} →`,'resume','full')}<div style="margin-top:16px">${pendingHint&&pendingOperation.receiptOnly?'':textBtn('Reset và làm lại từ đầu','request-reset',offline?'disabled':'')}</div></div></section>`+footer();
     showPracticeComparison(app,'reading',()=>({identity,attempt:current(),lesson:LESSON,switching:changingStudent,visible:route==='resume'&&!saveError}));
   }
 
@@ -896,13 +927,13 @@ function authoredQuestions(){
   document.querySelector('#question-scroll').scrollTop=a.scroll?.questions?.all||0;
  }
  AuthoredUI.bindMultiple(document.querySelector('#readingView'),write);window.ReadingAnnotations?.install();
- if(preparationLessons.has(LESSON.code))practiceSupport().then(ui=>ui?.decorate()).catch(()=>{});
+ if(!glossary67&&preparationLessons.has(LESSON.code))practiceSupport().then(ui=>!glossary67&&ui?.decorate()).catch(()=>{});
 }
 
 // Giữ cùng lượt/đồng hồ, chỉ thay hai vùng nội dung theo passage đã chọn.
 function changePassage(id){
  if(!writable())return;const p=LESSON.passages?.find(p=>p.id===id);if(!p)return;
- rememberScroll();const a=current();a.activeQuestion=a.scroll.questions['active:'+id]||p.start;
+ rememberScroll();const a=current();a.activeQuestion=restorePassageQuestion(p,a.scroll.questions['active:'+id]);
  a.tab=LESSON.groups.find(g=>a.activeQuestion>=g.start&&a.activeQuestion<=g.end).kind;
  authoredQuestions();persist();updateProgress();
 }
@@ -1143,7 +1174,7 @@ function resultScreen({preserve=false}={}) {
     const rec=record(); const a=rec?.attempts.find(a=>a.no===+(routeParams.get('attempt') || current()?.no));
     if(!a) { navigate('prep'); return; }
     const submitted=a.status==='submitted';
-    const markup=hero(submitted?`BUỔI ${LESSON.lesson} · KẾT QUẢ READING`:`BUỔI ${LESSON.lesson} · LỊCH SỬ LÀM BÀI`,submitted?(LESSON.passages?'Bạn đã hoàn thành bài Reading':'Bạn đã hoàn thành passage'):`Lần ${a.no} đã ${a.status==='reset'?'reset':'tạm dừng'}`,submitted?completionCopy(a):'Bài này chưa được nộp. Đáp án đúng chỉ mở sau khi hoàn thành.')+identityBar()+`<div class="meta-row section"><span>Lần làm bài <strong>${a.no}</strong></span><span>${submitted?(a.method==='timeout'?'Hệ thống thu bài khi hết giờ':'Bạn chủ động nộp bài'):'Chưa nộp bài'}</span><span>Đã làm <strong>${timeLabel(FULL_TIME-a.remainingMs)}</strong></span></div>${submitted?`<section class="result-summary"><div class="score-box"><strong>${a.finalScore}<span>/${total()}</span></strong><small>Số câu trả lời đúng<br>${LESSON.passages?'Điểm của toàn bài Reading':'Điểm của riêng passage này'}</small></div><div class="score-details"><h2>${escape(LESSON.title)}</h2><p class="small muted">${escape(AuthoredUI.sourceLabel(LESSON))} · Câu ${firstQuestion()}–${lastQuestion()}</p><div class="type-scores">${(LESSON.passages||LESSON.groups).map(g=>`<div><strong>${resultFor(a,g.start,g.end)}/${g.end-g.start+1}</strong><span>${escape(g.label)}</span></div>`).join('')}</div></div></section>${docsNotice(a)}`:`<div class="note">${countAnswered(a)}/${total()} câu đã trả lời. ${a.status==='reset'?'Lần này được lưu trong lịch sử nhưng không có điểm hoàn thành.':'Bạn có thể tiếp tục bằng thời gian còn lại.'}</div>`}<div class="actions section">${current()?.status==='paused'?btn('Tiếp tục lần đang làm','resume'):''}${btn('Reset và làm lại từ đầu','request-reset','outline')}${textBtn(identity?.documentUrl?'Về tài liệu bài tập':'Về đầu bài','show-docs')}</div><section class="section"><h3>Lịch sử làm bài</h3>${attemptHistory(rec,a.no)}</section>${submitted?resultTable(a):''}`+footer();
+    const markup=hero(submitted?`BUỔI ${LESSON.lesson} · KẾT QUẢ READING`:`BUỔI ${LESSON.lesson} · LỊCH SỬ LÀM BÀI`,submitted?(LESSON.passages?'Bạn đã hoàn thành bài Reading':'Bạn đã hoàn thành passage'):`Lần ${a.no} đã ${a.status==='reset'?'reset':'tạm dừng'}`,submitted?completionCopy(a):'Bài này chưa được nộp. Đáp án đúng chỉ mở sau khi hoàn thành.')+identityBar()+`<div class="meta-row section"><span>Lần làm bài <strong>${a.no}</strong></span><span>${submitted?(a.method==='timeout'?'Hệ thống thu bài khi hết giờ':'Bạn chủ động nộp bài'):'Chưa nộp bài'}</span><span>Đã làm <strong>${timeLabel(FULL_TIME-a.remainingMs)}</strong></span></div>${submitted?`${practiceDraftNotice(localStorage,cacheKey(),identity,a,escape)}<section class="result-summary"><div class="score-box"><strong>${a.finalScore}<span>/${total()}</span></strong><small>Số câu trả lời đúng<br>${LESSON.passages?'Điểm của toàn bài Reading':'Điểm của riêng passage này'}</small></div><div class="score-details"><h2>${escape(LESSON.title)}</h2><p class="small muted">${escape(AuthoredUI.sourceLabel(LESSON))} · Câu ${firstQuestion()}–${lastQuestion()}</p><div class="type-scores">${(LESSON.passages||LESSON.groups).map(g=>`<div><strong>${resultFor(a,g.start,g.end)}/${g.end-g.start+1}</strong><span>${escape(g.label)}</span></div>`).join('')}</div></div></section>${docsNotice(a)}`:`<div class="note">${countAnswered(a)}/${total()} câu đã trả lời. ${a.status==='reset'?'Lần này được lưu trong lịch sử nhưng không có điểm hoàn thành.':'Bạn có thể tiếp tục bằng thời gian còn lại.'}</div>`}<div class="actions section">${current()?.status==='paused'?btn('Tiếp tục lần đang làm','resume'):''}${btn('Reset và làm lại từ đầu','request-reset','outline')}${textBtn(identity?.documentUrl?'Về tài liệu bài tập':'Về đầu bài','show-docs')}</div><section class="section"><h3>Lịch sử làm bài</h3>${attemptHistory(rec,a.no)}</section>${submitted?resultTable(a):''}`+footer();
     putResultMarkup(markup,preserve);if(submitted)resultView.sync();else resultView.close();
   }
 // Các thao tác chỉ ghi khi tab đang giữ lượt làm. Chọn chữ dùng adapter nguyên bản của Term Test.

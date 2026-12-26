@@ -1,4 +1,4 @@
-import {show14,gloss14} from './lesson14.js?v=2412a';
+import {show14,gloss14} from './lesson14.js?v=2612d';
 const create = (tag,text='',className='') => Object.assign(document.createElement(tag),{textContent:text,className});
 const action = (text,className,click) => {
  const node=create('button',text,className);
@@ -7,7 +7,7 @@ const action = (text,className,click) => {
 };
 const format = value => 'Từ vựng '+(value.correctVocabulary||0)+'/6 · Bài luyện '+(value.correctPractice||0)+'/4';
 
-export function createPreHomeworkUi({request,app,identity,frozen=()=>false}) {
+export function createPreHomeworkUi({request,app,identity,assigned=()=>'',frozen=()=>false}) {
  const control=(text,style,click)=>action(text,frozen()?(style==='primary'?'button':'button outline'):style,click);
  const css = document.createElement('link');
  css.rel='stylesheet';css.href='../reading-skills67/materials-beyond-concrete/materials-learning-support.css?v=20261211-gloss';
@@ -139,7 +139,7 @@ export function createPreHomeworkUi({request,app,identity,frozen=()=>false}) {
   if(!saved?.needsSupport){entryPassed=true;go();return;}
   if(saved.lesson14){
    const binding=scope(),generation=sessionGeneration;
-   show14({app,data:saved,request,active:()=>binding===scope()&&generation===sessionGeneration,
+   show14({app,data:saved,assigned:assigned(),request,active:()=>binding===scope()&&generation===sessionGeneration,
     save:v=>saved=v,go:()=>beginLesson(saved,go),back:force&&identity()?.attemptId?go:null});return;
   }
   renderIntroduction(saved,go,force,focus);
@@ -155,7 +155,7 @@ export function createPreHomeworkUi({request,app,identity,frozen=()=>false}) {
    'Ôn 6 cụm từ trong câu, luyện điền một từ và phân biệt TRUE, FALSE, NOT GIVEN.':
    'Ôn 6 nhóm từ rồi luyện cách cô đọng và tìm câu chứa thông tin.'));
   second.append(create('h2',food?'Bước 2 · Bài chính Frozen Food':'Bước 2 · Homework chính'),create('p',
-   data.done?'Bài Reading thực chiến có chú giải từ vựng. Đồng hồ bắt đầu khi em bấm Bắt đầu.':'Hoàn thành Bước 1 để mở bài chính.'));
+   assigned()?assigned()+(/phút/.test(assigned())?'':' · 20 phút')+'. Chạm vào một số từ trong bài đọc để xem nghĩa. Đồng hồ bắt đầu khi em bấm Bắt đầu.':data.done?'Bài Reading thực chiến có chú giải từ vựng. Đồng hồ bắt đầu khi em bấm Bắt đầu.':'Hoàn thành Bước 1 để mở bài chính.'));
   steps.append(first,second);section.append(steps);
   const progress=create('p',format(data),'materials-intro-reminder');progress.setAttribute('role','status');section.append(progress);
   const buttons=create('div','','materials-pre-actions');

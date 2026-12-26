@@ -25,7 +25,9 @@ window.ReadingNativeUi=(()=>{
   frame.title='Athletes and stress · Sentence Completion';
   frame.src='./sc3-v2/index.html';
   frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;background:white;z-index:1000';
-  document.body.replaceChildren(frame);
+  // The authenticated shell keeps ownership of its notices and save listeners.
+  for(const el of document.body.children){el.hidden=true;el.inert=true}
+  document.body.append(frame);
   return true;
  }
  return {call,mount,leave:async()=>{await client.changeIdentity();active=false;location.reload()}};

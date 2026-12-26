@@ -16,6 +16,7 @@ const numbered={
     "29": "67-practice-reading_c17_t1_full_test"
   },
   "listening": {
+    "6": "67-practice-listening_c19_t2_p3_recycling_footwear",
     "8": "67-practice-listening_mcq_flowchart",
     "10": "67-practice-listening_c20_t3_p4_inclusive_design",
     "12": "67-practice-listening_c19_t4_p4_tree_planting",

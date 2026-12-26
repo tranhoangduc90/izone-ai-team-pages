@@ -178,7 +178,7 @@
     if(!view)throw new Error('Chưa tải được phiên bản của lượt này. Hãy tải lại trang.');
     return view;
   }
-  const module67=new URL('./k67.mjs',document.currentScript?.src||location.href).href;
+  const module67=new URL('./k67.mjs?v=2612f',document.currentScript?.src||location.href).href;
   async function initialize(){
     access=await window.Reading67Access?.open();
     if(access?.teacher){const w=access.work;identity=w.identity;
@@ -190,7 +190,7 @@
     try{lesson=await request(prefix+'/lesson',{},false);}catch(error){if(error.status!==401||!access?.legacy)throw error;await request('/_preview/session',json('POST',{person:'A'}));lesson=await request(prefix+'/lesson');}
     if(lesson.prepare67){
       const owner=lesson.identity;
-      await (await import(module67)).prepare67(data=>request(prefix+'/support67',json('POST',data),false));
+      await (await import(module67)).prepare67(data=>request(prefix+'/support67',json('POST',{...data,run67:lesson.run67}),false));
       lesson=await request(prefix+'/lesson',{},false);
       if(lesson.prepare67||lesson.identity.ownerId!==owner.ownerId||lesson.identity.courseId!==owner.courseId)throw Error('Lượt đã thay đổi. Hãy mở lại bài từ lớp.');
     }
@@ -203,11 +203,14 @@
     identity=lesson.identity;cacheContents(lesson);content=lesson.content;
     if(lesson.transfer67){
       const owner=identity;
-      void (await import(module67)).prepare67(data=>request(prefix+'/support67',json('POST',data),false),()=>identity===owner).catch(()=>{});
+      void (await import(module67)).prepare67(data=>request(prefix+'/support67',json('POST',{...data,run67:lesson.run67}),false),()=>identity===owner).catch(()=>{});
     }
     if(lesson.gloss67?.length){
       const owner=identity;
-      (await import(module67)).bindGloss(lesson.gloss67,()=>identity===owner);
+      const live=()=>identity===owner&&!blocked;
+      (await import(module67)).bindGloss(lesson.gloss67,live,index=>{
+       if(live())void request(prefix+'/support67',json('POST',{action:'signal',event:'lookup',index,run67:lesson.run67}),false).catch(()=>{});
+      });
     }
     backupKey='reading67-web-backup:'+identity.ownerId+':'+(['tfng','green-roofs','matching_people','sentence_completion'].includes(content.type)?identity.courseId+':':'')+content.code+':'+(lesson.storageVersion||content.version);
     submitKey=backupKey+':submit';
@@ -225,7 +228,10 @@
         state.error='Có bản chưa lưu trên thiết bị cần đối chiếu.';
       }
     }catch{}
-    emit();refreshHomework();return {content,identity,draft,history:history.attempts,restored,config:access?.config,learningSupport:lesson.learningSupport,butterflies:lesson.butterflies};
+    emit();refreshHomework();return {content,identity,draft,history:history.attempts,restored,config:access?.config,learningSupport:lesson.learningSupport&&lesson.gloss67?.length?
+      {...lesson.learningSupport,assignedGloss:true,glossary:{spans:{}}}:lesson.learningSupport,
+      butterflies:lesson.butterflies&&lesson.gloss67?.length?
+      {...lesson.butterflies,assignedGloss:true,glossary:null}:lesson.butterflies};
   }
   async function submit(){
     await flush();let remembered;

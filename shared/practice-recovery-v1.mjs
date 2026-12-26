@@ -425,6 +425,61 @@ export function practiceReplyMatches(identity,lesson,attempt,response,tab){
     (lesson.lesson==null||lesson.lesson===response.lesson?.lesson);
 }
 
+// The final server state is authoritative. Never turn it into another save:
+// its sequence can precede the browser's copy of the in-flight command.
+export function practiceSubmissionReceipt(identity,lesson,attempt,operation,response,tab){
+  const payload=operation?.payload;
+  if(operation?.action!=='submit'||!validId(payload?.operationId)||payload.attemptId!==attempt?.id||
+    !practiceReplyMatches(identity,lesson,attempt,response,tab))return false;
+  const last=response.attempts.at(-1);
+  return Number.isSafeInteger(attempt.no)&&attempt.no>0&&last.no===attempt.no&&
+    last.status==='submitted'&&validId(last.submissionId);
+}
+
+// An ambiguous POST can only be followed by a read. A new login, tab handoff,
+// command or attempt ends this check without affecting the new owner.
+export async function readPracticeSubmission({identity,lesson,attempt,operation,tab,live,send,read}){
+  if(!live())return;
+  let priorFailure;
+  const matches=data=>practiceSubmissionReceipt(identity,lesson,attempt,operation,data,tab);
+  try{
+    const reply=await send();
+    if(!live())return;
+    if(matches(reply))return reply;
+  }catch(error){
+    if(error.status>=400&&error.status<500&&error.status!==408)throw error;
+    if(!operation.receiptOnly)priorFailure=error;
+  }
+  if(!live())return;
+  try{
+    const state=await read();
+    if(live()&&matches(state))return state;
+  }catch{}
+  // Keep the original failure and comparison workflow for an older reviewed command.
+  if(priorFailure&&live())throw priorFailure;
+}
+
+// Show edits only to their original learner on the same submitted attempt.
+// No operation, token, lease or server key is copied into the result page.
+export function practiceDraftNotice(storage,key,identity,attempt,escape){
+  try{
+    if(attempt?.status!=='submitted'||!validId(attempt.id))return '';
+    const draft=JSON.parse(storage.getItem(key));
+    if(draft?.attemptId!==attempt.id||!sameOwner(identity,draft.reviewOwner))return '';
+    const copy=draft.snapshot;
+    if(!copy||sameContent(attempt,copy))return '';
+    const answers=Object.entries(copy.answers).filter(([,v])=>v.length)
+      .map(([n,v])=>'<li>Câu '+escape(n)+' · '+escape(v)+'</li>').join('');
+    const notes=(copy.annotations??[]).map(a=>'<li>'+escape(a.quote)+(a.note?' · '+escape(a.note):'')+'</li>').join('');
+    const list=(label,items)=>items?.length?'<p>'+label+escape(items.join(', '))+'</p>':'';
+    return '<details class="note warning" data-practice-saved-edits style="overflow-wrap:anywhere"><summary>Nháp trên thiết bị khác bài đã nộp · Xem nháp</summary>'+
+      '<p>Điểm tính theo bài máy chủ đã nhận. Nháp này được giữ riêng để bạn đối chiếu.</p>'+
+      (answers?'<ul>'+answers+'</ul>':'<p>Chưa nhập đáp án.</p>')+
+      (copy.notes?'<p>Ghi chú · '+escape(copy.notes)+'</p>':'')+(notes?'<ul>'+notes+'</ul>':'')+
+      list('Câu đánh dấu · ',copy.flags)+list('Câu tô sáng · ',copy.highlighted)+'</details>';
+  }catch{return '';}
+}
+
 // Only compare learner responses. Timer ticks, focus and audio do not change an answer.
 function answerKey(snapshot) {
   const answers=snapshot?.answers;
@@ -730,6 +785,7 @@ export function practiceSubmissionHint(operation,attempt) {
   if(operation?.action!=='submit'||!validId(attempt?.id)||operation.payload?.attemptId!==attempt.id||
      !validId(operation.payload.operationId)||!['paused','running'].includes(attempt.status))return '';
   if(operation.rejectedDraft)return 'Lần nộp trước bị từ chối vì bản nháp đã thay đổi. Nhấn Tiếp tục để kiểm tra và đối chiếu các bản.';
+  if(operation.receiptOnly)return 'Chỉ kiểm tra biên nhận của lần nộp này. Nháp trên thiết bị vẫn được giữ. Bài không được gửi lại.';
   return '“Tiếp tục” sẽ kiểm tra kết quả và có thể thử lại đúng lần nộp trước. Nếu có bản khác, bạn sẽ được hỏi trước khi gửi lại.';
 }
 
@@ -748,6 +804,18 @@ export async function reviewPracticeResume(ui) {
   };
   const warn=()=>{if(same())notify('Chưa xác minh được bản hiện tại. Giữ thẻ này mở và bấm Tiếp tục để kiểm tra lại.');};
   try {
+    if(operation?.receiptOnly){
+      try{
+        const saved=await ui.state();
+        if(!same())return;
+        if(practiceSubmissionReceipt(identity,lesson,attempt,operation,saved,tab)){
+          ui.result(saved,attempt.no);
+          return;
+        }
+      }catch{}
+      if(same())notify('Chưa có biên nhận đúng lượt. Nháp vẫn được giữ. Kiểm tra lại khi có mạng hoặc báo giáo viên. Bài không được gửi lại.');
+      return;
+    }
     const raw=storage.getItem(key);
     let local;
     const fingerprint=()=>JSON.stringify([attempt.id,attempt.leaseId,contentKey(attempt),attempt.sequence,operation]);

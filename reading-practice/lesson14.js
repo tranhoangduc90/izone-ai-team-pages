@@ -6,7 +6,7 @@ const ids=['v0','v1','v2','v3','v4','v5','p0','p1','p2','p3'];
 function rich(line){
  const p=el('p');line.split(/\*\*?/).forEach((s,i)=>p.append(i%2?el('strong',s):s));return p;
 }
-export function show14({app,data,request,active,save,go,back}){
+export function show14({app,data,assigned,request,active,save,go,back}){
  const root=el('section','','materials-pre-entry materials-intro prep14');
  const title=el('h1','Reading thực chiến · Buổi 14'),clock=el('strong'),body=el('div'),msg=el('p'),actions=el('div','','materials-pre-actions');
  msg.setAttribute('role','status');
@@ -85,7 +85,7 @@ export function show14({app,data,request,active,save,go,back}){
   const n=Object.keys(data.outcome).length;
   title.textContent='Reading thực chiến · Buổi 14';clock.textContent='';
   if(page==='intro'){
-   body.append(el('h2','1 · Ôn trước khi đọc'),el('p','6 cụm từ và 4 câu đọc ngắn. Dự kiến 10–12 phút. Thời hạn 15 phút vẫn tiếp tục khi em đóng trang.'),el('h2','2 · Bài chính'),el('p','40 câu · 60 phút. Rê chuột hoặc chạm cụm gạch chấm để xem nghĩa. Chỉ bắt đầu tính giờ bài chính khi em bấm Bắt đầu.'));
+   body.append(el('h2','1 · Ôn trước khi đọc'),el('p','6 cụm từ và 4 câu đọc ngắn. Dự kiến 10–12 phút. Thời hạn 15 phút vẫn tiếp tục khi em đóng trang.'),el('h2','2 · Bài chính'),el('p',assigned?assigned+'. Chạm vào một số từ trong bài đọc để xem nghĩa. Đồng hồ chỉ chạy khi em bấm Bắt đầu bài chính.':'40 câu · 60 phút. Rê chuột hoặc chạm cụm gạch chấm để xem nghĩa. Chỉ bắt đầu tính giờ bài chính khi em bấm Bắt đầu.'));
    actions.append(button(data.done?'Xem tổng kết':data.until?'Tiếp tục ôn':'Bắt đầu ôn',()=>data.until?resume():send('start',{},resume)));
    if(back)actions.append(button('Quay lại lần làm hiện tại',back,true));
    if(data.until&&!data.done){clearInterval(timer);timer=setInterval(tick,1000);tick()}
