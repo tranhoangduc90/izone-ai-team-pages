@@ -1,7 +1,7 @@
 import runtime from './runtime-config.js?subject=1&living=20261214-1&v=20261111-student-entry-r2&q51=1';
 import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?subject=1&young=13&law=15&living=20261214-1&v=20261212-traffic-entry-title&q51=3&googlebudget=1&q51Results=1&q51Worksheet=20261210&picker=20261217c';
 import {setupRichReview} from './rich-review.js';
-import {mountIntegratedReview,equalReview,locateRevision} from './integrated-review.js?subject=2&space=6&v=20261211-q51-review-parity';
+import {mountIntegratedReview,equalReview,locateRevision} from './integrated-review.js?reviewTitles=1&subject=2&space=6&v=20261211-q51-review-parity';
 import {basicSubmissionError} from './submission-check.js';
 import {vietnameseWritingError} from './submission-language.js';
 import { accountIdentity, loginViewHtml, studentHomeHtml, docsViewHtml, studentViewHtml, teacherListHtml, teacherReviewHtml, operatorViewHtml, operatorLibraryHtml, operatorReviewHtml } from './views.js?subject=2&space=4&young=13&law=15&v=20261211-traffic-labels&prior=20261208-feedback-notation&googlebudget=1&q51Review=20261211-parity&tablet=1';
@@ -116,6 +116,7 @@ function account() {
   };
 }
 async function loginView(options={}) {
+  if(!personalAssignment)document.title=initialPageTitle;
   clearTeacherComments();
   if(onlineAccess){account();try{await completeOnlineSession(await onlineAccess.open($('#app'),options));}catch(e){if(!e.stale)onlineAccess.showError($('#app'),e);}return;}
   account(); const people = await api('/demo/people');
@@ -275,6 +276,7 @@ function showDocsEntry() {
   $('#app').innerHTML = '<section class="card"><h1>Mở bài từ Google Docs</h1><p>Mở đường dẫn của bài bạn cần xem hoặc duyệt.</p></section>';
 }
 async function studentHome() {
+  document.title=initialPageTitle;
   clearTimeout(saveTimer); await flushBackups(); const gen = ++generation;
   const rows = await api('/student/home');
   if (gen !== generation) return;
@@ -679,8 +681,9 @@ async function refreshQ51RoundOneStatus(){
 
 function renderStudent() {
   const { state, text } = model, a = state.assignment;
-  if(trafficExperience(a))document.title=a.id.includes('lesson15-')?lawTitle:a.id.includes('lesson13-')?youngTitle:trafficPageTitle;
-  else if(document.title===trafficPageTitle||document.title===lawTitle||document.title===youngTitle)document.title=initialPageTitle;
+  if(subjectId(a.id))document.title=subjectTitle+' · IZONE';
+  else if(trafficExperience(a))document.title=a.id.includes('lesson15-')?lawTitle:a.id.includes('lesson13-')?youngTitle:trafficPageTitle;
+  else if(document.title===subjectTitle+' · IZONE'||document.title===trafficPageTitle||document.title===lawTitle||document.title===youngTitle)document.title=initialPageTitle;
   const practiceFeedback=practice01Writing(a)&&!!state.publication;
   $('#app').innerHTML = studentViewHtml({ me, model, assignments, isLocked: locked(), feedback: state.publication ? resultHtml(state.publication.result, true, practiceFeedback,a) : '', compactStatus: lesson3Experience(a)||practiceFeedback, practiceFeedback, delivery: state.submission && !practice01Writing(a) && !lesson3Experience(a) && !runtime.richReviewDemo ? deliveryHtml(state.deliveries) : '' });
   if(practice01Writing(a)){
@@ -1024,6 +1027,7 @@ async function docsView() {
   $('#docs-refresh').onclick = () => docsView().catch(showPageError);
 }
 async function teacherList() {
+  document.title=initialPageTitle;
   clearTeacherComments();
   const gen = ++generation; teacherView = null;
   setRoute({});
@@ -1073,8 +1077,9 @@ async function openReview(id,{editPublished=false,fromList=false,studentLabel}={
     });
   if (gen !== generation) return;
   setWriting67Scope([data.assignment.classId]);
-  if(trafficExperience(data.assignment))document.title=data.assignment.id.includes('lesson15-')?lawTitle:data.assignment.id.includes('lesson13-')?youngTitle:trafficPageTitle;
-  else if(document.title===trafficPageTitle||document.title===lawTitle||document.title===youngTitle)document.title=initialPageTitle;
+  if(subjectId(data.assignment.id))document.title=subjectTitle+' · IZONE';
+  else if(trafficExperience(data.assignment))document.title=data.assignment.id.includes('lesson15-')?lawTitle:data.assignment.id.includes('lesson13-')?youngTitle:trafficPageTitle;
+  else if(document.title===subjectTitle+' · IZONE'||document.title===trafficPageTitle||document.title===lawTitle||document.title===youngTitle)document.title=initialPageTitle;
   const directReview = integratedTeacherExperience(data.assignment);
   setLesson3Chrome(directReview||!!runtime.richReviewDemo);
   const editing=!!data.review&&(directReview||!data.publication||editPublished);data.editingReview=editing;

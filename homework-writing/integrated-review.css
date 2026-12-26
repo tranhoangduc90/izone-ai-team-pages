@@ -118,3 +118,9 @@
  .integrated-pair>section:last-child h4{border-radius:0}
  .integrated-pair>section:first-child h4{border-top-right-radius:11px}
 }
+
+/* Task 1 section titles and feedback labels, including teacher-edited text. */
+::highlight(izone-tacc-label){
+  color:#164d73;
+  text-shadow:.28px 0 currentColor,-.28px 0 currentColor;
+}

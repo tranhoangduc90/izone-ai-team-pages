@@ -51,6 +51,7 @@ export function mountIntegratedReview(root,{result,taskOne=false,editable=false,
   handles.push(mounts(overall.querySelector('[data-rich-trcc]'),
     normalizeRichFeedbackSymbols(overlay.trcc)??feedbackTextHtml(result.trcc,result.teacherHighlights?.trcc?.ranges).replace('<p>Bản mô phỏng theo rubric Fast Food Lesson 3.</p>',''),
     'Nhận xét về mặt nội dung',editor=>{overlay.trcc=editor.getHTML();trccText=editor.getText();change();}));
+  if(taskOne)handles.push(styleTaskOneNotes(overall.querySelector('[data-rich-trcc]')));
   if(practiceFeedback&&!editable){
     const general=normalizeRichFeedbackSymbols(overlay.feedback)??feedbackTextHtml(
       overallFeedback(result.feedback),result.teacherHighlights?.feedback?.ranges);
@@ -274,4 +275,76 @@ export function locateRevision(revisionTarget,original,{onlyTarget=false}={}){
       }
       note.textContent=matches.length?'Câu này xuất hiện nhiều lần. Em hãy đối chiếu với bài gốc.':'Câu này đã thay đổi. Em hãy đối chiếu với bài gốc.';
     }
+}
+
+// Presentation only. No marks or nodes are added to the saved review.
+let nextNoteScope=0;
+function styleTaskOneNotes(container){
+  // ProseMirror owns every paragraph. Style their positions from outside its document.
+  const scope=++nextNoteScope;
+  container.dataset.taccScope=String(scope);
+  const style=document.createElement('style');
+  document.head.append(style);
+  let previous='';
+  const sections=new Set(['Mở bài','Tổng quan','Thân bài','Đối chiếu với dàn ý']);
+  const label=/^(Điểm làm tốt|Lỗi cần sửa|Cơ hội nâng band|Phiếu chuẩn bị|Tổng quan|Thân bài [12]) · /u;
+  const ranges=[];
+  const registry=globalThis.CSS?.highlights;
+  const name='izone-tacc-label';
+  const highlights=registry && (registry.get(name) || new Highlight());
+  function clear(){
+    for(const range of ranges) highlights.delete(range);
+    ranges.length=0;
+  }
+  function paint(){
+    clear();
+    const titles=[];
+    const blocks=container.querySelectorAll('.ProseMirror > *');
+    for(const [index,p] of blocks.entries()){
+      if(p.tagName!=='P')continue;
+      const text=p.textContent.trimEnd();
+      if(sections.has(text))titles.push(':nth-child('+(index+1)+')');
+      const match=label.exec(text);
+      if(!match||!highlights)continue;
+      const walker=document.createTreeWalker(p,NodeFilter.SHOW_TEXT);
+      const range=document.createRange();
+      range.setStart(p,0);
+      let remaining=match[1].length;
+      for(let node=walker.nextNode();node;node=walker.nextNode()){
+        if(remaining<=node.length){
+          range.setEnd(node,remaining);
+          highlights.add(range);
+          ranges.push(range);
+          break;
+        }
+        remaining-=node.length;
+      }
+    }
+    const positions=titles.join(',');
+    if(positions===previous)return;
+    previous=positions;
+    const selector=`.integrated-review [data-tacc-scope="${scope}"] .ProseMirror > p:is(${positions})`;
+    style.textContent=positions?`${selector}{
+  font-size:1.16em;
+  font-weight:750;
+  line-height:1.35;
+  color:#152e4b;
+  border-inline-start:3px solid #bc1534;
+  padding-inline-start:.55em;
+  margin:1.3em 0 .55em;
+}
+${selector}:first-child{margin-top:0}
+`:'';
+  }
+  if(highlights)registry.set(name,highlights);
+  paint();
+  const observer=new MutationObserver(paint);
+  observer.observe(container,{childList:true,subtree:true,characterData:true});
+  return {destroy(){
+    observer.disconnect();
+    style.remove();
+    delete container.dataset.taccScope;
+    clear();
+    if(highlights?.size===0)registry.delete(name);
+  }};
 }
