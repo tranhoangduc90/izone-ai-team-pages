@@ -77,7 +77,7 @@ function fixture(product,{status=409,code='DRAFT_CONFLICT',timeout=false,pending
  };
  const archives=()=>[...local].filter(([k])=>k.startsWith('practice-backup-v1:')).map(([,v])=>JSON.parse(v));
  return {c,key,local,posts,results,dispatch,op,reload,conflict,review,archives,
-  submitted:()=>{saved={...saved,status:'submitted',submissionId:'accepted'}}};
+  submitted:()=>{saved={...saved,status:'submitted',submissionId:'fixture-receipt'}}};
 }
 const failures=[
  {name:'timeout',timeout:true},
@@ -393,7 +393,7 @@ function fullBoot(product,image,{session=true,submitted=false}={}){
  const h=fixture(product,{status:409,code:'STALE_DRAFT'}),c=h.c,posts=[];
  h.local.clear();for(const [k,v]of image.local)h.local.set(k,v);
  if(session)for(const [k,v]of image.session)c.sessionStorage.setItem(k,v);
- const server={...clone(h.op.payload.snapshot),answers:{1:'S'},sequence:5,status:submitted?'submitted':'paused',no:1,...(submitted?{submissionId:'accepted'}:{})};
+ const server={...clone(h.op.payload.snapshot),answers:{1:'S'},sequence:5,status:submitted?'submitted':'paused',submissionId:submitted?'fixture-receipt':null,no:1};
  let view=clone(server),confirm;const state=()=>({identity:clone(c.identity),lesson:clone(c.LESSON),attempts:[clone(server)]});
  Object.assign(c,{current:()=>view,lease:null,pendingOperation:null,annotationLimit:100,
   fitsResume:()=>true,fitsRecovery:()=>true,apply:value=>{view=clone(value.attempts.at(-1))},
@@ -578,6 +578,37 @@ for(const product of ['reading','listening']){
    await c.perform('submit',op.payload);
    assert.equal(sent,Number(change==='refresh'));
    assert.deepEqual(results,change==='refresh'?[1]:[]);
+  });
+ }
+}
+
+for(const product of ['reading','listening'])for(const stage of ['first','confirm']){
+ for(const fault of ['number','code','lesson','receipt','owner','ok']){
+  test(product+' resume receipt '+stage+' '+fault,async()=>{
+   const h=fixture(product,{pending:true}),c=h.c;
+   await h.conflict();
+   const before=h.local.get(h.key),pending=c.pendingOperation;
+   let reads=0;
+   c.request=async path=>{
+    assert.equal(path,'/state');reads++;
+    const last={...clone(h.op.payload.snapshot),status:'submitted',submissionId:'receipt-valid'};
+    const state={identity:clone(c.identity),lesson:clone(c.LESSON),attempts:[last]};
+    if(stage==='confirm'&&reads===1){
+     last.status='paused';delete last.submissionId;last.answers={1:'S'};return state;
+    }
+    if(fault==='number')last.no++;
+    if(fault==='code')state.lesson.code='different';
+    if(fault==='lesson')state.lesson.lesson++;
+    if(fault==='receipt')delete last.submissionId;
+    if(fault==='owner')state.identity.studentRef='other';
+    return state;
+   };
+   if(stage==='confirm')await h.review();else{c.reviewResume();await settle();}
+   assert.equal(reads,stage==='first'?1:2);
+   assert.deepEqual(h.results,fault==='ok'?[1]:[]);
+   assert.equal(c.pendingOperation,fault==='ok'?null:pending);
+   assert.equal(h.local.get(h.key),before);
+   assert.equal(h.posts.length,0);
   });
  }
 }

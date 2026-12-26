@@ -144,7 +144,7 @@ for(const product of ['reading','listening']){
     if(change==='owner')f.state.identity.studentRef='another';
     if(change==='lease')f.latest.leaseId='another';
     if(change==='new-content')f.latest.answers={1:'changed'};
-    if(change==='submitted')Object.assign(f.latest,{status:'submitted',submissionId:'accepted'});
+    if(change==='submitted')Object.assign(f.latest,{status:'submitted',submissionId:'fixture-receipt'});
     if(change==='other'){
       const extra=clone(f.local);extra.pendingOperation.payload.operationId='other';
       assert(fixed.practiceBackup(ui.storage,{product,...f.identity,attemptId:f.attempt.id},'other').save(extra));

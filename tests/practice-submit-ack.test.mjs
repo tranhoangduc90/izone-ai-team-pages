@@ -1,4 +1,4 @@
-import {practiceSubmitGuard,readPracticeSubmission as resolve} from '../shared/practice-recovery-v1.mjs';
+import {practiceSubmissionReceipt,practiceSubmitGuard,readPracticeSubmission as resolve} from '../shared/practice-recovery-v1.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 test('submit: accept only a scoped receipt, no blind retry',async()=>{
@@ -63,4 +63,13 @@ test('a queued submission survives object renewal but never a change of owner, a
  }
  now={...owner(),lease:null};
  assert.equal(practiceSubmitGuard(operation,()=>now)(),true);
+});
+
+test('terminal state needs the correct lesson, ordinal and receipt',()=>{
+ const identity={bindingId:'b',studentRef:'s',classCode:'c'},lesson={code:'R',lesson:16};
+ const valid=(no,changes={})=>practiceSubmissionReceipt(identity,lesson,{id:'a',no},
+  {identity,lesson,attempts:[{id:'a',no,status:'submitted',submissionId:'receipt',...changes}]},'tab');
+ assert.equal(valid(1),true);
+ for(const no of [0,1.5,-1,undefined])assert.equal(valid(no),false);
+ for(const changes of [{no:2},{status:'running'},{submissionId:''},{id:'other'}])assert.equal(valid(1,changes),false);
 });

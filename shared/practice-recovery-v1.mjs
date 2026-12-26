@@ -733,15 +733,6 @@ export function practiceSubmissionHint(operation,attempt) {
   return '“Tiếp tục” sẽ kiểm tra kết quả và có thể thử lại đúng lần nộp trước. Nếu có bản khác, bạn sẽ được hỏi trước khi gửi lại.';
 }
 
-// Continue reads the server again, including after the learner reviews a choice.
-// Validate the same lesson and attempt before any resume, retry or result.
-function matchesReviewState(identity,lesson,attempt,state,tab){
-  if(!practiceReplyMatches(identity,lesson,attempt,state,tab))return false;
-  const last=state.attempts.at(-1);
-  return Number.isSafeInteger(attempt.no)&&attempt.no>0&&last.no===attempt.no&&
-    (last.status!=='submitted'||validId(last.submissionId));
-}
-
 export async function reviewPracticeResume(ui) {
   const {read,storage,key,product,tab,notify,snapshotFrom}=ui;
   const {identity,lesson,attempt,operation}=read();
@@ -759,13 +750,18 @@ export async function reviewPracticeResume(ui) {
   try {
     const raw=storage.getItem(key);
     let local;
-    const fingerprint=()=>JSON.stringify([attempt.id,attempt.leaseId,contentKey(attempt),attempt.sequence,operation]);
+    const fingerprint=()=>JSON.stringify([attempt.id,attempt.no,attempt.leaseId,contentKey(attempt),attempt.sequence,operation]);
     const before=fingerprint();
     const id=attempt.id,lease=attempt.leaseId,sequence=attempt.sequence;
     const stable=()=>same()&&storage.getItem(key)===raw&&before===fingerprint();
     const inspect=async()=>{
       const state=await ui.state();
-      if (!stable()||!matchesReviewState(identity,lesson,attempt,state,tab)) return {};
+      if (!stable()) return {};
+      const latest=state?.attempts?.at?.(-1);
+      if(latest?.status==='submitted'){
+        if(!practiceSubmissionReceipt(identity,lesson,attempt,state,tab))return {};
+      }else if(!practiceReplyMatches(identity,lesson,attempt,state,tab)||
+               !Number.isSafeInteger(attempt.no)||attempt.no<1||latest.no!==attempt.no)return {};
       local=legacyPrimaryForReview({key,product,identity,lesson,attempt,state,local:JSON.parse(raw)});
       const base=practiceReviewPlan({identity,attempt,local,operation,state});
       const plan=submittedChoices({storage,product,identity,attempt,operation,local,state,plan:base});
@@ -872,11 +868,7 @@ export async function readPracticeSubmission({identity,lesson,attempt,operation,
   const payload=operation?.payload;
   if(operation?.action!=='submit'||!validId(payload?.operationId)||!validId(attempt?.id)||
      payload.attemptId!==attempt.id||!Number.isSafeInteger(attempt.no)||attempt.no<1||!live())return;
-  const matches=data=>{
-    if(!practiceReplyMatches(identity,lesson,attempt,data,tab))return false;
-    const last=data.attempts.at(-1);
-    return last.no===attempt.no&&last.status==='submitted'&&validId(last.submissionId);
-  };
+  const matches=data=>practiceSubmissionReceipt(identity,lesson,attempt,data,tab);
   let failure;
   try{
     const reply=await send();
@@ -906,6 +898,14 @@ export function practiceSubmitGuard(operation,read){
     return Number.isSafeInteger(no)&&no>0&&!now.changingStudent&&token===now.token&&operation===now.operation&&scope===now.scope&&
       now.attempt?.no===no&&now.attempt.status!=='submitted'&&now.lease?.id===leaseId;
   };
+}
+
+// The same receipt is required after submit and on both reads of a paused review.
+export function practiceSubmissionReceipt(identity,lesson,attempt,state,tab){
+  if(!practiceReplyMatches(identity,lesson,attempt,state,tab))return false;
+  const last=state.attempts.at(-1);
+  return Number.isSafeInteger(attempt.no)&&attempt.no>0&&last.no===attempt.no&&
+    last.status==='submitted'&&validId(last.submissionId);
 }
 
 // Preserve a separate, read-only copy of newer device edits on the result screen.
