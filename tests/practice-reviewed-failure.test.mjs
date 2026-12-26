@@ -612,3 +612,105 @@ for(const product of ['reading','listening'])for(const stage of ['first','confir
   });
  }
 }
+
+for(const product of ['reading','listening'])for(const stage of ['first','confirm']){
+ for(const fault of ['number','missing','zero','negative','fraction','string','unsafe','code','lesson','no lesson','owner','attempt','class']){
+  test(product+' unfinished scope '+stage+' '+fault,async()=>{
+   const h=fixture(product,{pending:true}),c=h.c;
+   await h.conflict();
+   const before=[...h.local],pending=c.pendingOperation,bytes=JSON.stringify(pending);
+   let reads=0,opened=0,writes=0;
+   const open=c.openModal;
+   c.openModal=(...args)=>{opened++;return open(...args)};
+   c.request=async path=>{
+    if(path!=='/state'){writes++;throw Error('unexpected request')}
+    reads++;
+    const last={...clone(h.op.payload.snapshot),status:'paused',answers:{1:'S'}};
+    const state={identity:clone(c.identity),lesson:clone(c.LESSON),attempts:[last]};
+    if(stage==='confirm'&&reads===1)return state;
+    if(fault==='number')last.no++;
+    if(fault==='missing')delete last.no;
+    if(fault==='zero')last.no=0;
+    if(fault==='negative')last.no=-1;
+    if(fault==='fraction')last.no=1.5;
+    if(fault==='string')last.no='1';
+    if(fault==='unsafe')last.no=2**53;
+    if(fault==='code')state.lesson.code='different';
+    if(fault==='lesson')state.lesson.lesson++;
+    if(fault==='no lesson')delete state.lesson;
+    if(fault==='owner')state.identity.studentRef='other';
+    if(fault==='attempt')last.id='other';
+    if(fault==='class')state.identity.classCode='other';
+    return state;
+   };
+   if(stage==='confirm')await h.review();else{c.reviewResume();await settle();}
+   assert.equal(reads,stage==='first'?1:2);
+   assert.equal(opened,stage==='first'?0:1);
+   assert.equal(writes,0);
+   assert.equal(h.posts.length,0);
+   assert.deepEqual(h.results,[]);
+   assert.equal(c.pendingOperation,pending);
+   assert.equal(JSON.stringify(c.pendingOperation),bytes);
+   assert.deepEqual([...h.local],before);
+  });
+ }
+}
+
+for(const product of ['reading','listening'])for(const choice of [0,1])
+for(const mode of ['ahead','changed','wrong-owner','aligned'])test(product+' rejected submit then confirmed lease / '+choice+' / '+mode,async()=>{
+ const first=fixture(product,{status:409,code:'STALE_DRAFT'});
+ const raw=JSON.parse(first.local.get(first.key));
+ raw.snapshot.sequence=mode==='aligned'?6:12;
+ raw.snapshot.notes='B remains available';
+ first.local.set(first.key,JSON.stringify(raw));await first.review();
+ const boot=fullBoot(product,savedImage(first)),{c,h}=boot,paths=[];
+ const server={...clone(first.op.payload.snapshot),answers:{1:'S'},status:'paused',sequence:5,no:1};
+ let granted=null;
+ c.startPlayback=async(id,proof)=>{assert.equal(id,server.id);assert.equal(proof.id,'renewed');paths.push('play')};
+ const state=()=>({identity:clone(c.identity),lesson:clone(c.LESSON),attempts:[clone(server)]});
+ c.apply=data=>{Object.assign(c.current(),clone(data.attempts.at(-1)));if(data.lease)c.lease=data.lease};
+ c.fetch=async(url,options)=>{
+  const path=new URL(url).pathname;
+  if(path==='/state')return Response.json(state());
+  const body=JSON.parse(options.body);paths.push(path);
+  if(path==='/activate'){
+   assert.equal(body.lease.id,'renewed');
+   return Response.json({...state(),attempts:[{...granted,status:'running'}]});
+  }
+  assert.equal(path,'/resume');
+  if(!choice)assert.equal(body.recovery.snapshot.answers[1],'B');
+  else assert.equal(body.recovery,undefined);
+  const lease={id:'renewed',owner:mode==='wrong-owner'?'foreign':c.TAB};
+  granted={...clone(server),...clone(body.recovery?.snapshot||{}),leaseId:lease.id,sequence:6};
+  if(mode==='changed'){
+   const later=clone(raw);later.snapshot.notes='second tab';later.snapshot.sequence++;
+   h.local.set(h.key,JSON.stringify(later));
+  }
+  return Response.json({...state(),attempts:[granted],lease});
+ };
+ const act=await boot.open(),box=c.modal.querySelector('[data-drafts]');
+ const radios=inputs(box);assert.equal(radios.length,2);radios[choice].checked=true;radios[choice].change();
+ await act();await settle();
+ const local=JSON.parse(h.local.get(h.key));
+ if(mode==='changed'||mode==='wrong-owner'){
+  assert.deepEqual(paths,['/resume']);assert.equal(c.route,'resume');
+  assert.equal(local.snapshot.notes,mode==='changed'?'second tab':'B remains available');
+  assert.equal(local.lease.id,'synthetic-lease');
+ }else{
+  assert.deepEqual(paths,['/resume',product==='reading'?'/activate':'play']);assert.equal(c.route,'exercise');
+  assert.equal(local.lease.id,'renewed');assert.equal(local.snapshot.sequence,mode==='aligned'?7:13);
+  assert.equal(local.snapshot.answers[1],choice===0?'B':'S');
+  if(choice===1)assert(h.archives().some(d=>d.snapshot.notes==='B remains available'));
+ }
+ assert(h.archives().some(d=>d.rejectedOperation?.payload.operationId==='synthetic-op'));
+});
+
+for(const product of ['reading','listening'])test(product+' confirmed lease lookup stays off the submit path',async()=>{
+ const h=fixture(product,{status:409,code:'STALE_DRAFT'});
+ const raw=h.local.get(h.key);let reads=0;
+ h.c.observePracticeDraft=()=>{reads++;throw Error('No lease grant for submit')};
+ await h.review();
+ assert.equal(reads,0);assert.equal(h.posts.length,1);assert.equal(h.local.get(h.key),raw);
+ assert.equal(JSON.parse(h.posts[0]).operationId,h.op.payload.operationId);
+ assert.equal(h.c.pendingOperation.rejectedDraft,true);
+});

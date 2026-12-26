@@ -757,11 +757,7 @@ export async function reviewPracticeResume(ui) {
     const inspect=async()=>{
       const state=await ui.state();
       if (!stable()) return {};
-      const latest=state?.attempts?.at?.(-1);
-      if(latest?.status==='submitted'){
-        if(!practiceSubmissionReceipt(identity,lesson,attempt,state,tab))return {};
-      }else if(!practiceReplyMatches(identity,lesson,attempt,state,tab)||
-               !Number.isSafeInteger(attempt.no)||attempt.no<1||latest.no!==attempt.no)return {};
+      if(!practiceReviewMatches(identity,lesson,attempt,state,tab))return {};
       local=legacyPrimaryForReview({key,product,identity,lesson,attempt,state,local:JSON.parse(raw)});
       const base=practiceReviewPlan({identity,attempt,local,operation,state});
       const plan=submittedChoices({storage,product,identity,attempt,operation,local,state,plan:base});
@@ -854,7 +850,10 @@ export async function reviewPracticeResume(ui) {
           if(plan.metadata&&choice!=='retry'){notify('Đã giữ các bản để chép thủ công. Chưa gửi lại bài.');return;}
           return ui.retry(operation);
         }
-        return ui.resume(practiceAnswerChoice(next.plan,choice,local,snapshotFrom));
+        // A confirmed choice may replace an observed draft that is several edits ahead.
+        // Bind the next local save to the exact bytes reviewed, even if another tab writes during resume.
+        const recovery=practiceAnswerChoice(next.plan,choice,local,snapshotFrom);
+        return ui.resume(recovery,{key,raw,reviewedSequence:local.snapshot.sequence});
       }catch{warn();}
     },full=>same(false)&&attempt.id===id&&attempt.leaseId===lease&&attempt.sequence===sequence&&
       (!full||(storage.getItem(key)===raw&&before===fingerprint())),()=>{abandoned=true;});
@@ -901,11 +900,15 @@ export function practiceSubmitGuard(operation,read){
 }
 
 // The same receipt is required after submit and on both reads of a paused review.
-export function practiceSubmissionReceipt(identity,lesson,attempt,state,tab){
+function practiceReviewMatches(identity,lesson,attempt,state,tab){
   if(!practiceReplyMatches(identity,lesson,attempt,state,tab))return false;
   const last=state.attempts.at(-1);
   return Number.isSafeInteger(attempt.no)&&attempt.no>0&&last.no===attempt.no&&
-    last.status==='submitted'&&validId(last.submissionId);
+    (last.status!=='submitted'||validId(last.submissionId));
+}
+
+export function practiceSubmissionReceipt(identity,lesson,attempt,state,tab){
+  return practiceReviewMatches(identity,lesson,attempt,state,tab)&&state.attempts.at(-1).status==='submitted';
 }
 
 // Preserve a separate, read-only copy of newer device edits on the result screen.

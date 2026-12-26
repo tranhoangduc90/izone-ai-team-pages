@@ -54,3 +54,32 @@ for(const product of ['reading','listening']){
   assert.equal(f.events[0][1],f.operation);
  });
 }
+for(const product of ['reading','listening'])for(const value of [null,{}, {attempts:null},{attempts:{}},{attempts:[]},{attempts:[null]}]){
+ test(product+' keeps pending operation when state is malformed: '+JSON.stringify(value),async()=>{
+  const f=example(product);f.ui.state=async()=>value;
+  const before=structuredClone(f.operation);await reviewPracticeResume(f.ui);
+  assert.deepEqual(f.events,['wait']);assert.deepEqual(f.operation,before);assert.equal(f.memory.size,0);
+ });
+}
+
+for(const product of ['reading','listening'])for(const pick of [0,1])for(const moved of [false,true]){
+ test(product+' binds review to exact displayed draft '+pick+' changed '+moved,async()=>{
+  const f=example(product);delete f.last.submissionId;f.last.status='paused';
+  f.ui.read=()=>({identity:f.state.identity,lesson:f.state.lesson,attempt:f.attempt,operation:null,ready:true});
+  const draft={attemptId:f.last.id,reviewOwner:{...f.state.identity},lease:{id:f.last.leaseId},
+   snapshot:{sequence:f.last.sequence,answers:{1:'B'}}};
+  const raw=JSON.stringify(draft);f.memory.set('draft',raw);
+  let confirm,choice;const radios=[],button={},box={ownerDocument:{createElement(tag){
+   const e={append(){},addEventListener(type,fn){e.select=()=>{e.checked=true;fn()}}};
+   if(tag==='input')radios.push(e);return e;
+  }},append(){}};
+  Object.assign(f.ui,{modal:{querySelector:s=>s==='[data-drafts]'?box:button},
+    openModal:(title,body,label,ok)=>{confirm=ok},resume:(recovery,point)=>{choice={recovery,point}}});
+  await reviewPracticeResume(f.ui);assert.equal(radios.length,2);radios[pick].select();
+  if(moved)f.memory.set('draft',raw+' ');
+  await confirm();await new Promise(resolve=>setImmediate(resolve));
+  if(moved){assert.equal(choice,undefined);assert.deepEqual(f.events,['wait']);return}
+  assert.deepEqual(choice.point,{key:'draft',raw,reviewedSequence:f.last.sequence});
+  assert.equal(choice.recovery?.snapshot.answers[1],pick===0?'B':undefined);assert.deepEqual(f.events,[]);
+ });
+}

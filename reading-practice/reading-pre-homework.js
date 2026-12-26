@@ -1,4 +1,4 @@
-import {show14,gloss14} from './lesson14.js?v=2612d';
+import {show14,gloss14} from './lesson14.js?v=2612p';
 const create = (tag,text='',className='') => Object.assign(document.createElement(tag),{textContent:text,className});
 const action = (text,className,click) => {
  const node=create('button',text,className);

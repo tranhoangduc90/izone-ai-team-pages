@@ -42,21 +42,51 @@ function answerField(main,prompt,initial,isMap){
  else field.placeholder='Nhập câu trả lời';
  return field;
 }
+function offerExtra(send,live,initial){
+ const root=document.getElementById('app');
+ if(!root)return;
+ const label=s=>s.stage==='intro'?'Luyện thêm · Tự chọn':'Tiếp tục luyện thêm';
+ const button=action(null,label(initial),async()=>{
+  if(!live()||button.disabled)return;
+  button.disabled=true;
+  try{
+   const next=await prepare67(send,live,true);
+   if(!live()||!next.enabled||!next.optional||['done','expired'].includes(next.stage))return stop();
+   button.textContent=label(next);
+  }catch{
+   if(!live())return stop();
+   button.textContent='Thử lại bài luyện thêm';
+  }
+  button.disabled=false;
+  if(button.isConnected)button.focus({preventScroll:true});
+ });
+ button.dataset.k67Extra='';
+ button.style.cssText='position:static;max-width:100%;min-height:42px;white-space:normal;border-radius:10px;border:1px solid #afc3cd;background:white;color:#164c61;font:600 14px/1.4 system-ui;padding:8px 12px;cursor:pointer';
+ const stop=()=>{watch.disconnect();clearInterval(timer);button.remove()};
+ const place=()=>{
+  if(!live()||!root.isConnected)return stop();
+  // Keep the optional action beside the lesson controls, outside timed exercises and the save bar.
+  const listen=root.querySelector('.listening-study [data-study="start"],.listening-study [data-study="finish"]');
+  const box=root.querySelector('[data-k67-transfer],.materials-pre-entry:not(.prep14) .materials-pre-actions')||
+   listen?.parentElement||root.querySelector('.learner,.start-panel');
+  if(!box){button.remove();return}
+  if(button.parentElement!==box)box.append(button);
+ };
+ const watch=new MutationObserver(place);
+ watch.observe(root,{childList:true,subtree:true});
+ const timer=setInterval(()=>{if(!live()||!root.isConnected)stop()},250);
+ place();
+}
 export async function prepare67(send,live=()=>true,optional=false){
  const signal=event=>{if(live())void Promise.resolve().then(()=>live()&&send({action:'signal',event})).catch(()=>{})};
  const initial=await send({action:'inspect'});
  if(!live()||!initial.enabled)return initial;
+ if(optional&&!initial.optional)return initial;
+ if(!optional&&['done','expired'].includes(initial.stage))return initial;
  if(initial.optional&&!optional){
-  const btn=action(document.body,'Luyện thêm · Tự chọn',async()=>{
-   if(!live())return;
-   btn.disabled=true;
-   try{await prepare67(send,live,true);btn.remove()}catch{btn.textContent='Thử lại bài luyện thêm';btn.disabled=false}
-  });
-  btn.style.cssText='position:fixed;bottom:8px;left:8px;z-index:8;border-radius:18px;background:white;color:#0a4552;padding:7px 13px';
-  const timer=setInterval(()=>{if(!live()||!btn.isConnected){btn.remove();clearInterval(timer)}},250);
+  offerExtra(send,live,initial);
   return initial;
  }
- if(['done','expired'].includes(initial.stage))return initial;
  const modal=node('dialog',null,document.body);
  modal.setAttribute('aria-label','Ôn trước bài chính');
  modal.style.cssText='width:min(720px,94vw);max-height:90dvh;padding:0;border:0;border-radius:16px;color:#1b2537;background:white';
@@ -129,6 +159,12 @@ export async function prepare67(send,live=()=>true,optional=false){
    out.setAttribute('role','alert');action(out,'Tải lại tiến độ',()=>submit('inspect'));out.scrollIntoView({block:'nearest'});
   }
   let autosave,pendingSave,uncertain=false,edited=false,sequence=0;
+  const leave=initial.optional?action(bar,'Để sau',()=>{
+   if(!live())return close(null,Error('Lượt đã đổi.'));
+   if(uncertain){showError(Error('Cần đối chiếu bản lưu trước khi rời phần luyện thêm.'));return}
+   if(busy||edited){caption.textContent='Đang lưu. Khi lưu xong, em bấm Để sau.';return}
+   close(state);
+  }):null;
   const capture=()=>[...main.querySelectorAll('input')].map(x=>x.value);
   const sameStep=(a,b)=>a.stage===b.stage&&a.index===b.index&&a.tries===b.tries&&a.typed===b.typed&&a.pending===b.pending;
   function acknowledgeAudio(next){
@@ -231,6 +267,7 @@ export async function prepare67(send,live=()=>true,optional=false){
   function render(){
    edited=false;uncertain=false;
    const s=state;caption.textContent='';
+   if(leave)leave.hidden=['intro','done','expired'].includes(s.stage);
    const oldPane=main.querySelector('.map');
    const zoom=oldPane?.firstChild?.style.width,left=oldPane?.scrollLeft,top=oldPane?.scrollTop;
    main.replaceChildren();modal.scrollTop=0;
@@ -242,6 +279,7 @@ export async function prepare67(send,live=()=>true,optional=false){
     node('aside','Bài chính · '+mainLabel(s),main);
     if(s.hasGloss??(s.lesson?.passages?.length||s.scope.includes('Passage')||s.scope.includes('Trọn bài · câu')))node('p','Khi làm bài đọc, em có thể chạm vào một số từ để xem nghĩa.',main);
     node('p','Điểm ôn được ghi riêng. Đồng hồ ôn bắt đầu khi em bấm nút dưới đây.',main);
+    if(s.optional)node('p','Em có thể để sau và quay lại. Sau khi bắt đầu, đồng hồ luyện thêm vẫn chạy khi em rời phần này.',main);
     lead('Bắt đầu ôn',()=>submit('start'));if(s.optional)action(main,'Để sau',()=>close(s));return;
    }
    if(['expired','done'].includes(s.stage)){

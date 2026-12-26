@@ -81,6 +81,7 @@ export function show14({app,data,assigned,request,active,save,go,back}){
  function draw(next,state={}){
   clearTimeout(debounce);body.replaceChildren();msg.replaceChildren();actions.replaceChildren();
   if(page!==next&&root.getBoundingClientRect().top<0)root.scrollIntoView({block:'start'});
+  actions.toggleAttribute('data-k67-transfer',next==='summary'||(next==='intro'&&(!data.until||data.done)));
   page=next;d={page,card:0,answer:'',evidence:[],missing:'',...state};
   const n=Object.keys(data.outcome).length;
   title.textContent='Reading thực chiến · Buổi 14';clock.textContent='';

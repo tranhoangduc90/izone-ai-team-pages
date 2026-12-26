@@ -181,7 +181,7 @@ async function flush(){
 async function loadStudent(expected){stopObservation();identityGeneration++;bindJournal(null);accessRevoked=false;let data=await request('/lesson');if(!data.identity||(classroomIntent&&data.identity.classroomHomework!==true)||!sameEntry(data.identity.courseId,data.identity.ownerId)||expected&&(data.identity.ownerId!==expected.studentRef||data.identity.courseId!==expected.classId))throw Error('Phiên chưa khớp đúng người/lớp. Chưa đọc nháp.');if(data.prepare67){
  const turn=identityGeneration,owner=data.identity;
  const live=()=>turn===identityGeneration&&!accessRevoked&&sameEntry(owner.courseId,owner.ownerId);
- await (await import('./k67.mjs?v=2612f')).prepare67(body=>request('/support67',{method:'POST',body:{...body,run67:data.run67}}),live);
+ await (await import('./k67.mjs?v=2612p')).prepare67(body=>request('/support67',{method:'POST',body:{...body,run67:data.run67}}),live);
  if(!live())return;
  data=await request('/lesson');
  if(!live()||data.prepare67||data.identity?.courseId!==owner.courseId||data.identity?.ownerId!==owner.ownerId)throw Error('Lượt đã thay đổi. Mở lại link từ lớp.');

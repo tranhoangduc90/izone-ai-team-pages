@@ -178,7 +178,7 @@
     if(!view)throw new Error('Chưa tải được phiên bản của lượt này. Hãy tải lại trang.');
     return view;
   }
-  const module67=new URL('./k67.mjs?v=2612f',document.currentScript?.src||location.href).href;
+  const module67=new URL('./k67.mjs?v=2612p',document.currentScript?.src||location.href).href;
   async function initialize(){
     access=await window.Reading67Access?.open();
     if(access?.teacher){const w=access.work;identity=w.identity;
@@ -203,7 +203,7 @@
     identity=lesson.identity;cacheContents(lesson);content=lesson.content;
     if(lesson.transfer67){
       const owner=identity;
-      void (await import(module67)).prepare67(data=>request(prefix+'/support67',json('POST',{...data,run67:lesson.run67}),false),()=>identity===owner).catch(()=>{});
+      void (await import(module67)).prepare67(data=>request(prefix+'/support67',json('POST',{...data,run67:lesson.run67}),false),()=>identity===owner&&!blocked).catch(()=>{});
     }
     if(lesson.gloss67?.length){
       const owner=identity;
