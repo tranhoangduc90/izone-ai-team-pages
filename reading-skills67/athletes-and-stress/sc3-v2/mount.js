@@ -27,7 +27,20 @@ window.ReadingNativeUi=(()=>{
   frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;background:white;z-index:1000';
   // The authenticated shell keeps ownership of its notices and save listeners.
   for(const el of document.body.children){el.hidden=true;el.inert=true}
-  document.body.append(frame);
+  if(loaded.teacher){
+   // Keep the teacher's summary and the workspace in one viewport, without covering any controls.
+   const panel=document.createElement('div');
+   panel.style.cssText='position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;background:white';
+   const note=document.createElement('aside');
+   note.setAttribute('role','note');
+   note.style.cssText='flex:none;max-height:30%;overflow:auto;padding:8px 14px;color:#163d46;background:#edf7f5;border-left:4px solid #166157;line-height:1.45;font-size:14px;overflow-wrap:anywhere';
+   note.textContent=loaded.supportReport67?'Ôn trước bài · '+loaded.supportReport67:'Chưa có dữ liệu ôn trước cho lượt này.';
+   frame.style.cssText='width:100%;flex:1 1 0%;min-height:0;border:0;background:white';
+   panel.append(note,frame);
+   document.body.append(panel);
+  }else{
+   document.body.append(frame);
+  }
   return true;
  }
  return {call,mount,leave:async()=>{await client.changeIdentity();active=false;location.reload()}};

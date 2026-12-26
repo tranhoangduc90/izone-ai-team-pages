@@ -337,19 +337,97 @@ async function docsStatus(){if(readonly||observer||accessRevoked)return;const ge
 async function submit(){if(submitting||readonly||accessRevoked)return;submitting=true;const button=$('submit');button.disabled=true;try{await flush();let pending=storage.get(backupKey()+':submit');if(!pending||pending.revision!==draft.revision)pending={revision:draft.revision,requestId:crypto.randomUUID()};storage.put(backupKey()+':submit',pending);const captured=journalBinding;try{captured?.observe('submit.gate',{phase:'submit_check',...gate()},pending.requestId);}catch{}const result=await request('/submit',{method:'POST',body:pending,observation:{binding:captured,kind:'submit.exchange',traceId:pending.requestId,revision:pending.revision}});storage.remove(backupKey()+':submit');await showAttempt(result);await docsStatus();await history();}catch(e){text('grade-status',problem(e));}finally{submitting=false;completion();}}
 
 async function teacher(){stopObservation();accessRevoked=false;const generation=++teacherReadGeneration;readonly=true;bindJournal(null);++accessGeneration;++identityGeneration;++rosterGeneration.student;++rosterGeneration.teacher;token='';clearTimeout(pollTimer);showWork(false);$('access').hidden=false;$('work-area').hidden=true;text('access-title','Giảng viên xem bài');text('access-status','Đang khôi phục đăng nhập của bạn…');$('student-form').hidden=true;$('teacher-login').hidden=true;
- try{const data=await request('/teacher/classes'),bound=await resolveEntry(true);if(generation!==teacherReadGeneration)return;setClasses('teacher-class',data.classes);const classId=bound?.classId||params.get('classId'),studentRef=bound?.studentRef||params.get('studentRef');if(classId&&!data.classes.some(c=>c.id===classId))throw Object.assign(Error('Tài khoản chưa có quyền lớp của link này.'),{status:403});$('teacher-entry').hidden=true;$('access').hidden=true;$('work-area').hidden=false;$('header-status').hidden=false;$('teacher-pick').hidden=false;$('readonly').hidden=false;$('change-person').hidden=true;$('teacher-logout').hidden=false;if(classId){$('teacher-class').value=classId;await loadRoster(classId,true);if(generation!==teacherReadGeneration)return;if(studentRef){$('teacher-student').value=studentRef;await teacherWork(classId,studentRef);}}else text('person','Chọn lớp và học viên để xem nháp và lịch sử.');}
+ try{const data=await request('/teacher/classes'),bound=await resolveEntry(true);if(generation!==teacherReadGeneration)return;setClasses('teacher-class',data.classes);const classId=bound?.classId||params.get('classId'),studentRef=bound?.studentRef||params.get('studentRef');if(classId&&!data.classes.some(c=>c.id===classId))throw Object.assign(Error('Tài khoản chưa có quyền lớp của link này.'),{status:403});$('teacher-entry').hidden=true;$('access').hidden=true;$('work-area').hidden=false;$('header-status').hidden=false;$('teacher-pick').hidden=false;$('readonly').hidden=false;$('change-person').hidden=true;$('teacher-logout').hidden=false;if(classId){$('teacher-class').value=classId;await loadRoster(classId,true);if(generation!==teacherReadGeneration)return;if(studentRef){$('teacher-student').value=studentRef;await teacherWork(classId,studentRef,params.get('attemptId'));}}else text('person','Chọn lớp và học viên để xem nháp và lịch sử.');}
  catch(e){$('access').hidden=false;$('work-area').hidden=true;text('access-status',e.status===401?'Chưa có phiên giảng viên. Đăng nhập Google để xem các lớp bạn có quyền.':e.status===403?'Tài khoản hiện tại chưa có quyền xem lớp này.':problem(e));$('teacher-login').hidden=false;$('google-button').hidden=e.status!==401;if(e.status===401)await googleLogin();}
 }
 async function googleLogin(){if(config.fixture){const button=document.createElement('button');button.textContent='Giảng viên mẫu (chỉ bản thử)';button.onclick=async()=>{await request('/teacher/login',{method:'POST',body:{credential:'fixture-teacher-allowed',remember:true}});await teacher();};$('google-button').replaceChildren(button);return;}if(!config.googleClientId)return;await new Promise((resolve,reject)=>{if(window.google?.accounts?.id)return resolve();let s=document.getElementById('google-sdk');if(!s){s=document.createElement('script');s.id='google-sdk';s.src='https://accounts.google.com/gsi/client';s.async=true;document.head.append(s);}s.addEventListener('load',resolve,{once:true});s.addEventListener('error',reject,{once:true});});window.google.accounts.id.initialize({client_id:config.googleClientId,callback:async value=>{try{await request('/teacher/login',{method:'POST',body:{credential:value.credential,remember:true}});await teacher();}catch(e){text('access-status',problem(e));}}});window.google.accounts.id.renderButton($('google-button'),{theme:'outline',size:'large',text:'signin_with'});}
-async function teacherWork(classId,studentRef){stopObservation();accessRevoked=false;const generation=++teacherReadGeneration;if(!classId||!studentRef)return;const data=await request(`/teacher/work/${classId}/${studentRef}`);if(generation!==teacherReadGeneration)return;identityGeneration++;view?.destroy();view=null;feedbackRevision='';clearTimeout(pollTimer);content=data.content;person=data.identity;draft=data.draft;await render();$('teacher-pick').hidden=false;fillBody(draft.body);text('save-status','Nháp học viên · Chỉ xem');await history();if(params.get('attemptId')&&generation===teacherReadGeneration)await historyDetail(params.get('attemptId'));}
+function teacherStatus67(value){
+ const box=$('teacher-support67');
+ text('teacher-support67',value);
+ box.hidden=!value;
+}
+
+function clearTeacherWork67(){
+ // Hide the prior student before starting a read, including an empty selection.
+ ++teacherReadGeneration;
+ ++identityGeneration;
+ stopObservation();
+ showWork(false);
+ view?.destroy();
+ view=null;
+ person=null;
+ draft=null;
+ lastAttempt=null;
+ visibleAttempt=null;
+ feedbackRevision='';
+ historySignature='';
+ $('history-button').disabled=true;
+ if($('history-dialog').open)$('history-dialog').close();
+ $('history-view').hidden=true;
+ $('history').replaceChildren();
+ $('history-detail').replaceChildren();
+ for(const key of ['history-title','history-status','grade-status','docs-status','threshold'])text(key,'');
+ $('global-error').hidden=true;
+ text('person','Chọn lớp và học viên để xem bài.');
+ teacherStatus67('');
+ return teacherReadGeneration;
+}
+
+function checkedTeacherReport67(data,classId,studentRef){
+ if(data?.readonly!==true||data.identity?.ownerId!==studentRef||String(data.identity.courseId)!==String(classId)||data.content?.code!==code){
+  throw Error('Bài trả về chưa khớp với học viên và lớp đã chọn.');
+ }
+ const report=data.supportReport67;
+ return typeof report==='string'&&report.trim()
+  ?'Ôn trước bài · '+report
+  :'Chưa có dữ liệu ôn trước cho lượt này.';
+}
+
+async function teacherWork(classId,studentRef,attemptId){
+ const generation=clearTeacherWork67();
+ if(!classId||!studentRef)return;
+ accessRevoked=false;
+ text('person','Đang mở bài…');
+ teacherStatus67('Đang tải bài và tiến độ ôn…');
+ try{
+  const data=await request(`/teacher/work/${classId}/${studentRef}`);
+  if(generation!==teacherReadGeneration)return;
+  const report=checkedTeacherReport67(data,classId,studentRef);
+  content=data.content;
+  person=data.identity;
+  draft=data.draft;
+  await render();
+  if(generation!==teacherReadGeneration)return;
+  $('teacher-pick').hidden=false;
+  fillBody(draft.body);
+  text('save-status','Nháp học viên · Chỉ xem');
+  teacherStatus67(report);
+  await history();
+  if(attemptId&&generation===teacherReadGeneration)await historyDetail(attemptId);
+ }catch(error){
+  if(generation!==teacherReadGeneration)return;
+  clearTeacherWork67();
+  $('teacher-student').value='';
+  if(error.status===401||error.status===403){
+   teacherStatus67('Chưa xác nhận được quyền xem. Hãy đăng nhập lại bằng tài khoản giảng viên có quyền với lớp này.');
+  }else{
+   teacherStatus67('Chưa mở được đúng bài. Hãy chọn lại tên học viên để thử lại.');
+  }
+ }
+}
 function downloadDraft(){const blob=new Blob([JSON.stringify(body(),null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=code+'-ban-dang-nhap.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function fatal(e){if($('history-dialog').open)text('history-status',problem(e));if(!$('access').hidden)$('access-retry').hidden=false;text('global-error',problem(e));$('global-error').hidden=false;}
 $('access-retry').onclick=()=>location.reload();
 $('student').onchange=entryReady;
 $('class').onchange=()=>loadRoster($('class').value).catch(fatal);$('student-form').onsubmit=async e=>{e.preventDefault();try{await login($('class').value,$('student').value);}catch(err){text('access-status',problem(err));}};
 $('teacher-entry').onclick=()=>{if(loginPending)return;params.set('teacher','1');params.set('mode','teacher');try{window.history.replaceState(window.history.state,'',location.pathname+'?'+params);}catch{/* URL không được chặn xử lý bài hoặc màn đang xem. */}teacher().catch(fatal);};
-$('retry-login').onclick=()=>teacher().catch(fatal);$('teacher-class').onchange=()=>{stopObservation();teacherReadGeneration++;identityGeneration++;view?.destroy();view=null;clearTimeout(pollTimer);$('history-button').disabled=true;showWork(false);loadRoster($('teacher-class').value,true).catch(fatal);};$('teacher-student').onchange=()=>teacherWork($('teacher-class').value,$('teacher-student').value).catch(fatal);
-$('teacher-logout').onclick=async()=>{try{await request('/teacher/logout',{method:'POST'});stopObservation();identityGeneration++;view?.destroy();const next=new URL(location.href);next.searchParams.set('teacher','1');next.searchParams.set('mode','teacher');next.searchParams.set('assignmentCode',code);next.searchParams.delete('fresh');location.href=next.href;}catch(e){fatal(e);}};
+$('retry-login').onclick=()=>teacher().catch(fatal);
+$('teacher-class').onchange=()=>{
+ clearTeacherWork67();
+ loadRoster($('teacher-class').value,true).catch(fatal);
+};
+$('teacher-student').onchange=()=>teacherWork($('teacher-class').value,$('teacher-student').value).catch(fatal);
+$('teacher-logout').onclick=async()=>{clearTeacherWork67();try{await request('/teacher/logout',{method:'POST'});stopObservation();identityGeneration++;view?.destroy();const next=new URL(location.href);next.searchParams.set('teacher','1');next.searchParams.set('mode','teacher');next.searchParams.set('assignmentCode',code);next.searchParams.delete('fresh');location.href=next.href;}catch(e){fatal(e);}};
 $('submit').onclick=submit;$('save-retry').onclick=()=>flush().catch(saveFailed);$('download-draft').onclick=downloadDraft;$('history-refresh').onclick=()=>history().catch(fatal);$('close-history').onclick=()=>{$('history-view').hidden=true;};$('close-history-dialog').onclick=()=>$('history-dialog').close();let outside=false;const historyDialog=$('history-dialog');historyDialog.onpointerdown=e=>{const r=historyDialog.getBoundingClientRect();outside=e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom;};historyDialog.onpointerup=e=>{const r=historyDialog.getBoundingClientRect();if(outside&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))historyDialog.close();outside=false;};historyDialog.onclose=()=>$('history-button').focus({preventScroll:true});
 $('change-person').onclick=async()=>{try{if(!accessRevoked)await flush();await request('/student/logout',{method:'POST'});stopObservation();identityGeneration++;view?.destroy();if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=null;clearTimeout(pollTimer);token='';person=null;storage.remove(sessionKey);if(!classroomIntent||classroomMapped)await memory.forget();const next=new URL(location.href);next.searchParams.set('assignmentCode',code);next.searchParams.set('fresh','1');next.searchParams.set('mode','student');next.searchParams.delete('teacher');next.searchParams.delete('classId');next.searchParams.delete('studentRef');location.href=next.href;}catch(e){saveFailed(e);}};
 $('new-run').onclick=async()=>{if(accessRevoked)return;if(!confirm('Bắt đầu lượt luyện mới? Nháp và các lần nộp cũ vẫn được giữ trong lịch sử.'))return;try{await flush();draft=await request('/reset',{method:'POST',body:{baseRevision:draft.revision,mutationId:crypto.randomUUID()}});journalBinding=null;stopObservation();fillBody(draft.body,{restart:true});bindJournal(draft.listeningJournal);backup();feedbackRevision='';view.setFeedback(null);text('grade-status','Đã mở lượt luyện mới.');await history();}catch(e){saveFailed(e);}};

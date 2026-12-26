@@ -16,7 +16,7 @@
   const value=await r.json();if(!r.ok)throw Object.assign(new Error(errors[value.error]||entryErrors[value.error]||value.error||'Chưa mở được bài.'),{status:r.status,code:value.error});return value;
  }
  const post=(route,value)=>request(route,{method:'POST',body:JSON.stringify(value)});
- async function login(classId,studentRef,selection,classes){
+ async function login(classId,studentRef,selection,classes,verifyChoice){
   if(!sameEntry(classId,studentRef))throw Error(entryErrors.HOMEWORK_ENTRY_OWNER_MISMATCH);
   // Danh sách chỉ sống trong lượt mở này; POST vẫn kiểm quyền lớp hiện hành.
   const chosen=classes.find(c=>c.id===classId);
@@ -25,11 +25,14 @@
   let headers={};
   if(config.accountRequired){
    const {accountTicket}=await import('../shared/practice-account.js?v=20261225-1');
+   verifyChoice?.();
    const ticket=await accountTicket({classRef:chosen.classCode,studentRef,code:config.code},!!selection);
    if(!ticket)throw Error('Hãy chọn đúng lớp, tên và xác minh tài khoản Google để mở bài.');
    headers={Authorization:'Bearer '+ticket};
   }
+  verifyChoice?.();
   const value=await request('/student/login',{method:'POST',headers,body:JSON.stringify({classId,studentRef})});
+  verifyChoice?.();
   if(selection&&!course.isCurrent(selection))throw Error('Người đã nhớ vừa đổi. Chưa dùng phản hồi cũ.');
   if(value.identity?.ownerId!==studentRef||value.identity.courseId!==classId||!value.token)throw Error('Phiên trả về chưa đúng người/lớp.');
   person=value.identity;token=value.token;
@@ -38,16 +41,56 @@
   if(!config.demo){const remembered=await course.commit(prepared,{automatic:!!selection});if(!['ok','empty'].includes(remembered.status))window.dispatchEvent(new CustomEvent('reading67:access-warning',{detail:'Bài đã mở; chưa ghi nhớ được cho bài tiếp theo.'}));}
   return value;
  }
+ function waitForEntry({classInput,studentInput,button,error,confirm,classes}){
+  let busy=false;
+  studentInput.onchange=()=>{button.disabled=busy||!studentInput.value;};
+  return new Promise(resolve=>{
+   button.onclick=async()=>{
+    if(busy||button.disabled)return;
+    const fixedClass=classInput.disabled,fixedStudent=studentInput.disabled;
+    busy=true;
+    classInput.disabled=studentInput.disabled=button.disabled=true;
+    error.textContent='';
+    try{
+     await confirm(classInput.value,studentInput.value,null,classes);
+     resolve();
+    }catch(e){
+     error.textContent=e.message;
+     classInput.disabled=fixedClass;
+     studentInput.disabled=fixedStudent;
+     busy=false;
+     studentInput.onchange();
+    }
+   };
+  });
+ }
  async function choose(classes,{profile,confirm=login}={}){
   if(entryContext)classes=classes.filter(c=>c.id===entryContext.classId);
   const app=document.querySelector('#app');
   app.innerHTML='<section class="access-card"><p class="kicker">READING 67 · VÀO BÀI</p><h1>'+escape(config.title)+'</h1><p>'+(profile||entryContext?'Xác nhận lớp và tên rồi bấm Vào bài.':config.accountRequired?'Chọn lớp, tên rồi xác minh tài khoản Google của bạn. Bài và nhận xét được lưu riêng.':'Chọn lớp và tên của bạn. Bài và nhận xét sẽ được lưu riêng.')+'</p><label for="entry-class">Lớp học</label><select id="entry-class"><option value="">Chọn lớp…</option>'+classes.map(c=>'<option value="'+escape(c.id)+'">'+escape(c.classCode)+'</option>').join('')+'</select><label for="entry-student">Học viên</label><select id="entry-student" disabled><option>Chọn lớp trước</option></select><p id="entry-error" role="alert"></p><button class="primary" id="entry-open" disabled>Vào bài</button>'+(config.demo?'<p class="minimum-note">Tài khoản giả để thử giao diện; không ghi nhớ vào danh tính học viên thật.</p>':'<p class="minimum-note">Trình duyệt chỉ ghi nhớ mã người học cho các bài tiếp theo.</p>')+'</section>';
-  let generation=0;const classInput=app.querySelector('#entry-class'),studentInput=app.querySelector('#entry-student'),button=app.querySelector('#entry-open'),error=app.querySelector('#entry-error');
+  let generation=0,opening=false;const classInput=app.querySelector('#entry-class'),studentInput=app.querySelector('#entry-student'),button=app.querySelector('#entry-open'),error=app.querySelector('#entry-error');
   if(entryContext){const notice=document.createElement('p');notice.id='entry-owner';notice.setAttribute('role','status');notice.textContent='Link Homework này thuộc '+entryContext.name+' · '+entryContext.classCode+'. Hãy xác nhận đây là bài của bạn.';classInput.before(notice);}
   classInput.onchange=async()=>{const version=++generation;studentInput.disabled=true;button.disabled=true;error.textContent='';try{const data=profile?{students:[profile]}:await request('/classes/'+encodeURIComponent(classInput.value)+'/students');if(version!==generation)return;const empty=config.type==='tfng'&&!data.students.length;studentInput.innerHTML='<option value="">'+(empty?'Chưa có tên học viên được đồng bộ':'Chọn tên của bạn…')+'</option>'+data.students.map(s=>'<option value="'+s.studentRef+'">'+escape(s.name)+'</option>').join('');studentInput.disabled=empty;if(empty)error.textContent='Lớp đã mở bài. Danh sách học viên đang chờ đồng bộ; bạn hãy quay lại sau.';}catch(e){if(version===generation)error.textContent=e.message;}};
   const loadRoster=classInput.onchange;
-  classInput.onchange=async()=>{await loadRoster();if(entryContext){for(const option of [...studentInput.options])if(option.value&&option.value!==entryContext.studentRef)option.remove();}};
-  studentInput.onchange=()=>button.disabled=!studentInput.value;
+  classInput.onchange=async()=>{if(opening)return;await loadRoster();if(entryContext){for(const option of [...studentInput.options])if(option.value&&option.value!==entryContext.studentRef)option.remove();}};
+  const confirmSelection=async(classId,studentRef,selection,choices)=>{
+   // Validate the initiating picker at each await, even if navigation detached it.
+   const verifyChoice=()=>{
+    if(!button.isConnected||classInput.value!==classId||studentInput.value!==studentRef)
+     throw Error('Lựa chọn đã đổi. Hãy kiểm tra lớp và tên rồi mở lại bài.');
+   };
+   opening=true;
+   button.textContent='Đang xác minh…';
+   try{
+    await confirm(classId,studentRef,selection,choices,verifyChoice);
+    verifyChoice();
+   }catch(e){
+    opening=false;
+    button.textContent='Vào bài';
+    throw e;
+   }
+  };
+  const opened=waitForEntry({classInput,studentInput,button,error,confirm:confirmSelection,classes});
   if(profile){
    classInput.value=profile.classId;
    classInput.disabled=true;
@@ -70,7 +113,7 @@
    const requested=classes.find(c=>c.classCode===params.get('class'));
    if(requested){classInput.value=requested.id;classInput.onchange();}
   }
-  return new Promise(resolve=>{button.onclick=async()=>{button.disabled=true;error.textContent='';try{await confirm(classInput.value,studentInput.value,null,classes);resolve();}catch(e){error.textContent=e.message;button.disabled=false;}};});
+  return opened;
  }
  // Reading thực chiến: đăng nhập ngay tại link Homework, giữ đúng học viên/lượt.
  async function teacherLogin(classId,studentRef){
@@ -94,9 +137,10 @@
   const endpoint='/student/classroom/name-picker';
   const {choice}=await post(endpoint,{documentId:entryDocument});
   if(!choice?.classId||!choice.studentRef||!choice.classCode||!choice.name)throw Error(entryErrors.HOMEWORK_ENTRY_NOT_FOUND);
-  const confirm=async(classId,studentRef,remembered)=>{
+  const confirm=async(classId,studentRef,remembered,_classes,verifyChoice)=>{
    const prepared=remembered?course.automaticContext(remembered):course.prepare(studentRef,choice.classCode);
    const result=await post(endpoint,{documentId:entryDocument,choice:{classId,studentRef}});
+   verifyChoice?.();
    if(remembered&&!course.isCurrent(remembered))throw Error('Người học đã nhớ vừa đổi. Hãy tải lại trang.');
    if(!result.token||result.identity?.classroomHomework!==true)throw Error(entryErrors.HOMEWORK_ENTRY_NOT_FOUND);
    if(params.has('fresh')){

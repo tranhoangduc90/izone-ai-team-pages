@@ -182,10 +182,10 @@
   async function initialize(){
     access=await window.Reading67Access?.open();
     if(access?.teacher){const w=access.work;identity=w.identity;
-    if(w.supportReport67){
+    if(w.supportReport67&&!w.content.sc3){
      const note=document.createElement('aside');note.textContent=w.supportReport67;note.setAttribute('role','note');document.body.prepend(note);
     }
-    cacheContents(w);content=w.content;revision=w.draft.revision;runNo=w.draft.runNo||1;state.savedAt=w.draft.savedAt;state.status='saved';initialHistory=w;refreshHomework();return {content,identity,draft:w.draft,history:w.attempts,teacher:true,config:access.config};}
+    cacheContents(w);content=w.content;revision=w.draft.revision;runNo=w.draft.runNo||1;state.savedAt=w.draft.savedAt;state.status='saved';initialHistory=w;refreshHomework();return {content,identity,draft:w.draft,history:w.attempts,teacher:true,supportReport67:w.supportReport67,config:access.config};}
     let lesson;
     try{lesson=await request(prefix+'/lesson',{},false);}catch(error){if(error.status!==401||!access?.legacy)throw error;await request('/_preview/session',json('POST',{person:'A'}));lesson=await request(prefix+'/lesson');}
     if(lesson.prepare67){
