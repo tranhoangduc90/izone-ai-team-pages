@@ -841,8 +841,8 @@ for(const skill of ['reading','listening']){
    if(mode==='status')a.status='running';
    if(mode==='saveError'||mode==='busy')ctx[mode]=true;
    release();await queue;await Promise.resolve();
-   const expected=['apply true','save false'];
-   if(mode==='submitted')expected.push('result 2');
+   const expected=['apply true'];
+   if(mode==='submitted'){expected.push('result 2');assert.equal(ctx.lease,null);}else expected.push('save false');
    if(mode==='progress'&&skill==='listening')expected.push('view resume');
    if(['progress','silent'].includes(mode))expected.push('resume');
    assert.deepEqual(events,['attempt','empty','lease','revoked'].includes(mode)?[]:
@@ -975,10 +975,10 @@ import {practiceReviewPlan,practiceAnswerChoice} from '../shared/practice-recove
 function reviewFixture(){
  const identity={bindingId:'binding',studentRef:'student',classCode:'demo',assignmentId:null};
  const lease={id:'lease'};
- const latest={id:'one',leaseId:'lease',sequence:5,answers:{1:'server'},notes:'server note',activeMs:321,audioPosition:10,status:'paused'};
+ const latest={id:'one',no:1,leaseId:'lease',sequence:5,answers:{1:'server'},notes:'server note',activeMs:321,audioPosition:10,status:'paused'};
  const local={attemptId:'one',lease,reviewOwner:{...identity},snapshot:{sequence:5,answers:{1:'device'},notes:'device note',audioPosition:20,activeMs:654}};
  const attempt={...latest,...local.snapshot};
- const state={identity:{...identity},attempts:[latest]};
+ const state={identity:{...identity},lesson:{code:'fake',lesson:1},attempts:[latest]};
  const operation={action:'submit',payload:{operationId:'original',attemptId:'one',lease,snapshot:{...local.snapshot,answers:{1:'sent'}}}};
  return {identity,attempt,local,state,latest,operation};
 }
@@ -1100,7 +1100,7 @@ for(const mode of ['choose','submit']){
    if(conflict==='attempt')f.latest.id='another';
    if(conflict==='storage')storage.setItem=()=>{throw Error('full');};
    if(conflict==='offline')f.state=null;
-   if(conflict==='accepted')Object.assign(f.latest,{status:'submitted',no:1});
+   if(conflict==='accepted')Object.assign(f.latest,{status:'submitted',no:1,submissionId:'accepted'});
    await confirm();
    assert.deepEqual(log.filter(Array.isArray),conflict==='accepted'?[['result',1]]:[]);
    if(!['user','accepted'].includes(conflict))assert.equal(log.at(-1),'wait');
@@ -1309,7 +1309,7 @@ for(const change of ['accepted','owner','lease','sequence','payload','offline'])
    data.set('draft',JSON.stringify(f.local));
   });
   h.radios[1].select();
-  if(change==='accepted')Object.assign(h.f.latest,{status:'submitted',no:1});
+  if(change==='accepted')Object.assign(h.f.latest,{status:'submitted',no:1,submissionId:'accepted'});
   if(change==='owner')h.f.state.identity.studentRef='other';
   if(change==='lease')h.f.latest.leaseId='other';
   if(change==='sequence')h.f.latest.sequence++;
@@ -1356,7 +1356,7 @@ for(const kind of ['owner','attempt','lease','action','missing','answers','blank
  const h=await probe(h=>{delete h.f.local.pendingOperation;h.data.set('draft',JSON.stringify(h.f.local));const op=clone(h.B),extra={};if(kind==='owner')extra.reviewOwner={...h.f.identity,studentRef:'foreign'};if(kind==='attempt')op.payload.attemptId='other';if(kind==='lease')op.payload.lease.id='other';if(kind==='action')op.action='pause';if(kind==='missing')delete op.payload;if(kind==='answers')op.payload.snapshot.answers=[];if(kind==='blank')op.payload.operationId=' ';if(kind==='conflict'){op.payload.operationId=h.A.payload.operationId;}h.put('foreign',op,extra)});
  if(['owner','action'].includes(kind)){assert.equal(h.radios.length,0);assert.equal(text(h.box).includes('second'),false);await h.confirm();assert.deepEqual(calls(h),[['retry',h.A]])}else{assert.deepEqual(calls(h),[]);assert.equal(h.events.at(-1),'wait')}
 });
-for(const stale of [false,true])test('late accepted result '+stale,async()=>{const h=await probe();h.pick(1);Object.assign(h.f.latest,{status:'submitted',no:2});if(stale)h.f.identity.studentRef='other';await h.confirm();assert.deepEqual(calls(h),stale?[]:[['result',2]])});
+for(const stale of [false,true])test('late accepted result '+stale,async()=>{const h=await probe(x=>{x.f.latest.no=x.f.attempt.no=2;});h.pick(1);Object.assign(h.f.latest,{status:'submitted',no:2,submissionId:'accepted'});if(stale)h.f.identity.studentRef='other';await h.confirm();assert.deepEqual(calls(h),stale?[]:[['result',2]])});
 for(const name of ['lease','id'])test('guard in-place attempt '+name+' during archive',async()=>{const h=await probe();h.pick(1);h.setHook(k=>{if(k.includes(':selected:')){h.setHook(()=>{});h.f.attempt[name==='lease'?'leaseId':'id']='changed'}});await h.confirm();assert.deepEqual(calls(h),[])});
 test('no primary still confirms original',async()=>{const h=await probe(h=>h.data.set('draft','null'));assert.deepEqual(h.box.children.map(text),['Bài đã gửi trước đóCâu 1 · sent\nNotes · device note','Nháp giữ lạiCâu 1 · device\nNotes · device note']);await h.confirm();assert.deepEqual(calls(h),[['retry',h.A]])});
 test('guard foreign owner written after identity changes during archive',async()=>{const h=await probe();h.pick(1);h.setHook(k=>{if(k.includes(':selected:')){h.setHook(()=>{});h.f.identity.studentRef='foreign'}});await h.confirm();assert.deepEqual(calls(h),[]);assert.equal([...h.data.values()].some(v=>JSON.parse(v)?.reviewOwner?.studentRef==='foreign'),false)});
