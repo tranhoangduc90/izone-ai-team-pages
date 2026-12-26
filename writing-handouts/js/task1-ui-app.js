@@ -9,7 +9,7 @@ import { renderStudentFieldComments, captureStudentReplies, restoreStudentReplie
 import { renderLmsDraftResult } from "./lms-draft-result.js?v=20260818-numbering-v3";
 import { createVocabularySection, manifestVocabularyRows } from "./vocabulary-ui.js?v=20260818-vocabulary-scroll";
 
-import { installTask1Entry, decorateStudent, preserveView, renderTimeline, decorateTask } from "./task1-ui.js?read=2512a&v=20261025-rollout1&reading=20261027-v1";
+import { installTask1Entry, decorateStudent, preserveView, renderTimeline, decorateTask } from "./task1-ui.js?read=2612b&v=20261025-rollout1&reading=20261027-v1";
 const $ = (id) => document.getElementById(id);
 const SECTION_INFO = {
   overview: { title: "Overview", kicker: "Phần 1", fields: [{ key: "overview", label: "Overview", placeholder: "Nêu những đặc điểm nổi bật nhất của biểu đồ…" }] },
