@@ -431,7 +431,7 @@ function before67(){
  app.replaceChildren();
  const notice=document.createElement('p');notice.setAttribute('role','status');
  notice.textContent='Đang kiểm tra phần ôn của em…';app.append(notice);
- import('./k67.mjs?v=2612p').then(m=>m.prepare67(data=>request('/pre-homework/k67',data),live)).then(result=>{
+ import('./k67.mjs?v=2612s').then(m=>m.prepare67(data=>request('/pre-homework/k67',data),live)).then(result=>{
    if(!live())return;
    if(result.lesson)setAuthoredLesson(result.lesson);
    seen67=token;prep();

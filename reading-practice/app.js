@@ -333,7 +333,7 @@ function before67(){
  app.replaceChildren();
  const notice=document.createElement('p');notice.setAttribute('role','status');
  notice.textContent='Đang kiểm tra phần ôn của em…';app.append(notice);
- import('./k67.mjs?v=2612p').then(m=>m.prepare67(data=>request('/pre-homework/k67',data),live)).then(result=>{
+ import('./k67.mjs?v=2612s').then(m=>m.prepare67(data=>request('/pre-homework/k67',data),live)).then(result=>{
    if(!live())return;
    if(result.lesson)setLesson(result.lesson);
    assigned67=result.enabled?result.scope||'':'';
@@ -365,7 +365,7 @@ function apply(response,{preserve=false}={}){
  if(response.gloss67?.length){
   const owner=identity.bindingId,token=sessionToken;
   const live=()=>glossary67&&identity?.bindingId===owner&&sessionToken===token;
-  import('./k67.mjs?v=2612p').then(m=>{if(live())m.bindGloss(response.gloss67,live,index=>{
+  import('./k67.mjs?v=2612s').then(m=>{if(live())m.bindGloss(response.gloss67,live,index=>{
    if(live())void request('/pre-homework/k67',{action:'signal',event:'lookup',index}).catch(()=>{});
   })});
  }

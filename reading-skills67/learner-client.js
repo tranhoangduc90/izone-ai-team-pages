@@ -178,7 +178,7 @@
     if(!view)throw new Error('Chưa tải được phiên bản của lượt này. Hãy tải lại trang.');
     return view;
   }
-  const module67=new URL('./k67.mjs?v=2612p',document.currentScript?.src||location.href).href;
+  const module67=new URL('./k67.mjs?v=2612s',document.currentScript?.src||location.href).href;
   async function initialize(){
     access=await window.Reading67Access?.open();
     if(access?.teacher){const w=access.work;identity=w.identity;

@@ -70,6 +70,7 @@ function offerExtra(send,live,initial){
   const box=root.querySelector('[data-k67-transfer],.materials-pre-entry:not(.prep14) .materials-pre-actions')||
    listen?.parentElement||root.querySelector('.learner,.start-panel');
   if(!box){button.remove();return}
+  button.style.marginInlineStart=listen&&box===listen.parentElement?'8px':'';
   if(button.parentElement!==box)box.append(button);
  };
  const watch=new MutationObserver(place);
@@ -114,7 +115,7 @@ export async function prepare67(send,live=()=>true,optional=false){
  aside,details{padding:12px;background:#edf5f5;border-radius:9px;margin:10px 0}
  audio,svg{width:100%;display:block}h2{font-size:1.25rem;line-height:1.3}
  label{display:block;margin:16px 0}output{display:block;color:#9f1731} summary{cursor:pointer}
- .map{resize:vertical;overflow:auto;max-height:39dvh;background:white;position:sticky;top:48px}
+ .map{resize:vertical;overflow:auto;max-height:min(39dvh,var(--study-map-limit,39dvh));background:white;position:sticky;top:48px}
  `,shadow);
  const bar=node('header','',shadow),main=node('section',null,shadow);
  const progress=node('progress',null,bar);progress.max=initial.count;progress.value=0;
@@ -132,17 +133,32 @@ export async function prepare67(send,live=()=>true,optional=false){
   requestAnimationFrame(()=>{
    if(shadow.activeElement!==el||!el.isConnected)return;
    const top=Math.max(bar.getBoundingClientRect().bottom,main.querySelector('.map')?.getBoundingClientRect().bottom||0);
-   const bottom=Math.min(modal.getBoundingClientRect().bottom,window.visualViewport?.height||innerHeight);
+   const bottom=Math.min(modal.getBoundingClientRect().bottom,(viewport?.offsetTop||0)+(viewport?.height||innerHeight));
    const rect=el.getBoundingClientRect();
    if(rect.top<top+6||rect.bottom>bottom-8)modal.scrollTop+=rect.top-(top+Math.max(6,(bottom-top-rect.height)/2));
   });
  };
- const resize=()=>focusField(shadow.activeElement);
+ // Some mobile keyboards cover the layout viewport without changing dvh.
+ // Keep the dialog and its sticky map inside the visible part of the page.
+ const viewport=window.visualViewport;
+ const resize=()=>{
+  if(viewport){
+   const top=Math.max(0,viewport.offsetTop||0);
+   const fit=viewport.height>0&&viewport.height+1<window.innerHeight&&viewport.scale===1;
+   modal.style.top=fit?top+'px':'';
+   modal.style.bottom=fit?Math.max(0,window.innerHeight-top-viewport.height)+'px':'';
+   modal.style.maxHeight=fit?Math.floor(viewport.height*.9)+'px':'90dvh';
+   if(fit)modal.style.setProperty('--study-map-limit',Math.floor(viewport.height*.39)+'px');
+   else modal.style.removeProperty('--study-map-limit');
+  }
+  focusField(shadow.activeElement);
+ };
  main.addEventListener('focusin',e=>focusField(e.target));
- window.visualViewport?.addEventListener('resize',resize);
- modal.oncancel=e=>e.preventDefault();modal.showModal();
+ viewport?.addEventListener('resize',resize);
+ viewport?.addEventListener('scroll',resize);
+ modal.oncancel=e=>e.preventDefault();modal.showModal();resize();
  return new Promise((resolve,reject)=>{
-  function close(v,err){window.visualViewport?.removeEventListener('resize',resize);clearTimeout(autosave);clearInterval(timer);discard();modal.close();modal.remove();if(err)reject(err);else resolve(v)}
+  function close(v,err){viewport?.removeEventListener('resize',resize);viewport?.removeEventListener('scroll',resize);clearTimeout(autosave);clearInterval(timer);discard();modal.close();modal.remove();if(err)reject(err);else resolve(v)}
   function tick(){
    if(!live()||!modal.isConnected)return close(null,Error('Lượt đã đổi.'));
    if(!due)return;
@@ -350,7 +366,7 @@ export async function prepare67(send,live=()=>true,optional=false){
      submit('check',s.pending?{}:s.batch?{values:fields.map(x=>x.value)}:{value:fields[0].value});
     });
     check.disabled=s.listening&&!s.heard;check.dataset.needsAudio='';
-    if(check.disabled)node('p','Hãy nghe hết đoạn để mở nút Kiểm tra.',main).dataset.audioReason='';
+    if(check.disabled)node('span',' · Nghe hết đoạn để mở',check).dataset.audioReason='';
    }
   }
   render();
