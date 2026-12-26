@@ -12,8 +12,9 @@ self.addEventListener('message',event=>{
 importScripts('../substitute-skill-shared/legacy-demo-worker.js');
 const IMAGE_PREVIOUS_CACHE='k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation-20261114-retake-log-v1-20261116-listening-report-v1-20261118-parity12-preview-20261125-v1-listening-recovery-20261125-v2-journey-20261127-v1-journal-cloud-v1-lobby-v1-close-v1';
 const IMAGES_CACHE=IMAGE_PREVIOUS_CACHE+'-listening-images-v2';
-const CACHE=IMAGES_CACHE+'-preview-recovery-v3-lis-20261223'+'-recovery24';
-const PREVIOUS_CACHES=[IMAGES_CACHE+'-preview-recovery-v3',IMAGES_CACHE+'-preview-recovery-v1',IMAGES_CACHE,IMAGE_PREVIOUS_CACHE,"k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation-20261114-retake-log-v1-20261116-listening-report-v1-20261118-parity12-preview-20261125-v1-listening-recovery-20261125-v2-journey-20261127-v1-journal-cloud-v1-lobby-v1","k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation-20261114-retake-log-v1-20261116-listening-report-v1-20261118-parity12-preview-20261125-v1-listening-recovery-20261125-v2-journey-20261127-v1-journal-cloud-v1","k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation-20261114-retake-log-v1-20261116-listening-report-v1-20261118-parity12-preview-20261125-v1-listening-recovery-20261125-v2-journey-20261127-v1","k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation-20261114-retake-log-v1-20261116-listening-report-v1-20261118-parity12-preview-20261125-v1-listening-recovery-20261125-v2",'k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation-20261114-retake-log-v1-20261116-listening-report-v1-20261118-parity12-preview-20261125-v1-listening-recovery-20261125-v1','k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation-20261114-retake-log-v1-20261116-listening-report-v1-20261118-parity12-preview-20261125-v1','k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation-20261114-retake-log-v1-20261116-listening-report-v1-20261118-parity12','k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation-20261114-retake-log-v1-20261116-listening-report-v1','k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation-20261114-retake-log-v1','k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation','k67-listening-makeup-shell-v1-20261111-audio-status-v1','k67-listening-makeup-shell-v1'];
+const BEFORE_REVIEW_CACHE=IMAGES_CACHE+'-preview-recovery-v3-lis-20261223'+'-recovery24';
+const CACHE=BEFORE_REVIEW_CACHE+'-review-owner-v1';
+const PREVIOUS_CACHES=[BEFORE_REVIEW_CACHE,IMAGES_CACHE+'-preview-recovery-v3',IMAGES_CACHE+'-preview-recovery-v1',IMAGES_CACHE,IMAGE_PREVIOUS_CACHE,"k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation-20261114-retake-log-v1-20261116-listening-report-v1-20261118-parity12-preview-20261125-v1-listening-recovery-20261125-v2-journey-20261127-v1-journal-cloud-v1-lobby-v1","k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation-20261114-retake-log-v1-20261116-listening-report-v1-20261118-parity12-preview-20261125-v1-listening-recovery-20261125-v2-journey-20261127-v1-journal-cloud-v1","k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation-20261114-retake-log-v1-20261116-listening-report-v1-20261118-parity12-preview-20261125-v1-listening-recovery-20261125-v2-journey-20261127-v1","k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation-20261114-retake-log-v1-20261116-listening-report-v1-20261118-parity12-preview-20261125-v1-listening-recovery-20261125-v2",'k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation-20261114-retake-log-v1-20261116-listening-report-v1-20261118-parity12-preview-20261125-v1-listening-recovery-20261125-v1','k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation-20261114-retake-log-v1-20261116-listening-report-v1-20261118-parity12-preview-20261125-v1','k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation-20261114-retake-log-v1-20261116-listening-report-v1-20261118-parity12','k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation-20261114-retake-log-v1-20261116-listening-report-v1','k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation-20261114-retake-log-v1','k67-listening-makeup-shell-v1-20261111-audio-status-v1-20261112-submission-reconciliation','k67-listening-makeup-shell-v1-20261111-audio-status-v1','k67-listening-makeup-shell-v1'];
 const shell=new URL('./',self.location.href);
 const project=new URL('../../',shell);
 const preparedMarker=new URL('offline-sw-audio-status-v1.js?shell-prepared=1',shell);
@@ -27,8 +28,9 @@ self.addEventListener('install',event=>{
   new URL('audio-listening-preview-recovery-v3.mjs',shell).href,
   new URL('../shared/sample-play-preview-recovery-v3.mjs',shell).href,
   new URL('../substitute-shared/alias-preview-recovery-v3.mjs',shell).href,
-  new URL('app-journey-preview-recovery-v3.mjs',shell).href,
   new URL('boot-journey-preview-recovery-v3.js',shell).href,
+  new Request(new URL('../substitute-skill-shared/review-owner-v1.mjs',shell),{cache:'reload'}),
+  new Request(new URL('app-journey-preview-recovery-v3.mjs',shell),{cache:'reload'}),
   new URL('../substitute-skill-shared/listening-map-retry-v1.mjs',shell).href,
   new URL('../shared/listening-required-images-v1.mjs',shell).href
  ])));
@@ -55,7 +57,7 @@ function legacyFetch(event){
   const cache=await caches.open(CACHE);
   if(entry&&!await cache.match(preparedMarker)){
    for(const cacheName of PREVIOUS_CACHES){
-    if((cacheName===PREVIOUS_CACHES[0]||cacheName===IMAGES_CACHE)&&!await caches.match(preparedMarker,{cacheName}))continue;
+    if((([PREVIOUS_CACHES[0],PREVIOUS_CACHES[1]].includes(cacheName))||cacheName===IMAGES_CACHE)&&!await caches.match(preparedMarker,{cacheName}))continue;
     const previousEntry=await caches.match(shell.href,{cacheName});
     if(previousEntry)return previousEntry;
    }
