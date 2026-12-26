@@ -9,6 +9,8 @@
   const rootSelector='.cbt-reading-passage, .cbt-reading-questions';
   const excludedTextSelector='button,input,select,textarea,script,style,[contenteditable=true],.cbt-annotation-toolbar,.cbt-note-panel,.cbt-blank-number,.cbt-question-number,.cbt-choice-letter,.cbt-paragraph-label@@EXTRA_EXCLUDED@@';
   const state={get annotations(){const attempt=bridge.current();if(!attempt)return [];return attempt.annotations ||= [];}};
+  // Unsent text stays only with the same annotation object and scope in this tab.
+  const unsavedNotes = new WeakMap();
   let activeScope=bridge.scope();
   function syncStorageScope(){const next=bridge.scope();if(next===activeScope)return false;activeScope=next;hideActionToolbar();closeNotePanel();return true;}
   function saveState(){return bridge.save();}
@@ -18,6 +20,7 @@
   const materialSaveState = () => masterTools() && document.body.dataset.m170Product === 'materials'
     ? window.ReadingServerClient?.state : null;
   function showNoteSaveStatus(target, stored = true) {
+    if (target.dataset.noteWarning) return;
     const remote = materialSaveState();
     const pending = remote && ['dirty', 'saving'].includes(remote.status);
     const failed = remote ? remote.status === 'error' : !stored;
@@ -464,23 +467,45 @@
     textarea.className = 'cbt-note-editor';
     textarea.setAttribute('aria-label', 'Note');
     textarea.placeholder = 'Ghi lại ý hoặc từ cần nhớ…';
-    textarea.value = annotation.note;
+    const scope = activeScope;
+    const pendingNote = unsavedNotes.get(annotation);
+    textarea.value = pendingNote && pendingNote.scope === scope ? pendingNote.value : annotation.note;
 @@READ_ONLY@@    const footer = document.createElement('footer');
     const saved = document.createElement('span');
     if (masterTools()) { saved.setAttribute('role', 'status'); saved.dataset.state = 'neutral'; }
-    showNoteSaveStatus(saved);
+    function warn(message) {
+      unsavedNotes.set(annotation,{scope,value:textarea.value});
+      textarea.setAttribute('aria-invalid','true');
+      saved.dataset.noteWarning = 'true';
+      saved.dataset.state = 'error';
+      saved.setAttribute('role','status');
+      saved.textContent = message;
+    }
+    function checkNote() {
+      if (textarea.value.length > 4000) {
+        warn('Chưa lưu. Hãy chép phần cần giữ hoặc rút xuống 4.000 ký tự.');
+        return false;
+      }
+      if (bridge.annotationFits?.({...annotation,note:textarea.value},annotation.id) === false) {
+        warn('Chưa lưu vì nháp đã đầy. Hãy chép phần cần giữ hoặc rút ngắn ghi chú.');
+        return false;
+      }
+      return true;
+    }
+    if (pendingNote && pendingNote.scope === scope) {
+      if (checkNote()) warn('Đang giữ trong ô này. Hãy kiểm tra và sửa để lưu.');
+    } else showNoteSaveStatus(saved);
     const remove = makeButton('cbt-note-delete', 'Delete');
 @@DISABLE_DELETE@@    footer.append(saved, remove);
     back.addEventListener('click', () => openNoteList(noteSkillFilter || annotation.skill));
     textarea.addEventListener('input', () => {
-      if(!bridge.writable()){textarea.readOnly=true;return;}
-      const note=textarea.value.slice(0,4000);
-      if(bridge.annotationFits?.({...annotation,note},annotation.id)===false){
-        textarea.value=annotation.note||'';
-        bridge.annotationFeedback@@OPTIONAL_FEEDBACK@@('Ghi chú vượt dung lượng bản nháp. Hãy rút ngắn ghi chú.');
-        return;
-      }
-      annotation.note=note;
+      if(scope!==bridge.scope()||!bridge.writable()){textarea.readOnly=true;closeNotePanel(false);return;}
+      if (!checkNote()) return;
+      unsavedNotes.delete(annotation);
+      delete saved.dataset.noteWarning;
+      textarea.removeAttribute('aria-invalid');
+      if (!masterTools()) delete saved.dataset.state;
+      annotation.note=textarea.value;
       const stored = saveState();
       showNoteSaveStatus(saved, stored);
     });

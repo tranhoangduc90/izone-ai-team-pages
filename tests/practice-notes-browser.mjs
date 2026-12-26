@@ -20,6 +20,31 @@ try{for(const config of configs)for(const width of[1440,390,320]){
  const initial=await page.evaluate(()=>structuredClone(fixtureAttempts.A.annotations[0]));
  await check('note-content-range-and-namespace',async()=>{assert.equal(initial.start,4);assert.equal(initial.end,24);assert.equal(initial.quote,'original passage has');assert.equal(initial.skill,'reading');assert.match(initial.note,/Ghi chú riêng A/);return initial;});
  await check('master-note-styles',async()=>{const styles=await page.evaluate(()=>{const selectors=['.cbt-note-editor','.cbt-note-back','.cbt-note-delete','.cbt-linked-note-panel footer span'];return Object.fromEntries(selectors.map(sel=>{const e=document.querySelector(sel),s=getComputedStyle(e);return[sel,{font:s.fontFamily,size:s.fontSize,color:s.color,bg:s.backgroundColor}];}));});assert.equal(styles['.cbt-note-editor'].size,'18px');assert.equal(styles['.cbt-note-back'].size,'16px');assert.equal(styles['.cbt-linked-note-panel footer span'].size,'14px');return styles;});
+ await check('oversize-note-retains-text-and-previous-save',async()=>{
+   const editor=page.locator('.cbt-note-editor'),status=page.locator('#linked-notes-panel footer span');
+   const writes=await page.evaluate(()=>fixtureSaves.length);
+   const value='x'.repeat(3999)+'XY';
+   await editor.fill(value);
+   await page.evaluate(()=>{
+     for(const status of ['saving','error','saved']){
+       window.ReadingServerClient={state:{status}};
+       window.dispatchEvent(new Event('reading67:server-state'));
+     }
+     delete window.ReadingServerClient;
+   });
+   assert.equal(await editor.inputValue(),value);
+   assert.equal(await editor.evaluate(el=>el===document.activeElement&&el.selectionStart===4001),true);
+   assert.match(await status.innerText(),/Chưa lưu.*4\.000/);
+   assert.equal(await page.evaluate(()=>fixtureSaves.length),writes);
+   assert.deepEqual(await page.evaluate(()=>fixtureAttempts.A.annotations[0]),initial);
+   await page.keyboard.press('Escape');await openNote();
+   assert.equal(await editor.inputValue(),value);
+   await editor.fill(value.slice(0,-1));
+   assert.equal(await editor.getAttribute('aria-invalid'),null);
+   assert.equal(await page.evaluate(()=>fixtureAttempts.A.annotations[0].note),value.slice(0,-1));
+   assert.equal(await page.evaluate(()=>fixtureSaves.length),writes+1);
+   await editor.fill(initial.note);
+ });
  await page.evaluate(()=>fixtureSaveOk=false);await page.locator('.cbt-note-editor').fill('Nháp đang giữ khi lưu thất bại.');
  await check('failed-local-save-is-not-labelled-saved',async()=>{const status=page.locator('#linked-notes-panel footer span');assert.equal(await status.getAttribute('data-state'),'error');assert.doesNotMatch(await status.innerText(),/Đã tự lưu/);assert.equal(await page.locator('.cbt-note-editor').inputValue(),'Nháp đang giữ khi lưu thất bại.');});
  await page.evaluate(()=>fixtureSaveOk=true);await page.locator('.cbt-note-editor').fill(initial.note);
