@@ -86,3 +86,29 @@ for(const product of ['reading','listening'])test(product+' login uses normal to
  assert.deepEqual(h.timers,[['clear',42],['set',4000]]);assert.equal(h.ctx.toastTimeout,99);
  assert.equal(Object.hasOwn(h.toast.dataset,'gradingActivity'),false);
 });
+
+test('Reading giữ lỗi đọc lại biên nhận tại thẻ qua hai lần và giữ thông báo chấm',async()=>{
+ const source=fs.readFileSync(new URL('../reading-practice/app.js',import.meta.url),'utf8');
+ const start=source.indexOf('let readingStatusPending=false;');
+ const end=source.indexOf('function resume(){',start);
+ assert(start>=0&&end>start);
+ const h=fixture('reading');
+ const operation={action:'submit',payload:{operationId:'a',attemptId:'b'}};
+ let reads=0;
+ const paths=[];
+ Object.assign(h.ctx,{busy:false,changingStudent:false,identity:{bindingId:'demo'},resumeGeneration:1,
+  pendingOperation:operation,request:async path=>{
+   paths.push(path);if(++reads<=2)throw Error('Không đọc được biên nhận');return {};
+  }});
+ vm.runInNewContext(source.slice(start,end),h.ctx);
+ for(let i=0;i<3;i++){
+  await h.ctx.retryPendingOperation(operation);
+  assert.match(h.notice().textContent,i<2?/Không đọc được biên nhận/:/Chưa xác nhận/);
+  assert.equal(h.created(),1);
+  assert.equal(h.toast.dataset.gradingActivity,'grading');
+  assert.equal(h.toast.textContent,'Grading in progress');
+  assert.equal(h.ctx.pendingOperation,operation);
+ }
+ assert.deepEqual(paths,['/state','/state','/state']);
+ assert.deepEqual(h.timers,[]);
+});

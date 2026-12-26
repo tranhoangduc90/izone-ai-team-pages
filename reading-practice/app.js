@@ -455,7 +455,7 @@ async function retryPendingOperation(operation){
  const unchanged=()=>generation===resumeGeneration&&pendingOperation===operation&&
   ['bindingId','studentRef','classCode','assignmentId'].every(field=>identity?.[field]===owner[field]);
  try{
-  const incomplete=()=>notify('Chưa xác nhận được lượt làm bài. Giữ thẻ này mở và thử Tiếp tục khi kết nối ổn định.');
+  const incomplete=()=>notify('Chưa xác nhận được lượt làm bài. Giữ thẻ này mở và thử Tiếp tục khi kết nối ổn định.',true);
   const valid=value=>typeof value==='string'&&value.trim().length>0;
   if(!valid(bindingId)||!valid(operation?.payload?.operationId))return incomplete();
   const saved=await request('/state');
@@ -479,7 +479,7 @@ async function retryPendingOperation(operation){
    clearPendingOperation();resume();return;
   }
   await perform(operation.action,operation.payload);
- }catch(error){if(unchanged())notify(error.message);}
+ }catch(error){if(unchanged())notify(error.message,true);}
  finally{readingStatusPending=false;}
 }
 function resume(){
