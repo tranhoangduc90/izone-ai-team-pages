@@ -208,17 +208,61 @@
     }catch{}
     emit();refreshHomework();return {content,identity,draft,history:history.attempts,restored,config:access?.config,learningSupport:lesson.learningSupport,butterflies:lesson.butterflies};
   }
+  const receiptScope=()=>JSON.stringify([identity.ownerId,identity.courseId,content.code,content.version,runNo]);
+  const receiptPrefix=()=> 'reading67-submit-pending:'+receiptScope()+':';
+  function pendingSubmission(){
+    if(!identity||!content||access?.teacher)return null;
+    const prefix=receiptPrefix();
+    for(let i=0;i<localStorage.length;i++){
+      const key=localStorage.key(i);
+      if(!key?.startsWith(prefix))continue;
+      const data=JSON.parse(localStorage.getItem(key));
+      if(!data?.requestId||key!==prefix+data.requestId||data.runNo!==runNo||!Number.isSafeInteger(data.revision)||data.revision<1)
+        throw Error('Không đọc được thông tin lần nộp đang chờ.');
+      return data;
+    }
+    return null;
+  }
+  function waitingReceipt(){
+    return Object.assign(Error('Chưa xác nhận được máy chủ đã nhận bài.'),{code:'SUBMIT_UNKNOWN'});
+  }
+  async function checkSubmission(){
+    const op=pendingSubmission();
+    if(!op)return null;
+    const scope=receiptScope(),key=receiptPrefix()+op.requestId;
+    const current=()=>!blocked&&scope===receiptScope()&&localStorage.getItem(key)===JSON.stringify(op);
+    const query=new URLSearchParams({requestId:op.requestId,revision:op.revision,runNo:op.runNo});
+    const answer=await request(prefix+'/submit-receipt?'+query,{cache:'no-store'},false);
+    const r=answer?.receipt;
+    if(!current()||answer?.ok!==true||!r||r.requestId!==op.requestId||r.revision!==op.revision||
+       r.runNo!==op.runNo||!r.attemptId||!Number.isSafeInteger(r.draftRevision)||r.draftRevision<1)return null;
+    const attempt=await request(prefix+'/attempts/'+encodeURIComponent(r.attemptId),{cache:'no-store'},false);
+    if(!current()||attempt?.attemptId!==r.attemptId||attempt.runNo!==op.runNo||
+       attempt.draftRevision!==r.draftRevision||!attempt.status)return null;
+    localStorage.removeItem(key);
+    return {attempt,unchanged:!pending&&state.status==='saved'&&revision===op.revision&&revision===r.draftRevision};
+  }
   async function submit(){
-    await flush();let remembered;
+    if(pendingSubmission())throw waitingReceipt();
+    await flush();
+    if(pendingSubmission())throw waitingReceipt();
+    let remembered;
     try{remembered=JSON.parse(localStorage.getItem(submitKey)||'null');}catch{}
     const requestId=remembered?.revision===revision?remembered.requestId:crypto.randomUUID();
     localStorage.setItem(submitKey,JSON.stringify({revision,requestId}));
     const submittedRevision=revision, submittedRun=runNo, submittedGeneration=generation;
+    const key=receiptPrefix()+requestId,scope=receiptScope();
+    localStorage.setItem(key,JSON.stringify({revision,requestId,runNo}));
     try{
-      const value=await request(prefix+'/submit',json('POST',{revision:submittedRevision,requestId}),true,
+      const value=await request(prefix+'/submit',json('POST',{revision:submittedRevision,requestId}),false,
         {binding:journalBinding,kind:'submit.exchange',traceId:requestId,revision:submittedRevision});
+      if(!value?.attemptId||!value.status||(value.runNo!=null&&value.runNo!==submittedRun))throw waitingReceipt();
+      if(blocked||scope!==receiptScope())throw waitingReceipt();
+      localStorage.removeItem(key);
       lastAttempt=value;refreshHomework();return value;
     }catch(error){
+      if(![400,401,403,409,422,423].includes(error.status)||!error.code||error.code==='REQUEST_ID_REUSED')throw waitingReceipt();
+      localStorage.removeItem(key);
       if(error.status===422&&error.code==='BELOW_COMPLETION_THRESHOLD'){
         const currentDraft=submittedGeneration===generation&&submittedRevision===revision
           &&submittedRun===runNo&&!pending&&state.status==='saved';
@@ -276,5 +320,5 @@
     if(!observer&&!observerStarting)restartObservation();
     return ()=>{if(practiceWatch===watch)practiceWatch=null;};
   }
-  window.ReadingServerClient={initialize,schedule,flush,submit,getAttempt,getDraft,getHistory,historyDetail,poll,stopPoll,changePerson,changeIdentity,reset,practice,savePractice,watchPractice,annotationFits,contentFor,state,get identity(){return identity;},get revision(){return revision;},get runNo(){return runNo;},get initialHistory(){return initialHistory;},get access(){return access;}};
+  window.ReadingServerClient={initialize,schedule,flush,submit,pendingSubmission,checkSubmission,getAttempt,getDraft,getHistory,historyDetail,poll,stopPoll,changePerson,changeIdentity,reset,practice,savePractice,watchPractice,annotationFits,contentFor,state,get identity(){return identity;},get revision(){return revision;},get runNo(){return runNo;},get initialHistory(){return initialHistory;},get access(){return access;}};
 }());
