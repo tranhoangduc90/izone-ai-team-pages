@@ -125,11 +125,23 @@ export function savePracticeDraft(storage,key,draft,scope,tabId,grant,confirmed)
   // Validate the scope before accessing either the primary or the backup.
   backupPrefix(scope);
   if (scope.attemptId!==draft?.attemptId || !validId(tabId)) throw Error('PRACTICE_DRAFT_SCOPE');
-  const raw=JSON.stringify(draft);
   const previous=storage.getItem(key);
   const handoff=grant!==undefined && grant.key===key && grant.leaseId===draft.lease?.id &&
     grant.attemptId===draft.attemptId;
   const observed=grant===undefined?previous:grant.raw;
+  // Only a reviewed choice after a definitive refusal may advance past the
+  // displayed draft. Never grant authority over edits made during the request.
+  if(handoff && confirmed?.action==='resume' && previous!==null && previous===observed &&
+     grant.reviewedRaw===previous && confirmed.payload?.attemptId===draft.attemptId){
+    const old=JSON.parse(previous);
+    const seq=old?.snapshot?.sequence;
+    if(old?.attemptId===draft.attemptId && sameOwner(draft.reviewOwner,old.reviewOwner) &&
+       validId(old.lease?.id) && old.lease.id!==draft.lease.id &&
+       Number.isSafeInteger(seq) && Number.isSafeInteger(seq+1) &&
+       Number.isSafeInteger(draft.snapshot.sequence) && draft.snapshot.sequence>0 && seq>=draft.snapshot.sequence)
+      draft.snapshot.sequence=seq+1;
+  }
+  const raw=JSON.stringify(draft);
   if ((grant===undefined || handoff) &&
       practiceDraftTarget(previous,observed,draft,handoff)!=='separate') {
     const saved=previous===null?null:JSON.parse(previous);
@@ -850,7 +862,7 @@ export async function reviewPracticeResume(ui) {
           if(plan.metadata&&choice!=='retry'){notify('Đã giữ các bản để chép thủ công. Chưa gửi lại bài.');return;}
           return ui.retry(operation);
         }
-        return ui.resume(practiceAnswerChoice(next.plan,choice,local,snapshotFrom));
+        return ui.resume(practiceAnswerChoice(next.plan,choice,local,snapshotFrom),next.plan.rejected ? raw : undefined);
       }catch{warn();}
     },full=>same(false)&&attempt.id===id&&attempt.leaseId===lease&&attempt.sequence===sequence&&
       (!full||(storage.getItem(key)===raw&&before===fingerprint())),()=>{abandoned=true;});
