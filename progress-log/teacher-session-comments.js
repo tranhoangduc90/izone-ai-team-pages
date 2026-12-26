@@ -41,9 +41,8 @@ export function commentEditor({target,studentName,comment,displaySessionNumber=t
   section.append(node('h3','Nhận xét dành cho học viên'),node('p',`${studentName} · Buổi ${displaySessionNumber} · Tùy chọn`,'muted'));
   function showRecovery(){
     if(!(unbound||candidate&&!local))return;
-    const recover=node('details','','notice');
-    recover.append(node('summary','Có nháp cũ trên thiết bị. Kiểm tra đúng buổi trước khi chép lại.'),
-      node('p',(unbound?prior:candidate).noteText||'Chưa rõ trạng thái gửi. Hãy đối chiếu lịch sử nhận xét.'));
+    // Keep the original on this device. A portal ID alone cannot prove the storage session.
+    const recover=node('p','Nháp cũ vẫn còn trên thiết bị. Chưa thể hiện nội dung vì chưa xác minh được đúng buổi. Hãy kiểm tra lại lớp, học viên và buổi.','notice');
     input.before(recover);
   }
   const input=node('textarea');input.disabled=true;
