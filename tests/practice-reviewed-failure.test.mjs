@@ -656,6 +656,94 @@ for(const product of ['reading','listening'])for(const stage of ['first','confir
  }
 }
 
+for(const product of ['reading','listening'])for(const pick of [0,1])for(const race of [false,true]){
+ test(product+' resume after refusal with lease '+pick+' race='+race,async()=>{
+  const first=fixture(product,{status:409,code:'STALE_DRAFT',pending:true});
+  await first.review();
+  const image=savedImage(first),row=image.local.find(([k])=>k===first.key);
+  const draft=JSON.parse(row[1]);draft.snapshot.sequence=12;row[1]=JSON.stringify(draft);
+  const b=fullBoot(product,image),{c,h}=b,original=c.request,apply=c.apply,posts=[];
+  let after,entered=0;
+  c.startPlayback=async()=>{entered++};
+  c.apply=value=>{apply(value);c.lease=value.lease??null};
+  c.request=async(path,body)=>{
+   if(path==='/state')return original(path,body);
+   posts.push(path);
+   if(path==='/activate'){entered++;return after}
+   assert.equal(path,'/resume');
+   if(race){
+    const latest=clone(draft);latest.snapshot.answers[1]='C';
+    h.local.set(h.key,JSON.stringify(latest));
+   }
+   after={identity:clone(c.identity),lesson:clone(c.LESSON),lease:{id:'new',owner:c.TAB},
+    attempts:[{...clone(first.op.payload.snapshot),status:'running',leaseId:'new',sequence:8,answers:{1:pick?'S':'B'}}]};
+   return after;
+  };
+  const confirm=await b.open(),radios=inputs(c.modal.querySelector('[data-drafts]'));
+  assert.equal(radios.length,2);radios[pick].checked=true;radios[pick].change();
+  await confirm();await settle();
+  const saved=JSON.parse(h.local.get(h.key));
+  assert.equal(posts.filter(p=>p==='/resume').length,1);
+  assert.equal(posts.includes('/submit'),false);
+  assert.equal(c.route,race?'resume':'exercise');
+  assert.equal(entered,race?0:1);
+  assert.equal(saved.snapshot.answers[1],race?'C':pick?'S':'B');
+  if(!race)assert(saved.snapshot.sequence>12);
+  assert(h.archives().some(a=>a.rejectedOperation?.payload?.operationId===first.op.payload.operationId));
+ });
+}
+
+test('reviewed resume advances only past the exact observed draft after a new grant',()=>{
+ for(const fault of ['none','absent','unseen','action','attempt','owner','unchanged','changed','equal','lower','overflow','fraction','lease','wrong grant','old id','zero','missing','negative']){
+  const scope={product:'reading',attemptId:'a',bindingId:'b',studentRef:'s',classCode:'C',assignmentId:null};
+  const draft=(sequence,id)=>({reviewOwner:{...scope},attemptId:'a',lease:{id},snapshot:{sequence,answers:{1:'B'}},pendingOperation:null});
+  const old=draft(12,'before'),next=draft(9,'after'),key='fixture';
+  const op={action:'resume',payload:{attemptId:'a',operationId:'op'}};
+  if(fault==='action')op.action='reset';
+  if(fault==='attempt')op.payload.attemptId='other';
+  if(fault==='owner')old.reviewOwner.studentRef='other';
+  if(fault==='unchanged')old.lease.id='after';
+  if(fault==='equal')old.snapshot.sequence=9;
+  if(fault==='lower')old.snapshot.sequence=7;
+  if(fault==='overflow')old.snapshot.sequence=Number.MAX_SAFE_INTEGER;
+  if(fault==='fraction')old.snapshot.sequence=12.5;
+  if(fault==='lease')old.lease.id='';
+  if(fault==='old id')old.attemptId='other';
+  if(fault==='zero')next.snapshot.sequence=0;
+  if(fault==='missing')delete next.snapshot.sequence;
+  if(fault==='negative')next.snapshot.sequence=-1;
+  const raw=JSON.stringify(old),data=new Map([[key,raw]]);
+  const storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
+  const grant={key,raw,reviewedRaw:raw,attemptId:'a',leaseId:'after'};
+  if(fault==='absent')delete grant.reviewedRaw;
+  if(fault==='unseen')grant.raw='different';
+  if(fault==='changed')data.set(key,raw+' ');
+  if(fault==='wrong grant')grant.leaseId='other';
+  const before=next.snapshot.sequence;
+  try{recovery.savePracticeDraft(storage,key,next,scope,'tab',grant,op)}
+  catch(e){assert(['missing','negative','old id','lease'].includes(fault),fault)}
+  assert.equal(next.snapshot.sequence,fault==='none'?13:fault==='equal'?10:before,fault);
+ }
+});
+
+test('invalid prior draft fields cannot advance a reviewed save',()=>{
+ const scope={product:'reading',attemptId:'a',bindingId:'b',studentRef:'s',classCode:'C',assignmentId:null};
+ for(const fault of ['confirmation','payload','snapshot','null','lease','empty']){
+  const old={reviewOwner:scope,attemptId:'a',lease:{id:'before'},snapshot:{sequence:12}};
+  const next={...old,lease:{id:'after'},snapshot:{sequence:9}};
+  if(fault==='snapshot')delete old.snapshot;
+  if(fault==='lease')delete old.lease;
+  const raw=fault==='empty'?null:JSON.stringify(fault==='null'?null:old);
+  const data=new Map([['draft',raw]]);
+  const storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
+  const grant={key:'draft',raw,reviewedRaw:raw,attemptId:'a',leaseId:'after'};
+  const confirmed=fault==='confirmation'?undefined:{action:'resume',payload:fault==='payload'?undefined:{attemptId:'a'}};
+  assert.equal(recovery.savePracticeDraft(storage,'draft',next,scope,'tab',grant,confirmed),fault==='empty');
+  assert.equal(next.snapshot.sequence,9);
+  if(fault!=='empty')assert.equal(data.get('draft'),raw);
+ }
+});
+
 for(const product of ['reading','listening'])for(const choice of [0,1])
 for(const mode of ['ahead','changed','wrong-owner','aligned'])test(product+' rejected submit then confirmed lease / '+choice+' / '+mode,async()=>{
  const first=fixture(product,{status:409,code:'STALE_DRAFT'});
@@ -714,3 +802,26 @@ for(const product of ['reading','listening'])test(product+' confirmed lease look
  assert.equal(JSON.parse(h.posts[0]).operationId,h.op.payload.operationId);
  assert.equal(h.c.pendingOperation.rejectedDraft,true);
 });
+
+for(const product of ['reading','listening'])for(const fault of ['no lease','no attempt','no observation']){
+ test(product+' confirmed lease is scoped to a complete handoff / '+fault,async()=>{
+  const h=fixture(product),c=h.c;
+  const before=h.local.get(h.key),records=[];
+  const reply={identity:c.identity,lesson:c.LESSON,attempts:[clone(c.current())]};
+  if(fault!=='no lease')reply.lease={id:'fresh',owner:c.TAB};
+  if(fault==='no attempt')reply.attempts=[];
+  if(fault==='no observation')c.observePracticeDraft=()=>undefined;
+  c.pendingOperation=null;
+  c.fetch=async url=>{assert(url.endsWith('/begin'));return Response.json(reply)};
+  // Inspect the handoff at the boundary before persist can update local storage.
+  c.persist=(schedule,grant,op)=>{records.push({schedule,grant,action:op.action});return false};
+  await c.perform('begin',{},true);
+  assert.equal(h.local.get(h.key),before);assert.equal(h.results.length,0);
+  assert.equal(records.length,1);
+  assert.equal(records[0].schedule,false);assert.equal(records[0].action,'begin');
+  if(fault==='no attempt'){
+   assert.equal(records[0].grant.attemptId,undefined);
+   assert.equal(records[0].grant.leaseId,'fresh');
+  }else assert.equal(records[0].grant,undefined);
+ });
+}

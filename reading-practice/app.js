@@ -1,7 +1,7 @@
 (async () => {
 'use strict';
 const {renderGradingStatus}=await import('../shared/grading-status.mjs?v=1');
-const {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,practiceResultMatches,practiceReplyMatches,practiceSubmitGuard,readPracticeSubmission,practiceDraftNotice,practiceSubmissionHint,rejectedPracticeReview,rememberPracticeRejection,showPracticeRecoveryNotice,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=26&k67=2612n');
+const {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,practiceResultMatches,practiceReplyMatches,practiceSubmitGuard,readPracticeSubmission,practiceDraftNotice,practiceSubmissionHint,rejectedPracticeReview,rememberPracticeRejection,showPracticeRecoveryNotice,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=27&k67=2612q');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
@@ -287,7 +287,7 @@ function persist(schedule=true,grant,confirmed){
  // After a tab handoff the new owner keeps the draft. Operation receipts stay in sessionStorage.
  if(!current()||!lease?.id)return true;
  try{
-  const a=current(),sequence=Math.max(a.sequence,grant?.reviewedSequence??a.sequence)+1;
+  const a=current(),sequence=a.sequence+1;
   const reviewOwner={bindingId:identity.bindingId,studentRef:identity.studentRef,classCode:identity.classCode,assignmentId:identity.assignmentId??null};
   const draft={reviewOwner,attemptId:a.id,lease,snapshot:{...snapshot(),sequence},remainingMs:a.remainingMs,pendingOperation};
   const scope={product:'reading',bindingId:identity.bindingId,studentRef:identity.studentRef,classCode:identity.classCode,assignmentId:identity.assignmentId,attemptId:a.id};
@@ -300,7 +300,7 @@ function persist(schedule=true,grant,confirmed){
    clearTimeout(debounce);lastTick=0;a.status='paused';a.pauseReason='conflict';lease=null;
    observeReadingTimer('paused','conflict');closeModal();navigate('resume');return false;
   }
-  a.sequence=sequence;lastSave=performance.now();
+  a.sequence=draft.snapshot.sequence;lastSave=performance.now();
   if(schedule&&route==='exercise'&&current().status==='running'){clearTimeout(debounce);debounce=setTimeout(()=>sendPulse(),500);}return true;
  }catch{saveError=true;lastTick=0;if(current())current().status='paused';observeReadingTimer('paused','storage');showStorageError();return false;}
 }
@@ -420,7 +420,7 @@ function clearPendingOperation(){
  pendingOperation=null;
  try{sessionStorage.removeItem(`reading-operation:${identity.bindingId}`);}catch{}
 }
-async function perform(action,payload,reviewed=false,reviewPoint){
+async function perform(action,payload,reviewed=false,reviewedRaw){
  const sentOwner=identity,sentAttempt=current();
  if(busy||activating||changingStudent)return;busy=true;clearTimeout(debounce);
  const generation=resumeGeneration,staleResume=()=>action==='resume'&&generation!==resumeGeneration;
@@ -441,7 +441,7 @@ async function perform(action,payload,reviewed=false,reviewPoint){
   try{reservation=rememberPracticeRejection(localStorage,'reading',identity,sentAttempt,op,crypto.randomUUID());}catch{}
   if(!reservation){notify('Chưa thể giữ bản đối chiếu trên thiết bị. Chưa gửi lại bài. Giữ thẻ này mở và kiểm tra dung lượng.',true);return;}
  }
- const observed=action==='submit'?undefined:(reviewPoint??observePracticeDraft(localStorage,cacheKey()));
+ const observed=action==='submit'?undefined:observePracticeDraft(localStorage,cacheKey());
  await serial(async()=>{
   if(action==='submit'){
    const saved=await readPracticeSubmission({identity:sentOwner,lesson:activeLesson(),attempt:sentAttempt,operation:op,tab:TAB,
@@ -466,7 +466,7 @@ async function perform(action,payload,reviewed=false,reviewPoint){
   }
   clearPendingOperation();
   apply(response);
-  const grant=response.lease?.id&&observed?{...observed,leaseId:response.lease.id,attemptId:current()?.id}:undefined;
+  const grant=response.lease?.id&&observed?{...observed,leaseId:response.lease.id,attemptId:current()?.id,reviewedRaw}:undefined;
   if(!persist(false,grant,op))return;
   lastPulse=performance.now();
   if(current()?.status==='submitted'){lastTick=0;await loadResult(current().no);}else if(response.lease){
@@ -569,11 +569,11 @@ function reviewResume(){
   state:()=>request('/state'),
   result:(saved,no)=>{apply(saved);lease=null;clearPendingOperation();void loadResult(no);},
   retry:op=>{pendingOperation=op;return perform('submit',op.payload,true);},
-  resume:(recovery,reviewPoint)=>{
+  resume:(recovery,reviewedRaw)=>{
    if(recovery&&(!Array.isArray(recovery.snapshot.annotations)||recovery.snapshot.annotations.length>annotationLimit||!fitsResume(attempt.id,recovery))){
     notify('Bản đã chọn vượt giới hạn lưu. Giữ thẻ này mở và kiểm tra lại Highlight/Note.');return;
    }
-   perform('resume',{attemptId:attempt.id,owner:TAB,...(recovery?{recovery}:{})},true,reviewPoint);
+   perform('resume',{attemptId:attempt.id,owner:TAB,...(recovery?{recovery}:{})},true,reviewedRaw);
   }
  });
 }

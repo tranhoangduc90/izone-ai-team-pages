@@ -79,7 +79,7 @@ for(const product of ['reading','listening'])for(const pick of [0,1])for(const m
   if(moved)f.memory.set('draft',raw+' ');
   await confirm();await new Promise(resolve=>setImmediate(resolve));
   if(moved){assert.equal(choice,undefined);assert.deepEqual(f.events,['wait']);return}
-  assert.deepEqual(choice.point,{key:'draft',raw,reviewedSequence:f.last.sequence});
+  assert.equal(choice.point,undefined,'ordinary resume cannot grant an override for rejected operations');
   assert.equal(choice.recovery?.snapshot.answers[1],pick===0?'B':undefined);assert.deepEqual(f.events,[]);
  });
 }
