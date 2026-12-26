@@ -440,7 +440,7 @@ function before67(){
  app.replaceChildren();
  const notice=document.createElement('p');notice.setAttribute('role','status');
  notice.textContent='Đang kiểm tra phần ôn của em…';app.append(notice);
- import('./k67.mjs?v=2712a').then(m=>m.prepare67(data=>request('/pre-homework/k67',data),live)).then(result=>{
+ import('./k67.mjs?v=2712u').then(m=>m.prepare67(data=>request('/pre-homework/k67',data),live)).then(result=>{
    if(!live())return;
    if(result.lesson)setAuthoredLesson(result.lesson);
    seen67=token;prep();
@@ -655,6 +655,7 @@ function updateAudioToolbar() {
     if(a.phase==='review')document.querySelector('#audio-status').textContent='Audio đã kết thúc · kiểm tra đáp án rồi nộp';
   }
 
+let failedPlaybackAttempt=null;
 async function startPlayback(id,proof){
  clearBufferingCheck();
  const generation=++playbackGeneration;audioStarted=false;seekingAudio=true;
@@ -674,8 +675,14 @@ async function startPlayback(id,proof){
    if(generation!==playbackGeneration||current()?.id!==id)return;
    if(audioBlob)URL.revokeObjectURL(audioBlob);audioBlob=URL.createObjectURL(blob);audioBlobAttempt=id;audio.src=audioBlob;
   }
-  if(audio.readyState===0)await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{cleanup();reject(new Error('Audio chưa sẵn sàng.'));},10000);const done=()=>{cleanup();resolve();};const error=()=>{cleanup();reject(new Error('Không giải mã được audio.'));};const cleanup=()=>{clearTimeout(timer);audio.removeEventListener('loadedmetadata',done);audio.removeEventListener('error',error);};audio.addEventListener('loadedmetadata',done);audio.addEventListener('error',error);audio.load();});
+  if(audio.readyState===0)await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{cleanup();reject(new Error('Audio chưa sẵn sàng.'));},10000);const done=()=>{cleanup();resolve();};const error=()=>{
+   cleanup();
+   const again=failedPlaybackAttempt===id;
+   failedPlaybackAttempt=id;
+   reject(new Error(again?'Vẫn chưa phát được. Giữ thẻ này và báo giáo viên. Đừng Reset.':'Chưa phát được âm thanh. Nhấn Tiếp tục để thử lại.'));
+  };const cleanup=()=>{clearTimeout(timer);audio.removeEventListener('loadedmetadata',done);audio.removeEventListener('error',error);};audio.addEventListener('loadedmetadata',done);audio.addEventListener('error',error);audio.load();});
   if(generation!==playbackGeneration||current()?.id!==id||current()?.status!=='running')return;
+  failedPlaybackAttempt=null;
   observeListeningAudio('ready',undefined,{durationMs:Math.min(600000,Math.round(performance.now()-audioLoadStarted))},id);
   audio.currentTime=Math.min(a.audioPosition||0,AUDIO_DURATION);audio.playbackRate=1;seekingAudio=false;
  }
@@ -972,11 +979,12 @@ function resumeScreen() {
     const offline=!isOnline(), conflict=a.pauseReason==='conflict';
     const pendingHint=practiceSubmissionHint(pendingOperation,a);
     const lookup=!offline&&pendingHint&&!pendingOperation.rejectedDraft;
-    const summary=lookup
+    const audioRetry=!offline&&!conflict&&!pendingHint&&failedPlaybackAttempt===a.id;
+    const summary=lookup||audioRetry
      ?`<div><span class="kicker">Lần ${a.no} · Còn ${timeLabel(a.remainingMs)}</span><p class="muted" style="margin:4px 0 8px">Đã trả lời ${countAnswered(a)}/${attemptTotal(a)} · Đánh dấu ${a.flags.length} câu · Reset ${a.no-1} lần</p><span class="pill good">✓ Đã giữ bản nháp</span></div>`
      :`<div><span class="kicker">LẦN LÀM BÀI SỐ ${a.no}</span><div class="remaining-big">${timeLabel(a.remainingMs)}</div><p class="muted">Thời gian còn lại</p><div class="resume-stats"><div><strong>${countAnswered(a)}/${attemptTotal(a)}</strong><span>Đã trả lời</span></div><div><strong>${a.flags.length}</strong><span>Câu đánh dấu</span></div><div><strong>${a.no-1}</strong><span>Lần reset</span></div></div><span class="pill good">✓ Đã giữ bản nháp</span></div>`;
     const check=lookup?btn('Chỉ kiểm tra kết quả','lookup-receipt','outline full','style="margin-bottom:10px"'):'';
-    app.innerHTML=hero('BUỔI 8 · TIẾP TỤC BÀI LISTENING',offline?'Bài đang tạm dừng':conflict?'Bài vừa được mở ở tab khác':pendingHint?(pendingOperation.rejectedDraft?'Bản gửi trước bị từ chối':'Chưa có biên nhận'):'Bạn còn thời gian để làm tiếp',offline?'Đáp án đã được giữ trên thiết bị. Khôi phục kết nối rồi tiếp tục đúng chỗ đang dừng.':lookup?'Đồng hồ đã dừng. Bạn có thể kiểm tra kết quả mà không gửi lại bài.':pendingHint?'Thời gian làm bài đã tạm dừng. Nhấn Tiếp tục để kiểm tra lần nộp trước.':'Thời gian không trôi khi bạn rời màn làm bài. Tiếp tục lần hiện tại hoặc reset để bắt đầu lại.')+identityBar()+`<p id="listening-recovery-notice" class="m170-recovery-notice" role="status" ${recoveryNotice?'':'hidden'}>${escape(recoveryNotice)}</p><section class="card resume-card">${summary}<div><h2>${offline?'Kết nối đang tạm ngắt':pendingHint?'Kiểm tra lần nộp trước':'Sẵn sàng tiếp tục?'}</h2><p class="muted">${conflict?'Tiếp tục tại đây sẽ chuyển quyền làm bài về tab này. Tab kia sẽ tạm dừng. ':''}${pendingHint||(conflict?'':'Bạn sẽ quay lại phần câu hỏi đã mở, với toàn bộ đáp án và ghi chú.')}</p>${offline?`<div class="note warning">Đồng hồ đã dừng. Trong lúc mất mạng, vùng đề và câu hỏi được đóng lại.</div>${btn('Kiểm tra kết nối','check-network','outline')}`:check+btn(`Tiếp tục lần ${a.no} →`,'resume','full')}<div style="margin-top:16px">${textBtn('Reset và làm lại từ đầu','request-reset',offline?'disabled':'')}</div></div></section>`+footer();
+    app.innerHTML=hero('BUỔI 8 · TIẾP TỤC BÀI LISTENING',offline?'Bài đang tạm dừng':conflict?'Bài vừa được mở ở tab khác':pendingHint?(pendingOperation.rejectedDraft?'Bản gửi trước bị từ chối':'Chưa có biên nhận'):audioRetry?'Âm thanh chưa phát':'Bạn còn thời gian để làm tiếp',offline?'Đáp án đã được giữ trên thiết bị. Khôi phục kết nối rồi tiếp tục đúng chỗ đang dừng.':lookup?'Đồng hồ đã dừng. Bạn có thể kiểm tra kết quả mà không gửi lại bài.':pendingHint?'Thời gian làm bài đã tạm dừng. Nhấn Tiếp tục để kiểm tra lần nộp trước.':audioRetry?'Đồng hồ đã dừng. Giữ lần làm bài này.':'Thời gian không trôi khi bạn rời màn làm bài. Tiếp tục lần hiện tại hoặc reset để bắt đầu lại.')+identityBar()+`<p id="listening-recovery-notice" class="m170-recovery-notice" role="status" ${recoveryNotice?'':'hidden'}>${escape(recoveryNotice)}</p><section class="card resume-card">${summary}<div>${audioRetry?'':`<h2>${offline?'Kết nối đang tạm ngắt':pendingHint?'Kiểm tra lần nộp trước':'Sẵn sàng tiếp tục?'}</h2><p class="muted">${conflict?'Tiếp tục tại đây sẽ chuyển quyền làm bài về tab này. Tab kia sẽ tạm dừng. ':''}${pendingHint||(conflict?'':'Bạn sẽ quay lại phần câu hỏi đã mở, với toàn bộ đáp án và ghi chú.')}</p>`}${offline?`<div class="note warning">Đồng hồ đã dừng. Trong lúc mất mạng, vùng đề và câu hỏi được đóng lại.</div>${btn('Kiểm tra kết nối','check-network','outline')}`:check+btn(`Tiếp tục lần ${a.no} →`,'resume','full')}<div style="margin-top:16px">${textBtn('Reset và làm lại từ đầu','request-reset',offline?'disabled':'')}</div></div></section>`+footer();
     showPracticeComparison(app,'listening',()=>({identity,attempt:current(),lesson:LESSON,switching:changingStudent,visible:route==='resume'&&!saveError}));
   }
 

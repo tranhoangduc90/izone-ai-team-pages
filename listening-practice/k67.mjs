@@ -115,7 +115,10 @@ export async function prepare67(send,live=()=>true,optional=false){
  aside,details{padding:12px;background:#edf5f5;border-radius:9px;margin:10px 0}
  audio,svg{width:100%;display:block}h2{font-size:1.25rem;line-height:1.3}
  label{display:block;margin:16px 0}output{display:block;color:#9f1731} summary{cursor:pointer}
- .map{resize:vertical;overflow:auto;max-height:min(39dvh,var(--study-map-limit,39dvh));background:white;position:sticky;top:48px}
+ [data-map-retry]{display:flex;align-items:center;gap:8px;flex:1 0 100%;font-size:14px;line-height:1.3;color:#84233a}
+ [data-map-retry] p{margin:0}
+ [data-map-retry] button{margin:0;flex:none;font-weight:650;padding:8px 12px}
+ .map{resize:vertical;overflow:auto;max-height:min(39dvh,var(--study-map-limit,39dvh));background:white;position:sticky;top:var(--study-retry-top,48px)}
  `,shadow);
  const bar=node('header','',shadow),main=node('section',null,shadow);
  const progress=node('progress',null,bar);progress.max=initial.count;progress.value=0;
@@ -127,7 +130,8 @@ export async function prepare67(send,live=()=>true,optional=false){
   return s.scope+(ms&&s.listening!==false&&!/phút/.test(s.scope)?' · '+time(ms)+' gồm thời gian rà bài':'');
  };
  let state=initial,due=0,busy=false,track,url,key;
- const discard=()=>{if(track){track.onerror=null;track.onended=null;track.pause()}if(url)URL.revokeObjectURL(url);track=null;key=null;url=null};
+ let ticket,pausedMap,failedClip;
+ const discard=()=>{ticket=null;if(track){track.onerror=null;track.onended=null;track.pause();track.remove()}if(url)URL.revokeObjectURL(url);track=null;key=null;url=null};
  const focusField=el=>{
   if(!el||el.type==='hidden'||!el.matches?.('input'))return;
   requestAnimationFrame(()=>{
@@ -151,7 +155,17 @@ export async function prepare67(send,live=()=>true,optional=false){
    if(fit)modal.style.setProperty('--study-map-limit',Math.floor(viewport.height*.39)+'px');
    else modal.style.removeProperty('--study-map-limit');
   }
+  if(bar.querySelector('[data-map-retry]')){
+   modal.style.setProperty('--study-retry-top',Math.ceil(bar.getBoundingClientRect().height)+'px');
+  }
   focusField(shadow.activeElement);
+ };
+ const clearMapRetry=()=>{
+  const retry=bar.querySelector('[data-map-retry]');
+  if(!retry)return false;
+  retry.remove();
+  modal.style.removeProperty('--study-retry-top');
+  return true;
  };
  main.addEventListener('focusin',e=>focusField(e.target));
  viewport?.addEventListener('resize',resize);
@@ -255,30 +269,84 @@ export async function prepare67(send,live=()=>true,optional=false){
     state=next;render();
    }catch(e){uncertain=true;signal('sync_failed');showError(e)}finally{main.inert=false;busy=false}
   }
-  async function play(clip,wrap){
+  async function play(clip,wrap,button,onInterrupt){
+   if(!live()||!wrap.isConnected)return;
+   const map=Boolean(state.map);
+   if(map&&(state.heard||button.disabled))return;
+   if(key!==clip)discard();
+   const request=ticket={};
+   // The media error event and play() rejection may describe the same failure.
+   // Releasing this ticket also invalidates callbacks from a replaced player.
+   const active=()=>ticket===request&&live()&&wrap.isConnected;
+   let player,sha,prefix=[];
+   const ranges=()=>{
+    const seen=player.played;
+    // A newly created media element may report a played start of zero after
+    // an initial seek. Do not use that overlap to fill any earlier gaps.
+    const through=prefix.at(-1)?.[1]??0;
+    const current=Array.from({length:seen.length},(_,i)=>[Math.max(through,seen.start(i)),seen.end(i)]);
+    return prefix.concat(current.filter(([start,end])=>end>start));
+   };
+   function playbackFailed(){
+    if(!active())return;
+    player.pause();
+    // The map is a single listen. Carry actual played intervals only, never the seek target.
+    if(map){
+     const played=ranges();
+     if(played.length)pausedMap={clip,sha,played};
+    }
+    discard();
+    button.disabled=false;
+    const resume=map&&pausedMap?.clip===clip;
+    if(resume)button.textContent='Nghe tiếp';
+    const message=failedClip===clip?'Vẫn chưa phát được. Giữ thẻ này và báo giáo viên.':
+     resume?'Đoạn nghe bị ngắt. Bấm Nghe tiếp để nghe từ chỗ dừng.':'Chưa phát được âm thanh. Bấm '+button.textContent+' để thử lại.';
+    failedClip=clip;
+    const note=node('p',message,wrap);
+    note.dataset.listenError='';note.setAttribute('role','alert');
+    if(map)onInterrupt?.(button,note);
+    signal('audio_failed');
+   }
+   button.disabled=true;
+   wrap.querySelector('[data-listen-error]')?.remove();
    try{
-    if(!track||key!==clip){
-     discard();const res=await send({action:'audio',key:clip});
-     if(!live()||!wrap.isConnected)return;
+    if(!track){
+     const res=await send({action:'audio',key:clip});
+     if(!active())return;
      const bytes=Uint8Array.from(atob(res.audio),c=>c.charCodeAt(0));
-     if(res.sha256){
-      const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
-      if(!live()||!wrap.isConnected)return;
+     if(res.sha256||map){
+      sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
+      if(!active())return;
       if(sha!==res.sha256)throw Error('Bản thu chưa khớp. Giữ nguyên câu trả lời và tải lại tiến độ.');
+     }
+     if(map&&pausedMap?.clip===clip){
+      if(pausedMap.sha!==sha)throw Error('Bản thu đã thay đổi. Giữ thẻ này và báo giáo viên.');
+      prefix=pausedMap.played;
      }
      if(res.backup)signal('audio_backup');
      url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
-     track=node('audio');key=clip;track.src=url;
-     track.onerror=()=>{if(live()&&wrap.isConnected){signal('audio_failed');discard();showError(Error('Không tải được đoạn nghe. Hãy tải lại tiến độ.'))}};track.controls=!state.map;track.playbackRate=1;
-     track.onended=()=>{
-      if(!state.heard&&clip===state.clip&&!busy){
-       const ranges=Array.from({length:track.played.length},(_,i)=>[track.played.start(i),track.played.end(i)]);
-       submit('listen',{ranges});
-      }
-     };
+     track=node('audio');key=clip;
+     track.controls=!map;track.playbackRate=1;track.src=url;
     }
-    wrap.append(track);await track.play();
-   }catch(e){signal('audio_failed');showError(e)}
+    player=track;
+    player.onerror=playbackFailed;
+    player.onended=()=>{
+     if(!active())return;
+     failedClip=null;
+     if(!state.heard&&clip===state.clip&&!busy){
+      if(map)player.onerror=null;
+      submit('listen',{ranges:ranges()});
+     }
+    };
+    if(prefix.length)player.currentTime=prefix.at(-1)[1];
+    wrap.append(player);
+    await player.play();
+    if(active()&&!map)button.disabled=false;
+   }catch(e){
+    if(!active())return;
+    if(player)return playbackFailed();
+    button.disabled=false;signal('audio_failed');showError(e);
+   }
   }
   function render(){
    edited=false;uncertain=false;
@@ -286,6 +354,7 @@ export async function prepare67(send,live=()=>true,optional=false){
    if(leave)leave.hidden=['intro','done','expired'].includes(s.stage);
    const oldPane=main.querySelector('.map');
    const zoom=oldPane?.firstChild?.style.width,left=oldPane?.scrollLeft,top=oldPane?.scrollTop;
+   clearMapRetry();
    main.replaceChildren();modal.scrollTop=0;
    const title=t=>node('h2',t,main);
    const lead=(t,fn)=>{const b=action(main,t,fn);b.className='primary';return b};
@@ -322,15 +391,28 @@ export async function prepare67(send,live=()=>true,optional=false){
    if(s.listening){
     const wrap=node('div',null,main);
     if(s.clip!==key)discard();
+    if(!s.map||s.heard||pausedMap?.clip!==s.clip)pausedMap=null;
     if(track&&!s.map)wrap.append(track);
     if(!s.map||!s.heard){
-      const listen=action(wrap,'Nghe',()=>{if(s.map)listen.disabled=true;void play(s.clip,wrap).finally(()=>{if(s.map&&(!track?.currentSrc||track.paused))listen.disabled=false})});if(s.map)listen.dataset.playMap='';
+      // Keep the recovery action in view even while the learner is typing
+      // under the sticky map. Move the same button, never start a second player.
+      const interrupted=(button,note)=>{
+       const retry=node('div',null,bar);
+       retry.dataset.mapRetry='';
+       retry.append(note,button);
+       resize();
+      };
+      const listen=action(wrap,s.map&&pausedMap?.clip===s.clip?'Nghe tiếp':'Nghe',()=>{
+       if(s.map&&clearMapRetry()){wrap.prepend(listen);resize()}
+       return play(s.clip,wrap,listen,interrupted);
+      });
+      if(s.map){listen.dataset.playMap='';listen.disabled=!!track&&!track.paused}
      }
      if(s.clip==='0'&&s.warm){
       const warm=node('details',null,wrap);
       node('summary','Làm quen bản đồ · 45 giây',warm);
       node('p','Em đi thẳng lên phía hồ. Có một lối rẽ phải trước hồ và một lối sau hồ. Nghe và chỉ ra em rẽ ở đâu, dừng ở đâu.',warm);
-      action(warm,'Nghe chỉ đường',()=>play('warm',wrap));
+      const example=action(warm,'Nghe chỉ đường',()=>play('warm',wrap,example));
       const hint=node('details',null,warm);node('summary','So lại đường đi',hint);
       node('p','Rẽ phải ngay trước hồ, dừng ở khúc cua đầu tiên. Chú ý just before và first bend.',hint);
      }
