@@ -51,6 +51,7 @@ export function mountIntegratedReview(root,{result,taskOne=false,editable=false,
   handles.push(mounts(overall.querySelector('[data-rich-trcc]'),
     normalizeRichFeedbackSymbols(overlay.trcc)??feedbackTextHtml(result.trcc,result.teacherHighlights?.trcc?.ranges).replace('<p>Bản mô phỏng theo rubric Fast Food Lesson 3.</p>',''),
     'Nhận xét về mặt nội dung',editor=>{overlay.trcc=editor.getHTML();trccText=editor.getText();change();}));
+  if(taskOne)handles.push(styleTaskOneNotes(overall.querySelector('[data-rich-trcc]')));
   if(practiceFeedback&&!editable){
     const general=normalizeRichFeedbackSymbols(overlay.feedback)??feedbackTextHtml(
       overallFeedback(result.feedback),result.teacherHighlights?.feedback?.ranges);
@@ -274,4 +275,50 @@ export function locateRevision(revisionTarget,original,{onlyTarget=false}={}){
       }
       note.textContent=matches.length?'Câu này xuất hiện nhiều lần. Em hãy đối chiếu với bài gốc.':'Câu này đã thay đổi. Em hãy đối chiếu với bài gốc.';
     }
+}
+
+// Presentation only. No marks or nodes are added to the saved review.
+function styleTaskOneNotes(container){
+  const sections=new Set(['Mở bài','Tổng quan','Thân bài','Đối chiếu với dàn ý']);
+  const label=/^(Điểm làm tốt|Lỗi cần sửa|Cơ hội nâng band|Phiếu chuẩn bị|Tổng quan|Thân bài [12]) · /u;
+  const ranges=[];
+  const registry=globalThis.CSS?.highlights;
+  const name='izone-tacc-label';
+  const highlights=registry && (registry.get(name) || new Highlight());
+  function clear(){
+    for(const range of ranges) highlights.delete(range);
+    ranges.length=0;
+  }
+  function paint(){
+    clear();
+    for(const p of container.querySelectorAll('.ProseMirror > p')){
+      const text=p.textContent.trimEnd();
+      const heading=sections.has(text);
+      if(p.hasAttribute('data-tacc-heading')!==heading)p.toggleAttribute('data-tacc-heading',heading);
+      const match=label.exec(text);
+      if(!match||!highlights)continue;
+      const walker=document.createTreeWalker(p,NodeFilter.SHOW_TEXT);
+      const range=document.createRange();
+      range.setStart(p,0);
+      let remaining=match[1].length;
+      for(let node=walker.nextNode();node;node=walker.nextNode()){
+        if(remaining<=node.length){
+          range.setEnd(node,remaining);
+          highlights.add(range);
+          ranges.push(range);
+          break;
+        }
+        remaining-=node.length;
+      }
+    }
+  }
+  if(highlights)registry.set(name,highlights);
+  paint();
+  const observer=new MutationObserver(paint);
+  observer.observe(container,{childList:true,subtree:true,characterData:true});
+  return {destroy(){
+    observer.disconnect();
+    clear();
+    if(highlights?.size===0)registry.delete(name);
+  }};
 }

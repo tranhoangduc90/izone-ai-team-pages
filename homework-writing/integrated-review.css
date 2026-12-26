@@ -118,3 +118,19 @@
  .integrated-pair>section:last-child h4{border-radius:0}
  .integrated-pair>section:first-child h4{border-top-right-radius:11px}
 }
+
+/* Task 1 section titles and feedback labels, including teacher-edited text. */
+.integrated-review [data-rich-trcc] .ProseMirror > p[data-tacc-heading]{
+  font-size:1.16em;
+  font-weight:750;
+  line-height:1.35;
+  color:#152e4b;
+  border-inline-start:3px solid #bc1534;
+  padding-inline-start:.55em;
+  margin:1.3em 0 .55em;
+}
+.integrated-review [data-rich-trcc] .ProseMirror > p[data-tacc-heading]:first-child{margin-top:0}
+::highlight(izone-tacc-label){
+  color:#164d73;
+  text-shadow:.28px 0 currentColor,-.28px 0 currentColor;
+}
