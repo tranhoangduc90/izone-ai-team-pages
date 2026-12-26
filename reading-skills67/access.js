@@ -38,6 +38,29 @@
   if(!config.demo){const remembered=await course.commit(prepared,{automatic:!!selection});if(!['ok','empty'].includes(remembered.status))window.dispatchEvent(new CustomEvent('reading67:access-warning',{detail:'Bài đã mở; chưa ghi nhớ được cho bài tiếp theo.'}));}
   return value;
  }
+ function waitForEntry({classInput,studentInput,button,error,confirm,classes}){
+  let busy=false;
+  studentInput.onchange=()=>{button.disabled=busy||!studentInput.value;};
+  return new Promise(resolve=>{
+   button.onclick=async()=>{
+    if(busy||button.disabled)return;
+    const fixedClass=classInput.disabled,fixedStudent=studentInput.disabled;
+    busy=true;
+    classInput.disabled=studentInput.disabled=button.disabled=true;
+    error.textContent='';
+    try{
+     await confirm(classInput.value,studentInput.value,null,classes);
+     resolve();
+    }catch(e){
+     error.textContent=e.message;
+     classInput.disabled=fixedClass;
+     studentInput.disabled=fixedStudent;
+     busy=false;
+     studentInput.onchange();
+    }
+   };
+  });
+ }
  async function choose(classes,{profile,confirm=login}={}){
   if(entryContext)classes=classes.filter(c=>c.id===entryContext.classId);
   const app=document.querySelector('#app');
@@ -47,7 +70,7 @@
   classInput.onchange=async()=>{const version=++generation;studentInput.disabled=true;button.disabled=true;error.textContent='';try{const data=profile?{students:[profile]}:await request('/classes/'+encodeURIComponent(classInput.value)+'/students');if(version!==generation)return;const empty=config.type==='tfng'&&!data.students.length;studentInput.innerHTML='<option value="">'+(empty?'Chưa có tên học viên được đồng bộ':'Chọn tên của bạn…')+'</option>'+data.students.map(s=>'<option value="'+s.studentRef+'">'+escape(s.name)+'</option>').join('');studentInput.disabled=empty;if(empty)error.textContent='Lớp đã mở bài. Danh sách học viên đang chờ đồng bộ; bạn hãy quay lại sau.';}catch(e){if(version===generation)error.textContent=e.message;}};
   const loadRoster=classInput.onchange;
   classInput.onchange=async()=>{await loadRoster();if(entryContext){for(const option of [...studentInput.options])if(option.value&&option.value!==entryContext.studentRef)option.remove();}};
-  studentInput.onchange=()=>button.disabled=!studentInput.value;
+  const opened=waitForEntry({classInput,studentInput,button,error,confirm,classes});
   if(profile){
    classInput.value=profile.classId;
    classInput.disabled=true;
@@ -70,7 +93,7 @@
    const requested=classes.find(c=>c.classCode===params.get('class'));
    if(requested){classInput.value=requested.id;classInput.onchange();}
   }
-  return new Promise(resolve=>{button.onclick=async()=>{button.disabled=true;error.textContent='';try{await confirm(classInput.value,studentInput.value,null,classes);resolve();}catch(e){error.textContent=e.message;button.disabled=false;}};});
+  return opened;
  }
  // Reading thực chiến: đăng nhập ngay tại link Homework, giữ đúng học viên/lượt.
  async function teacherLogin(classId,studentRef){
