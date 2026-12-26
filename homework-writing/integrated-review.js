@@ -278,7 +278,14 @@ export function locateRevision(revisionTarget,original,{onlyTarget=false}={}){
 }
 
 // Presentation only. No marks or nodes are added to the saved review.
+let nextNoteScope=0;
 function styleTaskOneNotes(container){
+  // ProseMirror owns every paragraph. Style their positions from outside its document.
+  const scope=++nextNoteScope;
+  container.dataset.taccScope=String(scope);
+  const style=document.createElement('style');
+  document.head.append(style);
+  let previous='';
   const sections=new Set(['Mở bài','Tổng quan','Thân bài','Đối chiếu với dàn ý']);
   const label=/^(Điểm làm tốt|Lỗi cần sửa|Cơ hội nâng band|Phiếu chuẩn bị|Tổng quan|Thân bài [12]) · /u;
   const ranges=[];
@@ -291,10 +298,12 @@ function styleTaskOneNotes(container){
   }
   function paint(){
     clear();
-    for(const p of container.querySelectorAll('.ProseMirror > p')){
+    const titles=[];
+    const blocks=container.querySelectorAll('.ProseMirror > *');
+    for(const [index,p] of blocks.entries()){
+      if(p.tagName!=='P')continue;
       const text=p.textContent.trimEnd();
-      const heading=sections.has(text);
-      if(p.hasAttribute('data-tacc-heading')!==heading)p.toggleAttribute('data-tacc-heading',heading);
+      if(sections.has(text))titles.push(':nth-child('+(index+1)+')');
       const match=label.exec(text);
       if(!match||!highlights)continue;
       const walker=document.createTreeWalker(p,NodeFilter.SHOW_TEXT);
@@ -311,6 +320,21 @@ function styleTaskOneNotes(container){
         remaining-=node.length;
       }
     }
+    const positions=titles.join(',');
+    if(positions===previous)return;
+    previous=positions;
+    const selector=`.integrated-review [data-tacc-scope="${scope}"] .ProseMirror > p:is(${positions})`;
+    style.textContent=positions?`${selector}{
+  font-size:1.16em;
+  font-weight:750;
+  line-height:1.35;
+  color:#152e4b;
+  border-inline-start:3px solid #bc1534;
+  padding-inline-start:.55em;
+  margin:1.3em 0 .55em;
+}
+${selector}:first-child{margin-top:0}
+`:'';
   }
   if(highlights)registry.set(name,highlights);
   paint();
@@ -318,6 +342,8 @@ function styleTaskOneNotes(container){
   observer.observe(container,{childList:true,subtree:true,characterData:true});
   return {destroy(){
     observer.disconnect();
+    style.remove();
+    delete container.dataset.taccScope;
     clear();
     if(highlights?.size===0)registry.delete(name);
   }};
