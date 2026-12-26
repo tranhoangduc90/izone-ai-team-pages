@@ -178,7 +178,15 @@ async function flush(){
  if(generation!==identityGeneration)return;if(ack.revision<draft.revision)throw Object.assign(Error('DRAFT_REVISION_CONFLICT'),{code:'DRAFT_REVISION_CONFLICT'});draft={...ack,body:ack.body||sent.body};pendingSave=null;dirty=JSON.stringify(sent.body)!==JSON.stringify(body());backup();}text('save-status','Đã lưu nháp trên hệ thống.');$('save-status').classList.remove('error-text');$('save-retry').hidden=true;$('download-draft').hidden=true;})();
  try{await saving;}finally{saving=null;}
 }
-async function loadStudent(expected){stopObservation();identityGeneration++;bindJournal(null);accessRevoked=false;const data=await request('/lesson');if(!data.identity||(classroomIntent&&data.identity.classroomHomework!==true)||!sameEntry(data.identity.courseId,data.identity.ownerId)||expected&&(data.identity.ownerId!==expected.studentRef||data.identity.courseId!==expected.classId))throw Error('Phiên chưa khớp đúng người/lớp. Chưa đọc nháp.');content=data.content;person=data.identity;if(!classroomIntent)memory.pin(person.ownerId,{classRef:person.courseId});draft=null;await render();draft=await request('/draft');bindJournal(draft.listeningJournal);const saved=storage.get(backupKey());fillBody(draft.body);dirty=false;pendingSave=null;
+async function loadStudent(expected){stopObservation();identityGeneration++;bindJournal(null);accessRevoked=false;let data=await request('/lesson');if(!data.identity||(classroomIntent&&data.identity.classroomHomework!==true)||!sameEntry(data.identity.courseId,data.identity.ownerId)||expected&&(data.identity.ownerId!==expected.studentRef||data.identity.courseId!==expected.classId))throw Error('Phiên chưa khớp đúng người/lớp. Chưa đọc nháp.');if(data.prepare67){
+ const turn=identityGeneration,owner=data.identity;
+ const live=()=>turn===identityGeneration&&!accessRevoked&&sameEntry(owner.courseId,owner.ownerId);
+ await (await import('./k67.mjs')).prepare67(body=>request('/support67',{method:'POST',body}),live);
+ if(!live())return;
+ data=await request('/lesson');
+ if(!live()||data.prepare67||data.identity?.courseId!==owner.courseId||data.identity?.ownerId!==owner.ownerId)throw Error('Lượt đã thay đổi. Mở lại link từ lớp.');
+}
+content=data.content;person=data.identity;if(!classroomIntent)memory.pin(person.ownerId,{classRef:person.courseId});draft=null;await render();draft=await request('/draft');bindJournal(draft.listeningJournal);const saved=storage.get(backupKey());fillBody(draft.body);dirty=false;pendingSave=null;
  if(saved?.pendingSave){pendingSave=saved.pendingSave;fillBody(saved.body);dirty=true;try{await flush();}catch(e){saveFailed(e);}}
  else if(saved&&saved.dirty!==false&&JSON.stringify(saved.body)!==JSON.stringify(draft.body)){fillBody(saved.body);dirty=true;if(saved.revision===draft.revision){await flush().catch(saveFailed);}else{pendingSave={baseRevision:saved.revision,mutationId:crypto.randomUUID(),body:body()};backup();saveFailed({code:'DRAFT_REVISION_CONFLICT'});}}
  else text('save-status',draft.savedAt?'Đã tải nháp đã lưu trên hệ thống.':'Chưa có nháp. Bài sẽ tự lưu khi bạn nhập.');

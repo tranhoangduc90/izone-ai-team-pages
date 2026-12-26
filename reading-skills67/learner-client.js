@@ -178,11 +178,22 @@
     if(!view)throw new Error('Chưa tải được phiên bản của lượt này. Hãy tải lại trang.');
     return view;
   }
+  const module67=new URL('./k67.mjs',document.currentScript?.src||location.href).href;
   async function initialize(){
     access=await window.Reading67Access?.open();
-    if(access?.teacher){const w=access.work;identity=w.identity;cacheContents(w);content=w.content;revision=w.draft.revision;runNo=w.draft.runNo||1;state.savedAt=w.draft.savedAt;state.status='saved';initialHistory=w;refreshHomework();return {content,identity,draft:w.draft,history:w.attempts,teacher:true,config:access.config};}
+    if(access?.teacher){const w=access.work;identity=w.identity;
+    if(w.supportReport67){
+     const note=document.createElement('aside');note.textContent=w.supportReport67;note.setAttribute('role','note');document.body.prepend(note);
+    }
+    cacheContents(w);content=w.content;revision=w.draft.revision;runNo=w.draft.runNo||1;state.savedAt=w.draft.savedAt;state.status='saved';initialHistory=w;refreshHomework();return {content,identity,draft:w.draft,history:w.attempts,teacher:true,config:access.config};}
     let lesson;
     try{lesson=await request(prefix+'/lesson',{},false);}catch(error){if(error.status!==401||!access?.legacy)throw error;await request('/_preview/session',json('POST',{person:'A'}));lesson=await request(prefix+'/lesson');}
+    if(lesson.prepare67){
+      const owner=lesson.identity;
+      await (await import(module67)).prepare67(data=>request(prefix+'/support67',json('POST',data),false));
+      lesson=await request(prefix+'/lesson',{},false);
+      if(lesson.prepare67||lesson.identity.ownerId!==owner.ownerId||lesson.identity.courseId!==owner.courseId)throw Error('Lượt đã thay đổi. Hãy mở lại bài từ lớp.');
+    }
     if(lesson.butterflies){
       if(!window.ButterfliesUI)throw Error('Trang đã có bản mới. Hãy tải lại để tiếp tục bài Butterflies.');
       lesson=await window.ButterfliesUI.load(lesson,
@@ -190,6 +201,14 @@
         ()=>request(prefix+'/lesson'));
     }
     identity=lesson.identity;cacheContents(lesson);content=lesson.content;
+    if(lesson.transfer67){
+      const owner=identity;
+      void (await import(module67)).prepare67(data=>request(prefix+'/support67',json('POST',data),false),()=>identity===owner).catch(()=>{});
+    }
+    if(lesson.gloss67?.length){
+      const owner=identity;
+      (await import(module67)).bindGloss(lesson.gloss67,()=>identity===owner);
+    }
     backupKey='reading67-web-backup:'+identity.ownerId+':'+(['tfng','green-roofs','matching_people','sentence_completion','matching_headings'].includes(content.type)?identity.courseId+':':'')+content.code+':'+(lesson.storageVersion||content.version);
     submitKey=backupKey+':submit';
     const [draftReceipt,history]=await Promise.all([request(prefix+'/draft'),request(prefix+'/attempts')]);

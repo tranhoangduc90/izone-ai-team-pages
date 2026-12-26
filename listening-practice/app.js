@@ -159,7 +159,7 @@ function questionPane(n){
  if(LESSON&&AuthoredUI.isNoteDocument(LESSON.groups))return 'questions';
  return LESSON?(LESSON.groups.length>1&&n<=LESSON.groups[0].end?'passage':'questions'):n<=25?'passage':'questions';
 }
-function audioScope(){return LESSON?.variant==='parts34'?'Part 3 và Part 4':LESSON?.parts?.length?'Listening · 4 part':`Listening Part ${LESSON?.part||3}`;}
+function audioScope(){return LESSON?.variant==='parts34'?'Part 3 và Part 4':LESSON?.parts?.length?LESSON.title?.startsWith('Part ')?LESSON.title:'Listening · 4 part':`Listening Part ${LESSON?.part||3}`;}
 let PASSAGE={},HEADINGS=[],MCQ=[],BANK=[],FLOW=[],SUMMARY=[],STUDENTS=[],identity,entryInfo,entryToken='',sessionToken='';
 let db={students:{}},studentId='',route='',routeParams=new URLSearchParams(),lastTick=0,lastSave=0;
 let saveError=false,simulatedOffline=false,toastTimeout,modalAction=null,fontSize=17,lease=null,queue=Promise.resolve(),debounce,networkFailed=false,busy=false,ready=false;
@@ -412,7 +412,30 @@ function retryStorage(){
  }catch{saveError=true;showStorageError();}
 }
 function showStorageError(){app.innerHTML=`<section class="notice-panel card card-pad"><h1>Chưa lưu được bài trên thiết bị</h1><p>Đồng hồ đã dừng. Giữ nguyên tab và cho phép trình duyệt lưu dữ liệu để bảo toàn phần vừa nhập.</p>${btn('Thử lưu lại','retry-save')}</section>`;}
+let active67=false, seen67=null, busy67=null;
+function before67(){
+ if(!active67||current()||!sessionToken||sessionToken===seen67||classroomBinding&&!classroomPreparation?.canBegin)return false;
+ if(busy67===sessionToken)return true;
+ const token=busy67=sessionToken, owner=identity?.bindingId;
+ const live=()=>token===sessionToken&&identity?.bindingId===owner&&route==='prep';
+ app.replaceChildren();
+ const notice=document.createElement('p');notice.setAttribute('role','status');
+ notice.textContent='Đang kiểm tra phần ôn của em…';app.append(notice);
+ import('./k67.mjs').then(m=>m.prepare67(data=>request('/pre-homework/k67',data),live)).then(result=>{
+   if(!live())return;
+   if(result.lesson)setAuthoredLesson(result.lesson);
+   seen67=token;prep();
+ }).catch(()=>{
+   if(!live())return;
+   notice.textContent='Chưa đọc được tiến độ. Bài chính chưa tính giờ. ';
+   const b=document.createElement('button');b.textContent='Thử lại';b.onclick=()=>prep();notice.append(b);
+ }).finally(()=>{if(busy67===token)busy67=null});
+ return true;
+}
 function apply(response,{preserve=false}={}){
+ if(identity?.bindingId!==response.identity?.bindingId)seen67=null;
+ active67=!!response.hasSupport67;
+
  if(!preserve)routesAvailable=!!response.listeningRoutes;
  if(identity?.bindingId!==response.identity?.bindingId){AUTHORED_DEF=null;PASSAGE={};lease=null;pendingOperation=null;}
  if(classroomBinding&&response.preparation)classroomPreparation=response.preparation;
@@ -814,7 +837,7 @@ async function teacherScreen(afterLogin=false){
  if(!submissionId){app.innerHTML='<section class="card card-pad"><h1>Mở bài từ link kết quả</h1><p>Giảng viên mở link trong tài liệu homework của học viên.</p></section>';return;}
  try{const response=await request(`/teacher/result/${encodeURIComponent(submissionId)}`,undefined,true);if(!stillViewing())return;
   apply(response);resultCache.set(response.attempt.id,AuthoredUI.correctPublishedExplanationLabels(response));MCQ=response.definition.mcq;
-  const a=response.attempt;app.innerHTML='<div class="teacher-banner">Giảng viên xem bài · Chỉ xem '+textBtn('Đăng xuất','teacher-logout')+'</div>'+hero('BUỔI 8 · KẾT QUẢ LISTENING','Science experiment for Year 12 students',`${escape(identity.name)} · ${escape(identity.classCode)} · Lần làm ${a.no}`)+`<section class="card card-pad"><h2>${a.finalScore}/${total()} câu đúng</h2><p>${completionCopy(a)}</p><p>Bắt đầu: ${dateLabel(a.startedAt)} · Nộp bài: ${dateLabel(a.completedAt)}</p><p>${a.method==='timeout'?'Hệ thống thu bài khi hết giờ':'Học viên chủ động nộp bài'} · ${a.no-1} lần reset trước lượt này</p></section>`+teacherHistory(response,a)+resultTable(a)+`<section class="card card-pad"><h3>Ghi chú học viên</h3><p style="white-space:pre-wrap">${escape(a.notes||'Chưa có ghi chú.')}</p></section>`+footer();
+  const a=response.attempt;app.innerHTML='<div class="teacher-banner">Giảng viên xem bài · Chỉ xem '+textBtn('Đăng xuất','teacher-logout')+'</div>'+(response.supportReport67?'<p class="card card-pad">'+escape(response.supportReport67)+'</p>':'')+hero('BUỔI '+LESSON.lesson+' · KẾT QUẢ LISTENING',escape(LESSON.title),`${escape(identity.name)} · ${escape(identity.classCode)} · Lần làm ${a.no}`)+`<section class="card card-pad"><h2>${a.finalScore}/${total()} câu đúng</h2><p>${completionCopy(a)}</p><p>Bắt đầu: ${dateLabel(a.startedAt)} · Nộp bài: ${dateLabel(a.completedAt)}</p><p>${a.method==='timeout'?'Hệ thống thu bài khi hết giờ':'Học viên chủ động nộp bài'} · ${a.no-1} lần reset trước lượt này</p></section>`+teacherHistory(response,a)+resultTable(a)+`<section class="card card-pad"><h3>Ghi chú học viên</h3><p style="white-space:pre-wrap">${escape(a.notes||'Chưa có ghi chú.')}</p></section>`+footer();
   warmReviewResult(a,response);
  }catch(e){if(!stillViewing())return;if(e.code!=='TEACHER_LOGIN_REQUIRED'){app.innerHTML=`<section class="card card-pad"><h1>Chưa mở được kết quả</h1><p>${escape(e.message)}</p>${e.code==='ACCESS_DENIED'?btn('Đăng xuất và đổi tài khoản','teacher-logout'):''}</section>`;return;}
   app.innerHTML=hero('BUỔI 8 · GIẢNG VIÊN','Đăng nhập để xem kết quả','Dùng tài khoản Google đã có quyền lớp.')+'<section class="card card-pad"><label class="teacher-login-remember"><input id="teacher-remember" type="checkbox" checked> Tự đăng nhập Google trên thiết bị này</label><div id="google-signin"></div><p id="teacher-error" role="status"></p></section>';
@@ -884,7 +907,7 @@ function requestSubmit() {
 
 function hero(kicker,title,copy) { if(LESSON){kicker=kicker.replace('BUỔI 8',`BUỔI ${LESSON.lesson}`);if(title==='Science experiment for Year 12 students')title=escape(LESSON.title);copy=copy.replace('10 câu',`${total()} câu`);}return `<section class="hero"><div><span class="kicker">${kicker}</span><h1>${title}</h1><p class="hero-copy">${copy}</p></div><span class="lesson-index" aria-hidden="true">${LESSON?String(LESSON.lesson).padStart(2,'0'):'07'}</span></section>`; }
 
-function prep() {
+function prep() {if(before67())return;
     const a=current();
     if(!a&&routesAvailable&&(!classroomBinding||classroomPreparation?.canBegin))return launchStudy();
     if(LESSON){app.innerHTML=hero(`BUỔI ${LESSON.lesson} · CHUẨN BỊ LÀM BÀI`,escape(LESSON.title),'Nghe một lượt ở tốc độ gốc; sau audio có thời gian rà bài.')+identityBar()+AuthoredUI.prepHtml({...LESSON,groups:AUTHORED_DEF?.groups||LESSON.groups},a,'listening',btn,textBtn)+footer();return;}
