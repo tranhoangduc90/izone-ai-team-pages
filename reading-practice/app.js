@@ -208,9 +208,12 @@ async function loginSelected(id,classCode,{selection=null,remember=true}={}){
  sessionToken=response.token;try{sessionStorage.setItem(SESSION,sessionToken);}catch{}
  apply(response);recoverLocal();
  courseIdentity.pin(id);
- await courseIdentity.commit(context,{automatic:Boolean(selection),remember}).then(remembered=>{
+ const remembered=await courseIdentity.commit(context,{automatic:Boolean(selection),remember}).catch(()=>null);
+ // A later login may already be running an exercise. Navigation would pause it.
+ if(sessionToken!==response.token||generation!==rosterGeneration||(!selection&&!currentSelection()))return false;
+ if(remembered){
   if(!['ok','empty'].includes(remembered.status))notify('Bài đã mở đúng người; trình duyệt chưa nhớ được cho bài tiếp theo.');
- }).catch(()=>notify('Bài đã mở đúng người; trình duyệt chưa nhớ được cho bài tiếp theo.'));
+ }else notify('Bài đã mở đúng người; trình duyệt chưa nhớ được cho bài tiếp theo.');
  navigate(['running','paused'].includes(current()?.status)?'resume':'prep');
 }
 async function autoLoginRemembered(){
