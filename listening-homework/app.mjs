@@ -161,7 +161,21 @@ function saveFailed(e){text('save-status',problem(e));$('save-status').classList
 async function flush(){
  if(readonly)return;if(accessRevoked)throw Object.assign(Error('WEB_UNAUTHORIZED'),{code:'WEB_UNAUTHORIZED',status:401});if(saving){await saving;if(dirty)return flush();return;}
  const generation=identityGeneration;
- saving=(async()=>{while(dirty||pendingSave){if(accessRevoked)throw Object.assign(Error('WEB_UNAUTHORIZED'),{code:'WEB_UNAUTHORIZED',status:401});if(!pendingSave){pendingSave={baseRevision:draft.revision,mutationId:crypto.randomUUID(),body:body()};backup();}const sent=pendingSave,captured=journalBinding;try{captured?.queued(sent.mutationId,sent.baseRevision);}catch{}const ack=await request('/draft'+(config.capabilities?.compactDraftAck?'?ack=compact-v1':''),{method:'PUT',body:sent,observation:{binding:captured,kind:'draft.exchange',traceId:sent.mutationId,baseRevision:sent.baseRevision}});if(generation!==identityGeneration)return;if(ack.revision<draft.revision)throw Object.assign(Error('DRAFT_REVISION_CONFLICT'),{code:'DRAFT_REVISION_CONFLICT'});draft={...ack,body:ack.body||sent.body};pendingSave=null;dirty=JSON.stringify(sent.body)!==JSON.stringify(body());backup();}text('save-status','Đã lưu nháp trên hệ thống.');$('save-status').classList.remove('error-text');$('save-retry').hidden=true;$('download-draft').hidden=true;})();
+ saving=(async()=>{while(dirty||pendingSave){if(accessRevoked)throw Object.assign(Error('WEB_UNAUTHORIZED'),{code:'WEB_UNAUTHORIZED',status:401});if(!pendingSave){pendingSave={baseRevision:draft.revision,mutationId:crypto.randomUUID(),body:body()};backup();}const sent=pendingSave,captured=journalBinding;try{captured?.queued(sent.mutationId,sent.baseRevision);}catch{}let ack;
+ try{
+  ack=await request('/draft'+(config.capabilities?.compactDraftAck?'?ack=compact-v1':''),{method:'PUT',body:sent,observation:{binding:captured,kind:'draft.exchange',traceId:sent.mutationId,baseRevision:sent.baseRevision}});
+ }catch(error){
+  // A confirmed validation failure occurs before store.save. Never rebase a pending draft.
+  if(generation===identityGeneration&&!accessRevoked&&sent===pendingSave&&sent.baseRevision===draft.revision&&
+     error?.status===400&&error.code==='WEB_INVALID_INPUT'&&sent.body.notes?.length>16000){
+   pendingSave=null;
+   dirty=true;
+   backup();
+   if(body().notes?.length<=16000)continue;
+  }
+  throw error;
+ }
+ if(generation!==identityGeneration)return;if(ack.revision<draft.revision)throw Object.assign(Error('DRAFT_REVISION_CONFLICT'),{code:'DRAFT_REVISION_CONFLICT'});draft={...ack,body:ack.body||sent.body};pendingSave=null;dirty=JSON.stringify(sent.body)!==JSON.stringify(body());backup();}text('save-status','Đã lưu nháp trên hệ thống.');$('save-status').classList.remove('error-text');$('save-retry').hidden=true;$('download-draft').hidden=true;})();
  try{await saving;}finally{saving=null;}
 }
 async function loadStudent(expected){stopObservation();identityGeneration++;bindJournal(null);accessRevoked=false;const data=await request('/lesson');if(!data.identity||(classroomIntent&&data.identity.classroomHomework!==true)||!sameEntry(data.identity.courseId,data.identity.ownerId)||expected&&(data.identity.ownerId!==expected.studentRef||data.identity.courseId!==expected.classId))throw Error('Phiên chưa khớp đúng người/lớp. Chưa đọc nháp.');content=data.content;person=data.identity;if(!classroomIntent)memory.pin(person.ownerId,{classRef:person.courseId});draft=null;await render();draft=await request('/draft');bindJournal(draft.listeningJournal);const saved=storage.get(backupKey());fillBody(draft.body);dirty=false;pendingSave=null;
