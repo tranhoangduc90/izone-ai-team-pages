@@ -84,6 +84,23 @@ function getSelectedTest() {
   return state.tests.find(item => item.slug === state.selectedTestSlug) || null;
 }
 
+function appendRetakeReview(container, writing, tasks) {
+  const previous = writing?.listeningReadingRetake;
+  if (previous && tasks.length && ['term-test-1','term-test-2'].includes(state.selectedTestSlug)) {
+    const score = previous.writingScore;
+    const source = formatCompletedAt(previous.sourceAt);
+    const when = formatCompletedAt(previous.completedAt);
+    const valid = source && when && Number.isInteger(score * 2) && typeof score === 'number' && score >= 0 && score <= 9;
+    const label = 'Chỉ thi lại Nghe và Đọc' + (when ? ' · ' + when : '');
+    const detail = valid ? 'Giữ Writing ' + formatBand(score) + ' từ bài nộp ' + source + '.' : 'Chưa xác minh được bài Writing gốc.';
+    const next = !valid ? ' Kiểm tra đúng lớp, đề và lượt nộp gốc. Không yêu cầu nộp lại.'
+      : previous.verificationRequired ? ' Có bài khác cần đối chiếu. Chỉ thay điểm gốc khi chấm lại được duyệt.' : '';
+    const review = createNode('div', 'teacher-writing-tasks', label + '. Không chấm Writing mới cho lượt này. ' + detail + next);
+    review.style.cssText = 'white-space:normal;overflow-wrap:anywhere;max-width:44ch;line-height:1.45;font-size:14px;color:inherit;font-weight:500';
+    container.append(review);
+  }
+}
+
 function appendWritingBasis(container, writing, tasks) {
   const basis = writing?.scoreBasis;
   if (writing?.status !== 'ready' || basis?.version !== 'term-final-half-v2' || !tasks.length) return;
@@ -285,7 +302,7 @@ function renderOverviewRows() {
       ? `Band ${formatBand(Number(writing.writingScore))}`
       : writingStatusLabel(writing.status);
     writingCell.append(
-      createNode('span', `teacher-writing-status ${taskNumbers.length ? writing.status : 'not_submitted'}`, writingMain),
+      createNode('span', `teacher-writing-status ${taskNumbers.length ? writing.status : 'not_submitted'}`, writing.listeningReadingRetake ? 'Bài gần nhất · ' + writingMain : writingMain),
       createNode(
         'small',
         'teacher-writing-tasks',
@@ -295,6 +312,7 @@ function renderOverviewRows() {
         ).join(' · ')
       )
     );
+    appendRetakeReview(writingCell, writing, taskNumbers);
     appendWritingBasis(writingCell, writing, taskNumbers);
     const statusCell = document.createElement('td');
     statusCell.append(createNode('span', `teacher-status ${student.status}`,
@@ -902,6 +920,7 @@ function renderStudentResult(student) {
   reviewButton.dataset.fullAttemptStudent = student.ref;
   reviewButton.hidden = configuredWritingTasks().length > 0 && writing.status === 'not_submitted';
   reviewButton.addEventListener('click', () => openTeacherAttemptReview(student, reviewButton));
+  appendRetakeReview(headingCopy, writing, configuredWritingTasks());
   heading.append(headingCopy, savedProgressButton(student), reviewButton);
 
   const summaryGrid = createNode('div', 'summary-grid');
@@ -918,7 +937,7 @@ function renderStudentResult(student) {
     addResultSummaryCard('Reading', readingScore),
     ...writingSummaryCards,
     ...(configuredWritingTasks().length
-      ? [addResultSummaryCard('Writing', writing.status === 'ready' ? `Band ${formatBand(Number(writing.writingScore))}` : writingStatusLabel(writing.status))]
+      ? [addResultSummaryCard(writing.listeningReadingRetake ? 'Writing gần nhất' : 'Writing', writing.status === 'ready' ? `Band ${formatBand(Number(writing.writingScore))}` : writingStatusLabel(writing.status))]
       : [])
   );
 
