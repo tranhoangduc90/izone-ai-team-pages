@@ -67,7 +67,10 @@ export function mountPreparation({listen,app,hero,identityBar,footer,ui,request,
     return;
    }
    display();
-   if(moved)window.scrollTo(0,0);
+   if(moved){
+    if(action==='inspect'&&q('[data-retry-step]'))q('.guided').scrollIntoView({block:'start'});
+    else window.scrollTo(0,0);
+   }
    if(action==='pick')(q('[data-study="next"]')||q('[data-result]'))?.scrollIntoView({block:'nearest'});
   }
   queue=queue.then(send).catch(showError).finally(()=>{if(!quiet)blocking=false;});
@@ -227,13 +230,16 @@ export function mountPreparation({listen,app,hero,identityBar,footer,ui,request,
    const solution=item.misses===3;
    const quote=item.misses>=2?`<p lang="en">“${quotes[i][0]}<strong>${esc(item.phrase)}</strong>${quotes[i][1]}”</p><p>${esc(item.phrase)} · ${esc(item.translation)}</p>`:'';
    const options=s.group.options.map(o=>`<option value="${o.value}">${o.value} · ${esc(o.text)}</option>`).join('');
+   const retryLabel=item.misses===2?
+    `Em đã thử sai 2 lần. Nếu lần tới vẫn chưa đúng, em sẽ được xem lời giải.<br>Lần trước em chọn ${esc(s.checked[i])}. <span data-retry-step></span>`:
+    `Bạn đã chọn ${esc(s.checked[i])}. Chọn lại cho câu ${i+1}`;
    body=`<article class="study-tip repair ${solution?'':'is-wrong'}">
     <h3>Câu ${i+1} · ${esc(s.group.questions[i].text)}</h3>
     <strong>${solution?'Cùng xem lời giải':'Gợi ý '+item.misses+' · '+(item.misses===1?'Nghe lại':'Nghe và đọc')}</strong>
     ${quote}${solution?'<p><b>Đáp án '+esc(item.answer)+'</b></p>':''}<p>${esc(item.message)}</p>
     ${link('▶ Nghe lại đoạn này','snippet'+i)}
     ${solution?button('Em đã hiểu · Câu '+(i+1),'ack'+i):
-     `<label for="retry-choice">Bạn đã chọn ${esc(s.checked[i])}. Chọn lại cho câu ${i+1}</label>
+     `<label for="retry-choice">${retryLabel}</label>
       <select id="retry-choice">${options}</select><div data-choice></div>
       ${button('Kiểm tra lại câu '+(i+1),'check','',true)}`}</article>`;
   }
@@ -248,6 +254,9 @@ export function mountPreparation({listen,app,hero,identityBar,footer,ui,request,
     const label=pick.selectedOptions[0].textContent;
     q('[data-choice]').textContent=label.length*7.8+40>pick.clientWidth?label:'';
     q('[data-study="check"]').disabled=pick.value===s.checked[i];
+    const step=q('[data-retry-step]');
+    if(step)step.textContent=pick.value===s.checked[i]?
+     'Hãy chọn đáp án khác để kiểm tra lại.':'Bấm Kiểm tra lại câu '+(i+1)+'.';
    };
    pick.oninput=()=>{update();scheduleDraft()};update();
   }

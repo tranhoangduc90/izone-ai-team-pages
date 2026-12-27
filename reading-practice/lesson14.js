@@ -162,7 +162,13 @@ export function show14({app,data,assigned,request,active,save,go,back}){
    form.append(el('h3',done?'Đã xong':'Đọc lời chữa'),el('p',solution.answer+' · '+solution.explanation));
    if(!done)actions.append(button('Em đã đọc lời giải',()=>send('ack',{item:page},()=>draw(page,data.draft))));
    else actions.append(button('Tiếp theo',()=>move(n===6?'guide':ids[n])));
-  }else actions.append(check);
+  }else{
+   if(data.errors?.[page]===2){
+    const retry=reading?'Sửa phần chưa đúng theo gợi ý rồi bấm Xong.':'Chọn lại nghĩa rồi bấm Kiểm tra.';
+    form.append(el('p','Em đã thử sai 2 lần. '+retry+' Nếu vẫn chưa đúng, em sẽ được xem lời giải.','retry-note'));
+   }
+   actions.append(check);
+  }
  }
  draw('intro');
 }

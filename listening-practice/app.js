@@ -73,7 +73,7 @@ async function launchStudy(resetMode=false){
  try{
   const initial=await request('/pre-homework',{...scope,action:'inspect',guided:true});
   if(!live())return;
-  const {mountPreparation}=initial.guided?await import('./guided-preparation.mjs?v=20261218-1&notice=20261224-13'):
+  const {mountPreparation}=initial.guided?await import('./guided-preparation.mjs?v=20261218-1&notice=20261224-13&retry=2712b'):
     await import('./listening-preparation.mjs?v=20261217-1&notice=20261224-12');
   let first=initial;
   if(!live())return;
@@ -443,7 +443,7 @@ function before67(){
  app.replaceChildren();
  const notice=document.createElement('p');notice.setAttribute('role','status');
  notice.textContent='Đang kiểm tra phần ôn của em…';app.append(notice);
- import('./k67.mjs?v=2712u').then(m=>m.prepare67(data=>request('/pre-homework/k67',data),live)).then(result=>{
+ import('./k67.mjs?v=2712u&hint=e92a9f8085aa').then(m=>m.prepare67(data=>request('/pre-homework/k67',data),live)).then(result=>{
    if(!live())return;
    if(result.lesson)setAuthoredLesson(result.lesson);
    seen67=token;prep();

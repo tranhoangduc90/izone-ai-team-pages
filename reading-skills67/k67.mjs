@@ -7,6 +7,11 @@ const node=(tag,text,box)=>{
 const action=(box,text,fn)=>{
  const b=node('button',text,box);b.type='button';b.onclick=fn;return b;
 };
+// The server counts checks. Phrase practice and map entries do not use the three-try rule.
+function secondTry67(s){
+ if(s.stage!=='task'||s.tries!==2||s.feedback||s.pending||s.batch||s.map)return false;
+ return s.listening===false?(s.round===1||s.round===2):s.listening===true&&s.round===2&&s.heard===true;
+}
 function answerField(main,prompt,initial,isMap){
  const opts=prompt.match(/^(?:(.*?)\s+—\s+)?A\.\s*(.+?)\s+B\.\s*(.+?)\s+C\.\s*(.+)$/u);
  if(opts){
@@ -99,6 +104,7 @@ export async function prepare67(send,live=()=>true,optional=false){
  progress{position:absolute;left:0;bottom:0;height:4px;width:100%;accent-color:#ad1737;border:none}
  button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #305f91;outline-offset:2px}
  input{scroll-margin-block:68px 110px}
+ #retry-step{color:#283c58;background:#fff5de;border-left:3px solid #b97914;border-radius:6px;padding:8px 12px;line-height:1.4;margin:8px 0 12px}
  h2{margin:12px 0}
  button.primary{min-width:8em}
  button:hover:not(:disabled){box-shadow:0 0 0 2px #1346742b}
@@ -448,6 +454,20 @@ export async function prepare67(send,live=()=>true,optional=false){
      submit('check',s.pending?{}:s.batch?{values:fields.map(x=>x.value)}:{value:fields[0].value});
     });
     check.disabled=s.listening&&!s.heard;check.dataset.needsAudio='';
+    if(fields.length===1&&secondTry67(s)){
+     const field=fields[0],choice=field.type==='hidden';
+     const retry=choice?'Chọn lại theo gợi ý rồi bấm Kiểm tra.':'Sửa phần chưa đúng theo gợi ý rồi bấm Kiểm tra.';
+     const note=node('p','Em đã thử sai 2 lần. '+retry+' Nếu vẫn chưa đúng, em sẽ được xem lời giải.');
+     note.id='retry-step';
+     note.setAttribute('role','status');
+     main.insertBefore(note,check);
+     for(const control of choice?[...main.querySelectorAll('[data-choice]'),check]:[field,check]){
+      control.setAttribute('aria-describedby',note.id);
+     }
+     // Long transcripts can put both the field and the explanation below the fold.
+     const gap=check.getBoundingClientRect().bottom+12-modal.getBoundingClientRect().bottom;
+     if(gap>0)modal.scrollTop+=gap;
+    }
     if(check.disabled)node('span',' · Nghe hết đoạn để mở',check).dataset.audioReason='';
    }
   }

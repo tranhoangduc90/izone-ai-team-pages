@@ -1,0 +1,79 @@
+{
+  "purpose": "Khôi phục bản thử chuyển bài Fashion ngày 25/12/2026 trong thư mục cách ly. Chỉ dùng để đối chiếu.",
+  "method": "Đọc tệp path ở commit base dạng UTF-8, giữ ký tự xuống dòng. Kiểm tra source_sha256. Ghép các bước theo thứ tự. copy [i, j] lấy dòng từ i đến trước j, đếm từ 0. insert thêm nguyên văn các dòng trong danh sách. Kiểm tra result_sha256 trước khi dùng.",
+  "files": [
+    {
+      "path": "tests/lesson9-context.test.mjs",
+      "base": "4584665c7868adb2dd192726bc44152f3332a80d",
+      "source_sha256": "8e579b42444bd432e4bbf5fdd546915f0683dd82df20ca582d90b80c93735374",
+      "result_sha256": "2e6fd18b396dde2f803cf7c4918f75e925b4578c6077b15981df8ea71c2de138",
+      "steps": [
+        {
+          "copy": [
+            0,
+            11
+          ]
+        },
+        {
+          "copy": [
+            12,
+            17
+          ]
+        },
+        {
+          "insert": [
+            "    assert.deepEqual(lesson9Entry(url),entry);\n"
+          ]
+        },
+        {
+          "copy": [
+            18,
+            19
+          ]
+        },
+        {
+          "copy": [
+            21,
+            24
+          ]
+        },
+        {
+          "insert": [
+            "  assert.throws(()=>rememberLesson9Entry({assignmentId:'hw-classroom-writing-lesson9-71234-85678',documentId}),/WRITING_ENTRY_REQUIRED/);\n"
+          ]
+        },
+        {
+          "copy": [
+            35,
+            36
+          ]
+        }
+      ]
+    },
+    {
+      "path": "writing-handouts/shared/lesson9-context.mjs",
+      "base": "87a878de21ece2b47382da5f2ee28b4cedc99a33",
+      "source_sha256": "1c41d2cc1a23a3471185e93ec778a5563e1ef5190a73e1395f2a9e2bae71f7f2",
+      "result_sha256": "63bafe8b3dcbb6a98747731bcf9d18f6269e381b984ae04736e6ddd33b95877b",
+      "steps": [
+        {
+          "copy": [
+            0,
+            1
+          ]
+        },
+        {
+          "insert": [
+            "const assignmentPattern = /^hw-(?:k67-writing-lesson8-[1-9]\\d{0,17}|classroom-writing-lesson8-[1-9]\\d{0,19}-[1-9]\\d{0,19})$/;\n"
+          ]
+        },
+        {
+          "copy": [
+            2,
+            17
+          ]
+        }
+      ]
+    }
+  ]
+}
