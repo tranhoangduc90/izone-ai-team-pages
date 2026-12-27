@@ -464,11 +464,31 @@
     localStorage.removeItem(key);
     return {attempt,fromPeer:!!fromPeer,unchanged:!pending&&state.status==='saved'&&revision===op.revision&&revision===r.draftRevision};
   }
-  async function submit(){
+  const readSubmitted=id=>request(prefix+'/attempts/'+encodeURIComponent(id),{cache:'no-store'},false);
+  async function submitReviewed(valid,verify){
+    if(typeof valid!=='function'||!valid())throw Object.assign(Error('Nháp đã thay đổi. Hãy kiểm tra lại.'),{code:'REVIEW_CHANGED'});
+    return submit(valid,verify);
+  }
+  async function submit(valid,verify){
     if(pendingSubmission())throw waitingReceipt();
     if(draftNotice())throw Object.assign(Error('Cần xem lại bản nháp.'),{code:'CHECK_DRAFT'});
     await flush();
     if(pendingSubmission()||draftNotice())throw waitingReceipt();
+    if(verify){
+      const changed=()=>Object.assign(Error('Nháp đã thay đổi. Hãy kiểm tra lại.'),{code:'REVIEW_CHANGED'});
+      const headers=()=>JSON.stringify(window.Reading67Access?.headers||{});
+      const auth=headers(),epoch=generation;
+      const current=()=>epoch===generation&&auth===headers()&&valid()&&!pending&&!processing;
+      try{
+        if(!current())throw changed();
+        const lesson=await request(prefix+'/lesson',{cache:'no-store'},false);
+        if(!current())throw changed();
+        const draft=await request(prefix+'/draft',{cache:'no-store'},false);
+        if(!current()||!verify(lesson,draft))throw changed();
+      }catch{throw changed();}
+      if(pendingSubmission()||draftNotice())throw waitingReceipt();
+    }
+    if(valid&&(!valid()||pending||processing))throw Object.assign(Error('Nháp đã thay đổi. Hãy kiểm tra lại.'),{code:'REVIEW_CHANGED'});
     const command=commandKey();
     let remembered;
     try{remembered=JSON.parse(localStorage.getItem(command)||'null');}catch{}
@@ -556,5 +576,5 @@
     if(!observer&&!observerStarting)restartObservation();
     return ()=>{if(practiceWatch===watch)practiceWatch=null;};
   }
-  window.ReadingServerClient={initialize,schedule,flush,submit,pendingSubmission,checkSubmission,observeSubmission,peerReceived,draftNotice,acknowledgeDraft,draftCopies,getAttempt,getDraft,getHistory,historyDetail,poll,stopPoll,changePerson,changeIdentity,reset,practice,savePractice,watchPractice,annotationFits,contentFor,state,get identity(){return identity;},get revision(){return revision;},get runNo(){return runNo;},get initialHistory(){return initialHistory;},get access(){return access;}};
+  window.ReadingServerClient={initialize,schedule,flush,submit,readSubmitted,submitReviewed,pendingSubmission,checkSubmission,observeSubmission,peerReceived,draftNotice,acknowledgeDraft,draftCopies,getAttempt,getDraft,getHistory,historyDetail,poll,stopPoll,changePerson,changeIdentity,reset,practice,savePractice,watchPractice,annotationFits,contentFor,state,get identity(){return identity;},get revision(){return revision;},get runNo(){return runNo;},get initialHistory(){return initialHistory;},get access(){return access;}};
 }());

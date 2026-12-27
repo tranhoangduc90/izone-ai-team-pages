@@ -83,16 +83,31 @@ test('Explicit prerequisite rejection is not an unknown receipt',async()=>{
 });
 
 const screen=readFileSync(new URL('../reading-skills67/prototype.js',import.meta.url),'utf8');
-function controls({pending=true,teacher=false,result=null,stale=false,fail=false}={}){
+function controls({materials=true,pending=true,teacher=false,result=null,stale=false,fail=false}={}){
  const button={dataset:stale?{receipt:'pending'}:{},textContent:'Nộp bài',disabled:false,isConnected:true,setAttribute(){},removeAttribute(){}};
  const events=[];
- const ctx={updateProgressLabel(){},serverMode:true,teacher,state:{status:'draft'},gradeSending:false,gradeAttemptId:null,
+ button.getAttribute=()=>null;
+ const ctx={window:{},content:{code:'mock-rh10',version:'mock-v1',targets:[{id:'k'}]},modal:{open:false},toast:text=>assert.fail(String(text)),updateProgressLabel(){},serverMode:true,localDemo:false,homeworkDemo:false,teacher,state:{status:'draft',answers:{k:'B'}},gradeSending:false,gradeAttemptId:null,
    serverClient:{pendingSubmission:()=>pending,async checkSubmission(){events.push('read');if(fail)throw Error();if(result)pending=false;return result;},
     async flush(){events.push('flush')},async submit(){events.push('send');throw {code:'SUBMIT_UNKNOWN'}}},
-   document:{querySelector:()=>button},closeModal(){},showModal:(title,body)=>events.push(title+body),
+   document:{body:{hasAttribute:k=>materials&&k==='data-receipt-tabs'},querySelector:()=>button},closeModal(){},showModal:(title,body)=>events.push(title+body),
    writable:()=>true,completed:()=>10,minimumRequired:()=>1,butterflies:()=>null,useGradeDialog:()=>false,
    trackServerAttempt:a=>events.push(a.attemptId),e:x=>x};
- vm.runInNewContext(screen.slice(screen.indexOf('function receiptPending()'),screen.indexOf('function trackServerAttempt(')),ctx);
+ const clientSource=source;
+ const guard=clientSource.slice(clientSource.indexOf('async function submitReviewed('),clientSource.indexOf('async function submit(valid,verify)'));
+ assert.match(guard,/return submit\(valid,verify\)/);
+ Object.assign(ctx.serverClient,{
+   identity:{ownerId:'mock-learner',courseId:'mock-course'},revision:2,runNo:1,
+   state:{status:'saved',conflict:false},
+   submitReviewed:vm.runInNewContext('('+guard+')',{submit:(valid,verify)=>{
+     assert.equal(valid(),true);
+     assert.equal(verify,undefined);
+     return ctx.serverClient.submit();
+   }})
+ });
+ vm.runInNewContext(screen.slice(screen.indexOf('let latestServerAttempt='),screen.indexOf('let historyChoice='))+
+   screen.slice(screen.indexOf('function materialsReceiptView('),screen.indexOf('function materialsAttemptText('))+
+   screen.slice(screen.indexOf('function receiptPending()'),screen.indexOf('function trackServerAttempt(')),ctx);
  ctx.receiptControl();
  return {button,ctx,events};
 }
@@ -128,6 +143,14 @@ test('An available draft still submits once, while a missing button cannot bypas
  const other=controls();other.ctx.document.querySelector=()=>null;
  await other.ctx.serverGrade();
  assert.deepEqual(other.events,['read']);
+});
+
+test('A non-Materials lesson still submits once without the receipt view',async()=>{
+ const normal=controls({pending:false,materials:false});
+ normal.ctx.serverClient.submit=async()=>{normal.events.push('send');return {attemptId:'accepted'}};
+ await normal.ctx.serverGrade();
+ assert.deepEqual(normal.events,['flush','send','accepted']);
+ assert.equal(normal.button.dataset.submitting,undefined);
 });
 
 test('A removed marker requires its exact verified receipt in B',async()=>{

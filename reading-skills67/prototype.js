@@ -174,9 +174,16 @@ function render(){
   homeworkDemo?.decorate({content,state,showModal,reset:()=>{state=newState();originalDraft=structuredClone(state);history=[];draftStorage.removeItem(storageKey);render();}});
   butterflies()?.decorate();
   if(serverMode)receiptControl();
+  if(materialsReceiptView()&&materialsDraftHint(completed()))updateProgressLabel(completed());
   requestAnimationFrame(()=>window.ReadingAnnotations?.install());
 }
 function autoGrow(input){input.style.height='auto';input.style.height=Math.max(input.dataset.compactField==='true'?44:80,input.scrollHeight+2)+'px';}
+function describeReturnToDraft(button){
+  if(!materialsReceiptView()||button.dataset.action!=='server-return-draft')return false;
+  button.setAttribute('aria-description','Mở lại nháp hiện tại, không nộp bài.');
+  return true;
+}
+function gradeDescription(count){return count<minimumRequired()?`Cần thêm ${minimumRequired()-count} phần để đủ điều kiện chấm`:`Đã đủ ${minimumRequired()} phần để chấm`;}
 function updateProgressLabel(count){
   const label=document.querySelector('#progress-label');
   if(!label)return;
@@ -194,6 +201,8 @@ function updateProgressLabel(count){
       text=`${filled} ${guidance}`;
     }
   }
+  const hint=materialsDraftHint(count);
+  if(hint)text=count+'/'+total+' · '+hint;
   if(state.status==='draft'&&!teacher&&serverClient?.peerReceived?.())text='Đã nhận bài ở thẻ khác. Nháp tại đây được giữ riêng.';
   const advice=document.querySelector('#grade-button')?.dataset.draftMessage;
   if(advice&&!serverClient?.peerReceived?.())text=advice;
@@ -201,6 +210,19 @@ function updateProgressLabel(count){
   const sending=document.querySelector('#grade-button')?.dataset.submitting;
   if(sending)text=sending;
   if(label.textContent!==text)label.textContent=text;
+  const button=document.querySelector('#grade-button');
+  if(button&&!button.dataset.receipt&&!sending&&(hint||button.dataset.beforeHint)){
+    if(hint&&text.endsWith(hint)){
+      if(!button.dataset.beforeHint)button.dataset.beforeHint='Nộp bài';
+      const title=reviewLabel();
+      if(button.textContent!==title)button.textContent=title;
+      button.setAttribute('aria-description',text);
+    }else if(button.dataset.beforeHint){
+      if(['Xem Lịch sử','Kiểm tra nháp'].includes(button.textContent))button.textContent=button.dataset.beforeHint;
+      delete button.dataset.beforeHint;
+      button.setAttribute('aria-description',gradeDescription(count));
+    }
+  }
 }
 function updateProgress(){
   if(!content||!state)return;
@@ -208,7 +230,7 @@ function updateProgress(){
   updateProgressLabel(count);
   const bar=document.querySelector('#progress-bar');if(bar)bar.style.width=(count/totalTargets()*100)+'%';
   const save=document.querySelector('#save-state');if(save)save.textContent=storageAvailable?(state.savedAt?`Đã lưu trên thiết bị · ${timeLabel(state.savedAt)}`:'Lưu tự động trên thiết bị'):'Chưa lưu được · Giữ trang đang mở';
-  const grade=document.querySelector('#grade-button');if(grade&&!grade.dataset.receipt&&!grade.dataset.submitting)grade.setAttribute('aria-description',count<minimumRequired()?`Cần thêm ${minimumRequired()-count} phần để đủ điều kiện chấm`:`Đã đủ ${minimumRequired()} phần để chấm`);
+  const grade=document.querySelector('#grade-button');if(grade&&!grade.dataset.receipt&&!grade.dataset.submitting&&!describeReturnToDraft(grade))grade.setAttribute('aria-description',grade.dataset.beforeHint?document.querySelector('#progress-label').textContent:gradeDescription(count));
   content.targets.forEach(t=>{const el=document.querySelector('[data-indicator="'+t.id+'"]');if(el)el.textContent=filled(t)?'Đã điền':'Chưa điền';});
   if(tfng())window.ReadingTfngRenderer?.updateProgress?.(content,filled);
   else document.querySelectorAll('[data-target]').forEach(input=>{
@@ -346,6 +368,35 @@ function reviewTargetLabel(target){
 function materialsReceiptView(){
   return serverMode&&!teacher&&!localDemo&&!homeworkDemo&&document.body.hasAttribute('data-receipt-tabs');
 }
+// Indication only. Never infer changed answers from a draft revision.
+function materialsDraftHint(count){
+  if(!materialsReceiptView()||state?.status!=='draft'||!writable()||count<minimumRequired())return '';
+  const {identity,runNo,revision,state:save}=serverClient;
+  if(!identity?.ownerId||!identity.courseId||!Number.isSafeInteger(runNo)||runNo<1||
+     !Number.isSafeInteger(revision)||revision<1||save?.conflict)return '';
+  const last=reviewReference();
+  if(last?.status!=='needs_review')return '';
+  const draft=save?.status==='saved'?'Nháp #'+revision:'Nháp đang sửa';
+  return draft+' · Đã nhận #'+last.draftRevision+' (lượt '+runNo+'). Báo giáo viên đối chiếu. '+(reviewLabel()==='Xem Lịch sử'?'Xem bản đã nhận.':'Kiểm tra nháp trước. Nếu đổi đáp án, bạn sẽ được hỏi trước khi nộp.');
+}
+function reviewLabel(){
+  const ref=reviewReference();
+  return ref&&serverClient.state.status==='saved'&&ref.draftRevision===serverClient.revision?'Xem Lịch sử':'Kiểm tra nháp';
+}
+function reviewReference(){
+  const {runNo,initialHistory}=serverClient;
+  const candidates=[...(initialHistory?.attempts||[])];
+  if(latestServerAttempt?.attemptId)candidates.unshift(latestServerAttempt);
+  const seen=new Set();
+  let last;
+  for(const a of candidates){
+    if(!a?.attemptId||a.runNo!==runNo||seen.has(a.attemptId)||
+       !Number.isSafeInteger(a.draftRevision)||a.draftRevision<1)continue;
+    seen.add(a.attemptId);
+    if(!last||a.draftRevision>last.draftRevision)last=a;
+  }
+  return last?.status==='needs_review'?last:null;
+}
 function materialsAttemptText(a){
   if(a.status==='queued')return 'Đã nhận bài, đang chờ chấm. Bạn có thể xem lại trong Lịch sử.';
   if(a.status==='processing')return 'Đã nhận bài, đang chấm. Bạn có thể xem lại trong Lịch sử.';
@@ -363,7 +414,7 @@ function review(){
   if(serverMode&&window.MaterialsRepairWorkspace?.review())return;
   const sending=document.querySelector('#grade-button')?.dataset.submitting;
   const groups=headings()?window.ReadingHeadingsRenderer.reviewGroups:lessonRenderer()?lessonRenderer().reviewGroups:materialsV2()?[['Cô đọng thông tin cần tìm','radar'],['Đoạn chứa thông tin','section'],['Cô đọng câu chứa thông tin','evidence_l1'],['Cô đọng các đoạn A–H','paragraph']]:[['Nén thông tin câu hỏi','radar'],['Nén câu chứa thông tin','evidence_l1'],['Đáp án Matching Information','section'],['Nén các đoạn A–H','paragraph']];
-  showModal('Rà soát bài làm',`<p>Đã điền <strong>${completed()}/${totalTargets()} phần</strong>. ${sending||(receiptPending()?'Chưa rõ lần nộp trước.':serverClient?.peerReceived?.()?'Đã nhận bài ở thẻ khác. Nháp tại đây được giữ riêng.':completed()<minimumRequired()?'Cần thêm '+(minimumRequired()-completed())+' phần để đủ điều kiện gửi chấm.':'Đã đủ khối lượng để chấm.')}</p><div class="review-groups">${groups.map(([label,kind])=>`<div class="review-group"><h3>${label}</h3><div class="review-items">${content.targets.filter(t=>t.kind===kind).map(t=>`<button data-jump-field="${t.id}" class="${filled(t)?'filled':''} ${state.flags.includes(t.question)?'flagged':''}" data-status="${filled(t)?'✓':'Trống'}" aria-label="${e(t.label)}">${e(reviewTargetLabel(t))}</button>`).join('')}</div></div>`).join('')}</div><p class="minimum-note">Chữ được tô là phần đã điền, chưa phải kết quả đúng. ⚑ là câu bạn muốn xem lại.</p>`,sending?'<button class="primary" disabled data-grade-wait>Đang gửi…</button>':writable()?'<button class="primary" data-action="grade">'+(receiptPending()?'Kiểm tra biên nhận':serverClient?.peerReceived?.()?'Xem Lịch sử':materialsReceiptView()?e(document.querySelector('#grade-button')?.textContent.trim()||'Nộp bài'):'Chấm bài')+'</button>':'');
+  showModal('Rà soát bài làm',`<p>Đã điền <strong>${completed()}/${totalTargets()} phần</strong>. ${sending||(receiptPending()?'Chưa rõ lần nộp trước.':serverClient?.peerReceived?.()?'Đã nhận bài ở thẻ khác. Nháp tại đây được giữ riêng.':completed()<minimumRequired()?'Cần thêm '+(minimumRequired()-completed())+' phần để đủ điều kiện gửi chấm.':(materialsDraftHint(completed())||'Đã đủ khối lượng để chấm.'))}</p><div class="review-groups">${groups.map(([label,kind])=>`<div class="review-group"><h3>${label}</h3><div class="review-items">${content.targets.filter(t=>t.kind===kind).map(t=>`<button data-jump-field="${t.id}" class="${filled(t)?'filled':''} ${state.flags.includes(t.question)?'flagged':''}" data-status="${filled(t)?'✓':'Trống'}" aria-label="${e(t.label)}">${e(reviewTargetLabel(t))}</button>`).join('')}</div></div>`).join('')}</div><p class="minimum-note">Chữ được tô là phần đã điền, chưa phải kết quả đúng. ⚑ là câu bạn muốn xem lại.</p>`,sending?'<button class="primary" disabled data-grade-wait>Đang gửi…</button>':writable()?'<button class="primary" data-action="grade">'+(receiptPending()?'Kiểm tra biên nhận':serverClient?.peerReceived?.()?'Xem Lịch sử':materialsReceiptView()?e(document.querySelector('#grade-button')?.textContent.trim()||'Nộp bài'):'Chấm bài')+'</button>':'');
   if(serverClient?.draftNotice?.())receiptControl();
 }
 function grade(){
@@ -730,7 +781,7 @@ function adaptServerScreen(){
       ? 'Có mục đang chờ đối chiếu. Mục này chưa được tính là sai.'
       : 'Chưa có phản hồi hoàn tất. '+(state.serverAttempt?.errorCode==='AI_OUTCOME_UNKNOWN'?'Chưa rõ kết quả gọi AI; cần đối chiếu trước khi gọi lại.':'Bộ chấm trả lỗi: '+(state.serverAttempt?.errorCode||'CHƯA XÁC ĐỊNH')));
     notice.dataset.state=(state.serverAttempt?.status==='needs_review'||state.serverAttempt?.errorCode==='AI_OUTCOME_UNKNOWN')?'attention':'error';
-    document.querySelector('.lesson-head').after(notice);const b=document.querySelector('#grade-button');if(b){b.textContent='Quay lại nháp';b.dataset.action='server-return-draft';}
+    document.querySelector('.lesson-head').after(notice);const b=document.querySelector('#grade-button');if(b){b.textContent='Quay lại nháp';b.dataset.action='server-return-draft';describeReturnToDraft(b);}
   }
   adaptServerSave();
 }
@@ -904,7 +955,89 @@ async function checkGradeReceipt(button,background=false){
     if(!background&&button?.isConnected)button.disabled=wasDisabled;
   }
 }
-async function serverGrade(){
+function reviewAnswers(answers,targets){
+  if(!answers||typeof answers!=='object'||Array.isArray(answers)||!targets.length)return null;
+  const ids=targets.map(t=>t.id);
+  if(new Set(ids).size!==ids.length||Object.keys(answers).some(k=>!ids.includes(k)))return null;
+  const values=[];
+  for(const id of ids){
+    const value=Object.hasOwn(answers,id)?answers[id]:'';
+    if(typeof value!=='string')return null;
+    values.push([id,value.normalize('NFKC').replace(/\s+/g,' ').trim()]);
+  }
+  return JSON.stringify(values);
+}
+function reviewChoice(ref,received,current){
+  if(!ref.attemptId||received?.attemptId!==ref.attemptId||received.runNo!==ref.runNo||
+     received.draftRevision!==ref.draftRevision||received.status!=='needs_review')return 'stop';
+  const sent=reviewAnswers(received.snapshot?.answers,content.targets);
+  if(!sent||!current.answers)return 'stop';
+  return sent===current.answers?'history':'confirm';
+}
+function reviewContext(){
+  const {identity,revision,runNo,state:save}=serverClient;
+  if(!identity?.ownerId||!identity.courseId||!content.code||!Number.isSafeInteger(runNo)||runNo<1||
+     !Number.isSafeInteger(revision)||revision<1||save.status!=='saved'||save.conflict||
+     !writable()||receiptPending()||serverClient.peerReceived?.()||draftGuidance()||completed()<minimumRequired())return null;
+  const ref=reviewReference();
+  return {state,identity,content,revision,runNo,answers:reviewAnswers(state.answers,content.targets),
+    key:JSON.stringify([identity.ownerId,identity.courseId,content.code,content.version,runNo,revision,ref?.attemptId,ref?.draftRevision,state.answers])};
+}
+function stillReviewing(c){
+  const now=reviewContext();
+  return !!now&&now.state===c.state&&now.identity===c.identity&&now.content===c.content&&now.key===c.key;
+}
+function matchesReviewDraft(c,lesson,draft){
+  if(lesson?.ok!==true||draft?.ok!==true||lesson.identity?.ownerId!==c.identity.ownerId||
+     lesson.identity?.courseId!==c.identity.courseId||lesson.content?.code!==c.content.code||
+     lesson.content?.version!==c.content.version||draft.runNo!==c.runNo||draft.revision!==c.revision)return false;
+  const journal=draft.readingJournal;
+  if(journal&&(journal.ownerId!==c.identity.ownerId||journal.courseId!==c.identity.courseId||journal.runNo!==c.runNo))return false;
+  if(draft.contentVersion!=null&&draft.contentVersion!==c.content.version)return false;
+  return !!c.answers&&reviewAnswers(draft.body?.answers,c.content.targets)===c.answers;
+}
+function stopReview(){
+  showModal('Chưa thể nộp','<p>Chưa xác minh được bản gửi và nháp hiện tại. Bài chưa được gửi thêm. Hãy xem Lịch sử hoặc báo giáo viên.</p>',
+    '<button class="secondary" data-close-modal>Đóng</button><button class="primary" data-action="history">Xem Lịch sử</button>');
+}
+async function checkReviewedDraft(consent){
+  const c=reviewContext();
+  if(!c||!c.answers)return null;
+  const data=await serverClient.historyDetail();
+  if(!stillReviewing(c)||!Array.isArray(data?.attempts))return null;
+  if(data.attempts.some(a=>!a||!Number.isSafeInteger(a.runNo)||a.runNo<1))return null;
+  const refs=data.attempts.filter(a=>a.status==='needs_review'&&a.runNo===c.runNo);
+  const known=reviewReference();
+  if(!refs.length)return null;
+  const checked=new Set();
+  for(const ref of refs){
+    if(typeof ref.attemptId!=='string'||!ref.attemptId||checked.has(ref.attemptId)||!Number.isSafeInteger(ref.draftRevision)||
+       ref.draftRevision<1||ref.draftRevision>c.revision)return null;
+    checked.add(ref.attemptId);
+    const received=await serverClient.readSubmitted(ref.attemptId);
+    if(!stillReviewing(c))return null;
+    const route=reviewChoice(ref,received,c);
+    if(route==='stop')return null;
+    if(route==='history'){await serverHistoryModal();return false;}
+  }
+  if(known&&!refs.some(a=>a.attemptId===known.attemptId&&a.draftRevision===known.draftRevision))return null;
+  const stamp=JSON.stringify(refs.map(a=>[a.attemptId,a.runNo,a.draftRevision]));
+  if(consent)return consent.stamp===stamp&&stillReviewing(consent.c)?{
+    valid:()=>stillReviewing(c),
+    verify:(lesson,draft)=>matchesReviewDraft(c,lesson,draft)
+  }:null;
+  if(refs.some(a=>a.draftRevision===c.revision))return null;
+  showModal('Nộp bản đã sửa?', '<p>Bài đã nhận ở lượt '+c.runNo+' đang chờ đối chiếu. Đáp án trên nháp #'+c.revision+' đã thay đổi. Nộp bản này có thể tạo lượt chấm mới.</p>',
+    '<button type="button" class="secondary" data-close-modal>Giữ nháp</button><button type="button" class="primary" data-confirm-revised>Xác nhận nộp bản đã sửa</button>');
+  const confirm=modal.querySelector('[data-confirm-revised]');
+  confirm.addEventListener('click',()=>{
+    if(!modal.open||!modal.contains(confirm)||gradeSending)return;
+    if(!stillReviewing(c)){closeModal();if(writable())stopReview();return;}
+    void serverGrade({c,stamp});
+  },{once:true});
+  return false;
+}
+async function serverGrade(consent){
   if(teacher||!writable()||gradeSending)return;
   const enhanced=useGradeDialog();
   closeModal();
@@ -917,7 +1050,9 @@ async function serverGrade(){
   const button=document.querySelector('#grade-button');if(button)button.disabled=true;
   let finishNotice;
   try{
-    finishNotice=startMaterialsNotice(button);
+    const guarded=materialsReceiptView();
+    let checking=guarded&&!!(consent||reviewReference());
+    if(!checking)finishNotice=startMaterialsNotice(button);
     await serverClient.flush();
     if(completed()<minimumRequired()){
       finishNotice?.();
@@ -925,12 +1060,41 @@ async function serverGrade(){
       review();return;
     }
     if(butterflies()&&!butterflies().validate()){if(button)button.disabled=false;return;}
+    let permit;
+    if(guarded){
+      if(receiptPending()||serverClient.peerReceived?.()||draftGuidance()){
+        finishNotice?.();
+        if(button?.isConnected)button.disabled=false;
+        receiptControl();
+        return;
+      }
+      if(!checking&&reviewReference()){
+        finishNotice?.();
+        checking=true;
+      }
+      if(!checking){
+        const pinned=reviewContext();
+        permit={valid:()=>!!pinned&&stillReviewing(pinned)&&!reviewReference()};
+      }
+    }
+    if(checking){
+      try{permit=await checkReviewedDraft(consent);}catch{permit=null;}
+      if(!permit||!permit.valid()){
+        if(button?.isConnected)button.disabled=false;
+        if(permit!==false&&writable()&&button?.isConnected){
+          if(receiptPending()||serverClient.peerReceived?.()||draftGuidance())receiptControl();
+          else stopReview();
+        }
+        return;
+      }
+      finishNotice=startMaterialsNotice(button);
+    }
     if(enhanced){
       showModal('Đang chấm bài','<div class="reading-grade-wait" role="status">Đang gửi bài…</div>');
       gradeMarker=modal.querySelector('.reading-grade-wait');
       gradeAttemptId=null;
     }
-    const attempt=await serverClient.submit();
+    const attempt=permit?await serverClient.submitReviewed(permit.valid,permit.verify):await serverClient.submit();
     finishNotice?.();
     if(enhanced){
       gradeAttemptId=attempt.attemptId;
@@ -948,6 +1112,10 @@ async function serverGrade(){
     if(!writable()||error.staleSubmitGate)return;
     const guide=draftGuidance();
     if(guide&&button){receiptControl();return explainDraft(button,guide);}
+    if(materialsReceiptView()&&!receiptPending()&&serverClient.peerReceived?.()){receiptControl();return;}
+    if(materialsReceiptView()&&!receiptPending()&&error.code==='REVIEW_CHANGED'){
+      updateProgressLabel(completed());stopReview();return;
+    }
     if(error.code==='SUBMIT_UNKNOWN'||receiptPending()){
       receiptControl('Chưa rõ máy chủ đã nhận bài chưa. Đóng thông báo rồi chọn “Kiểm tra biên nhận” để tra lần nộp này. Bài sẽ không được gửi lại.');
       return;
@@ -968,6 +1136,7 @@ function trackServerAttempt(attempt,{announce=false}={}){
     if(value.status==='connection_error'){if(gradeMarker&&modal.contains(gradeMarker))gradeMarker.textContent='Đang kết nối lại. Em có thể đóng và xem lại trong Lịch sử.';if(state.status==='waiting'&&state.serverAttempt?.attemptId===attempt.attemptId)renderReadingGradeWait(state.serverAttempt,true);toast('Chưa đọc được tiến độ. Bản gửi vẫn giữ trên máy chủ; đang kết nối lại.');return;}
     if(useGradeDialog()&&value.attemptId!==attempt.attemptId)return;
     latestServerAttempt=value;
+    if(materialsReceiptView()&&state.status==='draft')updateProgressLabel(completed());
     if(state.serverAttempt?.attemptId===value.attemptId&&state.status!=='draft')showServerAttempt(value,announce);
     else if(value.status==='done'){window.ReadingMaterialsExperience?.outcome(value,{background:true});toast('Đã có phản hồi cho bản đã gửi. Mở Lịch sử để xem; nháp đang sửa được giữ.');}
   });

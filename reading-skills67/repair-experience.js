@@ -72,7 +72,7 @@
   if(!role){role=document.createElement('span');role.id='materials-role-label';role.className='materials-role-label';document.querySelector('#teacher')?.before(role);}
   role.textContent=teacher?(studentView?'Giảng viên đang xem như học viên · Chỉ xem':'Giao diện giảng viên'):'Giao diện học viên';
   role.hidden=!teacher&&document.body.classList.contains('homework-concise');
-  const grade=document.querySelector('#grade-button');if(grade&&!grade.dataset.receipt&&state.status==='draft')grade.textContent=repair?'Nộp lại bài':'Nộp bài';
+  const grade=document.querySelector('#grade-button');if(grade&&!grade.dataset.receipt&&!grade.dataset.beforeHint&&state.status==='draft')grade.textContent=repair?'Nộp lại bài':'Nộp bài';
   const edit=document.querySelector('[data-action="edit"]');if(edit)edit.textContent=editLabel();
   const smallGreen=!teacher&&document.body.hasAttribute('data-reading-space')&&document.querySelector('.green-method')&&matchMedia('(max-width:680px)').matches;
   if(smallGreen){

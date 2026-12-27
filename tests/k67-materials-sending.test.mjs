@@ -4,7 +4,8 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../reading-skills67/prototype.js',import.meta.url),'utf8');
 const take=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i);assert.ok(i>=0&&j>i);return source.slice(i,j);};
-const code=take('function updateProgressLabel(','function updateProgress(){')+
+const code=take('let latestServerAttempt=','let historyChoice=')+
+  take('function describeReturnToDraft(','function updateProgress(){')+
   take('function reviewTargetLabel(','function grade(){')+
   take('function receiptPending()','function trackServerAttempt(');
 const waiting='Đang gửi bài. Vui lòng chờ phản hồi.';
@@ -19,8 +20,8 @@ function setup({target=true,person='student',count=25,description='Đã đủ 20
  let active=noButton?null:btn;
  const progress={textContent:'',parentElement:{classList:{toggle(){}}}};
  const modal={open:false,querySelector:match=>match==='[data-grade-wait]'&&modal.actions?.includes('data-grade-wait')?{}:null};
- const ctx={serverMode:true,localDemo:false,homeworkDemo:false,teacher:person==='teacher',state:{status:'draft',flags:[]},gradeSending:false,window:{},modal,
-  content:{type:'matching_people',targets:[{question:9,kind:'answer',label:'Q9',id:'k'}]},
+ const ctx={serverMode:true,localDemo:false,homeworkDemo:false,teacher:person==='teacher',state:{status:'draft',flags:[],answers:{k:'A'}},gradeSending:false,window:{},modal,
+  content:{code:'mock-rh8',version:'mock-v1',type:'matching_people',targets:[{question:9,kind:'answer',label:'Q9',id:'k'}]},
   document:{body:{hasAttribute:k=>k==='data-submit-progress'||(target&&k==='data-receipt-tabs')},
     querySelector:q=>q==='#grade-button'?active:q==='#progress-label'?progress:null},
   serverClient:{pendingSubmission:()=>model.pending,peerReceived:()=>model.other,
@@ -33,6 +34,18 @@ function setup({target=true,person='student',count=25,description='Đã đủ 20
   butterflies:()=>null,useGradeDialog:()=>false,historyModal:()=>model.events.push('history'),e:String,
   closeModal(){modal.open=false;},showModal(title,body,actions){Object.assign(modal,{open:true,title,body,actions});model.notes.push(title);},
   toast:s=>model.notes.push(s),trackServerAttempt:r=>model.events.push(r.attemptId)};
+ const wireSource=readFileSync(new URL('../reading-skills67/web-client.js',import.meta.url),'utf8');
+ const guard=wireSource.slice(wireSource.indexOf('async function submitReviewed('),wireSource.indexOf('async function submit(valid,verify)'));
+ assert.match(guard,/return submit\(valid,verify\)/);
+ Object.assign(ctx.serverClient,{
+   identity:{ownerId:'mock-learner',courseId:'mock-course'},revision:2,runNo:1,
+   state:{status:'saved',conflict:false},
+   submitReviewed:vm.runInNewContext('('+guard+')',{submit:(valid,verify)=>{
+     assert.equal(valid(),true);
+     assert.equal(verify,undefined);
+     return ctx.serverClient.submit();
+   }})
+ });
  vm.runInNewContext(code,ctx);
  ctx.updateProgressLabel(model.count);
  return {ctx,btn,model,attrs,progress,modal,release,flushDone,detach(){active=null;btn.isConnected=false;}};
