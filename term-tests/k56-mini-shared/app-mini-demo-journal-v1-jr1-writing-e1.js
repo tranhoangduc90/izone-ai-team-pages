@@ -2074,6 +2074,11 @@
 
   // This practice draft lives only in the open tab. Never call submission, save or grading APIs.
   const miniPracticeDrafts = new Map();
+  function showMiniMismatch(section,title,note) {
+    section.dataset.miniReview='mismatch';
+      title.textContent='Chưa khớp bản đã nộp';
+      note.textContent='Giữ thẻ này để không mất bản luyện. Mở đường dẫn thi của lớp trong thẻ mới, chọn đúng lượt và xem lại kết quả. Nếu vẫn lệch, báo giáo viên. Không nộp lại.';
+  }
   function appendMiniPractice(section, grading, link, title, note, gradingArea) {
     const review=grading?.guidance;
     if (!review || review.version!=='mini-guided-v1' || grading.mode!=='homework' ||
@@ -2097,12 +2102,12 @@
       original.slice(n.from,n.to)===n.original && typeof n.explanation==='string' &&
       (n.kind==='correction'?typeof n.value==='string':n.value===null));
     if(!valid) {
-      title.textContent='Chưa khớp bản đã nộp';
-      note.textContent='Giữ thẻ này để không mất bản luyện. Mở đường dẫn thi của lớp trong thẻ mới, chọn đúng lượt và xem lại kết quả. Nếu vẫn lệch, báo giáo viên. Không nộp lại.';
+      showMiniMismatch(section,title,note);
       gradingArea.remove();
       return;
     }
     if(!review.notes.length)return;
+    section.dataset.miniReview='practice';
     note.textContent='Bản tự luyện chỉ giữ trong thẻ này. Hãy sao chép trước khi tải lại hoặc đóng thẻ. Bài đã nộp không đổi.';
     add(panel,'h3','Tự sửa bài Writing');
     add(panel,'p','Đối chiếu từng chỗ với bài gốc. Gợi ý và ví dụ chỉ để tham khảo.');
@@ -2179,6 +2184,15 @@
     const section = document.createElement('section');
     section.className = 'writing-result-section';
     const grading = state.result?.writing?.grading || null;
+    if(grading?.reviewReason==='submission_mismatch'){
+      const heading=document.createElement('h3');
+      const detail=document.createElement('p');
+      showMiniMismatch(section,heading,detail);
+      section.append(heading,detail);
+      elements.writingSubmissionResult.replaceChildren(section);
+      writingSubmission.sync();
+      return;
+    }
     if(grading?.mode==='blank'){
       const label=document.createElement('strong');label.textContent='Đã nộp · Bài trắng';
       elements.writingSubmissionResult.replaceChildren(label);return;
@@ -2451,6 +2465,11 @@
       : 'Listening đã được chấm và lưu riêng. Phân tích dưới đây chỉ dùng bài Listening; Reading chưa bị tính là 0 điểm.';
     elements.continueReadingFromResult.hidden = interrupted || hasReading || Boolean(demoMode);
     renderWritingSubmission();
+    if(result.listening && hasReading && state.writingSubmitted){
+      const review=elements.writingSubmissionResult?.firstElementChild?.dataset.miniReview;
+      if(review==='mismatch')elements.resultStatus.textContent='Writing chưa khớp bài nộp. Giữ thẻ này, xem lại đúng lượt ở thẻ mới. Nếu vẫn lệch, báo giáo viên. Không nộp lại.';
+      if(review==='practice')elements.resultStatus.textContent='Writing đã có nhận xét. Xem từng câu và tự sửa ở phía dưới. Bản luyện không thay bài đã nộp.';
+    }
     // Polling Writing không làm thay DOM/focus của bảng L/R đang được học viên xem.
     const identity = JSON.stringify([payload.className, payload.studentRef || state.studentRef || payload.studentName, payload.attemptToken || state.attemptToken]);
     const previousBlocks = state.resultDetailsIdentity === identity

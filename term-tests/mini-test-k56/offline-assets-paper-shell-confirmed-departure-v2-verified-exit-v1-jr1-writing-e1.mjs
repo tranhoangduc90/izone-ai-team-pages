@@ -288,7 +288,7 @@ export const ASSET_HASHES={
   "../k56-exam-integrity/styles.css": "a19764edbec0b712c585402eec5f36b78570e44004f8d73f04df09f88058064a",
   "../k56-exam-order.js": "a697bcd6f0e87725b099a22366fec29ab765c0290bc3875377333eb089490731",
   "../k56-mini-shared/app-mini-paper-browser-cloud-v1-confirmed-departure-v1.js": "d568a532464b3765e0eb51dfb582c88f681e84b22b20d7ad05620ed4bcccf4d5",
-  "../k56-mini-shared/app-mini-paper-browser-cloud-v1-confirmed-departure-v2-verified-exit-v1-jr1-writing-e1.js": "fc75a3f5681a63522e1d925bd95d8a4387820ccf746ab5429e13cb2132c67f4f",
+  "../k56-mini-shared/app-mini-paper-browser-cloud-v1-confirmed-departure-v2-verified-exit-v1-jr1-writing-e1.js": "6036a52103cebc7115fc2e3735725975a62d2cc36bdec6a10a9f503a443468ed",
   "../k56-mini-shared/app-mini-paper-browser-cloud-v1-confirmed-departure-v2-verified-exit-v1.js": "13ca2beec6ffcaf978fe59a5981c08627c1e4251f0642c6152e36bf22e9af9f0",
   "../k56-mini-shared/app-mini-paper-browser-cloud-v1-confirmed-departure-v2.js": "a5b94858f3566a9461c29810c8473f30ea13da6af35c1e2f87ff88134f5d0fd2",
   "../k56-mini-shared/app-mini-paper-browser-cloud-v1.js": "b95c4b3e18d419ccc7d930090e0d5aaee8750273d44651417e50d4c015ee90de",
@@ -383,4 +383,4 @@ export const ASSET_HASHES={
   "test-config.js": "0629f850b5571a83c272322c0d9ecc22bcda2dc5c48ecfe24af4600f0ad3d7ca",
   "worker-paper-shell-confirmed-departure-v2-verified-exit-v1-jr1-writing-e1.mjs": "0927aea39c82626b570eb06097651cd855ab640c26716622aa8fdf052a2c8a2e"
 };
-export const ASSET_BUILD_ID="187d3002a4a5e90d4d0fba49b1964ccb5b7380c7c237275726d2f62bbc009455";
+export const ASSET_BUILD_ID="1b9170ace115da0a6422670d1d280a54e4963c2795729279cf22eaed53c39308";

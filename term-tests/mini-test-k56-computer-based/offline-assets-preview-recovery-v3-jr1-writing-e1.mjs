@@ -98,7 +98,7 @@ export const ASSETS=[
   "../k56-exam-integrity/styles.css",
   "../k56-exam-order.js",
   "../k56-listening-offline-worker.js",
-  "../k56-mini-shared/app-listening-mini-cbt-recovery-v2-jr1.js",
+  "../k56-mini-shared/app-listening-mini-cbt-recovery-v2-jr1-writing-e1.js",
   "../k56-mini-shared/app-listening-mini-cbt-recovery-v2.js",
   "../k56-mini-shared/app-listening-view-v1.js",
   "../k56-mini-shared/app-mini-browser-cloud-v1.js",
@@ -390,11 +390,11 @@ export const ASSET_HASHES={
   "../k56-exam-integrity/styles.css": "a19764edbec0b712c585402eec5f36b78570e44004f8d73f04df09f88058064a",
   "../k56-exam-order.js": "a697bcd6f0e87725b099a22366fec29ab765c0290bc3875377333eb089490731",
   "../k56-listening-offline-worker.js": "127318a193ed5689f1f42cc4c841582c1af4fcbe695aea9a61341cd526a10e0e",
-  "../k56-mini-shared/app-listening-mini-cbt-recovery-v2-jr1.js": "7e3e57d2642cd409f123d24ab2b6e76578bf6a50e28c0bdb8c1e76db48a3547b",
+  "../k56-mini-shared/app-listening-mini-cbt-recovery-v2-jr1-writing-e1.js": "bf3dc9c35c055b5ada1d95600cc59d2feacaaa4ed3616596cc10d6110a215c89",
   "../k56-mini-shared/app-listening-mini-cbt-recovery-v2.js": "00db28173ee2e7a447ed6fcc513a4127d3c4df3c1868331e7878652fa3c1a376",
   "../k56-mini-shared/app-listening-view-v1.js": "6286f5aea3e72e62843419d2171f9d393e32ef2f391f14635e425198ccae5756",
   "../k56-mini-shared/app-mini-browser-cloud-v1.js": "c850c472aea380875aac938d8421078ba88f8d060e2ad24cc17fb9060210dce6",
-  "../k56-mini-shared/app-mini-demo-journal-v1-jr1-writing-e1.js": "1a7831bc255a578dc82d2356565b329d14b89752a1276501d6e134c19297bd20",
+  "../k56-mini-shared/app-mini-demo-journal-v1-jr1-writing-e1.js": "0e3147dec99cddaddc20cf26f7186bf3e6413e0ff4b3c0aac9b58f1ab08ba455",
   "../k56-mini-shared/app-mini-demo-journal-v1.js": "43f53a4653e884585e45c1d971af6a853b0b2cfc32b5270aa2a686df2065e924",
   "../k56-mini-shared/app.js": "880dc63722c9c7b1e47fa2993ccbb664c4d6c4009fa3aa563b06f7c4be2667a3",
   "../k56-mini-shared/config.js": "62ac8509d583c6c696ce746ed0e169655a732ea0c6d11ac740629c644b76a58f",
@@ -523,7 +523,7 @@ export const ASSET_HASHES={
   "bootstrap-mini-student-cache-v2-preview-ready-v1.js": "a48f5a577fbd29f537a0b24478ec6513f168025ddf76d8c583d269f5ac6fc214",
   "bootstrap-mini-student-cache-v2.js": "2b1cb4e7320d59815b1b7ab67e4d37116b3b91db9ed4944d4508ea51393221b9",
   "bootstrap-preview-recovery-v1.js": "bd6e64bddf2b1ef9ef3eece18ca3942b34cc3b3eec2c69d8e3406c510c4d00a7",
-  "bootstrap-preview-recovery-v3-jr1-writing-e1.js": "6c7179d972c4326b2a6968c6be99dd1269e4db8d977a45c871dd43a3946e9f08",
+  "bootstrap-preview-recovery-v3-jr1-writing-e1.js": "fca630579fe54ca3d68b334c41eadda3673f60d90704b588e970361bc75b5fa3",
   "bootstrap-preview-recovery-v3.js": "5a9c0eecab83ee3a9640d02bb22967c78970adcd318ed868446fe8f9a6fdb3ab",
   "bootstrap-shell-v3.js": "3a93c2b35355edf0259f78655f28e0b50880e2d6a58ba91b2c89925479aaf8b7",
   "content.js": "63c3c0b8ea82c8c5cb8e47c28b031bf758051f545e8e37e911f1da0e23440bce",
@@ -583,4 +583,4 @@ export const ASSET_HASHES={
   "worker-mini-student-cache-v2.mjs": "fe9ffdd0b41d50c2cd7f2a67970e7e1a4c6f55670a91d02066e938fb873b4551",
   "worker-shell-v3.mjs": "2fcf27265779afb0e342830072870cdb48890c683027ee04e901059b06c3d6b0"
 };
-export const ASSET_BUILD_ID="a4a823811b64deae52270c0ed971166049f09a7316026fbdb0bb14ad28f99580";
+export const ASSET_BUILD_ID="4dfb9aacc14638ffafca649448b265b24fa34c3be44c0156c476f97f3cf6e3ba";
