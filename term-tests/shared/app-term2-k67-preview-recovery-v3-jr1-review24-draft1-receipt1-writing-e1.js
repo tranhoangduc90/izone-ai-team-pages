@@ -1892,7 +1892,7 @@
     if (
       demoMode
       || !state.writingSubmitted
-      || grading?.ready
+      || grading?.inherited === true || grading?.ready
       || grading?.status === 'review_required'
     ) return;
     if (!writingGradingPollStartedAt) writingGradingPollStartedAt = Date.now();
@@ -3114,6 +3114,15 @@
   }
 
   function renderWritingSubmission() {
+    if (state.result?.writing?.grading?.inherited === true) {
+      writingReviewDialog?.close();
+      writingSubmissionRenderSignature = null;
+      if (elements.writingSubmissionResult) {
+        elements.writingSubmissionResult.hidden = true;
+        elements.writingSubmissionResult.replaceChildren();
+      }
+      return;
+    }
     if (!writingConfig || !elements.writingSubmissionResult) return;
     writingSubmission.sync();
     const submissionSignature = JSON.stringify([writingSubmission.owner(),state.writingSubmitted,state.result?.writing?.grading,
@@ -3381,6 +3390,21 @@
     return block;
   }
 
+  function inheritedWritingSummary(grading) {
+    if (grading?.inherited !== true) return null;
+    const score = grading.writingScore;
+    const verified = grading.ready === true && grading.status === 'ready' &&
+      typeof score === 'number' && Number.isInteger(score * 2) && score >= 0 && score <= 9;
+    return {
+      value: verified ? score.toFixed(1) : 'Chờ xác minh',
+      note: !verified
+        ? 'Chưa xác minh được điểm Writing gốc. Hãy báo giáo viên ngay và xem lại tại đây sau khi được xác nhận. Bạn không cần nộp lại.'
+        : grading.verificationRequired
+        ? 'Đang giữ điểm Writing gốc. Có nhiều lượt thi, hãy báo giáo viên đối chiếu trước khi dùng điểm. Bạn không cần nộp lại.'
+        : 'Điểm Writing được giữ từ bài thi gốc. Bạn không cần nộp lại.'
+    };
+  }
+
   function renderResult(payload) {
     if (!resultsUnlocked()) return false;
     const result = payload.result;
@@ -3394,6 +3418,8 @@
       : listeningInterrupted ? 'Gián đoạn · Cần bài thay thế' : 'Chưa nộp';
     const summaryCards = [addSummaryCard('Listening', listeningScore)];
     if (!listeningOnly) summaryCards.push(addSummaryCard('Reading', hasReading ? sectionScoreText(result.reading) : 'Chưa nộp'));
+    const inherited = inheritedWritingSummary(payload.writing?.grading);
+    if (inherited) summaryCards.push(addSummaryCard('Writing', inherited.value));
     elements.summaryGrid.replaceChildren(...summaryCards);
     elements.resultStatus.textContent = listeningInterrupted
       ? 'Listening bị gián đoạn. Bạn hãy liên hệ giảng viên để nhận bài thay thế.'
@@ -3406,6 +3432,10 @@
           ? `Listening và Reading được phân tích riêng; điểm Writing đã hoàn tất và có bài chấm chi tiết cho ${writingTaskLabels || 'bài Writing'}.`
           : 'Listening và Reading được phân tích riêng. Writing đang được chấm và chưa hiện điểm thành phần.'
       : 'Listening đã được chấm và lưu riêng. Phân tích dưới đây chỉ dùng bài Listening; Reading chưa bị tính là 0 điểm.';
+    if (inherited) {
+      elements.resultStatus.textContent = (result.listeningStatus === 'interrupted'
+        ? elements.resultStatus.textContent + ' ' : '') + inherited.note;
+    }
     elements.continueReadingFromResult.hidden = listeningOnly || hasReading || Boolean(demoMode);
     elements.viewFullAttempt.hidden = !(
       !listeningOnly
@@ -3457,7 +3487,7 @@
     }
     const performanceSections = skills.map(([title, skill]) => renderSkillPerformance(title, skill));
     elements.skillPerformanceSections.replaceChildren(...performanceSections);
-    if (payload.writing?.grading?.ready) stopWritingGradingPolling();
+    if (inherited || payload.writing?.grading?.ready) stopWritingGradingPolling();
     return true;
   }
 
@@ -3531,7 +3561,7 @@
       applyWritingFromServer(payload.writing, Boolean(payload.writing?.submitted));
       renderResult(payload);
       const grading = payload.writing?.grading;
-      if (payload.writing?.submitted && !grading?.ready) {
+      if (payload.writing?.submitted && !grading?.inherited && !grading?.ready) {
         showNotice(writingGradingNotice(grading), 'success');
       } else {
         showNotice(
@@ -4781,7 +4811,7 @@
       listeningViewReady?.resolve();
       renderResult(officialTerm2Result);
       setStage('result');
-      if (!officialTerm2Result.writing?.grading?.ready) {
+      if (!officialTerm2Result.writing?.grading?.inherited && !officialTerm2Result.writing?.grading?.ready) {
         showNotice(writingGradingNotice(officialTerm2Result.writing?.grading),'success');
         scheduleWritingGradingRefresh();
       }
