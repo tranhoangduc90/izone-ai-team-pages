@@ -1,11 +1,70 @@
 // Loaded only by learner pages. Recheck after focus or viewport change, never on typing or polling.
 (() => {
   const viewport = window.visualViewport;
-  let frame;
+  let frame, writingFrame;
+  // Only opted-in writing pages with an on-screen keyboard. Leave normal
+  // layout, Fast Food and manual scrolling during typing untouched.
+  const writing = document.currentScript?.hasAttribute('data-writing-caret') && window.top === window;
+  const direct9 = document.currentScript?.hasAttribute('data-handout9-caret');
+  function editing(field) {
+    return writing && viewport?.scale === 1 && viewport.height < innerHeight &&
+      field.matches('.student-layout:is(:not(.lesson3-student-layout),[data-tablet-writing]) .editor-card textarea.writing-area:read-write');
+  }
+  function revealEnd(field) {
+    const pos = field.selectionDirection === 'backward' ? field.selectionStart : field.selectionEnd;
+    if (pos !== field.value.length || !field.value || field.scrollHeight <= field.clientHeight) return;
+    const card = field.closest('.editor-card');
+    const bar = card.querySelector('.editor-bottom');
+    const style = getComputedStyle(field);
+    const bottom = () => field.getBoundingClientRect().top + field.clientTop +
+      field.scrollHeight - field.scrollTop - parseFloat(style.paddingBottom);
+    const limit = () => {
+      const footer = bar?.getBoundingClientRect();
+      const edge = footer?.height && footer.top > viewport.offsetTop ? footer.top : Infinity;
+      return Math.min(edge, viewport.offsetTop + viewport.height, card.getBoundingClientRect().bottom) - 6;
+    };
+    let dy = bottom() - limit();
+    if (dy > 0 && card.scrollHeight > card.clientHeight) card.scrollBy({top:dy,behavior:'instant'});
+    dy = bottom() - limit();
+    if (dy > 0) {
+      const text = field.value, start = field.selectionStart, end = field.selectionEnd;
+      const direction = field.selectionDirection;
+      function scrollRemaining() {
+        const before = {window:scrollY, card:card.scrollTop, deficit:bottom() - limit()};
+        if (before.deficit <= 0) return;
+        window.scrollBy({top:before.deficit,behavior:'instant'});
+        if (scrollY <= before.window) return;
+        cancelAnimationFrame(writingFrame);
+        writingFrame = requestAnimationFrame(() => {
+          if (document.activeElement !== field || !editing(field) || field.value !== text ||
+              field.selectionStart !== start || field.selectionEnd !== end ||
+              field.selectionDirection !== direction) return;
+          const remaining = bottom() - limit();
+          // A pane resized by the document scroll can clamp its own scrollTop.
+          // Recheck actual geometry, and continue only while a deficit makes progress.
+          if (remaining > 0 && scrollY > before.window &&
+              (remaining < before.deficit || card.scrollTop < before.card)) scrollRemaining();
+        });
+      }
+      scrollRemaining();
+    }
+  }
   function reveal() {
     const field = document.activeElement;
+    let caret;
+    if (direct9) {
+      if (window.top !== window || !document.body.matches('[data-activity="lesson9"][data-view="student"]') ||
+          viewport?.scale !== 1 || viewport.height >= innerHeight ||
+          !field?.matches('#workspace textarea[data-field]:read-write') || !field.offsetWidth || field.readOnly || field.disabled) return;
+      caret = revealWritingLine(field, true);
+    }
     if (!field?.matches('textarea, input:not([type]), input:is([type=text],[type=url],[type=number])') ||
-        !field.offsetWidth || field.readOnly || field.disabled || innerWidth > 1000) return;
+        !field.offsetWidth || field.readOnly || field.disabled || (innerWidth > 1000 && !direct9 && !editing(field))) return;
+    if (!direct9 && innerWidth > 1000) {
+      revealWritingLine(field);
+      revealEnd(field);
+      return;
+    }
     if (field.matches('textarea.writing-area')) {
       field.style.setProperty('--writing-window', Math.floor((viewport?.height ?? innerHeight) * .65) + 'px');
       revealWritingLine(field);
@@ -24,29 +83,40 @@
         high = Math.max(high, bar.getBoundingClientRect().bottom);
       }
     }
+    const activeRect = () => {
+      const rect = field.getBoundingClientRect();
+      if (!caret) return rect;
+      const top = rect.top + field.clientTop + caret.y - field.scrollTop;
+      return {top, bottom:top + caret.line, height:caret.line};
+    };
     // A pane may be clipped even when its containing document cannot scroll.
     for (let box = field.parentElement; box && box !== document.body; box = box.parentElement) {
       if (!/auto|scroll/.test(getComputedStyle(box).overflowY) || box.scrollHeight <= box.clientHeight) continue;
       const r = box.getBoundingClientRect();
       const start = Math.max(high, r.top), end = Math.min(low, r.bottom);
       if (end <= start) continue;
-      const rect = field.getBoundingClientRect();
+      const rect = activeRect();
       const delta = shift(rect,start,end);
       if (delta) box.scrollBy({top:delta,behavior:'instant'});
     }
     if (low > high) {
-      const dy = shift(field.getBoundingClientRect(),high,low);
+      const dy = shift(activeRect(),high,low);
       if (dy) window.scrollBy({top:dy,behavior:'instant'});
     }
+    if (editing(field)) revealEnd(field);
   }
   // A textarea has no DOM Range for its caret. Measure the active end without
   // moving the selection, rewriting the draft or firing an input event.
-  function revealWritingLine(field) {
-    if (field.scrollHeight <= field.clientHeight || !field.value) return;
+  function revealWritingLine(field, measure = false) {
+    const overflow = field.scrollHeight > field.clientHeight;
+    if (!measure && (!overflow || !field.value)) return;
     const at = field.selectionDirection === 'backward' ? field.selectionStart : field.selectionEnd;
-    if (at === field.value.length) {
+    if (at === field.value.length && (!measure || overflow)) {
       field.scrollTop = field.scrollHeight;
-      return;
+      if (!measure) return;
+      const css = getComputedStyle(field);
+      const line = parseFloat(css.lineHeight) || parseFloat(css.fontSize) * 1.2;
+      return {y:field.scrollHeight - parseFloat(css.paddingBottom) - line, line};
     }
     const css = getComputedStyle(field);
     const mirror = document.createElement('div');
@@ -57,7 +127,7 @@
     mirror.style.width = field.clientWidth + 'px';
     mirror.textContent = field.value.slice(0, at);
     const rest = document.createElement('span');
-    rest.textContent = field.value.slice(at);
+    rest.textContent = field.value.slice(at) || '\u200b';
     mirror.append(rest);
     document.body.append(mirror);
     try {
@@ -67,6 +137,7 @@
       if (visible < 0 || visible + line > field.clientHeight) {
         field.scrollTop = y - Math.max(0, (field.clientHeight - line) / 2);
       }
+      if (measure && Number.isFinite(y)) return {y,line};
     } finally {
       mirror.remove();
     }
@@ -77,6 +148,7 @@
     return rect.top - top - Math.min(48, gap / 2);
   }
   function schedule() {
+    cancelAnimationFrame(writingFrame);
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(reveal);
   }

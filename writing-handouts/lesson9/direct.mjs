@@ -1,4 +1,10 @@
 import {nameFields} from '../../shared/verified-name-picker.mjs?v=20261217-1';
+if (window.top === window) {
+  const caret = document.createElement('script');
+  caret.dataset.handout9Caret = '';
+  caret.src = new URL('../../shared/learner-field-view.js?v=2', import.meta.url).href;
+  document.head.append(caret);
+}
 const base='https://ducizone.ddns.net/homework-writing67-api/api';
 const card=document.getElementById('lesson-access'),root=document.getElementById('lesson-access-body');
 const style=document.createElement('link');
