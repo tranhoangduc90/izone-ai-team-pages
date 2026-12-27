@@ -43,7 +43,7 @@ try{
    calls.push({path:p,method:req.method()});await new Promise(r=>setTimeout(r,40));
    if(p.includes('/restore/'))return route.fulfill({status:({missing:401,forbidden:403,offline:503})[mode]||200,json:{ok:!['missing','forbidden','offline'].includes(mode)}});
    if(p.endsWith('/shared-session'))return route.fulfill({status:401,json:{error:'FIXTURE_NO_SESSION'}});
-   if(p.endsWith('/auth/session'))return route.fulfill({status:['missing','expired-product'].includes(mode)?401:200,json:{ok:true}});
+   if(p.endsWith('/auth/session'))return route.fulfill(['missing','expired-product'].includes(mode)?{status:401,json:{ok:false}}:{status:200,json:{ok:true,reviewer:{email:'teacher@example.invalid'}}});
    if(p.endsWith('/auth/config'))return route.fulfill({json:{googleClientId:'fixture-google',sharedSession:true}});
    if(p.endsWith('/admin/me'))return route.fulfill({status:mode==='api-denied'?403:200,json:{reviewer:{role:'admin'},classes:[{classCode:'CS-FIXTURE'}]}});
    if(p.includes('/admin/lesson9/sessions/'))return route.fulfill({json:{session:{activitySlug:task,studentRef:'different-student',classRef:'fixture-class'}}});

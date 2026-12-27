@@ -1033,9 +1033,13 @@ const teacherTracking=createTermTeacherDashboardTracking({
 });
 const loadResults=options=>teacherTracking.load(options);
 
-async function connectAuthenticatedSession() {
+async function connectAuthenticatedSession(generation) {
+  if (generation !== loginGeneration) return;
+  state.authenticated = true;
   await loadOptions();
+  if (generation !== loginGeneration) return;
   await loadResults();
+  if (generation === loginGeneration) authView.ready();
 }
 
 function resetLoginAfterError() {
@@ -1072,20 +1076,20 @@ function resetLoginAfterError() {
 }
 
 async function restoreLogin() {
+  const generation = loginGeneration;
   authView.checking();
   showNotice('Đang khôi phục phiên đăng nhập...');
   try {
     const restored = await sessionClient.restore();
+    if (generation !== loginGeneration) return;
     if (!restored) {
       authView.signedOut();
       showNotice('Đăng nhập Google để xem kết quả lớp.');
       return;
     }
-    state.authenticated = true;
-    await connectAuthenticatedSession();
-    authView.ready();
+    await connectAuthenticatedSession(generation);
   } catch (error) {
-    if (error.staleSession) return;
+    if (generation !== loginGeneration || error.staleSession) return;
     resetLoginAfterError();
     showNotice(`Không thể khôi phục phiên: ${error.message} Bạn có thể tải lại trang hoặc đăng nhập lại.`, 'error');
     authView.failed(error);
@@ -1106,14 +1110,13 @@ function setupGoogleSignIn() {
       auto_select: loginPreference.read(),
       callback: async response => {
         resetLoginAfterError();
+        const generation = loginGeneration;
         authView.checking();
         try {
           await sessionClient.login(response.credential || '');
-          state.authenticated = true;
-          await connectAuthenticatedSession();
-          authView.ready();
+          await connectAuthenticatedSession(generation);
         } catch (error) {
-          if (error.staleSession) return;
+          if (generation !== loginGeneration || error.staleSession) return;
           resetLoginAfterError();
           showNotice(`Không thể đăng nhập: ${error.message}`, 'error');
           authView.failed(error);
@@ -1179,8 +1182,10 @@ elements.refreshButton.addEventListener('click', async () => {
 });
 
 elements.logoutButton.addEventListener('click', async () => {
-  try { await sessionClient.logout(); } catch { /* Luôn xóa giao diện cục bộ để máy dùng chung không giữ dữ liệu. */ }
   resetLoginAfterError();
+  const generation = loginGeneration;
+  try { await sessionClient.logout(); } catch { /* Luôn xóa giao diện cục bộ để máy dùng chung không giữ dữ liệu. */ }
+  if (generation !== loginGeneration) return;
   window.google?.accounts?.id?.disableAutoSelect();
   authView.signedOut();
   const forgotten = loginPreference.set(false);
@@ -1231,6 +1236,18 @@ elements.studentView.addEventListener('click', event => {
   loadTeacherWritingDetail(student, Number(button.dataset.writingTask), button);
 });
 
+window.addEventListener('storage', event => {
+  if (event.key !== 'izone:teacher-sso-login' && event.key !== 'izone:teacher-sso-logout') return;
+  resetLoginAfterError();
+  if (event.key === 'izone:teacher-sso-login') {
+    void restoreLogin().finally(setupGoogleSignIn);
+  } else {
+    window.google?.accounts?.id?.disableAutoSelect();
+    authView.signedOut();
+    showNotice('Đăng nhập Google để xem kết quả lớp.');
+    setupGoogleSignIn();
+  }
+});
 void restoreLogin().finally(setupGoogleSignIn);
 
 // Khi trang đang mở, tự lấy trạng thái mới để giảng viên thấy bài vừa chấm xong mà không phải bấm liên tục.

@@ -40,7 +40,8 @@ async function fixture(browser,{task=tasks[0],teacher=false,width=1440,engine='s
   }
   if(u.hostname!=='ducizone.ddns.net'){state.escaped.push(req.url());return route.abort();}
   state.calls.push({path:p,method:req.method()});
-  if(p.includes('/restore/')||p.endsWith('/auth/session'))return route.fulfill({json:{ok:true}});
+  if(p.includes('/restore/'))return route.fulfill({json:{ok:true}});
+  if(p.endsWith('/auth/session'))return route.fulfill({json:{ok:true,reviewer:{email:'teacher@example.invalid'}}});
   if(p.endsWith('/shared-session'))return route.fulfill({status:401,json:{error:'FIXTURE_NO_SESSION'}});
   if(p.endsWith('/admin/me'))return route.fulfill({json:{reviewer:{role:'admin'},classes:[{classCode:'CS-FIXTURE'}]}});
   if(p.endsWith('/roster'))return route.fulfill({json:{classes:[{classRef:'fixture-class',className:'CS-FIXTURE',students:roster}]}});

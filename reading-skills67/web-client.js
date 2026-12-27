@@ -235,6 +235,24 @@
   }
   const receiptScope=()=>JSON.stringify([identity.ownerId,identity.courseId,content.code,content.version,runNo]);
   const receiptPrefix=()=> 'reading67-submit-pending:'+receiptScope()+':';
+  // Another tab can remove its marker before this tab receives the event.
+  // Keep the operation, never the answers. Removal alone is not a receipt.
+  let peer;
+  function activePeer(){
+    return peer&&!blocked&&!access?.teacher&&peer.scope===receiptScope()?peer:null;
+  }
+  function observeSubmission(event){
+    if(!identity||!content||blocked||access?.teacher||!event.key?.startsWith(receiptPrefix()))return false;
+    let op;
+    try{op=JSON.parse(event.newValue??event.oldValue);}catch{return false;}
+    if(!op?.requestId||event.key!==receiptPrefix()+op.requestId||op.runNo!==runNo||
+       !Number.isSafeInteger(op.revision)||op.revision<1)return false;
+    const previous=activePeer();
+    if(previous&&previous.op.requestId===op.requestId&&previous.op.revision===op.revision)return !previous.confirmed;
+    peer={scope:receiptScope(),op,confirmed:false};
+    return true;
+  }
+  const peerReceived=()=>!!activePeer()?.confirmed;
   function pendingSubmission(){
     if(!identity||!content||access?.teacher)return null;
     const prefix=receiptPrefix();
@@ -246,7 +264,8 @@
         throw Error('Không đọc được thông tin lần nộp đang chờ.');
       return data;
     }
-    return null;
+    const other=activePeer();
+    return other&&!other.confirmed?other.op:null;
   }
   function waitingReceipt(){
     return Object.assign(Error('Chưa xác nhận được máy chủ đã nhận bài.'),{code:'SUBMIT_UNKNOWN'});
@@ -255,7 +274,14 @@
     const op=pendingSubmission();
     if(!op)return null;
     const scope=receiptScope(),key=receiptPrefix()+op.requestId;
-    const current=()=>!blocked&&scope===receiptScope()&&localStorage.getItem(key)===JSON.stringify(op);
+    const other=activePeer();
+    const matches=other&&other.op.requestId===op.requestId&&other.op.revision===op.revision;
+    const current=()=>{
+      if(blocked||scope!==receiptScope())return false;
+      const raw=localStorage.getItem(key);
+      return raw===null?matches&&activePeer()===other:raw===JSON.stringify(op);
+    };
+    if(!current())return null;
     const query=new URLSearchParams({requestId:op.requestId,revision:op.revision,runNo:op.runNo});
     const answer=await request(prefix+'/submit-receipt?'+query,{cache:'no-store'},false);
     const r=answer?.receipt;
@@ -264,8 +290,10 @@
     const attempt=await request(prefix+'/attempts/'+encodeURIComponent(r.attemptId),{cache:'no-store'},false);
     if(!current()||attempt?.attemptId!==r.attemptId||attempt.runNo!==op.runNo||
        attempt.draftRevision!==r.draftRevision||!attempt.status)return null;
+    const fromPeer=matches&&activePeer()===other;
+    if(fromPeer)other.confirmed=true;
     localStorage.removeItem(key);
-    return {attempt,unchanged:!pending&&state.status==='saved'&&revision===op.revision&&revision===r.draftRevision};
+    return {attempt,fromPeer:!!fromPeer,unchanged:!pending&&state.status==='saved'&&revision===op.revision&&revision===r.draftRevision};
   }
   async function submit(){
     if(pendingSubmission())throw waitingReceipt();
@@ -345,5 +373,5 @@
     if(!observer&&!observerStarting)restartObservation();
     return ()=>{if(practiceWatch===watch)practiceWatch=null;};
   }
-  window.ReadingServerClient={initialize,schedule,flush,submit,pendingSubmission,checkSubmission,getAttempt,getDraft,getHistory,historyDetail,poll,stopPoll,changePerson,changeIdentity,reset,practice,savePractice,watchPractice,annotationFits,contentFor,state,get identity(){return identity;},get revision(){return revision;},get runNo(){return runNo;},get initialHistory(){return initialHistory;},get access(){return access;}};
+  window.ReadingServerClient={initialize,schedule,flush,submit,pendingSubmission,checkSubmission,observeSubmission,peerReceived,getAttempt,getDraft,getHistory,historyDetail,poll,stopPoll,changePerson,changeIdentity,reset,practice,savePractice,watchPractice,annotationFits,contentFor,state,get identity(){return identity;},get revision(){return revision;},get runNo(){return runNo;},get initialHistory(){return initialHistory;},get access(){return access;}};
 }());
