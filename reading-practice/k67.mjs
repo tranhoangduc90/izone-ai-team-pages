@@ -104,7 +104,8 @@ export async function prepare67(send,live=()=>true,optional=false){
  progress{position:absolute;left:0;bottom:0;height:4px;width:100%;accent-color:#ad1737;border:none}
  button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #305f91;outline-offset:2px}
  input{scroll-margin-block:68px 110px}
- #retry-step{color:#283c58;background:#fff5de;border-left:3px solid #b97914;border-radius:6px;padding:8px 12px;line-height:1.4;margin:8px 0 12px}
+ #retry-step{box-sizing:border-box;width:100%;margin:8px 0 12px;padding:10px 14px;border:1px solid #e5bd69;border-left:4px solid #bc6908;border-radius:8px;background:#fff8df;color:#523208;line-height:1.45;text-align:left}
+ #retry-step strong{color:#753900;font-weight:750}
  h2{margin:12px 0}
  button.primary{min-width:8em}
  button:hover:not(:disabled){box-shadow:0 0 0 2px #1346742b}
@@ -114,7 +115,7 @@ export async function prepare67(send,live=()=>true,optional=false){
  button{cursor:pointer} button.primary{color:white;background:#971b32;border-color:#971b32;font-weight:650}
  fieldset{border:0;padding:0;margin:14px 0;min-width:0}
  legend{font-weight:650;padding:0 0 6px;line-height:1.35;overflow-wrap:anywhere}
- button[data-choice]{display:block;min-height:44px;width:100%;text-align:left;margin:6px 0;padding:8px 12px}
+ button[data-choice]{display:block;white-space:normal;overflow-wrap:anywhere;min-height:44px;width:100%;text-align:left;margin:6px 0;padding:8px 12px}
  button[data-choice][aria-pressed=true]{border-color:#193e61;background:#e9f2f8;box-shadow:inset 4px 0 #193e61;font-weight:650}
  @media(max-width:580px){section{padding:8px 14px 18px}header{padding:10px 14px;font-size:14px}aside,p{margin:9px 0}h2{margin:8px 0}label{margin:12px 0}}
  button:disabled{opacity:.55} input{display:block;width:100%}
@@ -457,7 +458,11 @@ export async function prepare67(send,live=()=>true,optional=false){
     if(fields.length===1&&secondTry67(s)){
      const field=fields[0],choice=field.type==='hidden';
      const retry=choice?'Chọn lại theo gợi ý rồi bấm Kiểm tra.':'Sửa phần chưa đúng theo gợi ý rồi bấm Kiểm tra.';
-     const note=node('p','Em đã thử sai 2 lần. '+retry+' Nếu vẫn chưa đúng, em sẽ được xem lời giải.');
+     const note=node('p',null);
+     node('strong','Em đã thử sai 2 lần.',note);
+     note.append(' ');
+     node('strong',retry,note);
+     note.append(' Nếu vẫn chưa đúng, em sẽ được xem lời giải.');
      note.id='retry-step';
      note.setAttribute('role','status');
      main.insertBefore(note,check);

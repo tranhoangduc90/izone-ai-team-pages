@@ -57,3 +57,26 @@ body.listening-short button[data-listening-part]:disabled,body.listening-short .
 .guided .listen-bar{box-shadow:0 -5px white;z-index:12}
 .guided .repair [data-choice]:empty{display:none}
 .guided .repair [data-choice]{font-size:15px}
+
+.guided .repair label.retry-note{
+ display:block;box-sizing:border-box;width:100%;padding:10px 14px;
+ border:1px solid #e5bd69;border-left:4px solid #bc6908;border-radius:8px;
+ background:#fff8df;color:#523208;line-height:1.45;text-align:left;
+}
+.guided .repair label.retry-note strong{color:#753900;font-weight:750}
+.guided .repair .retry-field{position:relative;width:100%;min-width:0}
+/* The native select handles taps and keyboard input. Its visible text can wrap. */
+.guided .repair .retry-field [data-choice]:not(:empty){
+ display:flex;align-items:center;box-sizing:border-box;min-height:44px;
+ padding:9px 36px 9px 12px;border:1px solid #69829e;border-radius:8px;
+ background:white;color:#152b4e;font-size:16px;line-height:1.4;overflow-wrap:anywhere;
+}
+.guided .repair .retry-field [data-choice]::after{
+ content:"";position:absolute;right:15px;top:50%;width:7px;height:7px;
+ border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-70%) rotate(45deg)
+}
+.guided .retry-field:has([data-choice]:not(:empty)) #retry-choice{
+ position:absolute;inset:0;height:100%!important;opacity:0;cursor:pointer;z-index:1;margin:0
+}
+.guided .retry-field:has(#retry-choice:focus-visible){outline:3px solid #155eb1;outline-offset:2px;border-radius:8px}
+@supports not selector(:has(*)){.guided .repair .retry-field [data-choice]:not(:empty){display:none}}

@@ -18,3 +18,9 @@ body .r14gloss[data-deep-sea-gloss][aria-describedby]{background:#e6eef5;color:#
 .prep14 details details{padding-left:12px}
 .prep14 h3{margin-top:10px}
 @media(max-width:769px){.prep14{scroll-margin-top:65px}.prep14 label{padding:8px 4px}.prep14 .r14group{gap:10px}}
+
+.prep14 p.retry-note{
+ display:block;box-sizing:border-box;width:100%;padding:10px 14px;
+ border:1px solid #e5bd69;border-left:4px solid #bc6908;border-radius:8px;
+ background:#fff8df;color:#523208;line-height:1.45;text-align:left;
+}
