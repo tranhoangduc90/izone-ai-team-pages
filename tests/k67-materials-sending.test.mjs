@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+const source=readFileSync(new URL('../reading-skills67/prototype.js',import.meta.url),'utf8');
+const take=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i);assert.ok(i>=0&&j>i);return source.slice(i,j);};
+const code=take('function updateProgressLabel(','function updateProgress(){')+
+  take('function reviewTargetLabel(','function grade(){')+
+  take('function receiptPending()','function trackServerAttempt(');
+const waiting='Đang gửi bài. Vui lòng chờ phản hồi.';
+function setup({target=true,person='student',count=25,description='Đã đủ 20 phần để chấm',original='Nộp bài',noButton=false}={}){
+ const model={pending:false,other:false,send:0,flush:0,read:0,count,notes:[],events:[]};
+ let release,flushDone;
+ const wire=new Promise(done=>{release=done}),saving=new Promise(done=>{flushDone=done});
+ const attrs=new Map();
+ if(description!==null)attrs.set('aria-description',description);
+ const btn={textContent:original,dataset:{},disabled:false,isConnected:true,getAttribute:k=>attrs.get(k)??null,
+  setAttribute:(k,v)=>attrs.set(k,v),removeAttribute:k=>attrs.delete(k)};
+ let active=noButton?null:btn;
+ const progress={textContent:'',parentElement:{classList:{toggle(){}}}};
+ const modal={open:false,querySelector:match=>match==='[data-grade-wait]'&&modal.actions?.includes('data-grade-wait')?{}:null};
+ const ctx={serverMode:true,teacher:person==='teacher',state:{status:'draft',flags:[]},gradeSending:false,window:{},modal,
+  content:{type:'matching_people',targets:[{question:9,kind:'answer',label:'Q9',id:'k'}]},
+  document:{body:{hasAttribute:k=>k==='data-submit-progress'||(target&&k==='data-receipt-tabs')},
+    querySelector:q=>q==='#grade-button'?active:q==='#progress-label'?progress:null},
+  serverClient:{pendingSubmission:()=>model.pending,peerReceived:()=>model.other,
+   async flush(){model.flush++;await saving;if(model.flushError)throw model.flushError;},
+   async submit(){model.send++;model.pending=true;await wire;if(model.error){model.pending=model.error.code==='SUBMIT_UNKNOWN';throw model.error;}
+     model.pending=false;return {attemptId:'attempt-1'};},
+   async checkSubmission(){model.read++;return null;}},
+  writable:()=>!model.locked,completed:()=>model.count,minimumRequired:()=>20,totalTargets:()=>25,
+  filled:()=>true,headings:()=>false,lessonRenderer:()=>({reviewGroups:[['Chọn người','answer']]}),
+  butterflies:()=>null,useGradeDialog:()=>false,historyModal:()=>model.events.push('history'),e:String,
+  closeModal(){modal.open=false;},showModal(title,body,actions){Object.assign(modal,{open:true,title,body,actions});model.notes.push(title);},
+  toast:s=>model.notes.push(s),trackServerAttempt:r=>model.events.push(r.attemptId)};
+ vm.runInNewContext(code,ctx);
+ ctx.updateProgressLabel(model.count);
+ return {ctx,btn,model,attrs,progress,modal,release,flushDone,detach(){active=null;btn.isConnected=false;}};
+}
+const tick=()=>new Promise(done=>setImmediate(done));
+function sending(f){
+ const {ctx,progress,btn,attrs}=f;
+ assert.equal(progress.textContent,waiting);
+ assert.equal(btn.textContent,'Đang gửi…');assert.equal(btn.disabled,true);
+ assert.equal(attrs.get('aria-busy'),'true');assert.equal(attrs.get('aria-description'),waiting);
+ ctx.updateProgressLabel(22);assert.equal(progress.textContent,waiting);
+ ctx.receiptControl();assert.equal(btn.textContent,'Đang gửi…');
+ assert.equal(btn.dataset.receipt,undefined);
+}
+function cleared({btn,attrs,progress}){
+ assert.equal(btn.dataset.submitting,undefined);assert.equal(attrs.has('aria-busy'),false);
+ assert.notEqual(progress.textContent,waiting);
+}
+for(const original of ['Nộp bài','Chấm lại bản sửa'])test('Giữ một lần gửi qua tự lưu, chuyển thẻ và Rà soát — '+original,async()=>{
+ const f=setup({original});const {ctx,model,btn,attrs,progress,modal}=f;
+ assert.match(progress.textContent,/có thể nộp/);
+ const p=ctx.serverGrade();sending(f);assert.equal(model.send,0);assert.equal(model.flush,1);
+ await ctx.serverGrade();assert.equal(model.flush,1);
+ f.flushDone();await tick();assert.equal(model.send,1);sending(f);
+ ctx.review();assert(modal.open);assert.match(modal.body,/Đang gửi bài\. Vui lòng chờ phản hồi\./);
+ assert.doesNotMatch(modal.body,/Chưa rõ|Đã đủ khối lượng/);assert.match(modal.actions,/disabled data-grade-wait>Đang gửi…/);assert.doesNotMatch(modal.actions,/data-action="grade"/);
+ await ctx.serverGrade();assert.equal(model.send,1);assert.equal(model.read,0);
+ f.release();await p;cleared(f);assert.equal(modal.open,false);
+ assert.equal(btn.textContent,original);assert.equal(attrs.get('aria-description'),'Đã đủ 20 phần để chấm');
+ assert.equal(ctx.gradeSending,false);assert.deepEqual(model.events,['attempt-1']);
+});
+test('Mất phản hồi giữ mã và chỉ mở kiểm tra biên nhận',async()=>{
+ const f=setup(),{ctx,model,btn,modal,attrs,progress}=f;model.error={code:'SUBMIT_UNKNOWN'};
+ const p=ctx.serverGrade();f.flushDone();await tick();sending(f);
+ f.release();await p;cleared(f);
+ assert.equal(btn.textContent,'Kiểm tra biên nhận');assert.equal(btn.dataset.beforeReceipt,'Nộp bài');
+ assert.equal(btn.disabled,false);assert.match(attrs.get('aria-description'),/Chỉ kiểm tra/);
+ assert.equal(modal.title,'Chưa xác nhận được lần nộp');assert.match(progress.textContent,/Chưa rõ/);
+ ctx.review();assert.match(modal.actions,/Kiểm tra biên nhận/);
+ await ctx.serverGrade();assert.equal(model.read,1);assert.equal(model.send,1);assert.equal(model.flush,1);
+});
+test('Dừng tại tự lưu hoặc dưới ngưỡng không gửi, trả lại hướng dẫn và mô tả cũ',async()=>{
+ for(const reason of ['save','count','stale']){
+  const f=setup({description:null});const {ctx,model,btn,attrs,progress,modal}=f;
+  if(reason==='save')model.flushError=Error('Lỗi lưu');
+  if(reason==='stale')model.flushError={staleSubmitGate:true};
+  const p=ctx.serverGrade();sending(f);
+  if(reason==='count')model.count=19;
+  f.flushDone();await p;cleared(f);
+  assert.equal(btn.disabled,false);assert.equal(btn.textContent,'Nộp bài');assert.equal(attrs.has('aria-description'),false);
+  assert.equal(model.send,0);
+  if(reason==='count'){assert.match(progress.textContent,/Cần điền thêm 1/);assert.equal(modal.title,'Rà soát bài làm');assert.match(modal.actions,/Chấm bài/);}
+ }
+});
+test('Giữ hộp khác và không để kết thúc muộn ghi nhầm màn hình',async()=>{
+ for(const detached of [false,true]){
+  const f=setup();const {ctx,progress,btn,modal}=f;const p=ctx.serverGrade();f.flushDone();await tick();sending(f);
+  ctx.showModal('Ghi chú','memo','<button>Đóng</button>');
+  if(detached){f.detach();progress.textContent='Phiên mới';}
+  f.release();await p;
+  assert.equal(modal.open,true);assert.equal(modal.title,'Ghi chú');
+  if(detached)assert.equal(progress.textContent,'Phiên mới');
+  else{cleared(f);assert.equal(btn.textContent,'Nộp bài');}
+ }
+});
+test('Không đổi trạng thái ở bài khác, người dạy hoặc thao tác chỉ đọc',async()=>{
+ for(const mode of ['teacher','other','peer','unresolved','locked','no-button']){
+  const f=setup({person:mode==='teacher'?'teacher':'student',target:mode!=='other',noButton:mode==='no-button'});
+  const {ctx,model,progress,attrs}=f;
+  model.other=mode==='peer';model.pending=mode==='unresolved';model.locked=mode==='locked';
+  const p=ctx.serverGrade();assert.notEqual(progress.textContent,waiting);assert.equal(attrs.has('aria-busy'),false);
+  f.flushDone();f.release();await p;
+  assert.equal(model.send,['other','no-button'].includes(mode)?1:0);
+  assert.equal(model.read,mode==='unresolved'?1:0);
+  if(mode==='peer')assert.deepEqual(model.events,['history']);
+ }
+});

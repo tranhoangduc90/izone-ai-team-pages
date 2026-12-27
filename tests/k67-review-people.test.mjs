@@ -15,7 +15,7 @@ function fixture(many='R'){
  return {type:'matching_people',people,targets};
 }
 function mount(content,flags=[]){
- const ctx={serverMode:true,window:{},content,teacher:false,state:{status:'draft',flags},serverClient:{},
+ const ctx={serverMode:true,window:{},document:{querySelector:()=>null},content,teacher:false,state:{status:'draft',flags},serverClient:{},
   e:x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),
   headings:()=>false,lessonRenderer:()=>({reviewGroups:['answer','compressed_level_1',...kinds].map(v=>[v,v])}),
   completed:()=>0,totalTargets:()=>25,filled:()=>false,receiptPending:()=>false,minimumRequired:()=>20,writable:()=>true,

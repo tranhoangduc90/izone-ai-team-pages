@@ -196,6 +196,8 @@ function updateProgressLabel(count){
   }
   if(state.status==='draft'&&!teacher&&serverClient?.peerReceived?.())text='Đã nhận bài ở thẻ khác. Nháp tại đây được giữ riêng.';
   if(receiptPending())text=`Đã điền ${count}/${total} mục. Chưa rõ lần nộp trước.`;
+  const sending=document.querySelector('#grade-button')?.dataset.submitting;
+  if(sending)text=sending;
   if(label.textContent!==text)label.textContent=text;
 }
 function updateProgress(){
@@ -204,7 +206,7 @@ function updateProgress(){
   updateProgressLabel(count);
   const bar=document.querySelector('#progress-bar');if(bar)bar.style.width=(count/totalTargets()*100)+'%';
   const save=document.querySelector('#save-state');if(save)save.textContent=storageAvailable?(state.savedAt?`Đã lưu trên thiết bị · ${timeLabel(state.savedAt)}`:'Lưu tự động trên thiết bị'):'Chưa lưu được · Giữ trang đang mở';
-  const grade=document.querySelector('#grade-button');if(grade&&!grade.dataset.receipt)grade.setAttribute('aria-description',count<minimumRequired()?`Cần thêm ${minimumRequired()-count} phần để đủ điều kiện chấm`:`Đã đủ ${minimumRequired()} phần để chấm`);
+  const grade=document.querySelector('#grade-button');if(grade&&!grade.dataset.receipt&&!grade.dataset.submitting)grade.setAttribute('aria-description',count<minimumRequired()?`Cần thêm ${minimumRequired()-count} phần để đủ điều kiện chấm`:`Đã đủ ${minimumRequired()} phần để chấm`);
   content.targets.forEach(t=>{const el=document.querySelector('[data-indicator="'+t.id+'"]');if(el)el.textContent=filled(t)?'Đã điền':'Chưa điền';});
   if(tfng())window.ReadingTfngRenderer?.updateProgress?.(content,filled);
   else document.querySelectorAll('[data-target]').forEach(input=>{
@@ -341,8 +343,9 @@ function reviewTargetLabel(target){
 }
 function review(){
   if(serverMode&&window.MaterialsRepairWorkspace?.review())return;
+  const sending=document.querySelector('#grade-button')?.dataset.submitting;
   const groups=headings()?window.ReadingHeadingsRenderer.reviewGroups:lessonRenderer()?lessonRenderer().reviewGroups:materialsV2()?[['Cô đọng thông tin cần tìm','radar'],['Đoạn chứa thông tin','section'],['Cô đọng câu chứa thông tin','evidence_l1'],['Cô đọng các đoạn A–H','paragraph']]:[['Nén thông tin câu hỏi','radar'],['Nén câu chứa thông tin','evidence_l1'],['Đáp án Matching Information','section'],['Nén các đoạn A–H','paragraph']];
-  showModal('Rà soát bài làm',`<p>Đã điền <strong>${completed()}/${totalTargets()} phần</strong>. ${receiptPending()?'Chưa rõ lần nộp trước.':serverClient?.peerReceived?.()?'Đã nhận bài ở thẻ khác. Nháp tại đây được giữ riêng.':completed()<minimumRequired()?'Cần thêm '+(minimumRequired()-completed())+' phần để đủ điều kiện gửi chấm.':'Đã đủ khối lượng để chấm.'}</p><div class="review-groups">${groups.map(([label,kind])=>`<div class="review-group"><h3>${label}</h3><div class="review-items">${content.targets.filter(t=>t.kind===kind).map(t=>`<button data-jump-field="${t.id}" class="${filled(t)?'filled':''} ${state.flags.includes(t.question)?'flagged':''}" data-status="${filled(t)?'✓':'Trống'}" aria-label="${e(t.label)}">${e(reviewTargetLabel(t))}</button>`).join('')}</div></div>`).join('')}</div><p class="minimum-note">Chữ được tô là phần đã điền, chưa phải kết quả đúng. ⚑ là câu bạn muốn xem lại.</p>`,writable()?'<button class="primary" data-action="grade">'+(receiptPending()?'Kiểm tra biên nhận':serverClient?.peerReceived?.()?'Xem Lịch sử':'Chấm bài')+'</button>':'');
+  showModal('Rà soát bài làm',`<p>Đã điền <strong>${completed()}/${totalTargets()} phần</strong>. ${sending||(receiptPending()?'Chưa rõ lần nộp trước.':serverClient?.peerReceived?.()?'Đã nhận bài ở thẻ khác. Nháp tại đây được giữ riêng.':completed()<minimumRequired()?'Cần thêm '+(minimumRequired()-completed())+' phần để đủ điều kiện gửi chấm.':'Đã đủ khối lượng để chấm.')}</p><div class="review-groups">${groups.map(([label,kind])=>`<div class="review-group"><h3>${label}</h3><div class="review-items">${content.targets.filter(t=>t.kind===kind).map(t=>`<button data-jump-field="${t.id}" class="${filled(t)?'filled':''} ${state.flags.includes(t.question)?'flagged':''}" data-status="${filled(t)?'✓':'Trống'}" aria-label="${e(t.label)}">${e(reviewTargetLabel(t))}</button>`).join('')}</div></div>`).join('')}</div><p class="minimum-note">Chữ được tô là phần đã điền, chưa phải kết quả đúng. ⚑ là câu bạn muốn xem lại.</p>`,sending?'<button class="primary" disabled data-grade-wait>Đang gửi…</button>':writable()?'<button class="primary" data-action="grade">'+(receiptPending()?'Kiểm tra biên nhận':serverClient?.peerReceived?.()?'Xem Lịch sử':'Chấm bài')+'</button>':'');
 }
 function grade(){
   if(homeworkDemo){homeworkDemo.showFeedback(showModal);return;}
@@ -655,7 +658,29 @@ function receiptPending(){
   if(!serverMode||teacher||state.status!=='draft'||!serverClient.pendingSubmission)return false;
   try{return Boolean(serverClient.pendingSubmission());}catch{return true;}
 }
+// Chỉ thẻ đang nộp hiển thị trạng thái tạm. Trạng thái tra biên nhận do receiptControl quản lý.
+function startMaterialsNotice(button){
+  if(!button||!document.body?.hasAttribute('data-receipt-tabs'))return;
+  const text=button.textContent,description=button.getAttribute('aria-description');
+  button.dataset.submitting='Đang gửi bài. Vui lòng chờ phản hồi.';
+  button.setAttribute('aria-busy','true');
+  button.setAttribute('aria-description',button.dataset.submitting);
+  button.textContent='Đang gửi…';
+  updateProgressLabel(completed());
+  return ()=>{
+    if(!button.dataset.submitting)return;
+    delete button.dataset.submitting;
+    button.removeAttribute('aria-busy');
+    if(!button.isConnected)return;
+    button.textContent=text;
+    if(description===null)button.removeAttribute('aria-description');
+    else button.setAttribute('aria-description',description);
+    if(modal.open&&modal.querySelector('[data-grade-wait]'))closeModal();
+    updateProgressLabel(completed());
+  };
+}
 function receiptControl(message){
+  if(document.querySelector('#grade-button')?.dataset.submitting)return;
   const reviewButton=typeof modal!=='undefined'&&modal?.open&&modal.querySelector('[data-action="grade"]');
   if(reviewButton&&(receiptPending()||serverClient.peerReceived?.())){
     const checking=receiptPending();
@@ -725,9 +750,12 @@ async function serverGrade(){
   if(current?.dataset.receipt||receiptPending())return checkGradeReceipt(current);
   gradeSending=true;
   const button=document.querySelector('#grade-button');if(button)button.disabled=true;
+  let finishNotice;
   try{
+    finishNotice=startMaterialsNotice(button);
     await serverClient.flush();
     if(completed()<minimumRequired()){
+      finishNotice?.();
       if(button)button.disabled=false;
       review();return;
     }
@@ -738,6 +766,7 @@ async function serverGrade(){
       gradeAttemptId=null;
     }
     const attempt=await serverClient.submit();
+    finishNotice?.();
     if(enhanced){
       gradeAttemptId=attempt.attemptId;
       gradeMarker.textContent='Chấm xong, phần chữa bài sẽ tự mở tại đây.';
@@ -748,6 +777,7 @@ async function serverGrade(){
     }
     trackServerAttempt(attempt,{announce:true});
   }catch(error){
+    finishNotice?.();
     if(enhanced&&gradeMarker&&modal.contains(gradeMarker))closeModal();
     if(button)button.disabled=false;
     if(!writable()||error.staleSubmitGate)return;
@@ -761,7 +791,7 @@ async function serverGrade(){
       return;
     }
     toast(window.ReadingSharePractice?.message(error.code)||'Chưa gửi chấm: '+error.message);
-  }finally{gradeSending=false;}
+  }finally{gradeSending=false;finishNotice?.();}
 }
 // Reload hoặc lịch sử nối lại đúng job; phản hồi muộn chỉ nhắc khi đang sửa nháp.
 function trackServerAttempt(attempt,{announce=false}={}){
