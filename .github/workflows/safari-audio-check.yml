@@ -1,15 +1,15 @@
-name: Safari draft controls check
+name: Safari reading exercise check
 on:
   push:
     branches: [codex/kiem-safari-67-2712]
 permissions: {}
 jobs:
   verify:
-    if: github.event.before == '21b47ef43ad6388648fbbd836c89529dbe1fdf1c' && github.repository == 'tranhoangduc90/izone-ai-team-pages' && github.actor == 'tranhoangduc90'
+    if: github.event.before == '328e3ad4a9e112240127c0479b9806459a187113' && github.repository == 'tranhoangduc90/izone-ai-team-pages' && github.actor == 'tranhoangduc90'
     runs-on: macos-15
     timeout-minutes: 21
     steps:
-      - name: Check both local draft controls with pinned styles
+      - name: Check returning to a reading exercise with a local draft
         shell: bash
         run: |
           set -euo pipefail
@@ -19,13 +19,16 @@ jobs:
           git remote add origin https://github.com/tranhoangduc90/izone-ai-team-pages.git
           git fetch --no-tags --filter=blob:none --depth=1 origin "$GITHUB_SHA"
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
-          test "$(git cat-file -p FETCH_HEAD | awk '/^parent / {print $2}')" = 21b47ef43ad6388648fbbd836c89529dbe1fdf1c
-          for file in reading-practice/styles.css reading-practice/term-style/computer-based.css reading-practice/explanation-dialog.css reading-skills67/prototype.css reading-skills67/materials-beyond-concrete/teacher-login.css reading-skills67/materials-beyond-concrete/materials-learning-support.css reading-skills67/repair-experience.css shared/master170/theme.css shared/master170/materials.css reading-skills67/repair-workspace.css shared/master170/assessment-v1.1.css reading-skills67/concise-homework.css shared/master170/workspace-space.css reading-skills67/reading-space.css reading-skills67/people.css tests/safari-footer-check.py tests/safari-footer.patch; do
+          test "$(git cat-file -p FETCH_HEAD | awk '/^parent / {print $2}')" = 328e3ad4a9e112240127c0479b9806459a187113
+          mkdir -p tests
+          git show "FETCH_HEAD:tests/safari-reading-check.py" > tests/safari-reading-check.py
+          git fetch --no-tags --filter=blob:none --depth=1 origin refs/heads/codex/ho-tro-67-2612-pages
+          ui=ab0246aee40e73a8d66fc1e9cff766aac58701f5
+          test "$(git rev-parse FETCH_HEAD)" = "$ui"
+          for file in reading-practice/styles.css reading-practice/term-style/computer-based.css reading-practice/explanation-dialog.css reading-skills67/prototype.css reading-skills67/materials-beyond-concrete/teacher-login.css reading-skills67/repair-experience.css shared/master170/theme.css shared/master170/materials.css reading-skills67/repair-workspace.css reading-skills67/headings.css shared/master170/assessment-v1.1.css reading-skills67/concise-homework.css shared/master170/workspace-space.css reading-skills67/the-desolenator/next/demo.css reading-skills67/reading-workspace.css reading-skills67/grading-dialog.css reading-skills67/practice-chain.css reading-skills67/compression-coach.css reading-skills67/the-desolenator/next/index.html reading-skills67/the-desolenator/next/demo.js reading-skills67/practice-chain.js shared/learner-field-view.js; do
             mkdir -p "$(dirname "$file")"
-            git show "FETCH_HEAD:$file" > "$file"
+            git show "$ui:$file" > "$file"
           done
-          git apply --check --unidiff-zero tests/safari-footer.patch
-          git apply --unidiff-zero tests/safari-footer.patch
           sw_vers
           /usr/bin/safaridriver --version
-          python3 -B -u tests/safari-footer-check.py
+          python3 -B -u tests/safari-reading-check.py
