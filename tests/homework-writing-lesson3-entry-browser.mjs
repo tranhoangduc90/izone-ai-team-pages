@@ -19,10 +19,14 @@ outline.responses.body1_topicSentence='Dàn ý đã lưu của đúng học viê
 for(const step of Object.values(outline.steps))Object.assign(step,{status:'passed',direction:'disagree'});
 const assigned={id:assignment,experience:'fast-food-introduction-v1',classId,writingPart:'introduction',
   approvedOutlineRequired:true,question:lesson.topic,title:lesson.title,handoutRequired:false};
-const query=new URLSearchParams({mode:'student',assignment,documentId,workspace:'k67'});
 const base='/student/assignments/'+assignment,editor=base+'/handout-editor';
 
-async function exercise(t,run){
+async function exercise(t,run,fashion=false){
+  const assignment=fashion?'hw-k67-writing-lesson9-101':assigned.id;
+  const documentId=fashion?'fixture-lesson9-document-000001':'fixture-lesson3-document-000001';
+  const sample=fashion?{...assigned,id:assignment,experience:'lesson9-fashion-writing-v1',writingPart:'essay',title:'Fashion'}:assigned;
+  const query=new URLSearchParams({mode:'student',assignment,documentId,workspace:'k67'});
+  const base='/student/assignments/'+assignment,editor=base+'/handout-editor';
   const server=process.env.LESSON3_SITE_ROOT?null:await serveDirectory(fileURLToPath(new URL('..',import.meta.url)));
   if(server)t.after(()=>server.close());
   const site=process.env.LESSON3_SITE_ROOT||server.origin;
@@ -72,6 +76,23 @@ async function exercise(t,run){
       }
       if(!url.pathname.startsWith(prefix))return route.abort();
       const p=url.pathname.slice(prefix.length),h=req.headers();calls.push(p);
+      if(p==='/access/handout3/classes')return send({ok:true,classes:[classRef]});
+      if(p==='/access/student/handout3'){
+        assert.equal(req.postDataJSON().classRef,classRef);
+        return send({ok:true,ticket:token,room:{classRef,className:classRef,students:[{studentRef,displayName:person.label}]}});
+      }
+      if(p.startsWith('/access/handout3/editor/')){
+        assert.equal(h.authorization,'Bearer '+token);
+        const path=p.slice('/access/handout3/editor'.length);
+        if(path==='/lessons/lesson3')return send({ok:true,lesson});
+        if(path==='/roster')return send({ok:true,classes:[{classRef,className:classRef,students:[{studentRef,displayName:person.label}]}]});
+        if(path==='/sessions'){
+          assert.deepEqual(req.postDataJSON(),{activity:'lesson3',classRef,studentRef});
+          return send({ok:true,token:handoutToken,session:state.outline});
+        }
+        if(path==='/sessions/'+ref)return send({ok:true,session:state.outline});
+        return send({ok:false},404);
+      }
       if(p==='/access/config')return send({version:1,product:'homework-writing-5667-local',mode:'online',teacherConsumer:'homeworkwriting',privateDocsEntry:true,selfMatchAssignment:assignment});
       if(h['x-hw-document']!==documentId||h['x-hw-assignment']!==assignment)return send({message:'Docs không khớp bài.'},403);
       if(p==='/access/student/link')return send({token,person,identity,csrf:'1'});
@@ -79,9 +100,10 @@ async function exercise(t,run){
       if(p==='/session')return send({person,csrf:'1'});
       if(p==='/access/entry')return send({entry:{documentId,assignmentId:assignment,studentRef,classId}});
       if(p==='/access/identity/resolve')return send({ok:true,status:'unique',identity:{authority:'erp-contact',id:'201'},aliases:[{studentRef,classId,classCode:classRef,studentName:person.label}]});
-      if(p==='/assignments')return send([assigned]);
-      if(p===base)return send({assignment:assigned,submission:state.returned?{id:'fixture-submission',text:'Mở bài đã nộp.'}:null,draft:{text:'',revision:0}});
-      if(p===base+'/handout')return send({assignmentId:assignment,sourceVersion:8,status:'ready',outlineApproved:true,outlinePreview:true,tables:[
+      if(p==='/assignments')return send([sample]);
+      if(fashion&&p===base+'/draft'&&req.method()==='PUT')return send({revision:req.postDataJSON().expectedRevision+1});
+      if(p===base)return send({assignment:sample,...(fashion?{outlineConfirmation:{version:8,sessionRef:ref}}:{}),submission:state.returned?{id:'fixture-submission',text:'Mở bài đã nộp.'}:null,draft:{text:'',revision:0}});
+      if(p===base+'/handout')return send({assignmentId:assignment,sourceVersion:8,...(fashion?{sourceSessionRef:ref}:{}),status:'ready',outlineApproved:true,outlinePreview:true,tables:[
         {id:'body-1',title:'Thân bài 1',outlinePosition:'Nghiêng về phản đối',topicSentence:'Topic sentence one.',outlineIdeas:['Idea one.','Idea two.']},
         {id:'body-2',title:'Thân bài 2',topicSentence:'Topic sentence two.',outlineIdeas:['Idea three.','Idea four.']},
       ]});
@@ -280,14 +302,101 @@ test('An already submitted introduction still opens in Writing without starting 
   assert.equal(calls.some(p=>p.startsWith(editor)),false);
 }));
 
-test('Standalone Lesson 3 still requires class and name selection',async t=>exercise(t,async({page,site,calls,errors})=>{
+test('Standalone Lesson 3 requires class selection and verified identity before opening',async t=>exercise(t,async({page,site,calls,errors})=>{
   await page.goto(site+'/writing-handouts/lesson3/');
-  await page.getByRole('heading',{name:'Bắt đầu bài học'}).waitFor();
-  await page.locator('#student-select').selectOption(studentRef);
-  await page.locator('#login-form button').click();
-  await page.locator('#confirm-button').click();
+  await page.getByRole('combobox',{name:/^Lớp/}).selectOption(classRef);
+  assert.ok(!calls.includes('/access/handout3/editor/sessions'));
+  await page.getByText('Xác minh để hiện tên',{exact:true}).click();
+  await page.getByText('Vào bài →',{exact:true}).waitFor();
+  assert.equal(calls.filter(p=>p==='/access/student/handout3').length,1);
+  assert.ok(!calls.includes('/access/handout3/editor/sessions'));
+  await page.getByText('Vào bài →',{exact:true}).click();
   await page.locator('#workspace').waitFor();
   assert.equal(await page.locator('#learner-label').innerText(),person.label);
-  assert.equal(calls.filter(p=>p==='standalone:/sessions').length,1);
+  assert.equal(calls.filter(p=>p==='/access/handout3/editor/sessions').length,1);
+  assert.ok(!calls.includes('standalone:/sessions'));
   assert.deepEqual(errors,[]);
 }));
+
+test('Writing Fashion keeps the active line visible through rotation and keyboard changes',async t=>exercise(t,async({page,writing,calls,errors})=>{
+ await page.addInitScript(()=>{window.kb=h=>{Object.defineProperty(visualViewport,'height',{configurable:true,value:h});visualViewport.dispatchEvent(new Event('resize'));}});
+ await page.setViewportSize({width:1366,height:800});
+ let fails=0;
+ await page.goto(writing);
+ await page.locator('#online-login').click();
+ const fields=page.locator('textarea.writing-area:visible:not([readonly])');await fields.first().waitFor();
+ console.log('FIELDS',await fields.evaluateAll(es=>es.map(e=>e.id)));
+ assert.equal(await fields.count(),3);
+ for(const field of await fields.all()){
+ const name=await field.getAttribute('id');
+ await field.fill('Test line.\n'.repeat(75)+'End');
+ await field.press('Control+End');
+ await page.keyboard.type('!');
+ const snap=()=>field.evaluate(e=>{
+ const r=e.getBoundingClientRect(),bar=e.closest('.editor-card').querySelector('.editor-bottom')?.getBoundingClientRect();
+ const bottom=r.top+e.clientTop+e.scrollHeight-e.scrollTop-parseFloat(getComputedStyle(e).paddingBottom);
+ const limit=Math.min(visualViewport.height,bar?.height&&bar.top>0?bar.top:Infinity,e.closest('.editor-card').getBoundingClientRect().bottom);
+ return {height:r.height,bottom,limit,focus:document.activeElement===e,sel:e.selectionStart,end:e.selectionEnd,len:e.value.length,ok:e.value.endsWith('End!')};
+ });
+ for(const [w,h,small] of [[1366,800,340],[1001,800,340],[999,800,380],[1000,800,380],[820,1180,470],[1180,820,380],[1366,800,340]]){
+ await page.setViewportSize({width:w,height:h});await page.evaluate(h=>kb(h),h);await page.waitForTimeout(260);
+ const before=await snap();await page.evaluate(h=>kb(h),small);await page.waitForTimeout(420);
+ const now=await snap();
+ const ok=now.len===829&&now.focus&&now.ok&&now.sel===now.len&&now.end===now.len&&now.bottom<=now.limit+1&&now.bottom>0&&(w<=1000||now.height===before.height);
+ if(!ok)fails++; console.log('RESULT',name,w,ok,Math.round(now.bottom),Math.round(now.limit),before.height,now.height,now.focus,now.sel,now.len);
+ await page.evaluate(h=>kb(h),h);await page.waitForTimeout(240);
+ }
+ }
+ console.log('DRAFT',calls.filter(x=>x.endsWith('/draft')).length,errors);assert.deepEqual(errors,[]);assert.equal(calls.filter(p=>p.endsWith('/draft')).length,3);assert.equal(fails,0);
+},true));
+
+test('Writing keeps short and selected lines visible in the last field',async t=>exercise(t,async({page,writing,errors})=>{
+  await page.addInitScript(()=>{window.kb=h=>{
+    Object.defineProperty(visualViewport,'height',{configurable:true,value:h});
+    visualViewport.dispatchEvent(new Event('resize'));
+  }});
+  await page.setViewportSize({width:1366,height:800});
+  await page.goto(writing);
+  await page.locator('#online-login').click();
+  const field=page.locator('#essay-conclusion');
+  await field.waitFor();
+  const failures=[];
+  for(const width of [1366,1001]){
+    await page.setViewportSize({width,height:800});
+    for(const [label,value,start,end,direction] of [
+      ['short','One.\nTwo.',9,9,'none'],
+      ['middle','Line.\n'.repeat(60),180,180,'none'],
+      ['backwards','Line.\n'.repeat(60),180,193,'backward']
+    ]){
+      await page.evaluate(()=>kb(800));
+      await field.fill(value);
+      await field.evaluate((e,[a,b,d])=>{
+        e.scrollIntoView({block:'center'});
+        e.focus();
+        e.setSelectionRange(a,b,d);
+        e.scrollTop=Math.max(0,Math.floor(a/6)*parseFloat(getComputedStyle(e).lineHeight)-50);
+      },[start,end,direction]);
+      await page.waitForTimeout(350);
+      const read=()=>field.evaluate(e=>{
+        const s=getComputedStyle(e),r=e.getBoundingClientRect(),card=e.closest('.editor-card');
+        const bar=card.querySelector('.editor-bottom').getBoundingClientRect(),box=card.getBoundingClientRect();
+        const pos=e.selectionDirection==='backward'?e.selectionStart:e.selectionEnd;
+        const line=e.value.slice(0,pos).split('\n').length-1;
+        const top=r.top+e.clientTop+parseFloat(s.paddingTop)+line*parseFloat(s.lineHeight)-e.scrollTop;
+        const low=Math.min(visualViewport.height,bar.top>0?bar.top:Infinity,box.bottom,r.bottom);
+        const high=Math.max(0,r.top,box.top);
+        return {top,bottom:top+parseFloat(s.lineHeight),low,high,height:r.height,
+          active:document.activeElement===e,range:[e.selectionStart,e.selectionEnd,e.selectionDirection]};
+      });
+      const before=await read();
+      await page.evaluate(()=>kb(340));await page.waitForTimeout(450);
+      const after=await read();
+      console.log('LINE',width,label,JSON.stringify([before,after]));
+      if(!after.active||after.top<after.high-1||after.bottom>after.low+1||
+        after.height!==before.height||JSON.stringify(before.range)!==JSON.stringify(after.range)||
+        await field.inputValue()!==value)failures.push([width,label]);
+    }
+  }
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(failures,[]);
+},true));
