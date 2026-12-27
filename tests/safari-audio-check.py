@@ -41,7 +41,11 @@ with wave.open(buf, "wb") as w:
     w.setparams((1, 2, 24000, 0, "NONE", ""))
     w.writeframes(b"".join(struct.pack("<h", int(500*math.sin(2*math.pi*410*t/24000))) for t in range(72000)))
 wav = buf.getvalue()
-if shutil.which("ffmpeg"):
+if shutil.which("lame"):
+    mp3 = subprocess.run(["lame","--silent","-b","80","-","-"],input=wav,
+                         capture_output=True,check=True,timeout=12).stdout
+    mode = "test pulse MP3 (LAME)"
+elif shutil.which("ffmpeg"):
     mp3 = subprocess.run(["ffmpeg","-v","error","-f","wav","-i","pipe:0","-f","mp3","-c:a","libmp3lame","pipe:1"],
                          input=wav, capture_output=True, check=True, timeout=10).stdout
     mode = "test pulse MP3"
@@ -81,10 +85,24 @@ function watch(el){
   el.watched=true;
   const rec={source:el.src.split(':')[0],rate:el.playbackRate,peak:0};
   result.plays.push(rec);
+  if(kind==='main'){
+    const poll=setInterval(()=>{
+      if(!el.paused&&isFinite(el.duration)&&el.currentTime>0.01&&el.currentTime<el.duration-.05){
+        rec.firstTime??=performance.now();
+        rec.lastTime=performance.now();
+        rec.minProgress??=el.currentTime;
+        rec.maxProgress=el.currentTime;
+        rec.samples=(rec.samples||0)+1;
+        rec.source=(el.currentSrc||el.src).split(':')[0];
+      }
+      if(el.ended)clearInterval(poll);
+    },65);
+  }
   for(const name of ['playing','ended','error','timeupdate']){
     el.addEventListener(name,()=>{
       let pos=el.currentTime;
       if(name!=='timeupdate')result.events.push([name,pos]);
+      if(el.currentSrc||el.src)rec.source=(el.currentSrc||el.src).split(':')[0];
       if(name==='playing'){
         rec.start=pos;
         rec.source=(el.currentSrc||el.src).split(':')[0];
@@ -288,7 +306,7 @@ class Driver:
             ensure(not cut["acks"] and not cut["check"] and cut["signals"].count("audio_failed")==1,"one failure and no premature unlock")
             self.click()
         if kind=="main":
-            wait(lambda:any(a[0] in ("playing","error") for a in self.snap()["events"]) or any(a[0]=="autoplay_blocked" for a in self.snap()["signals"]))
+            wait(lambda:any(a[0] in ("playing","error","ended") for a in self.snap()["events"]) or any(a[0]=="autoplay_blocked" for a in self.snap()["signals"]))
             if any(a[0]=="autoplay_blocked" for a in self.snap()["signals"]):
                 self.click()
             wait(lambda:self.snap()["phase"]=="review")
@@ -304,6 +322,8 @@ class Driver:
         ensure(sum(e[0]=="ended" for e in end["events"])==1,"one end")
         if kind=="main":
             ensure(end["phase"]=="review" and end.get("activations",0)==1,"one activation and review")
+            ensure(last.get("samples",0)>=6 and last["maxProgress"]-last["minProgress"]>1.6 and
+                   last["lastTime"]-last["firstTime"]>1500,"actual playback interval")
         else:
             ensure(len(end["acks"])==1 and end["status"]=="Đã nghe đủ.","one listen acknowledgement")
             ensure(end["requests"]==(2 if kind=="mapCut" else 1),"fetch count")
@@ -334,9 +354,6 @@ def warm_iphone():
             raise RuntimeError(str(args[0])+" "+r.stderr[:300])
         return r.stdout
     subprocess.run(["xcodebuild","-version"],check=True,timeout=15)
-    sub=sim("help")
-    for cmd in ["list","bootstatus","openurl"]:
-        if cmd not in sub:raise RuntimeError("simctl missing "+cmd)
     devices=json.loads(sim("list","devices","available","--json"))["devices"]
     candidates=[]
     for runtime,models in devices.items():
@@ -350,10 +367,21 @@ def warm_iphone():
     version,m=candidates[0]
     sim_id=m["udid"]
     log("SELECTED_SIM",[version,m["name"],m["state"],len(candidates)])
-    state=sim("bootstatus",sim_id,"-b",wait_for=150)
-    log("BOOT",state[-135:])
-    sim("openurl",sim_id,url+"probe")
-    log("SIM_VIEW_REACHED",probe.wait(18))
+    if m["state"]!="Booted":
+        sim("boot",sim_id,wait_for=100)
+    try:
+        state=sim("bootstatus",sim_id,wait_for=130)
+        log("BOOT",state[-135:])
+    except (RuntimeError,subprocess.TimeoutExpired) as err:
+        log("BOOT",str(err)[:200])
+    for i in range(3):
+        try:
+            sim("openurl",sim_id,url+"probe",wait_for=22)
+            if probe.wait(18):break
+        except Exception as err:
+            log("SIM_SETUP",str(err)[:180])
+        time.sleep(3)
+    log("SIM_VIEW_REACHED",probe.is_set())
     time.sleep(2)
 
 def run():
