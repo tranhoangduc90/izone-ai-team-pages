@@ -84,6 +84,16 @@ function getSelectedTest() {
   return state.tests.find(item => item.slug === state.selectedTestSlug) || null;
 }
 
+function appendWritingBasis(container, writing, tasks) {
+  const basis = writing?.scoreBasis;
+  if (writing?.status !== 'ready' || basis?.version !== 'term-final-half-v2' || !tasks.length) return;
+  const means = tasks.map(n => basis[`task${n}Mean`]);
+  if (!means.every(value => Number.isFinite(value) && value >= 0 && value <= 9)) return;
+  const inputs = tasks.map((n, i) => `Task ${n} = ${String(means[i]).replace('.', ',')}`).join(' · ');
+  const rule = tasks.length === 2 ? 'Task 2 tính gấp đôi. ' : '';
+  container.append(createNode('small', 'teacher-writing-tasks', `Trung bình gốc từng Task: ${inputs}. ${rule}Chỉ làm tròn điểm Writing cuối cùng.`));
+}
+
 function configuredWritingTasks() {
   if (state.selectedTestSlug === 'mini-test-lesson-5') return [];
   if (state.selectedTestSlug === 'term-test-1') return [2];
@@ -285,6 +295,7 @@ function renderOverviewRows() {
         ).join(' · ')
       )
     );
+    appendWritingBasis(writingCell, writing, taskNumbers);
     const statusCell = document.createElement('td');
     statusCell.append(createNode('span', `teacher-status ${student.status}`,
       standaloneWriting && student.status === 'not_started' ? 'Đã chấm Writing' : statusLabel(student.status)));
@@ -897,6 +908,7 @@ function renderStudentResult(student) {
       : [])
   );
 
+  appendWritingBasis(summaryGrid.lastElementChild, writing, configuredWritingTasks());
   const questionDetails = document.createElement('div');
   if (listening) questionDetails.append(renderDetailBlock('Listening', listening.details));
   if (reading) questionDetails.append(renderDetailBlock('Reading', reading.details));
