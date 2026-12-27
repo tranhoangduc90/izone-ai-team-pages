@@ -119,7 +119,76 @@
     body.annotations=items;
     return Boolean(replacedId&&size<draftByteLength(operation));
   }
-  function saveBackup(){try{localStorage.setItem(backupKey,JSON.stringify(pending));}catch{state.error='Không lưu được bản dự phòng trên thiết bị.';}}
+  // The draft for each open page has a different key. Saved operations keep
+  // their original wire format. Only this page's slot is replaced on input.
+  let backupWriter;
+  let oldCopies=[],restoring=[],copyScope,ackScope;
+  const backupScope=()=>encodeURIComponent(receiptScope());
+  const writerPrefix=()=>backupKey+':writer:';
+  const backupSlot=()=>writerPrefix()+(backupWriter??=crypto.randomUUID())+':'+backupScope();
+  function saveBackup(){
+    try{
+      if(materialsTabs()){
+        const key=backupSlot(),raw=JSON.stringify(pending);
+        localStorage.setItem(key,raw);
+        return {key,raw};
+      }
+      localStorage.setItem(backupKey,JSON.stringify(pending));
+    }catch{state.error='Không lưu được bản dự phòng trên thiết bị.';}
+  }
+  function acknowledgeBackup(slot,op,scope){
+    if(blocked||access?.teacher||scope!==receiptScope())return;
+    const done=ackScope===scope&&restoring.some(x=>x.value.mutationId===op.mutationId);
+    const rows=done?restoring.slice():[];
+    if(done){restoring=[];ackScope=null;}
+    if(slot)rows.push(slot);
+    for(const row of rows){
+      try{if(localStorage.getItem(row.key)===row.raw)localStorage.removeItem(row.key);}catch{}
+    }
+  }
+  function draftCopies(){
+    if(!oldCopies.length||access?.teacher||blocked||copyScope!==receiptScope())return [];
+    return oldCopies.map(value=>structuredClone(value));
+  }
+  function loadBackups(draft,lesson){
+    oldCopies=[];restoring=[];ackScope=null;copyScope=receiptScope();
+    const source=JSON.stringify(bodyOf(draft.body||{})),prefix=writerPrefix(),suffix=':'+backupScope(),groups=new Map();
+    const legacy=['tfng','green-roofs','matching_people','sentence_completion'].includes(content.type);
+    const read=(key,old)=>{
+      const raw=localStorage.getItem(key);
+      let value;
+      try{value=JSON.parse(raw);}catch{return;}
+      if(!value?.body?.answers||typeof value.body.answers!=='object'||Array.isArray(value.body.answers)||
+         typeof value.mutationId!=='string'||!value.mutationId||!Number.isSafeInteger(value.baseRevision)||value.baseRevision<0||
+         value.runNo!==runNo||!Array.isArray(value.body.flags??[])||!Array.isArray(value.body.annotations??[]))return;
+      if(value.contentVersion!=null&&value.contentVersion!==content.version)return;
+      if(old&&value.contentVersion==null&&(contentRevisions.size>1||lesson.storageVersion&&lesson.storageVersion!==content.version))return;
+      const body=JSON.stringify(bodyOf(value.body));
+      if(body===source)return;
+      if(!groups.has(body))groups.set(body,[]);
+      groups.get(body).push({key,raw,value});
+    };
+    try{
+      const keys=[];
+      for(let i=0;i<localStorage.length;i++){
+        const key=localStorage.key(i);
+        if(key?.startsWith(prefix)&&key.endsWith(suffix)&&key.length>prefix.length+suffix.length)keys.push(key);
+      }
+      for(const key of keys)read(key,false);
+      if(legacy){read(backupKey,true);read(backupKey+':conflict',true);}
+      const rows=[...groups.values()];
+      if(!rows.length)return false;
+      const same=rows[0];
+      if(rows.length===1&&same.every(x=>x.value.baseRevision===revision&&x.key!==backupKey+':conflict')&&!pendingSubmission()){
+        const {body,mutationId}=same[0].value;
+        pending={body,mutationId,baseRevision:revision,runNo,...(contentRevisions.size>1?{contentVersion:content.version}:{})};
+        restoring=same;ackScope=copyScope;draft.body=body;state.status='dirty';return true;
+      }
+      oldCopies=rows.map(entries=>entries[0].value.body);
+      state.error='Có bản chưa lưu trên thiết bị cần đối chiếu.';
+    }catch{state.error='Chưa đọc được bản dự phòng. Giữ thẻ đang làm để đối chiếu.';}
+    return false;
+  }
   function schedule(source){
     if(access?.teacher||blocked)return false;
     pending={body:bodyOf(source),mutationId:crypto.randomUUID(),baseRevision:revision,runNo,
@@ -129,9 +198,9 @@
   async function flush(){
     if(blocked)throw Object.assign(new Error(blocked.code),{code:blocked.code,status:blocked.status});
     clearTimeout(timer);if(processing){await processing;return pending?flush():null;}
-    if(state.conflict)throw Object.assign(new Error('Bản máy chủ đã thay đổi. Giữ bản đang viết và đối chiếu trước khi ghi tiếp.'),{code:'DRAFT_REVISION_CONFLICT'});
+    if(state.conflict||(pending&&draftNotice()==='older'))throw Object.assign(new Error('Bản máy chủ đã thay đổi. Giữ bản đang viết và đối chiếu trước khi ghi tiếp.'),{code:'DRAFT_REVISION_CONFLICT'});
     if(!pending)return;
-    const operation=pending;operation.baseRevision=revision;saveBackup();
+    const operation=pending,draftScope=materialsTabs()?receiptScope():null,draftGeneration=generation;operation.baseRevision=revision;const written=saveBackup();
     const wire={body:operation.body,mutationId:operation.mutationId,baseRevision:operation.baseRevision,
       ...(operation.contentVersion?{contentVersion:operation.contentVersion}:{})};
     if(draftByteLength(wire)>draftByteLimit){
@@ -157,10 +226,17 @@
           value=await send();
         }
         revision=value.revision;runNo=value.runNo||runNo;state.savedAt=value.savedAt;state.completeness=value.completeness;
-        if(pending===operation){pending=null;localStorage.removeItem(backupKey);state.status='saved';}
+        if(draftScope)acknowledgeBackup(written,operation,draftScope);
+        if(pending===operation){pending=null;if(!draftScope)localStorage.removeItem(backupKey);state.status='saved';}
         else{pending.baseRevision=revision;saveBackup();state.status='dirty';}
         state.error=null;emit();refreshHomework();return value;
-      }catch(error){state.status='error';state.error=error.code||error.message;state.conflict=['DRAFT_REVISION_CONFLICT','LESSON_VERSION_CHANGED'].includes(error.code);emit();throw error;}
+      }catch(error){
+        if(materialsTabs()&&error.status===409&&error.code==='DRAFT_REVISION_CONFLICT'&&
+           Number.isSafeInteger(error.details?.serverRevision)&&error.details.serverRevision>operation.baseRevision&&
+           operation.runNo===runNo&&draftScope===receiptScope()&&draftGeneration===generation&&!blocked){
+          markOlder(error.details.serverRevision);
+        }
+        state.status='error';state.error=error.code||error.message;state.conflict=['DRAFT_REVISION_CONFLICT','LESSON_VERSION_CHANGED'].includes(error.code);emit();throw error;}
     })();
     try{await processing;}finally{processing=null;}
     if(pending)return flush();
@@ -198,7 +274,8 @@
     revision=draft.revision;runNo=draft.runNo||1;initialHistory=history;state.savedAt=draft.savedAt;state.completeness=draft.completeness;state.status='saved';
     bindJournal(readingJournal);
     let restored=false;
-    try{const backup=JSON.parse(localStorage.getItem(backupKey)||'null');
+    if(materialsTabs())restored=loadBackups(draft,lesson);
+    else try{const backup=JSON.parse(localStorage.getItem(backupKey)||'null');
       if(backup?.body&&backup.baseRevision===revision&&(backup.runNo===undefined||backup.runNo===runNo)){pending=contentRevisions.size>1?{...backup,contentVersion:content.version}:backup;draft.body=backup.body;state.status='dirty';restored=true;}
       else if(backup?.body&&JSON.stringify(backup.body)!==JSON.stringify(draft.body)){
         // Preserve the unsent revision if an edit starts a new local draft.
@@ -206,13 +283,75 @@
         state.error='Có bản chưa lưu trên thiết bị cần đối chiếu.';
       }
     }catch{}
-    emit();refreshHomework();return {content,identity,draft,history:history.attempts,restored,config:access?.config,learningSupport:lesson.learningSupport,butterflies:lesson.butterflies};
+    emit();refreshHomework();return {content,identity,draft,history:history.attempts,restored,config:access?.config,learningSupport:lesson.learningSupport&&lesson.gloss67?.length?
+      {...lesson.learningSupport,assignedGloss:true,glossary:{spans:{}}}:lesson.learningSupport,
+      butterflies:lesson.butterflies&&lesson.gloss67?.length?
+      {...lesson.butterflies,assignedGloss:true,glossary:null}:lesson.butterflies};
   }
   const receiptScope=()=>JSON.stringify([identity.ownerId,identity.courseId,content.code,content.version,runNo]);
   const receiptPrefix=()=> 'reading67-submit-pending:'+receiptScope()+':';
+  // All tabs share a single command name for this student, class, lesson,
+  // content version and run. A page-private draft is never a command key.
+  const commandKey=()=>materialsTabs()?'reading67-web-command:'+receiptScope()+':submit':submitKey;
   // Another tab can remove its marker before this tab receives the event.
   // Keep the operation, never the answers. Removal alone is not a receipt.
   let peer;
+  const refusedOperations=new Set(),confirmedOperations=new Set(),supersededOperations=new Set();
+  const operationKey=op=>JSON.stringify([receiptScope(),op.requestId,op.revision,op.runNo,op.instance??null]);
+  const terminalRefusal=op=>op?.status==='refused'&&op.httpStatus===409&&op.errorCode==='DRAFT_REVISION_CONFLICT'&&op.scope===receiptScope();
+  const materialsTabs=()=>typeof document!=='undefined'&&document.body?.hasAttribute?.('data-receipt-tabs')===true;
+  let outdated;
+  function draftNotice(){
+    if(!materialsTabs()||!identity||!content||access?.teacher||blocked)return '';
+    if(outdated?.scope===receiptScope()&&revision<outdated.serverRevision)return 'older';
+    return activePeer()?.rejected?'review':'';
+  }
+  function acknowledgeDraft(){
+    if(draftNotice()==='review')peer=null;
+  }
+  // The server explicitly rejected this exact submit. A missing marker or a GET
+  // without a receipt is never evidence of rejection.
+  function markOlder(serverRevision){
+    outdated={scope:receiptScope(),serverRevision};
+    if(pending)saveBackup();
+    emit();
+  }
+  // Compare the entire outstanding operation. A delayed reply can share its
+  // storage key with a different attempt or revision. Never clear that entry.
+  function matchesOutstanding(submitted,accepted=false){
+    const {scope,key,op,owner,epoch}=submitted;
+    if(!materialsTabs()||blocked||identity!==owner||access?.teacher||scope!==receiptScope()){
+      throw Object.assign(waitingReceipt(),{staleSubmitGate:true});
+    }
+    if(epoch!==generation||supersededOperations.has(operationKey(op)))throw waitingReceipt();
+    try{
+      if(localStorage.getItem(commandKey())!==JSON.stringify({revision:op.revision,requestId:op.requestId}))throw waitingReceipt();
+      const stored=localStorage.getItem(key);
+      if(accepted&&stored===null){
+        const other=activePeer();
+        if(other&&other.op.requestId===op.requestId&&operationKey(other.op)!==operationKey(op))throw waitingReceipt();
+        return false; // A peer may have verified this receipt before the response.
+      }
+      if(stored!==JSON.stringify(op))throw waitingReceipt();
+    }catch{throw waitingReceipt();}
+    return true;
+  }
+  function declineObsolete(error,submitted){
+    const {key,op}=submitted;
+    const newer=error.details?.serverRevision;
+    if(error.code!=='DRAFT_REVISION_CONFLICT'||!Number.isSafeInteger(newer)||newer<=op.revision||
+       revision!==op.revision||pending||state.status!=='saved')throw waitingReceipt();
+    matchesOutstanding(submitted);
+    try{
+      // Carry only version metadata on the removal event, never a draft.
+      const terminal={...op,scope:submitted.scope,status:'refused',httpStatus:409,errorCode:error.code,serverRevision:newer};
+      const terminalRaw=JSON.stringify(terminal);
+      localStorage.setItem(key,terminalRaw);
+      refusedOperations.add(operationKey(op));
+      if(localStorage.getItem(key)===terminalRaw)localStorage.removeItem(key);
+    }catch{throw waitingReceipt();}
+    markOlder(newer);
+  }
   function activePeer(){
     return peer&&!blocked&&!access?.teacher&&peer.scope===receiptScope()?peer:null;
   }
@@ -221,10 +360,39 @@
     let op;
     try{op=JSON.parse(event.newValue??event.oldValue);}catch{return false;}
     if(!op?.requestId||event.key!==receiptPrefix()+op.requestId||op.runNo!==runNo||
-       !Number.isSafeInteger(op.revision)||op.revision<1)return false;
-    const previous=activePeer();
-    if(previous&&previous.op.requestId===op.requestId&&previous.op.revision===op.revision)return !previous.confirmed;
-    peer={scope:receiptScope(),op,confirmed:false};
+       !Number.isSafeInteger(op.revision)||op.revision<1||(op.instance!==undefined&&(typeof op.instance!=='string'||!op.instance)))return false;
+    const previous=activePeer(),signature=operationKey(op);
+    let raw=null;
+    if(materialsTabs()){
+      try{raw=localStorage.getItem(event.key);}catch{return false;}
+    }
+    if(raw!==null){
+      let stored;try{stored=JSON.parse(raw);}catch{return false;}
+      if(!stored||operationKey(stored)!==signature)return false;
+      if(previous&&previous.op.requestId===op.requestId&&previous.op.revision===op.revision
+        &&operationKey(previous.op)!==signature)supersededOperations.add(operationKey(previous.op));
+    }else if(previous&&previous.op.requestId===op.requestId&&previous.op.revision===op.revision
+      &&operationKey(previous.op)!==signature)return false;
+    if(supersededOperations.has(signature))return false;
+    if(terminalRefusal(op)){
+      // A delayed event must describe the same local delivery. An event for
+      // another class, an older page, or a bare deletion is not a refusal.
+      if(!materialsTabs()||!op.instance||!Number.isSafeInteger(op.serverRevision)||op.serverRevision<=op.revision||
+         refusedOperations.has(signature)||confirmedOperations.has(signature))return false;
+      if(raw!==null?raw!==JSON.stringify(op):event.newValue!==null)return false;
+      if(previous){
+        if(previous.epoch!==generation)return false;
+        if(operationKey(previous.op)!==signature&&!supersededOperations.has(operationKey(previous.op)))return false;
+      }
+      refusedOperations.add(signature);
+      peer={scope:receiptScope(),op,confirmed:false,rejected:true,epoch:generation};
+      if(revision<op.serverRevision)markOlder(op.serverRevision);
+      return true;
+    }
+    if(op.status==='refused'||op.declined||refusedOperations.has(signature)||confirmedOperations.has(signature))return false;
+    if(previous?.op.requestId===op.requestId&&previous.op.revision>op.revision)return false;
+    if(previous&&operationKey(previous.op)===signature)return !previous.confirmed&&!previous.rejected;
+    peer={scope:receiptScope(),op,confirmed:false,epoch:generation};
     return true;
   }
   const peerReceived=()=>!!activePeer()?.confirmed;
@@ -237,10 +405,12 @@
       const data=JSON.parse(localStorage.getItem(key));
       if(!data?.requestId||key!==prefix+data.requestId||data.runNo!==runNo||!Number.isSafeInteger(data.revision)||data.revision<1)
         throw Error('Không đọc được thông tin lần nộp đang chờ.');
+      if(terminalRefusal(data))observeSubmission({key,newValue:JSON.stringify(data)});
+      if(refusedOperations.has(operationKey(data))||supersededOperations.has(operationKey(data)))continue;
       return data;
     }
     const other=activePeer();
-    return other&&!other.confirmed?other.op:null;
+    return other&&!other.confirmed&&!other.rejected&&!supersededOperations.has(operationKey(other.op))?other.op:null;
   }
   function waitingReceipt(){
     return Object.assign(Error('Chưa xác nhận được máy chủ đã nhận bài.'),{code:'SUBMIT_UNKNOWN'});
@@ -250,9 +420,9 @@
     if(!op)return null;
     const scope=receiptScope(),key=receiptPrefix()+op.requestId;
     const other=activePeer();
-    const matches=other&&other.op.requestId===op.requestId&&other.op.revision===op.revision;
+    const matches=other&&operationKey(other.op)===operationKey(op);
     const current=()=>{
-      if(blocked||scope!==receiptScope())return false;
+      if(blocked||scope!==receiptScope()||refusedOperations.has(operationKey(op))||supersededOperations.has(operationKey(op)))return false;
       const raw=localStorage.getItem(key);
       return raw===null?matches&&activePeer()===other:raw===JSON.stringify(op);
     };
@@ -262,34 +432,70 @@
     const r=answer?.receipt;
     if(!current()||answer?.ok!==true||!r||r.requestId!==op.requestId||r.revision!==op.revision||
        r.runNo!==op.runNo||!r.attemptId||!Number.isSafeInteger(r.draftRevision)||r.draftRevision<1)return null;
+    if(materialsTabs()&&r.draftRevision!==op.revision)return null;
     const attempt=await request(prefix+'/attempts/'+encodeURIComponent(r.attemptId),{cache:'no-store'},false);
     if(!current()||attempt?.attemptId!==r.attemptId||attempt.runNo!==op.runNo||
        attempt.draftRevision!==r.draftRevision||!attempt.status)return null;
     const fromPeer=matches&&activePeer()===other;
     if(fromPeer)other.confirmed=true;
+    confirmedOperations.add(operationKey(op));
     localStorage.removeItem(key);
     return {attempt,fromPeer:!!fromPeer,unchanged:!pending&&state.status==='saved'&&revision===op.revision&&revision===r.draftRevision};
   }
-  async function submit(){
+  const readSubmitted=id=>request(prefix+'/attempts/'+encodeURIComponent(id),{cache:'no-store'},false);
+  async function submitReviewed(valid,verify){
+    if(typeof valid!=='function'||!valid())throw Object.assign(Error('Nháp đã thay đổi. Hãy kiểm tra lại.'),{code:'REVIEW_CHANGED'});
+    return submit(valid,verify);
+  }
+  async function submit(valid,verify){
     if(pendingSubmission())throw waitingReceipt();
+    if(draftNotice())throw Object.assign(Error('Cần xem lại bản nháp.'),{code:'CHECK_DRAFT'});
     await flush();
-    if(pendingSubmission())throw waitingReceipt();
+    if(pendingSubmission()||draftNotice())throw waitingReceipt();
+    if(verify){
+      const changed=()=>Object.assign(Error('Nháp đã thay đổi. Hãy kiểm tra lại.'),{code:'REVIEW_CHANGED'});
+      const headers=()=>JSON.stringify(window.Reading67Access?.headers||{});
+      const auth=headers(),epoch=generation;
+      const current=()=>epoch===generation&&auth===headers()&&valid()&&!pending&&!processing;
+      try{
+        if(!current())throw changed();
+        const lesson=await request(prefix+'/lesson',{cache:'no-store'},false);
+        if(!current())throw changed();
+        const draft=await request(prefix+'/draft',{cache:'no-store'},false);
+        if(!current()||!verify(lesson,draft))throw changed();
+      }catch{throw changed();}
+      if(pendingSubmission()||draftNotice())throw waitingReceipt();
+    }
+    if(valid&&(!valid()||pending||processing))throw Object.assign(Error('Nháp đã thay đổi. Hãy kiểm tra lại.'),{code:'REVIEW_CHANGED'});
+    const command=commandKey();
     let remembered;
-    try{remembered=JSON.parse(localStorage.getItem(submitKey)||'null');}catch{}
-    const requestId=remembered?.revision===revision?remembered.requestId:crypto.randomUUID();
-    localStorage.setItem(submitKey,JSON.stringify({revision,requestId}));
+    try{remembered=JSON.parse(localStorage.getItem(command)||'null');}catch{}
+    const requestId=remembered?.revision===revision&&typeof remembered.requestId==='string'&&remembered.requestId?
+      remembered.requestId:crypto.randomUUID();
+    localStorage.setItem(command,JSON.stringify({revision,requestId}));
     const submittedRevision=revision, submittedRun=runNo, submittedGeneration=generation;
     const key=receiptPrefix()+requestId,scope=receiptScope();
-    localStorage.setItem(key,JSON.stringify({revision,requestId,runNo}));
+    const op={revision,requestId,runNo,...(materialsTabs()?{instance:crypto.randomUUID()}:{})};
+    const tab=materialsTabs()?{scope,key,op,owner:identity,epoch:generation}:null;
+    localStorage.setItem(key,JSON.stringify(op));
     try{
       const value=await request(prefix+'/submit',json('POST',{revision:submittedRevision,requestId}),false,
         {binding:journalBinding,kind:'submit.exchange',traceId:requestId,revision:submittedRevision});
       if(!value?.attemptId||!value.status||(value.runNo!=null&&value.runNo!==submittedRun))throw waitingReceipt();
-      if(blocked||scope!==receiptScope())throw waitingReceipt();
-      localStorage.removeItem(key);
+      if(tab){
+        if(value.runNo!==tab.op.runNo||value.draftRevision!==tab.op.revision)throw waitingReceipt();
+        if(matchesOutstanding(tab,true))localStorage.removeItem(key);
+        confirmedOperations.add(operationKey(op));
+      }else{
+        if(blocked||scope!==receiptScope())throw waitingReceipt();
+        localStorage.removeItem(key);
+      }
       lastAttempt=value;refreshHomework();return value;
     }catch(error){
+      if(error.staleSubmitGate)throw error;
+      if(tab&&error.status===409){declineObsolete(error,tab);throw error;}
       if(![400,401,403,409,422,423].includes(error.status)||!error.code||error.code==='REQUEST_ID_REUSED')throw waitingReceipt();
+      if(tab)matchesOutstanding(tab);
       localStorage.removeItem(key);
       if(error.status===422&&error.code==='BELOW_COMPLETION_THRESHOLD'){
         const currentDraft=submittedGeneration===generation&&submittedRevision===revision
@@ -348,5 +554,5 @@
     if(!observer&&!observerStarting)restartObservation();
     return ()=>{if(practiceWatch===watch)practiceWatch=null;};
   }
-  window.ReadingServerClient={initialize,schedule,flush,submit,pendingSubmission,checkSubmission,observeSubmission,peerReceived,getAttempt,getDraft,getHistory,historyDetail,poll,stopPoll,changePerson,changeIdentity,reset,practice,savePractice,watchPractice,annotationFits,contentFor,state,get identity(){return identity;},get revision(){return revision;},get runNo(){return runNo;},get initialHistory(){return initialHistory;},get access(){return access;}};
+  window.ReadingServerClient={initialize,schedule,flush,submit,readSubmitted,submitReviewed,pendingSubmission,checkSubmission,observeSubmission,peerReceived,draftNotice,acknowledgeDraft,draftCopies,getAttempt,getDraft,getHistory,historyDetail,poll,stopPoll,changePerson,changeIdentity,reset,practice,savePractice,watchPractice,annotationFits,contentFor,state,get identity(){return identity;},get revision(){return revision;},get runNo(){return runNo;},get initialHistory(){return initialHistory;},get access(){return access;}};
 }());

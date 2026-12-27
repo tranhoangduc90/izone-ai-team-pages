@@ -89,9 +89,12 @@ function controls({pending=true,teacher=false,result=null,stale=false,fail=false
  const ctx={updateProgressLabel(){},serverMode:true,teacher,state:{status:'draft'},gradeSending:false,gradeAttemptId:null,
    serverClient:{pendingSubmission:()=>pending,async checkSubmission(){events.push('read');if(fail)throw Error();if(result)pending=false;return result;},
     async flush(){events.push('flush')},async submit(){events.push('send');throw {code:'SUBMIT_UNKNOWN'}}},
-   document:{querySelector:()=>button},closeModal(){},showModal:(title,body)=>events.push(title+body),
+   localDemo:false,homeworkDemo:false,document:{body:{hasAttribute:()=>false},querySelector:()=>button},closeModal(){},showModal:(title,body)=>events.push(title+body),
    writable:()=>true,completed:()=>10,minimumRequired:()=>1,butterflies:()=>null,useGradeDialog:()=>false,
    trackServerAttempt:a=>events.push(a.attemptId),e:x=>x};
+ const view=screen.indexOf('function materialsReceiptView()');
+ assert.ok(view>=0);
+ vm.runInNewContext(screen.slice(view,screen.indexOf('\n}',view)+2),ctx);
  vm.runInNewContext(screen.slice(screen.indexOf('function receiptPending()'),screen.indexOf('function trackServerAttempt(')),ctx);
  ctx.receiptControl();
  return {button,ctx,events};
