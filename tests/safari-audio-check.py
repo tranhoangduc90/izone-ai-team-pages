@@ -85,7 +85,11 @@ function watch(el){
     el.addEventListener(name,()=>{
       let pos=el.currentTime;
       if(name!=='timeupdate')result.events.push([name,pos]);
-      if(name==='playing')rec.start=pos;
+      if(name==='playing'){
+        rec.start=pos;
+        rec.source=(el.currentSrc||el.src).split(':')[0];
+        rec.rate=el.playbackRate;
+      }
       if(isFinite(el.duration))rec.duration=el.duration;
       rec.peak=Math.max(rec.peak,pos);
       if(name==='ended')rec.ended=true;
@@ -158,6 +162,11 @@ if(kind==='main'){
   new MutationObserver(()=>{const a=query('audio');if(a)watch(a)}).observe(root(),{subtree:true,childList:true});
 }
 window.ready=true;
+if(kind==='probe'){
+  requestAnimationFrame(()=>globalThis.fetch('/probe',{method:'POST',body:JSON.stringify({
+    ua:navigator.userAgent, secure:isSecureContext, audio:audio.canPlayType('audio/mpeg'), sample:window.snap()
+  })}));
+}
 """
 script = script.replace("MP3DIGEST", sha(mp3))
 
@@ -165,7 +174,19 @@ payload = json.dumps({"audio":base64.b64encode(wav).decode(), "sha256":sha(wav)}
 files={"/":("text/html; charset=utf-8",html.encode()),"/test.mjs":("text/javascript; charset=utf-8",script.encode()),
        "/k67.mjs":("text/javascript; charset=utf-8",pre.encode()),"/tone":("application/json",payload),
        "/audio/sample":("audio/mpeg",mp3)}
+probe=threading.Event()
 class Static(BaseHTTPRequestHandler):
+    def do_POST(self):
+        n=int(self.headers.get("Content-Length","0"))
+        if self.path!="/probe" or not (0<n<3600):
+            self.send_error(403)
+            return
+        msg=json.loads(self.rfile.read(n))
+        if "iPhone" in msg["ua"]:
+            log("IOS_VIEW",msg)
+            probe.set()
+        self.send_response(204)
+        self.end_headers()
     def log_message(self,*args):
         pass
     def do_GET(self):
@@ -219,6 +240,7 @@ class Driver:
         caps={"browserName":"safari"}
         if ios:
             caps.update({"platformName":"ios","safari:useSimulator":True,"safari:deviceType":"iPhone"})
+            if sim_id:caps["safari:deviceUDID"]=sim_id
         info=wire("POST","/session",{"capabilities":{"alwaysMatch":caps}})
         self.base="/session/"+info["sessionId"]
         self.platform="iOS simulator" if ios else "macOS"
@@ -253,9 +275,12 @@ class Driver:
             wait(lambda:self.snap().get("ready"),2)
             log("SCROLLED",self.snap())
         self.click()
-        if kind=="mapCut":
+        if kind in ("mapCut","mapType"):
             wait(lambda:self.snap()["plays"])
             self.type_e()
+            time.sleep(.35)
+            log("TYPING",self.snap())
+        if kind=="mapCut":
             wait(lambda:self.snap().get("retry"))
             cut=self.snap()
             log("CUT",cut)
@@ -269,7 +294,7 @@ class Driver:
             wait(lambda:self.snap()["phase"]=="review")
         else:
             wait(lambda:self.snap()["check"])
-            if kind=="mapCut":
+            if kind in ("mapCut","mapType"):
                 wait(lambda:(self.snap().get("saved")or[""])[-1]=="E",3)
         end=self.snap()
         log("AFTER",end)
@@ -284,6 +309,8 @@ class Driver:
             ensure(end["requests"]==(2 if kind=="mapCut" else 1),"fetch count")
             if kind.startswith("map"):
                 ensure(not end.get("label"),"map replay prevented")
+            if kind=="mapType":
+                ensure(end["val"]=="E" and end["caret"]==1 and end["focus"] and end["inFrame"] and end["saved"][-1]=="E","draft and focus")
             if kind=="mapCut":
                 ensure(end["val"]=="E" and end["caret"]==1 and end["saved"][-1]=="E","draft and caret")
                 ranges=end["acks"][0]
@@ -298,16 +325,52 @@ def ready():
     except (OSError,ValueError,RuntimeError):
         return False
 
+sim_id=None
+def warm_iphone():
+    global sim_id
+    def sim(*args,wait_for=30):
+        r=subprocess.run(["xcrun","simctl",*args],timeout=wait_for,text=True,capture_output=True)
+        if r.returncode:
+            raise RuntimeError(str(args[0])+" "+r.stderr[:300])
+        return r.stdout
+    subprocess.run(["xcodebuild","-version"],check=True,timeout=15)
+    sub=sim("help")
+    for cmd in ["list","bootstatus","openurl"]:
+        if cmd not in sub:raise RuntimeError("simctl missing "+cmd)
+    devices=json.loads(sim("list","devices","available","--json"))["devices"]
+    candidates=[]
+    for runtime,models in devices.items():
+        if ".iOS-" not in runtime:continue
+        version=tuple(map(int,runtime.split(".iOS-")[-1].split("-")))
+        for m in models:
+            if m["name"].startswith("iPhone ") and m.get("isAvailable"):
+                candidates.append((version,m))
+    ensure(candidates,"no available iPhone")
+    candidates.sort(key=lambda vm:(vm[1]['state']=='Booted',vm[0][0]==18,vm[0],vm[1]["name"] in ["iPhone 16","iPhone 15"]), reverse=True)
+    version,m=candidates[0]
+    sim_id=m["udid"]
+    log("SELECTED_SIM",[version,m["name"],m["state"],len(candidates)])
+    state=sim("bootstatus",sim_id,"-b",wait_for=150)
+    log("BOOT",state[-135:])
+    sim("openurl",sim_id,url+"probe")
+    log("SIM_VIEW_REACHED",probe.wait(18))
+    time.sleep(2)
+
 def run():
     failures=[]
     for ios in (False,True):
         browser=None
         try:
+            if ios:
+                try:
+                    warm_iphone()
+                except Exception as e:
+                    log("WARMUP",str(e)[:350])
             browser=Driver(ios)
             ua=browser.js("navigator.userAgent")
             log("AGENT",ua)
             ensure("Safari/" in ua and (("iPhone" in ua) if ios else "Macintosh" in ua),"wrong browser")
-            for case in ("phrase","map","mapCut","main"):
+            for case in ("phrase","map","mapCut","main","mapType"):
                 try:
                     browser.run_case(case)
                 except Exception as problem:
