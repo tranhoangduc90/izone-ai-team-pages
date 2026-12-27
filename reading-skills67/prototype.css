@@ -72,3 +72,18 @@ body.reading-skills{background:#f5f6f8;color:#202b3b;overflow:hidden}
  body[data-submit-progress][data-homework-layout="compact"] .study-footer:has(>.homework-submit-progress:not([hidden]))>.footer-tools{grid-row:2}
  body[data-submit-progress][data-homework-layout="compact"] .study-footer:has(>.homework-submit-progress:not([hidden]))>.footer-status{grid-column:1}
 }
+
+/* Keep saved status and local drafts clear of the controls when the receipt text wraps. */
+@media (min-width:801px) and (min-height:501px), (min-width:1001px) {
+ body[data-receipt-tabs][data-homework-layout="compact"] .study-footer>.progress-area{flex:1 1 12rem}
+ body[data-receipt-tabs][data-homework-layout="compact"] .study-footer>.footer-status{flex:0 0 9rem;min-inline-size:min-content}
+}
+body[data-receipt-tabs] .footer-status [data-local-drafts]{min-height:32px;padding:4px 10px;border:1px solid currentColor;border-radius:9px;font-size:13px;font-weight:650;color:#075565;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
+body[data-receipt-tabs] .local-draft-compare{overflow:auto;max-height:48dvh;padding:0 4px;overscroll-behavior:contain}
+body[data-receipt-tabs] .local-draft-group{border-block-start:1px solid #acbabb;padding-block:8px}
+body[data-receipt-tabs] .local-draft-line{padding:8px 12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+body[data-receipt-tabs] .local-draft-line:nth-of-type(odd){background:#dff2ee;color:#16493e;border-radius:8px}
+body[data-receipt-tabs] .local-draft-line strong{display:block;font-size:13px}
+body[data-receipt-tabs] .local-draft-pair{padding-bottom:12px}
+body[data-receipt-tabs] .local-draft-pair p{margin:2px 12px 0;color:#34495b;font-size:14px;line-height:1.45}
+body[data-receipt-tabs] .local-draft-pair+.local-draft-pair{padding-top:12px;border-top:1px solid #c6d3db}
