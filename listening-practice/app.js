@@ -292,6 +292,9 @@ function showActivity(label,busy=true,onRetry){
  return ()=>{if(host.parentNode===toast){toast.replaceChildren();delete toast.dataset.gradingActivity;toast.hidden=true;}};
 }
 function notify(message,recovery=false,submission=null){
+ // stopLocal has already queued the same message for this attempt's resume card.
+ if(!submission&&message&&message===recoveryNotice&&!saveError&&failedPlaybackAttempt!=null&&
+    failedPlaybackAttempt===current()?.id&&location.hash.split('?')[0]==='#resume')return;
  // stopLocal changes the hash before the resume card exists. Wait for that
  // exact command's view instead of showing a toast on top of the actions.
  if(submission&&route==='exercise'&&!saveError){
