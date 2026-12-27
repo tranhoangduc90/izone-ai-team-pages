@@ -39,7 +39,7 @@ let peerDraft=null;
 function peerScope(){
   if(teacher||!serverClient?.identity||serverClient.state?.accessRevoked||
      !document.body.hasAttribute('data-receipt-tabs'))return null;
-  try{if(!serverClient.peerReceived?.()&&!serverClient.pendingSubmission?.())return null;}
+  try{if(!serverClient.peerReceived?.()&&!serverClient.pendingSubmission?.()&&!serverClient.draftNotice?.())return null;}
   catch{return null;}
   const {ownerId,courseId}=serverClient.identity;
   if(!ownerId||!courseId||!serverClient.runNo)return null;
@@ -195,6 +195,8 @@ function updateProgressLabel(count){
     }
   }
   if(state.status==='draft'&&!teacher&&serverClient?.peerReceived?.())text='Đã nhận bài ở thẻ khác. Nháp tại đây được giữ riêng.';
+  const advice=document.querySelector('#grade-button')?.dataset.draftMessage;
+  if(advice&&!serverClient?.peerReceived?.())text=advice;
   if(receiptPending())text=`Đã điền ${count}/${total} mục. Chưa rõ lần nộp trước.`;
   const sending=document.querySelector('#grade-button')?.dataset.submitting;
   if(sending)text=sending;
@@ -346,6 +348,7 @@ function review(){
   const sending=document.querySelector('#grade-button')?.dataset.submitting;
   const groups=headings()?window.ReadingHeadingsRenderer.reviewGroups:lessonRenderer()?lessonRenderer().reviewGroups:materialsV2()?[['Cô đọng thông tin cần tìm','radar'],['Đoạn chứa thông tin','section'],['Cô đọng câu chứa thông tin','evidence_l1'],['Cô đọng các đoạn A–H','paragraph']]:[['Nén thông tin câu hỏi','radar'],['Nén câu chứa thông tin','evidence_l1'],['Đáp án Matching Information','section'],['Nén các đoạn A–H','paragraph']];
   showModal('Rà soát bài làm',`<p>Đã điền <strong>${completed()}/${totalTargets()} phần</strong>. ${sending||(receiptPending()?'Chưa rõ lần nộp trước.':serverClient?.peerReceived?.()?'Đã nhận bài ở thẻ khác. Nháp tại đây được giữ riêng.':completed()<minimumRequired()?'Cần thêm '+(minimumRequired()-completed())+' phần để đủ điều kiện gửi chấm.':'Đã đủ khối lượng để chấm.')}</p><div class="review-groups">${groups.map(([label,kind])=>`<div class="review-group"><h3>${label}</h3><div class="review-items">${content.targets.filter(t=>t.kind===kind).map(t=>`<button data-jump-field="${t.id}" class="${filled(t)?'filled':''} ${state.flags.includes(t.question)?'flagged':''}" data-status="${filled(t)?'✓':'Trống'}" aria-label="${e(t.label)}">${e(reviewTargetLabel(t))}</button>`).join('')}</div></div>`).join('')}</div><p class="minimum-note">Chữ được tô là phần đã điền, chưa phải kết quả đúng. ⚑ là câu bạn muốn xem lại.</p>`,sending?'<button class="primary" disabled data-grade-wait>Đang gửi…</button>':writable()?'<button class="primary" data-action="grade">'+(receiptPending()?'Kiểm tra biên nhận':serverClient?.peerReceived?.()?'Xem Lịch sử':'Chấm bài')+'</button>':'');
+  if(serverClient?.draftNotice?.())receiptControl();
 }
 function grade(){
   if(homeworkDemo){homeworkDemo.showFeedback(showModal);return;}
@@ -563,6 +566,7 @@ function adaptServerSave(){
     statusRow=document.createElement('div');statusRow.className='footer-status';target.before(statusRow);statusRow.append(target);
   }
   target.textContent=saved.conflict?'Xung đột bản lưu · Bài trên máy vẫn được giữ':saved.status==='saving'?'Đang lưu lên máy chủ…':saved.status==='dirty'?'Có thay đổi chưa lưu máy chủ':saved.status==='error'?'Chưa lưu máy chủ · Giữ bản trên thiết bị':saved.savedAt?'Đã lưu máy chủ · '+timeLabel(saved.savedAt):'Chưa nhập bài · Máy chủ sẵn sàng';
+  if(serverClient.draftNotice?.()==='older')target.textContent='Không lưu lên máy chủ · Giữ thẻ này';
   if(localDemo)target.textContent=saved.status==='error'?'Nháp trong tab này · trình duyệt chưa cho lưu':saved.savedAt?'Đã lưu trên trình duyệt · '+timeLabel(saved.savedAt):'Nháp lưu trên trình duyệt';
   target.dataset.saveStatus=saved.status;
   if(!teacher&&saved.homework&&saved.homework.status!=='not_started'){
@@ -679,9 +683,51 @@ function startMaterialsNotice(button){
     updateProgressLabel(completed());
   };
 }
+function draftGuidance(){
+  if(!serverMode||teacher||state.status!=='draft'||!serverClient.draftNotice)return null;
+  const kind=serverClient.draftNotice();
+  if(!kind||receiptPending()||serverClient.peerReceived?.())return null;
+  if(kind==='older')return {kind,label:'Cách xử lý',text:'Chưa nộp. Đã có nháp mới hơn.'};
+  return {kind,label:'Rà lại nháp',text:'Thẻ khác chưa nộp được. Rà lại nháp ở đây.'};
+}
+function draftControls(button,reviewButton,guide){
+  if(!button.dataset.receipt)button.dataset.beforeReceipt=button.textContent;
+  button.dataset.receipt=guide.kind;
+  button.dataset.draftMessage=guide.text;
+  button.textContent=guide.label;
+  button.setAttribute('aria-description',guide.text);
+  if(reviewButton){
+    reviewButton.textContent=guide.label;
+    const note=modal.querySelector('p');
+    if(note)note.textContent=guide.text;
+  }
+  updateProgressLabel(completed());
+}
+function explainDraft(button,guide){
+  if(guide.kind==='older'){
+    showModal('Bản này chưa được nộp',
+      '<p>Đã có bản nháp mới hơn trên máy chủ. Giữ thẻ này mở để đối chiếu. Sang thẻ đã lưu bản mới để rà lại trước khi nộp.</p>'+
+      '<p>Nếu đã đóng thẻ kia, hãy mở liên kết bài tập trong thẻ mới. Thay đổi tại đây sẽ không lưu lên máy chủ. Hãy sao chép phần cần giữ trước khi đóng thẻ này.</p>',
+      '<button class="primary" data-close-modal>Giữ bản này để xem</button>');
+    return;
+  }
+  serverClient.acknowledgeDraft();
+  delete button.dataset.receipt;
+  delete button.dataset.draftMessage;
+  button.textContent=button.dataset.beforeReceipt;
+  button.removeAttribute('aria-description');
+  updateProgress();
+  review();
+}
 function receiptControl(message){
   if(document.querySelector('#grade-button')?.dataset.submitting)return;
   const reviewButton=typeof modal!=='undefined'&&modal?.open&&modal.querySelector('[data-action="grade"]');
+  const guide=draftGuidance();
+  if(guide){
+    const primary=document.querySelector('#grade-button');
+    if(primary)draftControls(primary,reviewButton,guide);
+    return;
+  }
   if(reviewButton&&(receiptPending()||serverClient.peerReceived?.())){
     const checking=receiptPending();
     reviewButton.textContent=checking?'Kiểm tra biên nhận':'Xem Lịch sử';
@@ -690,6 +736,7 @@ function receiptControl(message){
   }
   const button=document.querySelector('#grade-button');
   if(!button)return;
+  delete button.dataset.draftMessage;
   if(!receiptPending()){
     if(state.status==='draft'&&!teacher&&serverClient.peerReceived?.()){
       button.dataset.receipt='received';
@@ -716,7 +763,7 @@ async function checkGradeReceipt(button,background=false){
   try{
     const result=await serverClient.checkSubmission();
     if(!button?.isConnected||state.status!=='draft')return;
-    if(result?.fromPeer||background){receiptControl();return;}
+    if(result?.fromPeer||background||draftGuidance()){receiptControl();return;}
     if(!result){
       if(receiptPending())receiptControl(unresolved);
       else showModal('Lần nộp đã thay đổi','<p>Hãy mở Lịch sử để kiểm tra. Bài không được gửi lại.</p>');
@@ -747,6 +794,8 @@ async function serverGrade(){
   closeModal();
   const current=document.querySelector('#grade-button');
   if(serverClient.peerReceived?.()&&!receiptPending())return historyModal();
+  const guide=draftGuidance();
+  if(guide&&current)return explainDraft(current,guide);
   if(current?.dataset.receipt||receiptPending())return checkGradeReceipt(current);
   gradeSending=true;
   const button=document.querySelector('#grade-button');if(button)button.disabled=true;
@@ -781,6 +830,8 @@ async function serverGrade(){
     if(enhanced&&gradeMarker&&modal.contains(gradeMarker))closeModal();
     if(button)button.disabled=false;
     if(!writable()||error.staleSubmitGate)return;
+    const guide=draftGuidance();
+    if(guide&&button){receiptControl();return explainDraft(button,guide);}
     if(error.code==='SUBMIT_UNKNOWN'||receiptPending()){
       receiptControl('Chưa rõ máy chủ đã nhận bài chưa. Đóng thông báo rồi chọn “Kiểm tra biên nhận” để tra lần nộp này. Bài sẽ không được gửi lại.');
       return;
@@ -896,7 +947,11 @@ async function serverAction(name){
   focusHistoryDestination();
   if(name==='edit')toast(localDemo?'Đang sửa nháp demo. Lượt xem phản hồi trước vẫn có trong Lịch sử.':'Đang chỉnh nháp trên máy chủ. Bản đã chấm và phản hồi vẫn giữ riêng.');
 }
-window.addEventListener('reading67:server-state',()=>{if(serverMode&&content&&state)updateProgress();});
+window.addEventListener('reading67:server-state',()=>{
+  if(!serverMode||!content||!state)return;
+  updateProgress();
+  if(serverClient.draftNotice?.())receiptControl();
+});
 window.addEventListener('reading67:practice-lock',()=>{if(content&&state&&document.body.hasAttribute('data-submit-progress'))updateProgressLabel(completed());});
 function showAccessRevoked(){
   if(!serverMode||!content)return;

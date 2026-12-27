@@ -119,7 +119,7 @@
     body.annotations=items;
     return Boolean(replacedId&&size<draftByteLength(operation));
   }
-  function saveBackup(){try{localStorage.setItem(backupKey,JSON.stringify(pending));}catch{state.error='Không lưu được bản dự phòng trên thiết bị.';}}
+  function saveBackup(){try{localStorage.setItem(draftNotice()==='older'?backupKey+':conflict':backupKey,JSON.stringify(pending));}catch{state.error='Không lưu được bản dự phòng trên thiết bị.';}}
   function schedule(source){
     if(access?.teacher||blocked)return false;
     pending={body:bodyOf(source),mutationId:crypto.randomUUID(),baseRevision:revision,runNo,
@@ -129,9 +129,9 @@
   async function flush(){
     if(blocked)throw Object.assign(new Error(blocked.code),{code:blocked.code,status:blocked.status});
     clearTimeout(timer);if(processing){await processing;return pending?flush():null;}
-    if(state.conflict)throw Object.assign(new Error('Bản máy chủ đã thay đổi. Giữ bản đang viết và đối chiếu trước khi ghi tiếp.'),{code:'DRAFT_REVISION_CONFLICT'});
+    if(state.conflict||(pending&&draftNotice()==='older'))throw Object.assign(new Error('Bản máy chủ đã thay đổi. Giữ bản đang viết và đối chiếu trước khi ghi tiếp.'),{code:'DRAFT_REVISION_CONFLICT'});
     if(!pending)return;
-    const operation=pending;operation.baseRevision=revision;saveBackup();
+    const operation=pending,draftScope=materialsTabs()?receiptScope():null,draftGeneration=generation;operation.baseRevision=revision;saveBackup();
     const wire={body:operation.body,mutationId:operation.mutationId,baseRevision:operation.baseRevision,
       ...(operation.contentVersion?{contentVersion:operation.contentVersion}:{})};
     if(draftByteLength(wire)>draftByteLimit){
@@ -160,7 +160,13 @@
         if(pending===operation){pending=null;localStorage.removeItem(backupKey);state.status='saved';}
         else{pending.baseRevision=revision;saveBackup();state.status='dirty';}
         state.error=null;emit();refreshHomework();return value;
-      }catch(error){state.status='error';state.error=error.code||error.message;state.conflict=['DRAFT_REVISION_CONFLICT','LESSON_VERSION_CHANGED'].includes(error.code);emit();throw error;}
+      }catch(error){
+        if(materialsTabs()&&error.status===409&&error.code==='DRAFT_REVISION_CONFLICT'&&
+           Number.isSafeInteger(error.details?.serverRevision)&&error.details.serverRevision>operation.baseRevision&&
+           operation.runNo===runNo&&draftScope===receiptScope()&&draftGeneration===generation&&!blocked){
+          markOlder(error.details.serverRevision);
+        }
+        state.status='error';state.error=error.code||error.message;state.conflict=['DRAFT_REVISION_CONFLICT','LESSON_VERSION_CHANGED'].includes(error.code);emit();throw error;}
     })();
     try{await processing;}finally{processing=null;}
     if(pending)return flush();
@@ -238,6 +244,40 @@
   // Another tab can remove its marker before this tab receives the event.
   // Keep the operation, never the answers. Removal alone is not a receipt.
   let peer;
+  const materialsTabs=()=>typeof document!=='undefined'&&document.body?.hasAttribute?.('data-receipt-tabs')===true;
+  let outdated;
+  function draftNotice(){
+    if(!materialsTabs()||!identity||!content||access?.teacher||blocked)return '';
+    if(outdated?.scope===receiptScope()&&revision<outdated.serverRevision)return 'older';
+    return activePeer()?.declined?'review':'';
+  }
+  function acknowledgeDraft(){
+    if(draftNotice()==='review')peer=null;
+  }
+  // The server explicitly rejected this exact submit. A missing marker or a GET
+  // without a receipt is never evidence of rejection.
+  function markOlder(serverRevision){
+    outdated={scope:receiptScope(),serverRevision};
+    if(pending)saveBackup();
+    emit();
+  }
+  function declineObsolete(error,submitted){
+    const {scope,key,op,owner,epoch}=submitted;
+    if(!materialsTabs()||blocked||identity!==owner||access?.teacher||scope!==receiptScope()){
+      throw Object.assign(waitingReceipt(),{staleSubmitGate:true});
+    }
+    const newer=error.details?.serverRevision;
+    if(error.code!=='DRAFT_REVISION_CONFLICT'||!Number.isSafeInteger(newer)||newer<=op.revision||
+       epoch!==generation||revision!==op.revision||pending||state.status!=='saved')throw waitingReceipt();
+    try{
+      if(localStorage.getItem(key)!==JSON.stringify(op)||
+         localStorage.getItem(submitKey)!==JSON.stringify({revision,requestId:op.requestId}))throw waitingReceipt();
+      // Carry only version metadata on the removal event, never a draft.
+      localStorage.setItem(key,JSON.stringify({...op,declined:error.code,serverRevision:newer}));
+      localStorage.removeItem(key);
+    }catch{throw waitingReceipt();}
+    markOlder(newer);
+  }
   function activePeer(){
     return peer&&!blocked&&!access?.teacher&&peer.scope===receiptScope()?peer:null;
   }
@@ -248,8 +288,18 @@
     if(!op?.requestId||event.key!==receiptPrefix()+op.requestId||op.runNo!==runNo||
        !Number.isSafeInteger(op.revision)||op.revision<1)return false;
     const previous=activePeer();
+    if(op.declined){
+      if(!materialsTabs()||event.newValue!==null||op.declined!=='DRAFT_REVISION_CONFLICT'||
+         !previous||previous.confirmed||previous.declined||previous.epoch!==generation||
+         previous.op.requestId!==op.requestId||previous.op.revision!==op.revision||
+         !Number.isSafeInteger(op.serverRevision)||op.serverRevision<=op.revision||
+         localStorage.getItem(event.key)!==null)return false;
+      peer={...previous,declined:true};
+      if(revision<op.serverRevision)markOlder(op.serverRevision);
+      return true;
+    }
     if(previous&&previous.op.requestId===op.requestId&&previous.op.revision===op.revision)return !previous.confirmed;
-    peer={scope:receiptScope(),op,confirmed:false};
+    peer={scope:receiptScope(),op,confirmed:false,epoch:generation};
     return true;
   }
   const peerReceived=()=>!!activePeer()?.confirmed;
@@ -265,7 +315,7 @@
       return data;
     }
     const other=activePeer();
-    return other&&!other.confirmed?other.op:null;
+    return other&&!other.confirmed&&!other.declined?other.op:null;
   }
   function waitingReceipt(){
     return Object.assign(Error('Chưa xác nhận được máy chủ đã nhận bài.'),{code:'SUBMIT_UNKNOWN'});
@@ -297,15 +347,18 @@
   }
   async function submit(){
     if(pendingSubmission())throw waitingReceipt();
+    if(draftNotice())throw Object.assign(Error('Cần xem lại bản nháp.'),{code:'CHECK_DRAFT'});
     await flush();
-    if(pendingSubmission())throw waitingReceipt();
+    if(pendingSubmission()||draftNotice())throw waitingReceipt();
     let remembered;
     try{remembered=JSON.parse(localStorage.getItem(submitKey)||'null');}catch{}
     const requestId=remembered?.revision===revision?remembered.requestId:crypto.randomUUID();
     localStorage.setItem(submitKey,JSON.stringify({revision,requestId}));
     const submittedRevision=revision, submittedRun=runNo, submittedGeneration=generation;
     const key=receiptPrefix()+requestId,scope=receiptScope();
-    localStorage.setItem(key,JSON.stringify({revision,requestId,runNo}));
+    const op={revision,requestId,runNo};
+    const tab=materialsTabs()?{scope,key,op,owner:identity,epoch:generation}:null;
+    localStorage.setItem(key,JSON.stringify(op));
     try{
       const value=await request(prefix+'/submit',json('POST',{revision:submittedRevision,requestId}),false,
         {binding:journalBinding,kind:'submit.exchange',traceId:requestId,revision:submittedRevision});
@@ -314,6 +367,7 @@
       localStorage.removeItem(key);
       lastAttempt=value;refreshHomework();return value;
     }catch(error){
+      if(tab&&error.status===409){declineObsolete(error,tab);throw error;}
       if(![400,401,403,409,422,423].includes(error.status)||!error.code||error.code==='REQUEST_ID_REUSED')throw waitingReceipt();
       localStorage.removeItem(key);
       if(error.status===422&&error.code==='BELOW_COMPLETION_THRESHOLD'){
@@ -373,5 +427,5 @@
     if(!observer&&!observerStarting)restartObservation();
     return ()=>{if(practiceWatch===watch)practiceWatch=null;};
   }
-  window.ReadingServerClient={initialize,schedule,flush,submit,pendingSubmission,checkSubmission,observeSubmission,peerReceived,getAttempt,getDraft,getHistory,historyDetail,poll,stopPoll,changePerson,changeIdentity,reset,practice,savePractice,watchPractice,annotationFits,contentFor,state,get identity(){return identity;},get revision(){return revision;},get runNo(){return runNo;},get initialHistory(){return initialHistory;},get access(){return access;}};
+  window.ReadingServerClient={initialize,schedule,flush,submit,pendingSubmission,checkSubmission,observeSubmission,peerReceived,draftNotice,acknowledgeDraft,getAttempt,getDraft,getHistory,historyDetail,poll,stopPoll,changePerson,changeIdentity,reset,practice,savePractice,watchPractice,annotationFits,contentFor,state,get identity(){return identity;},get revision(){return revision;},get runNo(){return runNo;},get initialHistory(){return initialHistory;},get access(){return access;}};
 }());

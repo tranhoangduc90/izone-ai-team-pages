@@ -110,3 +110,58 @@ test('Không đổi trạng thái ở bài khác, người dạy hoặc thao tá
   if(mode==='peer')assert.deepEqual(model.events,['history']);
  }
 });
+
+for(const kind of ['older','review'])test('Hướng dẫn đối chiếu xuất hiện cả ở chân trang và Rà soát: '+kind,async()=>{
+ const f=setup(),{ctx,btn,progress,modal,model,attrs}=f;
+ const note={},reviewButton={};
+ modal.querySelector=q=>q==='p'?note:q==='[data-action="grade"]'?reviewButton:null;
+ let notice=kind;
+ ctx.serverClient.draftNotice=()=>notice;
+ ctx.serverClient.acknowledgeDraft=()=>{assert.equal(notice,'review');notice='';};
+ ctx.updateProgress=()=>ctx.updateProgressLabel(model.count);
+ const older=kind==='older',action=older?'Cách xử lý':'Rà lại nháp';
+ const text=older?'Chưa nộp. Đã có nháp mới hơn.':'Thẻ khác chưa nộp được. Rà lại nháp ở đây.';
+ ctx.receiptControl();ctx.review();
+ assert.equal(btn.textContent,action);assert.equal(btn.dataset.receipt,kind);assert.equal(btn.dataset.beforeReceipt,'Nộp bài');
+ assert.equal(btn.dataset.draftMessage,text);assert.equal(attrs.get('aria-description'),text);assert.equal(progress.textContent,text);
+ assert.equal(reviewButton.textContent,action);assert.equal(note.textContent,text);
+ ctx.updateProgressLabel(10);assert.equal(progress.textContent,text);
+ await ctx.serverGrade();
+ assert.equal(model.send,0);assert.equal(model.flush,0);assert.equal(model.read,0);
+ assert.ok(modal.open);
+ if(older){
+   assert.equal(modal.title,'Bản này chưa được nộp');assert.match(modal.body,/sao chép/);assert.match(modal.body,/không lưu lên máy chủ/);
+   assert.match(modal.actions,/Giữ bản này để xem/);assert.equal(btn.textContent,action);assert.equal(progress.textContent,text);
+ }else{
+   assert.equal(notice,'');assert.equal(modal.title,'Rà soát bài làm');assert.match(modal.actions,/Chấm bài/);
+   assert.equal(btn.textContent,'Nộp bài');assert.equal(btn.dataset.receipt,undefined);assert.equal(btn.dataset.draftMessage,undefined);
+   assert.equal(attrs.has('aria-description'),false);assert.match(progress.textContent,/có thể nộp/);
+ }
+});
+test('Ưu tiên chờ xác minh và biên nhận đúng khi đã thấy hướng dẫn cũ',async()=>{
+ const {ctx,btn,model,progress}=setup();
+ ctx.serverClient.draftNotice=()=> 'older';
+ ctx.receiptControl();assert.equal(btn.textContent,'Cách xử lý');
+ model.pending=true;ctx.receiptControl();assert.equal(btn.textContent,'Kiểm tra biên nhận');
+ assert.equal(btn.dataset.draftMessage,undefined);assert.match(progress.textContent,/Chưa rõ/);
+ await ctx.serverGrade();assert.equal(model.read,1);
+ model.pending=false;model.other=true;ctx.receiptControl();await ctx.serverGrade();
+ assert.deepEqual(model.events,['history']);assert.match(progress.textContent,/Đã nhận bài/);
+ assert.equal(model.send,0);
+});
+test('Khi lỗi lưu hoặc nộp xác nhận nháp cũ thì bỏ trạng thái chờ trước khi đưa hướng dẫn',async()=>{
+ for(const stage of ['flush','send']){
+   const f=setup(),{ctx,model,btn,modal}=f;
+   let notice='';
+   ctx.serverClient.draftNotice=()=>notice;
+   const p=ctx.serverGrade();sending(f);
+   const error={code:'DRAFT_REVISION_CONFLICT',status:409,message:'raw'};
+   if(stage==='flush')model.flushError=error;
+   f.flushDone();
+   if(stage==='send'){await tick();model.error=error;}
+   notice='older';f.release();await p;
+   assert.equal(model.send,stage==='flush'?0:1);assert.equal(btn.disabled,false);
+   assert.equal(btn.textContent,'Cách xử lý');assert.equal(modal.title,'Bản này chưa được nộp');
+   assert.deepEqual(model.notes,['Bản này chưa được nộp']);
+ }
+});
