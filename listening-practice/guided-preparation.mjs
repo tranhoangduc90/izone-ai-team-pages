@@ -177,7 +177,10 @@ export function mountPreparation({owner,app,hero,identityBar,footer,ui,request,c
     return;
    }
    display();
-   if(moved)window.scrollTo(0,0);
+   if(moved){
+    if(action==='inspect'&&q('[data-retry-step]'))q('.guided').scrollIntoView({block:'start'});
+    else window.scrollTo(0,0);
+   }
    if(moved&&action==='inspect')resolver.offerRecovery(data);
    if(action==='pick')(q('[data-study="next"]')||q('[data-result]'))?.scrollIntoView({block:'nearest'});
   }
