@@ -1,7 +1,7 @@
 import {downloadPreferred} from '../shared/audio/transport.mjs?v=20261101-natural-dyes1&audio=20261028-part-rescue-v1';
 import {downloadDirect,supportsDirect} from '../shared/audio/direct.mjs?v=20261107-r2-direct1';
 import {decodeBody,encodeBody,encodeAnswer} from './answer-codec.mjs?v=20261031-lessons1';
-import {hasAnswerContent} from './answer-content.mjs?v=20261029-grading2';
+import {hasAnswerContent} from './answer-content.mjs?v=20261227-parts';
 import {mountWorkspaceStatus} from './workspace-status.mjs?v=20261101-space1';
 export function createListeningWorkspace(options){
 mountWorkspaceStatus();
