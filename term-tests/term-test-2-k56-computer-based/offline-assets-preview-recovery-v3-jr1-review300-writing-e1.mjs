@@ -123,7 +123,7 @@ export const ASSET_HASHES={
   "../k56-shared/config.js": "cb5c63536b11fc24615a8819421e899211d1840382f4f024bcf1e5e7c50baaea",
   "../k56-shared/public-audio-audio-status-v1.mjs": "30c109b154046f13fef9f9b53e722b35b3f268fa60d2d874b507a9fed077e24c",
   "../k56-shared/teacher-session-client.js": "e23d770dc0a4beb35a5b9751990cfd9667e1ea2568d0bffb3125e721dafefa27",
-  "../k56-test2-shared/app-term2-listening-first-frame-v1-log-renewal-v1-protected-listening-v1-jr1-review300-writing-e1.js": "61d516c10c948246579adcc3403280eba28484e776359fbdf3ac86b71f659864",
+  "../k56-test2-shared/app-term2-listening-first-frame-v1-log-renewal-v1-protected-listening-v1-jr1-review300-writing-e1.js": "51d5c9eb030361edbeffa219156f56aad2d444eae42efea109217df002b7976c",
   "../k56-test2-shared/app-term2-listening-first-frame-v1-log-renewal-v1-protected-listening-v1-jr1.js": "29cb562fcff5894dbec60b0ab46088910115b0d430b4a778c78e99ca396a0662",
   "../k56-test2-shared/app-term2-listening-first-frame-v1-log-renewal-v1-protected-listening-v1.js": "f6eabc218567b4cafa7036aa64de2d9e089ac6ba75b3f179a466f6e63747c4b5",
   "../k56-test2-shared/app-term2-listening-first-frame-v1-log-renewal-v1.js": "292d30a8f5d4956f01a975cfed81e13384bad00cf85c2d5188bf64199e81d21f",
