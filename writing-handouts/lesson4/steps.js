@@ -12,6 +12,14 @@ window.lesson4Steps = function(view) {
   b.type='button';b.textContent=label;b.className='l4-link';b.onclick=fn;
   return b;
  };
+ // Move the existing link so each lesson keeps its own URL and tab behaviour.
+ const home=document.createComment('practice-open');
+ open.before(home);
+ function positionOpen(field){
+  if(field){
+   if(field.previousElementSibling!==open)field.before(open);
+  }else if(home.nextSibling!==open)home.after(open);
+ }
  const originalTitle=title.textContent;
  const reason=document.createElement('p');
  reason.className='l4-reason';reason.id='l4-reason';reason.setAttribute('role','status');
@@ -144,6 +152,7 @@ window.lesson4Steps = function(view) {
   undo.disabled=busy||conflict||waiting;
   guide.hidden=reuse||!ready.hidden&&working;
   rows.hidden=working&&(!ready.hidden||!!reuse)&&!conflict;
+  positionOpen((mode==='review'||working)&&!rows.hidden ? rows.querySelector('input') : null);
   const acknowledged=status.textContent.startsWith('Đã khôi phục')||(reuse&&status.textContent==='Đã lưu link cũ.');
   status.hidden=!!hint||(!conflict&&!busy&&acknowledged);
   check.setAttribute('aria-disabled',String(blocked()));
@@ -205,6 +214,7 @@ window.lesson4Steps = function(view) {
  watch.observe(card,{attributes:true,attributeFilter:['data-state']});
  check.addEventListener('click',()=>{if(!blocked())status.textContent='Đang gửi link kiểm tra…';},opts);
  return {render,restoreMode,refresh,blocked,explain,copied,selectMessage,dispose(){
+  positionOpen(null);home.remove();
   watch.disconnect();dialog.remove();footer.remove();again.remove();card.classList.remove('l4-flow','l4-expanded','l4-complete','l4-continuing');title.textContent=originalTitle;server.hidden=false;
  }};
 };
