@@ -129,17 +129,18 @@ class Static(BaseHTTPRequestHandler):
     def emit(self,typ,b):
         self.send_response(200)
         self.send_header('Content-Type',typ+'; charset=utf-8')
-        self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'")
+        self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'")
         self.send_header('Cache-Control','no-store')
         self.send_header('Content-Length',str(len(b)))
         self.end_headers()
         self.wfile.write(b)
     def do_GET(self):
+        if self.path in ('/reading-skills67/practice-chain.js','/shared/learner-field-view.js'):
+            return self.emit('text/javascript',sources[self.path[1:]].encode())
         if self.path not in ("/?mac","/?probe"):return self.send_error(404)
         head='<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         markup=head+"<style>"+style+"</style></head>"+body
-        for part in [sources['shared/learner-field-view.js'],sources['reading-skills67/practice-chain.js'],script]:
-            markup+='<script>'+part+'</script>'
+        markup+='<script src="/shared/learner-field-view.js"></script><script src="/reading-skills67/practice-chain.js"></script><script>'+script+'</script>'
         self.emit("text/html",(markup+"</body></html>").encode())
     def do_POST(self):
         n=int(self.headers.get('Content-Length','0'))
