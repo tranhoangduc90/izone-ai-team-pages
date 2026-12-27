@@ -3192,7 +3192,7 @@
         score.textContent = `Band ${formatBand(taskResult?.taskScore)}`;
         const action = document.createElement('small');
         action.textContent = 'Xem bài chấm chi tiết →';
-        button.append(label, score, action);
+        button.append(label, ' ', score, ' ', action);
         button.addEventListener('click', () => openConfirmedWriting(taskResult, button));
         gradingArea.append(button);
       }
@@ -3204,7 +3204,16 @@
       overallScore.textContent = `Band ${formatBand(grading.writingScore)}`;
       const formula = document.createElement('small');
       formula.textContent = configuredTaskNumbers.length === 1 ? 'Điểm của bài Writing' : 'Task 1 × 1 · Task 2 × 2';
-      overall.append(overallLabel, overallScore, formula);
+      const inputs = configuredTaskNumbers.map(n => tasksByNumber.get(n));
+      if (inputs.length && inputs.every(t => t?.policy?.version === 'term-final-half-v2'
+          && Number.isFinite(t.rawMean) && t.rawMean >= 0 && t.rawMean <= 9)) {
+        const means = inputs.map(t => `Task ${t.taskNumber} = ${String(t.rawMean).replace('.', ',')}`).join(' · ');
+        const weight = inputs.length === 2 ? 'Task 2 tính gấp đôi. ' : '';
+        formula.textContent = `Trung bình gốc từng Task: ${means}. ${weight}Chỉ làm tròn điểm Writing cuối cùng.`;
+      } else if (inputs.some(t => t?.policy?.version === 'term-final-half-v2')) {
+        formula.textContent = 'Chưa đủ dữ liệu để hiển thị trung bình gốc từng Task.';
+      }
+      overall.append(overallLabel, ' ', overallScore, ' ', formula);
       gradingArea.append(overall);
     } else {
       gradingArea.className = `writing-grading-status${grading?.status === 'review_required' ? ' needs-review' : ''}`;
