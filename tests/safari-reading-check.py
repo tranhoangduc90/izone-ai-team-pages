@@ -69,8 +69,11 @@ body=bodytag+"""<main id="app" aria-busy="false"><section class="share-practice"
 <button type="button" class="secondary" id="practice-check">Kiểm tra link</button>
 </div>
 <p id="practice-status" role="status" aria-live="polite"></p></section></main>"""
+lesson_view=re.search(r"document\.body\.dataset\.demoView = 'lesson';",code).group(0)
+assert "body:not([data-demo-view=\"lesson\"]) #app > :not(#demo-entry)" in style
 script="""(async function(){
  const backend={native:true};
+ """+lesson_view+"""
  const practice=document.querySelector('.share-practice');
  const practiceOpen=practice.querySelector('a');
  const target=practiceOpen.href;
@@ -93,7 +96,7 @@ script="""(async function(){
   const rc=a.getBoundingClientRect(),ri=field.getBoundingClientRect();
   const hit=(el,b)=>el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
   return {w:innerWidth,h:innerHeight,s:Math.round(scrollY),count:practice.querySelectorAll('.practice-open').length,
-    connected:a.isConnected,direct:field.previousElementSibling===a,target:a.href===target,
+    shown:field.offsetWidth>0&&a.offsetWidth>0,connected:a.isConnected,direct:field.previousElementSibling===a,target:a.href===target,
     label:a.textContent==='Mở lại bài luyện ↗',value:field.value===draft.links[0],
     hit:hit(a,rc)&&hit(field,ri),gap:ri.top-rc.bottom,button:rc.height,
     fit:Math.min(rc.top,ri.top)>=0&&Math.max(rc.bottom,ri.bottom)<=innerHeight+1&&Math.min(rc.left,ri.left)>=-1&&Math.max(rc.right,ri.right)<=innerWidth+1,
@@ -250,7 +253,7 @@ def verify(d):
     ensure(d["restored"] and d["kept"],"position and value on re-entry")
     for stage in ("first","second"):
         for s in d[stage]:
-            ensure(s["count"]==1 and all(s[k]for k in ("connected","direct","target","label","value")),"same anchor")
+            ensure(s["count"]==1 and all(s[k]for k in ("connected","direct","target","label","value","shown")),"same anchor")
             ensure(s["wide"]<=1 and s["button"]>=43.9 and 5.5<=s["gap"]<=6.5,"geometry")
         ensure(d[stage][-1]["fit"]and d[stage][-1]["hit"],"hit targets")
 def run():

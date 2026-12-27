@@ -5,7 +5,7 @@ on:
 permissions: {}
 jobs:
   verify:
-    if: github.event.before == '5374923823ed60f1f8a3c35228bf66ef35274056' && github.repository == 'tranhoangduc90/izone-ai-team-pages' && github.actor == 'tranhoangduc90'
+    if: github.event.before == 'f24f401f670799cfae6033b3ae50f9b0359e493b' && github.repository == 'tranhoangduc90/izone-ai-team-pages' && github.actor == 'tranhoangduc90'
     runs-on: macos-15
     timeout-minutes: 21
     steps:
@@ -19,7 +19,7 @@ jobs:
           git remote add origin https://github.com/tranhoangduc90/izone-ai-team-pages.git
           git fetch --no-tags --filter=blob:none --depth=1 origin "$GITHUB_SHA"
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
-          test "$(git cat-file -p FETCH_HEAD | awk '/^parent / {print $2}')" = 5374923823ed60f1f8a3c35228bf66ef35274056
+          test "$(git cat-file -p FETCH_HEAD | awk '/^parent / {print $2}')" = f24f401f670799cfae6033b3ae50f9b0359e493b
           mkdir -p tests
           git show "FETCH_HEAD:tests/safari-reading-check.py" > tests/safari-reading-check.py
           git fetch --no-tags --filter=blob:none --depth=1 origin refs/heads/codex/ho-tro-67-2612-pages
