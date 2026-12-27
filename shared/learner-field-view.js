@@ -49,13 +49,20 @@
       scrollRemaining();
     }
   }
+  // A short page can hit its scroll limit above the keyboard.
+  // Add only the missing scroll range while this editor has focus.
+  let tail;
+  function releaseTail() {
+    tail?.remove();
+    tail = undefined;
+  }
   function reveal() {
     const field = document.activeElement;
     let caret;
     if (direct9) {
       if (window.top !== window || !document.body.matches('[data-activity="lesson9"][data-view="student"]') ||
           viewport?.scale !== 1 || viewport.height >= innerHeight ||
-          !field?.matches('#workspace textarea[data-field]:read-write') || !field.offsetWidth || field.readOnly || field.disabled) return;
+          !field?.matches('#workspace textarea[data-field]:read-write') || !field.offsetWidth || field.readOnly || field.disabled) return releaseTail();
       caret = revealWritingLine(field, true);
     }
     if (!field?.matches('textarea, input:not([type]), input:is([type=text],[type=url],[type=number])') ||
@@ -102,6 +109,20 @@
     if (low > high) {
       const dy = shift(activeRect(),high,low);
       if (dy) window.scrollBy({top:dy,behavior:'instant'});
+      if (direct9 && dy > 0 && document.scrollingElement) {
+        const missing = Math.ceil(activeRect().bottom - low + 6);
+        if (missing > 0) {
+          if (!tail) {
+            tail = document.createElement('div');
+            tail.setAttribute('aria-hidden','true');
+            tail.style.cssText = 'position:absolute;left:0;width:1px;height:1px;pointer-events:none;visibility:hidden';
+            document.body.append(tail);
+          }
+          const end = document.scrollingElement.scrollHeight;
+          tail.style.top = (end + missing - 1) + 'px';
+          window.scrollBy({top:missing,behavior:'instant'});
+        }
+      }
     }
     if (editing(field)) revealEnd(field);
   }
@@ -153,6 +174,7 @@
     frame = requestAnimationFrame(reveal);
   }
   document.addEventListener('focusin', schedule);
+  if (direct9) document.addEventListener('focusout', releaseTail);
   window.addEventListener('resize', schedule);
   viewport?.addEventListener('resize', schedule);
 })();

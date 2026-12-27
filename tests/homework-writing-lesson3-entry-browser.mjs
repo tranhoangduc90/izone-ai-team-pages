@@ -72,6 +72,23 @@ async function exercise(t,run){
       }
       if(!url.pathname.startsWith(prefix))return route.abort();
       const p=url.pathname.slice(prefix.length),h=req.headers();calls.push(p);
+      if(p==='/access/handout3/classes')return send({ok:true,classes:[classRef]});
+      if(p==='/access/student/handout3'){
+        assert.equal(req.postDataJSON().classRef,classRef);
+        return send({ok:true,ticket:token,room:{classRef,className:classRef,students:[{studentRef,displayName:person.label}]}});
+      }
+      if(p.startsWith('/access/handout3/editor/')){
+        assert.equal(h.authorization,'Bearer '+token);
+        const path=p.slice('/access/handout3/editor'.length);
+        if(path==='/lessons/lesson3')return send({ok:true,lesson});
+        if(path==='/roster')return send({ok:true,classes:[{classRef,className:classRef,students:[{studentRef,displayName:person.label}]}]});
+        if(path==='/sessions'){
+          assert.deepEqual(req.postDataJSON(),{activity:'lesson3',classRef,studentRef});
+          return send({ok:true,token:handoutToken,session:state.outline});
+        }
+        if(path==='/sessions/'+ref)return send({ok:true,session:state.outline});
+        return send({ok:false},404);
+      }
       if(p==='/access/config')return send({version:1,product:'homework-writing-5667-local',mode:'online',teacherConsumer:'homeworkwriting',privateDocsEntry:true,selfMatchAssignment:assignment});
       if(h['x-hw-document']!==documentId||h['x-hw-assignment']!==assignment)return send({message:'Docs không khớp bài.'},403);
       if(p==='/access/student/link')return send({token,person,identity,csrf:'1'});
@@ -280,14 +297,18 @@ test('An already submitted introduction still opens in Writing without starting 
   assert.equal(calls.some(p=>p.startsWith(editor)),false);
 }));
 
-test('Standalone Lesson 3 still requires class and name selection',async t=>exercise(t,async({page,site,calls,errors})=>{
+test('Standalone Lesson 3 requires class selection and verified identity before opening',async t=>exercise(t,async({page,site,calls,errors})=>{
   await page.goto(site+'/writing-handouts/lesson3/');
-  await page.getByRole('heading',{name:'Bắt đầu bài học'}).waitFor();
-  await page.locator('#student-select').selectOption(studentRef);
-  await page.locator('#login-form button').click();
-  await page.locator('#confirm-button').click();
+  await page.getByRole('combobox',{name:/^Lớp/}).selectOption(classRef);
+  assert.ok(!calls.includes('/access/handout3/editor/sessions'));
+  await page.getByText('Xác minh để hiện tên',{exact:true}).click();
+  await page.getByText('Vào bài →',{exact:true}).waitFor();
+  assert.equal(calls.filter(p=>p==='/access/student/handout3').length,1);
+  assert.ok(!calls.includes('/access/handout3/editor/sessions'));
+  await page.getByText('Vào bài →',{exact:true}).click();
   await page.locator('#workspace').waitFor();
   assert.equal(await page.locator('#learner-label').innerText(),person.label);
-  assert.equal(calls.filter(p=>p==='standalone:/sessions').length,1);
+  assert.equal(calls.filter(p=>p==='/access/handout3/editor/sessions').length,1);
+  assert.ok(!calls.includes('standalone:/sessions'));
   assert.deepEqual(errors,[]);
 }));

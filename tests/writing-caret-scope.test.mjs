@@ -5,7 +5,7 @@ import vm from 'node:vm';
 const code=readFileSync(new URL('../shared/learner-field-view.js',import.meta.url),'utf8');
 const home='.student-layout:is(:not(.lesson3-student-layout),[data-tablet-writing]) .editor-card textarea.writing-area:read-write';
 const hand='#workspace textarea[data-field]:read-write';
-function check({direct=false,embedded=false,active=true,match=true,view=true,mark=true,width=1001,height=340,scale=1,disabled=false,readOnly=false,hidden=false,absent=false,caret=3}={}){
+function check({direct=false,embedded=false,active=true,match=true,view=true,mark=true,width=1001,height=340,scale=1,disabled=false,readOnly=false,hidden=false,absent=false,caret=3,limit=null}={}){
  const steps=[],queue=[],listeners={};
  const vv={height,scale,offsetTop:0,addEventListener(k,fn){listeners['vv'+k]=fn}};
  const field={value:'abc',selectionStart:caret,selectionEnd:caret,selectionDirection:'none',_y:0,set scrollTop(y){this._y=Math.min(90,y)},get scrollTop(){return this._y},
@@ -18,8 +18,38 @@ function check({direct=false,embedded=false,active=true,match=true,view=true,mar
  const document={currentScript:mark===null?null:{hasAttribute:n=>mark&&n===(direct?'data-handout9-caret':'data-writing-caret')},
   body:{matches:s=>view&&s==='[data-activity="lesson9"][data-view="student"]'},activeElement:active?field:null,
   querySelector:()=>null,querySelectorAll:()=>[],addEventListener(k,f){listeners[k]=f}};
+ let count=0,extra=0,top=510;
+ if(limit!==null){
+  document.scrollingElement={get scrollHeight(){return 1000+extra}};
+  document.createElement=tag=>{assert.equal(tag,'div');return {style:{set top(px){assert.match(px,/px$/);extra=parseFloat(px)-999}},
+    setAttribute(k,v){assert.equal(k,'aria-hidden');assert.equal(v,'true')},remove(){count--;extra=0}}};
+  document.body.append=node=>{assert.match(node.style.cssText,/visibility:hidden/);count++};
+  field.getBoundingClientRect=()=>({top,height:80,bottom:top+80});
+  win.scrollBy=({top:dy,behavior})=>{assert.equal(behavior,'instant');top-=Math.min(dy,limit+extra-(510-top))};
+ }
  vm.runInNewContext(code,{process:{env:{__STRYKER_ACTIVE_MUTANT__:process.env.__STRYKER_ACTIVE_MUTANT__}},document,window:win,scrollY:0,innerWidth:width,innerHeight:800,requestAnimationFrame:f=>queue.push(f),cancelAnimationFrame(){},getComputedStyle:()=>({paddingBottom:'0px',lineHeight:'20px'})});
  listeners.focusin();while(queue.length)queue.shift()();
+ if(limit!==null){
+  const snap=()=>[top+80,count,extra];
+  const first=snap();
+  if(!direct){assert.equal(listeners.focusout,undefined);return first;}
+  if(limit===570){
+   top=-60;vv.height=20;listeners.vvresize();while(queue.length)queue.shift()();
+   return snap();
+  }
+  listeners.vvresize();while(queue.length)queue.shift()();
+  assert.deepEqual(snap(),first);
+  if(count){
+   vv.height=300;listeners.vvresize();while(queue.length)queue.shift()();
+   assert.deepEqual(snap(),[first[0]-40,1,first[2]+40]);
+   vv.height=340;
+  }
+  listeners.focusout();assert.equal(count,0);assert.equal(extra,0);
+  top=510;listeners.focusin();while(queue.length)queue.shift()();
+  assert.deepEqual(snap(),first);
+  vv.height=800;listeners.vvresize();while(queue.length)queue.shift()();
+  assert.equal(count,0);assert.equal(extra,0);return first;
+ }
  assert.equal(field.value,'abc');assert.equal(field.selectionEnd,caret);return [field.scrollTop,...steps];
 }
 for(const direct of [true,false]){
@@ -37,3 +67,10 @@ for(const width of [999,1000]){
  test('old tablet path '+width,()=>assert.deepEqual(check({width,mark:false}),[90,'height',462]));
  test('opted tablet path '+width,()=>assert.deepEqual(check({width}),[90,'height',462,256]));
 }
+
+test('direct page runs out of room',()=>assert.deepEqual(check({direct:true,limit:220.5}),[333.5,1,36]));
+test('direct page ends exactly at margin',()=>assert.deepEqual(check({direct:true,limit:256}),[334,0,0]));
+test('direct page already has room',()=>assert.deepEqual(check({direct:true,limit:600}),[68,0,0]));
+
+test('unmarked phone gets no extra scrolling space',()=>assert.deepEqual(check({mark:false,width:390,limit:220}),[370,0,0]));
+test('a viewport one line high does not keep extending',()=>assert.deepEqual(check({direct:true,limit:570}),[20,0,0]));
