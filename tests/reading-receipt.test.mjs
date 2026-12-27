@@ -22,6 +22,7 @@ function setup(){
        throw TypeError('offline');
      }
      if(pathname==='/api/submit-receipt'){
+       await model.duringRead?.();
        assert.equal(searchParams.get('requestId'),model.sent.requestId);
        assert.equal(opts.cache,'no-store');
        return Response.json({ok:true,receipt:model.receipt||null});
@@ -29,13 +30,13 @@ function setup(){
      if(pathname==='/api/attempts/test')return Response.json({ok:true,attemptId:'test',runNo:2,draftRevision:9,status:'queued',...model.attempt});
      throw Error('Unexpected request '+pathname);
    };
-   vm.runInNewContext(source,{window,localStorage,fetch,crypto:webcrypto,document:{},location:new URL('https://example.invalid/'),URL,URLSearchParams,AbortSignal,AbortController,CustomEvent,clearTimeout,setTimeout,console});
+   vm.runInNewContext(source,{process:{env:{__STRYKER_ACTIVE_MUTANT__:process.env.__STRYKER_ACTIVE_MUTANT__}},window,localStorage,fetch,crypto:webcrypto,document:{},location:new URL('https://example.invalid/'),URL,URLSearchParams,AbortSignal,AbortController,CustomEvent,clearTimeout,setTimeout,console});
    const client=window.ReadingServerClient;
    const loaded=await client.initialize();
    assert.equal(loaded.draft.body.answers.a,'keep');
    return client;
  }
- return {model,requests,start};
+ return {model,requests,start,db};
 }
 for(const committed of [false,true])test('Only GET after lost acknowledgement, committed='+committed,async()=>{
  const {model,requests,start}=setup();
@@ -127,4 +128,170 @@ test('An available draft still submits once, while a missing button cannot bypas
  const other=controls();other.ctx.document.querySelector=()=>null;
  await other.ctx.serverGrade();
  assert.deepEqual(other.events,['read']);
+});
+
+test('A removed marker requires its exact verified receipt in B',async()=>{
+ const {model,requests,start}=setup();
+ const b=await start();
+ const key='reading67-submit-pending:'+JSON.stringify(['A','one','lesson',1,2])+':id';
+ model.sent={requestId:'id',revision:9};
+ const oldValue=JSON.stringify({...model.sent,runNo:2});
+ for(const bad of [null,'{','{}','[]',JSON.stringify({...model.sent,runNo:3}),JSON.stringify({requestId:'id',revision:0,runNo:2})]){
+   assert.equal(b.observeSubmission({key,newValue:bad}),false);
+ }
+ for(const name of [null,'','wrong',key+'2',key.replace('one','two'),key.replace('"A"','"B"')]){
+   assert.equal(b.observeSubmission({key:name,newValue:oldValue}),false);
+ }
+ assert.equal(b.pendingSubmission(),null);
+ assert.equal(b.observeSubmission({key,newValue:oldValue}),true);
+ assert.equal(b.observeSubmission({key,oldValue,newValue:null}),true);
+ const good={...model.sent,runNo:2,attemptId:'test',draftRevision:9};
+ for(const receipt of [null,{...good,requestId:'bad'},{...good,runNo:1},{...good,revision:8},{...good,draftRevision:19}]){
+   model.receipt=receipt;
+   assert.equal(await b.checkSubmission(),null);
+   assert.equal(b.peerReceived(),false);
+   assert.equal(b.pendingSubmission().requestId,'id');
+   await assert.rejects(b.submit(),{code:'SUBMIT_UNKNOWN'});
+ }
+ model.receipt=good;
+ assert.equal((await b.checkSubmission()).fromPeer,true);
+ assert.equal(b.peerReceived(),true);
+ assert.equal(b.pendingSubmission(),null);
+ assert.equal(b.observeSubmission({key,oldValue,newValue:null}),false);
+ assert.equal(requests.some(([m])=>m!=='GET'),false);
+});
+test('B keeps the draft and can open history only after confirmation',async()=>{
+ const {button,ctx,events}=controls({pending:false});
+ ctx.serverClient.peerReceived=()=>true;
+ ctx.historyModal=()=>events.push('history');
+ ctx.receiptControl();
+ assert.equal(button.textContent,'Xem Lịch sử');
+ assert.equal(button.dataset.receipt,'received');
+ await ctx.serverGrade();
+ assert.deepEqual(events,['history']);
+});
+
+test('Only the two opted-in entries can refresh a pending receipt from another tab',async()=>{
+ const init=screen.slice(screen.indexOf('function syncSubmissionNotice('),screen.indexOf('function receiptPending('));
+ for(const opts of [{},{serverMode:false},{localDemo:true},{homeworkDemo:true},{opt:false},{allowed:false}]){
+   const handlers={},calls=[];
+   const on=(k,f)=>{handlers[k]=f;};
+   const ctx={state:{},serverMode:true,localDemo:false,homeworkDemo:false,gradeSending:false,
+      document:{body:{hasAttribute:k=>k==='data-receipt-tabs'&&opts.opt!==false},addEventListener:on,querySelector:k=>k},
+      window:{addEventListener:on},writable:()=>opts.allowed!==false,receiptPending:()=>true,
+      serverClient:{observeSubmission:e=>e.key==='matching'},receiptControl:()=>calls.push('refresh'),
+      checkGradeReceipt:(el,bg)=>calls.push([el,bg]),...opts};
+   vm.runInNewContext(init,ctx);
+   const fire=(type,values={})=>handlers[type]?.({type,...values});
+   fire('storage',{key:'different',newValue:null});
+   ctx.document.hidden=true;fire('visibilitychange');
+   assert.deepEqual(calls,[]);
+   fire('storage',{key:'matching',newValue:'draft'});
+   fire('focus');fire('pageshow');
+   ctx.document.hidden=false;fire('visibilitychange');
+   fire('storage',{key:'matching',newValue:null});
+   assert.deepEqual(calls,Object.keys(opts).length?[]:['refresh','refresh','refresh','refresh','refresh',['#grade-button',true]]);
+ }
+});
+
+test('Late read after teacher, run, identity or local operation changed never confirms',async()=>{
+ for(const kind of ['teacher','run','identity','operation','same-key-change','removed','replacement']){
+  const {model,start,db}=setup();
+  const b=await start(),key='reading67-submit-pending:'+JSON.stringify(['A','one','lesson',1,2])+':id';
+  model.sent={requestId:'id',revision:1};
+  const newValue=JSON.stringify({...model.sent,runNo:2});
+  model.receipt={...model.sent,runNo:2,attemptId:'test',draftRevision:9};
+  if(kind==='removed'||kind==='run'||kind==='identity'){
+   db.set(key,newValue);
+  }else{
+   assert.equal(b.observeSubmission({key,newValue}),true);
+  }
+  model.duringRead=async()=>{
+   if(kind==='run'){model.runNo=3;await b.getDraft();}
+   if(kind==='identity')b.identity.ownerId='B';
+   if(kind==='teacher')b.access.teacher=true;
+   if(kind==='operation')b.observeSubmission({key:key+'2',newValue:JSON.stringify({requestId:'id2',revision:1,runNo:2})});
+   if(kind==='same-key-change')b.observeSubmission({key,newValue:JSON.stringify({requestId:'id',revision:2,runNo:2})});
+   if(kind==='removed')db.delete(key);
+   if(kind==='replacement')db.set(key,JSON.stringify({requestId:'id',revision:10,runNo:2}));
+  };
+  assert.equal(await b.checkSubmission(),null,kind);
+  assert.equal(b.peerReceived(),false);
+  if(kind==='teacher')assert.equal(b.observeSubmission({key,newValue}),false);
+ }
+});
+test('Old scope and malformed events never become the current receipt',async()=>{
+ const {model,start}=setup(),b=await start();
+ const key='reading67-submit-pending:'+JSON.stringify(['A','one','lesson',1,2])+':id';
+ const newValue=JSON.stringify({requestId:'id',revision:1,runNo:2});
+ assert.equal(b.observeSubmission({key,newValue:'null'}),false);
+ assert.equal(b.observeSubmission({key,newValue:'not json'}),false);
+ assert.equal(b.observeSubmission({key,newValue}),true);
+ b.identity.ownerId='B';
+ assert.equal(b.pendingSubmission(),null);
+ b.identity.ownerId='A';
+ b.access.teacher=true;
+ assert.equal(b.observeSubmission({key,newValue}),false);
+});
+
+test('No event adoption before init, after revocation or with broken data',()=>{
+ const window={READING67_API_BASE:"/api"};
+ const ctx={window,document:{},URL,URLSearchParams,location:new URL('https://example.invalid/'),process:{env:{__STRYKER_ACTIVE_MUTANT__:process.env.__STRYKER_ACTIVE_MUTANT__}}};
+ const marker='window.ReadingServerClient';
+ assert.ok(source.includes(marker));
+ vm.runInNewContext(source.replace(marker,`
+   window.probe=(i,c,b)=>{identity=i;content=c;blocked=b;runNo=2;};
+   window.activePeer=activePeer;
+   `+marker),ctx);
+ const {probe,activePeer,ReadingServerClient:{observeSubmission}}=window;
+ const user={ownerId:'A',courseId:'one'},lesson={code:'lesson',version:1};
+ const op={key:'reading67-submit-pending:'+JSON.stringify(['A','one','lesson',1,2])+':id',newValue:JSON.stringify({requestId:'id',revision:9,runNo:2})};
+ for(const args of [[null,lesson,false],[user,null,false],[user,lesson,true]]){
+   probe(...args);
+   assert.equal(observeSubmission(op),false);
+ }
+ probe(user,lesson,false);
+ assert.equal(observeSubmission(op),true);
+ assert.equal(activePeer().op.requestId,'id');
+ assert.equal(observeSubmission({...op,newValue:'bad'}),false);
+});
+
+test('Returning from History restores the draft only in the same tab scope',()=>{
+ const ctx={document:{body:{hasAttribute:name=>name==='data-receipt-tabs'}},teacher:false,
+  serverClient:{state:{},identity:{ownerId:'B',courseId:'one'},runNo:2,peerReceived:()=>true,stopPoll(){ctx.stops++}},
+  stops:0,render(){ctx.renders++},renders:0,scenario:'current',latestServerAttempt:{},
+  state:{status:'draft',answers:{q:'B draft'}},content:{version:'draft'}};
+ const start=screen.indexOf('let peerDraft=');
+ vm.runInNewContext(screen.slice(start,screen.indexOf('\n}',screen.indexOf('function returnToPeerDraft()',start))+2),ctx);
+ const active=ctx.serverClient;
+ const saved=ctx.state;
+ ctx.state=null;ctx.rememberPeerDraft();ctx.state=saved;
+ for(const [obj,key,value] of [[active.identity,'ownerId',''],[active.identity,'courseId',''],[active,'runNo',0],[ctx,'serverClient',undefined]]){
+  const original=obj[key];obj[key]=value;
+  assert.equal(ctx.returnToPeerDraft(),false,key);obj[key]=original;
+ }
+ active.peerReceived=undefined;
+ active.pendingSubmission=()=>({requestId:'id'});
+ assert.equal(ctx.returnToPeerDraft(),true);
+ active.pendingSubmission=()=>{throw Error('invalid')};
+ assert.equal(ctx.returnToPeerDraft(),false);
+ active.pendingSubmission=undefined;
+ assert.equal(ctx.returnToPeerDraft(),false);
+ active.peerReceived=()=>true;
+ active.state=undefined;assert.equal(ctx.returnToPeerDraft(),true);active.state={};
+ ctx.state={status:'waiting'};assert.equal(ctx.returnToPeerDraft(),false);ctx.state=saved;
+ assert.equal(ctx.returnToPeerDraft(),true);
+ assert.equal(ctx.renders,0);
+ ctx.rememberPeerDraft();
+ ctx.state={status:'waiting',answers:{q:'A submitted'}};ctx.content={version:'snapshot'};
+ ctx.rememberPeerDraft();
+ const c=ctx.serverClient;
+ for(const [obj,k,v] of [[ctx,'teacher',true],[c.state,'accessRevoked',true],[c,'runNo',3],[c.identity,'ownerId','C'],[c.identity,'courseId','two'],[c,'peerReceived',()=>false]]){
+  const old=obj[k];obj[k]=v;
+  assert.equal(ctx.returnToPeerDraft(),false,k);obj[k]=old;
+ }
+ assert.equal(ctx.state.answers.q,'A submitted');
+ assert.equal(ctx.returnToPeerDraft(),true);
+ assert.equal(ctx.content.version,'draft');assert.equal(ctx.state.answers.q,'B draft');
+ assert.equal(ctx.scenario,"current");assert.equal(ctx.stops,1);assert.equal(ctx.renders,1);
 });
