@@ -1,15 +1,15 @@
-name: Safari audio check
+name: Safari draft controls check
 on:
   push:
     branches: [codex/kiem-safari-67-2712]
 permissions: {}
 jobs:
   verify:
-    if: github.event.before == '6a4031691d3d51234e7469c7ebe0c3dc5e252d70' && github.repository == 'tranhoangduc90/izone-ai-team-pages' && github.actor == 'tranhoangduc90'
+    if: github.event.before == '21b47ef43ad6388648fbbd836c89529dbe1fdf1c' && github.repository == 'tranhoangduc90/izone-ai-team-pages' && github.actor == 'tranhoangduc90'
     runs-on: macos-15
-    timeout-minutes: 35
+    timeout-minutes: 21
     steps:
-      - name: Check pinned public files with local media in Safari
+      - name: Check both local draft controls with pinned styles
         shell: bash
         run: |
           set -euo pipefail
@@ -19,21 +19,13 @@ jobs:
           git remote add origin https://github.com/tranhoangduc90/izone-ai-team-pages.git
           git fetch --no-tags --filter=blob:none --depth=1 origin "$GITHUB_SHA"
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
-          test "$(git cat-file -p FETCH_HEAD | awk '/^parent / {print $2}')" = 6a4031691d3d51234e7469c7ebe0c3dc5e252d70
-          for file in listening-practice/{k67.mjs,app.js,audio-delivery.mjs} tests/safari-audio-check.py tests/safari-mac-check.py tests/safari-client-inputs.patch; do
-            git show "FETCH_HEAD:$file" > "${file##*/}"
+          test "$(git cat-file -p FETCH_HEAD | awk '/^parent / {print $2}')" = 21b47ef43ad6388648fbbd836c89529dbe1fdf1c
+          for file in reading-practice/styles.css reading-practice/term-style/computer-based.css reading-practice/explanation-dialog.css reading-skills67/prototype.css reading-skills67/materials-beyond-concrete/teacher-login.css reading-skills67/materials-beyond-concrete/materials-learning-support.css reading-skills67/repair-experience.css shared/master170/theme.css shared/master170/materials.css reading-skills67/repair-workspace.css shared/master170/assessment-v1.1.css reading-skills67/concise-homework.css shared/master170/workspace-space.css reading-skills67/reading-space.css reading-skills67/people.css tests/safari-footer-check.py tests/safari-footer.patch; do
+            mkdir -p "$(dirname "$file")"
+            git show "FETCH_HEAD:$file" > "$file"
           done
-          git apply --check -p2 --unidiff-zero safari-client-inputs.patch
-          git apply -p2 --unidiff-zero safari-client-inputs.patch
+          git apply --check --unidiff-zero tests/safari-footer.patch
+          git apply --unidiff-zero tests/safari-footer.patch
           sw_vers
-          export HOMEBREW_NO_ANALYTICS=1 HOMEBREW_NO_AUTO_UPDATE=1
-          if ! command -v lame && ! command -v ffmpeg; then
-            brew install --formula lame
-          fi
-          command -v xcodegen || brew install --formula xcodegen
-          xcodegen version
           /usr/bin/safaridriver --version
-          rc=0
-          python3 -B -u safari-mac-check.py || rc=1
-          python3 -B -u safari-audio-check.py || rc=1
-          exit "$rc"
+          python3 -B -u tests/safari-footer-check.py

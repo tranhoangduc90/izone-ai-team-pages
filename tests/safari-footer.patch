@@ -1,0 +1,12 @@
+diff --git a/reading-skills67/prototype.css b/reading-skills67/prototype.css
+index 984a6b662c006e0f4c287620c3b01fd3fcc3c54f..1035a0067f7cc1d6a03ef1a38e430360ac2e1c78 100644
+--- a/reading-skills67/prototype.css
++++ b/reading-skills67/prototype.css
+@@ -76 +76,6 @@ body.reading-skills{background:#f5f6f8;color:#202b3b;overflow:hidden}
+-body[data-receipt-tabs] .footer-status [data-local-drafts]{min-height:32px;padding:4px 10px;border:1px solid currentColor;border-radius:9px;font-size:13px;font-weight:650;color:#075565;white-space:nowrap}
++/* Keep saved status and local drafts clear of the controls when the receipt text wraps. */
++@media (min-width:801px) and (min-height:501px), (min-width:1001px) {
++ body[data-receipt-tabs][data-homework-layout="compact"] .study-footer>.progress-area{flex:1 1 12rem}
++ body[data-receipt-tabs][data-homework-layout="compact"] .study-footer>.footer-status{flex:0 0 9rem;min-inline-size:min-content}
++}
++body[data-receipt-tabs] .footer-status [data-local-drafts]{min-height:32px;padding:4px 10px;border:1px solid currentColor;border-radius:9px;font-size:13px;font-weight:650;color:#075565;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
