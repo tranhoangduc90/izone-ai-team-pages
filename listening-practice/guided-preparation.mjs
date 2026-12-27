@@ -346,7 +346,7 @@ export function mountPreparation({owner,app,hero,identityBar,footer,ui,request,c
    const quote=item.misses>=2?`<p lang="en">“${esc(item.quote[0])}<strong>${esc(item.phrase)}</strong>${esc(item.quote[1])}”</p><p>${esc(item.phrase)} · ${esc(item.translation)}</p>`:'';
    const options=s.group.options.map(o=>`<option value="${o.value}">${o.value} · ${esc(o.text)}</option>`).join('');
    const retryLabel=item.misses===2?
-    `Em đã thử sai 2 lần. Nếu lần tới vẫn chưa đúng, em sẽ được xem lời giải.<br>Lần trước em chọn ${esc(s.checked[i])}. <span data-retry-step></span>`:
+    `<strong>Em đã thử sai 2 lần.</strong> Nếu lần tới vẫn chưa đúng, em sẽ được xem lời giải.<br>Lần trước em chọn ${esc(s.checked[i])}. <strong data-retry-step></strong>`:
     `Bạn đã chọn ${esc(s.checked[i])}. Chọn lại cho câu ${i+1}`;
    body=`<article class="study-tip repair ${solution?'':'is-wrong'}">
     <h3>Câu ${i+1} · ${esc(s.group.questions[i].text)}</h3>
@@ -354,8 +354,11 @@ export function mountPreparation({owner,app,hero,identityBar,footer,ui,request,c
     ${quote}${solution?'<p><b>Đáp án '+esc(item.answer)+'</b></p>':''}<p>${esc(item.message)}</p>
     ${link('▶ Nghe lại đoạn này','snippet'+i)}
     ${solution?button('Em đã hiểu · Câu '+(i+1),'ack'+i):
-     `<label for="retry-choice">${retryLabel}</label>
-      <select id="retry-choice">${options}</select><div data-choice></div>
+     `<label for="retry-choice" class="${item.misses===2?'retry-note':''}">${retryLabel}</label>
+      <div class="retry-field">
+       <select id="retry-choice">${options}</select>
+       <span aria-hidden="true" data-choice></span>
+      </div>
       ${button('Kiểm tra lại câu '+(i+1),'check','',true)}`}</article>`;
   }
   const result=button('Xem kết quả →','summary');
@@ -367,7 +370,7 @@ export function mountPreparation({owner,app,hero,identityBar,footer,ui,request,c
    pick.value=s.answers[i];
    const update=()=>{
     const label=pick.selectedOptions[0].textContent;
-    q('[data-choice]').textContent=label.length*7.8+40>pick.clientWidth?label:'';
+    q('[data-choice]').textContent=label;
     q('[data-study="check"]').disabled=pick.value===s.checked[i];
     const step=q('[data-retry-step]');
     if(step)step.textContent=pick.value===s.checked[i]?
