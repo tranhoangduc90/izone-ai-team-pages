@@ -154,14 +154,14 @@ function visible(el){
   if(!el)return false;
   const r=el.getBoundingClientRect(),v=window.visualViewport;
   const mid=(r.left+r.right)/2, y=(r.top+r.bottom)/2;
-  return !el.hidden&&r.width>0&&r.height>0&&r.top>=(v?.offsetTop??0)-1&&
-    r.bottom<=(v?.offsetTop??0)+(v?.height??innerHeight)+1&&
+  return !el.hidden&&r.width>0&&r.height>0&&r.top>=-1&&r.left>=-1&&
+    r.right<=(v?.width??innerWidth)+1&&r.bottom<=(v?.height??innerHeight)+1&&
     (el.getRootNode().elementFromPoint(mid,y)===el||el.contains(el.getRootNode().elementFromPoint(mid,y)));
 }
 function geom(){
  const f=lastField(),r=f.getBoundingClientRect(),v=visualViewport;
  const cx=r.x+r.width/2,cy=r.y+r.height/2;
- const hit=(x,y)=>{const t=root().elementFromPoint(x,y);return t===f?'target':t?.tagName+':'+t?.className};
+ const hit=(x,y)=>{const t=root().elementFromPoint(x,y);return t===f?'target':t?t.tagName+':'+t.className:'no-hit'};
  const chain=[];
  for(let a=f.parentElement;a;a=a.parentElement){
    if(a.scrollHeight>a.clientHeight||a.tagName==='DIALOG'){
@@ -195,7 +195,7 @@ if(kind==='main'){
 window.ready=true;
 
 if(kind!=='probe'){
- const order=['mapType'],idx=order.indexOf(kind);
+ const order=['phrase','map','main','mapCut','mapType'],idx=order.indexOf(kind);
  const say=async(n,x,cmd='')=>{await globalThis.fetch('/report',{method:'POST',body:JSON.stringify([n,x,cmd])})};
  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  const wait=async(p,ms=30000)=>{for(let end=Date.now()+ms;Date.now()<end;){if(p())return;await sleep(100)}throw Error('timeout')};
@@ -292,7 +292,9 @@ class Static(BaseHTTPRequestHandler):
     def do_GET(self):
         path=urlsplit(self.path).path
         if path=="/rect":
-            log("XC_METRICS",urlsplit(self.path).query[:180])
+            row=urlsplit(self.path).query[:180].split(',')
+            log("XC_METRICS",row)
+            reports.setdefault("XC_METRICS",[]).append(row)
             self.send_response(204)
             self.end_headers()
             return
@@ -347,7 +349,8 @@ def warm_iphone():
         log("BOOT",state[-135:])
     except (RuntimeError,subprocess.TimeoutExpired) as err:
         log("BOOT",str(err)[:200])
-    for i in range(3):
+    for i in range(6):
+        if probe.wait(4):break
         try:
             sim("openurl",sim_id,url+"probe",wait_for=90)
             if probe.wait(18):break
@@ -389,12 +392,23 @@ final class AudioTests:XCTestCase {
   let safari=XCUIApplication(bundleIdentifier:"com.apple.mobilesafari")
   let end=Date().addingTimeInterval(260)
   let url=URL(string:"http://127.0.0.1:SERVERPORT/step")!
+  @MainActor func measure(_ web:XCUIElement,_ lastField:XCUIElement) {
+    let k=safari.keyboards.firstMatch
+    let a=lastField.frame
+    let y=k.exists ? k.frame.minY : -1
+    let details="\(a.minX),\(a.maxX),\(a.minY),\(a.maxY),\(lastField.isHittable),\(y),\(web.frame.minY),\(web.frame.maxY)"
+    _ = try? String(contentsOf:URL(string:"http://127.0.0.1:SERVERPORT/rect?"+details)!,encoding:.utf8)
+  }
   var last=""
   safari.activate()
   while Date() < end {
    Thread.sleep(forTimeInterval:0.35)
    let command=try String(contentsOf:url,encoding:.utf8)
-   if command=="done" {return}
+   if command=="done" {
+    let panel=safari.webViews.firstMatch
+    if panel.textFields.count==6 {measure(panel,panel.textFields.element(boundBy:5))}
+    return
+   }
    if command=="" || command==last {continue}
    let bits=command.components(separatedBy:"|")
    guard bits.count==2 else {return XCTFail("invalid command")}
@@ -411,11 +425,7 @@ final class AudioTests:XCTestCase {
     lastField.tap()
     lastField.typeText("E")
     Thread.sleep(forTimeInterval:0.8)
-    let k=safari.keyboards.firstMatch
-    let a=lastField.frame
-    let y=k.exists ? k.frame.minY : -1
-    let details="\(a.minX),\(a.maxX),\(a.minY),\(a.maxY),\(lastField.isHittable),\(y),\(web.frame.minY),\(web.frame.maxY)"
-    _ = try? String(contentsOf:URL(string:"http://127.0.0.1:SERVERPORT/rect?"+details)!,encoding:.utf8)
+    measure(web,lastField)
    } else {
     let b=web.buttons.matching(NSPredicate(format:"label == %@",bits[1])).firstMatch
     guard b.waitForExistence(timeout:8) else {
@@ -443,7 +453,7 @@ ensure(probe.is_set(),"Safari not open")
 def begin():
     if connected.wait(500):
         time.sleep(1)
-        subprocess.run(["xcrun","simctl","openurl",sim_id,url+"mapType"],timeout=70,check=True)
+        subprocess.run(["xcrun","simctl","openurl",sim_id,url+"phrase"],timeout=70,check=True)
 threading.Thread(target=begin,daemon=True).start()
 cmd=["xcodebuild","test","-project","Loopback.xcodeproj","-scheme","Host","-destination","platform=iOS Simulator,id="+sim_id,
      "-derivedDataPath","AppBuild","-parallel-testing-enabled","NO","-quiet"]
@@ -455,7 +465,7 @@ for line in [s for s in lines if any(v in s.lower() for v in ("error","fail","lo
     print("XCT",line[:380])
 if not reports.get("FINISH") and reports.get("TAP"):finished.wait(28)
 ok=[]
-for kind in ("mapType",):
+for kind in ("phrase","map","main","mapCut","mapType"):
     try:
         start,=[v for v in reports.get("BEFORE",[]) if v["kind"]==kind]
         ensure(not start["errors"] and not start.get("check") and not start.get("acks"),"initial gate")
@@ -473,6 +483,16 @@ for kind in ("mapType",):
             if kind.startswith("map"):ensure(not end.get("label"),"map replay")
             if kind=="mapType":
                 typed,=reports["TYPING"]
+                ensure(len(reports.get("XC_METRICS",[]))==2,"both native captures")
+                for row,shot in zip(reports["XC_METRICS"],[typed,end]):
+                    left,right,top,bottom,hit,kbd,amin,amax=row
+                    ensure(hit=="true" and float(amin)<=float(top)<float(bottom)<float(kbd)<float(amax),"accessible above keyboard")
+                    g=shot["layout"]
+                    ensure(abs(float(left)-g["left"])<3 and abs(float(right)-g["right"])<3,"matching field")
+                    ensure(abs(float(bottom)-float(top)-g["bottom"]+g["top"])<5,"matching height")
+                ensure(len(reports["METRIC"])==5,"measurements")
+                for g in reports["METRIC"]+[typed["layout"],end["layout"]]:
+                    ensure(g["inFrame"] and g["base"]=="target" and g["active"] and 0<=g["top"]<g["bottom"]<=g["v"][1],"visible and focused")
                 ensure(not typed["plays"][-1].get("ended") and typed["val"]=="E","typed while playing")
                 ensure(end["val"]=="E" and end["caret"]==1 and end["focus"] and end["inFrame"] and end["saved"][-1]=="E","draft and focus")
             if kind=="mapCut":
@@ -485,4 +505,4 @@ for kind in ("mapType",):
     except Exception as e:
         log("FAIL",[kind,str(e)[:230]])
 server.shutdown()
-if len(ok)!=1 or rc:raise SystemExit(1)
+if len(ok)!=5 or rc:raise SystemExit(1)
