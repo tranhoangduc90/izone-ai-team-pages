@@ -1,3 +1,5 @@
+import {isTeacherSessionChange} from '../../shared/teacher-comment-session.mjs?v=20261227';
+import {commentOwnerKey} from '../js/teacher-comment-recovery.mjs?v=2';
 import '../../shared/teacher-single-sign-on.js?v=20261026-startup2&startup=20261026-v2';
 import {createTeacherAuthState} from '../../shared/teacher-auth-state.js?v=20261026-startup2';
 import {card,ordered,rowState,states,patchHTML,patchThreads,names,approval,stepLabel,jobText,stamp,writingProgressLabel} from './teacher-dashboard.mjs?v=20261204-fashion-preparation';
@@ -126,6 +128,89 @@ function syncLibraryLink(){
  if(link&&activeClass)link.href='../library67.html?class='+encodeURIComponent(activeClass);
 }
 const hasThreadDraft=()=>!!composer||!!$('comment-text').value.trim()||[...document.querySelectorAll('[data-thread-reply] textarea')].some(el=>el.value.trim());
+// A dialog can be closed while its unsent comments still belong to the last detail.
+const pendingComments=new Map();
+let openedKey=null,identityGeneration=0;
+function retainComments(){
+ if(!openedKey||!hasThreadDraft())return;
+ const replies=new Map();
+ for(const form of document.querySelectorAll('[data-thread-reply]')){
+  if(form.elements.body.value)replies.set(form.dataset.threadReply,{text:form.elements.body.value,id:form.dataset.requestId,body:form.dataset.requestBody});
+ }
+ pendingComments.set(openedKey,{section:$('comment-section').value,text:$('comment-text').value,replies,composer});
+}
+function recoverComments(session){
+ const member=rows.find(row=>row.studentRef===selected?.studentRef&&row.sessionRef===session.ref);
+ if(!member||session.ref!==selected.ref||readOnly)return;
+ if((session.studentRef!=null&&session.studentRef!==member.studentRef)||
+    (session.classRef!=null&&session.classRef!==activeClass)||
+    (session.activitySlug!=null&&session.activitySlug!==lessonActivity))return;
+ openedKey=commentOwnerKey(actorEmail,lessonActivity,{studentRef:member.studentRef,classRef:activeClass,sessionRef:session.ref});
+ const saved=pendingComments.get(openedKey);
+ if(!saved)return;
+ pendingComments.delete(openedKey);
+ $('comment-section').value=saved.section;
+ $('comment-text').value=saved.text;
+ const extra=[];
+ for(const form of document.querySelectorAll('[data-thread-reply]')){
+  const draft=saved.replies.get(form.dataset.threadReply);
+  if(!draft)continue;
+  saved.replies.delete(form.dataset.threadReply);
+  form.elements.body.value=draft.text;
+  if(draft.id&&draft.body===draft.text.trim()){form.dataset.requestId=draft.id;form.dataset.requestBody=draft.body;}
+  const panel=form.closest('details');if(panel)panel.open=true;
+ }
+ for(const draft of saved.replies.values())extra.push(draft.text);
+ if(saved.composer){
+  const c=saved.composer;
+  const target=[...$('detail-content').querySelectorAll('[data-select-field]')].find(node=>node.dataset.selectField===c.field);
+  const field=target?.closest('.saved-field');
+  if(field){
+   composer=c;c.epoch=epoch;
+   field.append(c.form);
+   c.form.querySelector('.thread-status').textContent='Đã giữ nháp trong thẻ. Kiểm tra lại đoạn đã chọn trước khi gửi.';
+  }else extra.push(c.form.elements.body.value);
+ }
+ $('comment-status').textContent='Đã khôi phục nháp trong thẻ. Kiểm tra trao đổi đã lưu trước khi gửi.';
+ for(const text of extra){
+  const box=document.createElement('p');
+  box.textContent='Vị trí cũ không còn. Bạn có thể chép lại góp ý: '+text;
+  $('detail-content').append(box);
+ }
+}
+function sessionChanged(event){
+ if(isTeacherSessionChange(event.key))clearTeacherView();
+}
+function clearTeacherView(denial){
+ identityGeneration++;epoch++;readGeneration++;detailSequence++;activitySequence++;
+ clearTimeout(timer);
+ $('dashboard').hidden=true;
+ $('detail').hidden=true;
+ $('detail').close();
+ retainComments();
+ openedKey=null;actorEmail='';rows=[];selected=null;activeClass='';
+ detailSession=null;detailVersion=null;composer=null;
+ loading=false;sending=false;authBusy=false;pendingManualRefresh=false;
+ writingProgress.clear();writingRead=null;writingReadAt=0;writingClass='';
+ activityRef=null;activityEvents=[];activityCursor=null;
+ preparation?.reset();
+ for(const id of ['detail-name','detail-meta','detail-content','students','summary','class-select','comment-status','updated']){
+  $(id).textContent='';delete $(id).dataset.readHtml;
+ }
+ delete $('detail-content').dataset.session;
+ $('comment-form').hidden=true;$('comment-submit').disabled=true;
+ $('comment-text').value='';$('search').value='';
+ $('error').hidden=true;$('login-error').hidden=true;
+ if(denial){
+  authView.failed(denial);
+  if(denial.status===401){
+   authView.signedOut();
+   if(!globalThis.handout67ApiBase?.startsWith('http://127.0.0.1:3199/'))setupGoogle().catch(e=>report(e,'login-error'));
+  }
+ }
+ else boot();
+}
+window.addEventListener?.('storage',sessionChanged);
 async function request(path,method='GET',body){
  if(readOnly&&method!=='GET'&&path!=='/session')throw Error('HANDOUT_READ_ONLY');
  if(multi&&body){const b=bodyIndexOf(body.field||body.section||detailSession?.commentThreads?.find(t=>t.ref===body.threadRef)?.field);if(b!==null)body={...body,bodyIndex:b};}
@@ -137,6 +222,12 @@ async function request(path,method='GET',body){
   try{response=await fetch(base+path,{method,credentials:'include',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json',...(method==='GET'?{}:{'X-Handout67-CSRF':'1'})},...(payload===undefined?{}:{body:payload})});value=await response.json();break;}catch(e){if(i===1)throw e;}
  }
  if(requestEpoch!==epoch)throw Object.assign(new Error('IDENTITY_CHANGED'),{status:401});
+ if(actorEmail&&(response.status===401||response.status===403)&&
+    (path.startsWith('/students?')||path.startsWith('/sessions/'))){
+  const denied=Object.assign(Error('TEACHER_ACCESS_CHANGED'),{status:response.status});
+  clearTeacherView(denied);
+  throw denied;
+ }
  if(!response.ok||value.ok!==true)throw Object.assign(new Error(value.error||'TECHNICAL_FAILURE'),{status:response.status});return value;
 }
 function errorText(error){return error.message==='COMMENT_VERSION_CONFLICT'?'Trao đổi vừa thay đổi. Kiểm tra trạng thái mới trước khi xác nhận lại; lời trả lời đang nhập được giữ.':error.status===409?'Học viên vừa sửa bài. Nhấn Cập nhật để đọc bài mới rồi gửi lại góp ý; lời góp ý đang nhập được giữ.':error.status===401?'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.':error.status===403?'Tài khoản của bạn chưa có quyền xem lớp hoặc thao tác này.':'Chưa tải được dữ liệu. Hãy thử lại khi kết nối ổn định.';}
@@ -246,6 +337,7 @@ async function readDetail(ref,{activity=false}={}){
   const initial=$('detail-content').dataset.session!==ref;
   const draw=()=>renderDetail(value.session);
   if(preserveReading&&!initial)keepDetailPosition(draw);else draw();
+  if(initial)recoverComments(value.session);
   if(initial||activity)await readActivity(ref,{preserve:preserveReading&&!initial});
  }
 }
@@ -287,7 +379,7 @@ async function openDetail(studentRef){
  // Hủy lượt đọc nhật ký trước khi thay DOM, kể cả khi mở lại cùng một bài.
  if($('detail-content').dataset.session===row.sessionRef&&detailSession){selected={studentRef,ref:row.sessionRef};$('detail').hidden=false;if(!$('detail').open)$('detail').showModal();if(pinnedRefresh)showWritingProgress();void preparation?.detail();void readDetail(row.sessionRef,{activity:true}).catch(e=>report(e));return;}
  if(hasThreadDraft()&&!window.confirm('Có lời góp ý chưa gửi. Bỏ bản nháp này để mở bài khác?'))return;
- composer=null;detailSession=null;
+ openedKey=null;composer=null;detailSession=null;
  const current=epoch;detailVersion=null;detailSequence++;activitySequence++;selected={studentRef,ref:row.sessionRef};$('detail').hidden=false;if(!$('detail').open)$('detail').showModal();$('detail-name').textContent=row.displayName;delete $('detail-content').dataset.session;$('detail-content').textContent=row.sessionRef?'Đang tải bài…':fashionLesson?'Handout Lesson 9 chưa bắt đầu.':'Học viên chưa bắt đầu bài làm.';$('comment-form').hidden=true;$('comment-submit').disabled=true;$('comment-text').value='';$('comment-status').textContent='';
  $('detail').scrollTop=0;
  if(fashionLesson)$('detail-meta').textContent='';
@@ -317,12 +409,12 @@ async function enter(){
  syncLibraryLink();
  authView.ready();$('dashboard').hidden=false;await refresh();if(current!==epoch)return;schedule();
 }
-async function login(response){if(authBusy)return;authBusy=true;try{const result=await request('/session','POST',{credential:response.credential});actorEmail=result.reviewer.email;await enter();$('login-error').hidden=true;}catch(e){report(e,'login-error');}finally{authBusy=false;}}
+async function login(response){if(authBusy)return;const identity=identityGeneration;authBusy=true;try{const result=await request('/session','POST',{credential:response.credential});actorEmail=result.reviewer.email;await enter();if(identity===identityGeneration)$('login-error').hidden=true;}catch(e){if(identity===identityGeneration)report(e,'login-error');}finally{if(identity===identityGeneration)authBusy=false;}}
 $('refresh').addEventListener('click',()=>refresh(true));$('search').addEventListener('input',renderRows);$('status-filter').addEventListener('change',renderRows);$('order').addEventListener('change',renderRows);$('summary').addEventListener('click',event=>{const b=event.target.closest('[data-filter]');if(b){$('status-filter').value=$('status-filter').value===b.dataset.filter?'all':b.dataset.filter;renderRows();}});
 $('detail-refresh').addEventListener('click',()=>refresh(true));
 $('class-select').addEventListener('change',()=>{
  if(sending||hasThreadDraft()&&!window.confirm('Có lời góp ý chưa gửi. Bỏ bản nháp này để chuyển lớp?')){$('class-select').value=activeClass;return;}
- activeClass=$('class-select').value;syncLibraryLink();epoch++;readGeneration++;loading=false;clearTimeout(timer);rows=[];preparation?.reset();renderRows();selected=null;composer=null;detailSession=null;detailVersion=null;$('comment-text').value='';$('detail-content').innerHTML='';delete $('detail-content').dataset.session;$('detail').close();$('detail').hidden=true;void refresh();
+ openedKey=null;activeClass=$('class-select').value;syncLibraryLink();epoch++;readGeneration++;loading=false;clearTimeout(timer);rows=[];preparation?.reset();renderRows();selected=null;composer=null;detailSession=null;detailVersion=null;$('comment-text').value='';$('detail-content').innerHTML='';delete $('detail-content').dataset.session;$('detail').close();$('detail').hidden=true;void refresh();
  if(pinnedRefresh){pendingManualRefresh=false;$('refresh').removeAttribute('aria-busy');$('detail-refresh').removeAttribute('aria-busy');}
 });
 $('students').addEventListener('click',event=>{const b=event.target.closest('[data-student]');if(b)void openDetail(b.dataset.student);});
@@ -370,7 +462,7 @@ async function sendStatus(button){
    const latest=await request('/sessions/'+ref);if(current===epoch&&selected?.ref===ref)renderDetail(latest.session);
   }catch(readError){if(current===epoch)report(readError);}
  }}
- finally{sending=false;button.disabled=false;}
+ finally{if(current===epoch)sending=false;button.disabled=false;}
 }
 $('detail-content').addEventListener('submit',async event=>{
  const form=event.target.closest('[data-thread-reply],[data-comment-create]');if(!form)return;event.preventDefault();
@@ -384,24 +476,25 @@ $('detail-content').addEventListener('submit',async event=>{
  try{
   const value=await request('/sessions/'+ref+'/threads','POST',input);
   if(current!==epoch||selected?.ref!==ref)return;
-  form.elements.body.value='';status.textContent='Đã lưu trao đổi.';delete form.dataset.requestId;delete form.dataset.requestBody;composer?.form.remove();composer=null;renderDetail(value.session);await readActivity(ref);$('comment-status').textContent='Đã lưu trao đổi; học viên đọc được trên bài của mình.';
+  form.elements.body.value='';status.textContent='Đã lưu trao đổi.';delete form.dataset.requestId;delete form.dataset.requestBody;composer?.form.remove();composer=null;renderDetail(value.session);await readActivity(ref);if(current!==epoch)return;$('comment-status').textContent='Đã lưu trao đổi; học viên đọc được trên bài của mình.';
  }catch(e){if(current===epoch&&selected?.ref===ref){status.dataset.state='error';status.textContent=e.message==='COMMENT_CONTENT_CHANGED'?'Nội dung trích đã thay đổi. Lời góp ý vẫn giữ; sao chép rồi hủy, cập nhật bài và chọn lại đoạn.':errorText(e);}}
- finally{sending=false;button.disabled=false;form.elements.body.disabled=false;}
+ finally{if(current===epoch)sending=false;button.disabled=false;form.elements.body.disabled=false;}
 });
-$('logout').addEventListener('click',async()=>{if(authBusy)return;if(hasThreadDraft()&&!window.confirm('Bỏ lời trao đổi chưa gửi và đăng xuất?'))return;authBusy=true;epoch++;clearTimeout(timer);selected=null;preparation?.reset();composer=null;detailSession=null;actorEmail='';rows=[];$('detail-content').innerHTML='';delete $('detail-content').dataset.session;$('detail').close();$('detail').hidden=true;$('dashboard').hidden=true;$('login').hidden=true;$('students').innerHTML='';$('comment-text').value='';try{await request('/session','DELETE');}catch(e){report(e,'login-error');}finally{authBusy=false;authView.signedOut();await setupGoogle().catch(e=>report(e,'login-error'));}window.google?.accounts.id.disableAutoSelect();});
+$('logout').addEventListener('click',async()=>{if(authBusy)return;if(hasThreadDraft()&&!window.confirm('Bỏ lời trao đổi chưa gửi và đăng xuất?'))return;openedKey=null;const identity=++identityGeneration;authBusy=true;epoch++;clearTimeout(timer);selected=null;preparation?.reset();composer=null;detailSession=null;actorEmail='';rows=[];$('detail-content').innerHTML='';delete $('detail-content').dataset.session;$('detail').close();$('detail').hidden=true;$('dashboard').hidden=true;$('login').hidden=true;$('students').innerHTML='';$('comment-text').value='';try{await request('/session','DELETE');}catch(e){if(identity===identityGeneration)report(e,'login-error');}finally{if(identity!==identityGeneration)return;authBusy=false;authView.signedOut();await setupGoogle().catch(e=>report(e,'login-error'));}window.google?.accounts.id.disableAutoSelect();});
 $('comment-form').addEventListener('submit',async event=>{
  event.preventDefault();if(sending||!selected?.ref||!Number.isSafeInteger(detailVersion))return;
  if(composer){$('comment-status').textContent='Hãy gửi hoặc hủy comment đang soạn trước khi gửi góp ý theo phần; bản nháp đang được giữ.';return;}
  const ref=selected.ref,current=epoch,feedback=$('comment-text').value.trim(),section=$('comment-section').value;if(!feedback)return;
  sending=true;detailSequence++;$('comment-submit').disabled=true;$('comment-status').textContent='Đang gửi góp ý…';
- try{const value=await request('/sessions/'+ref+'/comments','POST',{section,feedback,expectedActor:actorEmail,expectedVersion:detailVersion,requestId:crypto.randomUUID()});if(current!==epoch||selected?.ref!==ref)return;detailSequence++;renderDetail(value.session);if($('comment-text').value.trim()===feedback)$('comment-text').value='';$('comment-status').textContent='Đã lưu góp ý; học viên sẽ thấy ở đúng phần bài.';await readActivity(ref);await refresh();}catch(e){if(current===epoch&&selected?.ref===ref)$('comment-status').textContent=errorText(e);}finally{sending=false;$('comment-submit').disabled=false;}
+ try{const value=await request('/sessions/'+ref+'/comments','POST',{section,feedback,expectedActor:actorEmail,expectedVersion:detailVersion,requestId:crypto.randomUUID()});if(current!==epoch||selected?.ref!==ref)return;detailSequence++;renderDetail(value.session);if($('comment-text').value.trim()===feedback)$('comment-text').value='';$('comment-status').textContent='Đã lưu góp ý; học viên sẽ thấy ở đúng phần bài.';await readActivity(ref);if(current===epoch)await refresh();}catch(e){if(current===epoch&&selected?.ref===ref)$('comment-status').textContent=errorText(e);}finally{if(current===epoch){sending=false;$('comment-submit').disabled=false;}}
 });
 async function boot(){
- authView.checking();
+ const identity=identityGeneration;authView.checking();
  try{const result=await request('/session');actorEmail=result.reviewer.email;await enter();}
  catch(e){
+  if(identity!==identityGeneration)return;
   authView.failed(e);
-  if(e.status===401){authView.signedOut();if(!globalThis.handout67ApiBase?.startsWith('http://127.0.0.1:3199/'))await setupGoogle().catch(error=>{authView.failed(error);});}
+  if(e.status===401){authView.signedOut();if(!globalThis.handout67ApiBase?.startsWith('http://127.0.0.1:3199/'))await setupGoogle().catch(error=>{if(identity===identityGeneration)authView.failed(error);});}
  }
 }
 $('detail').addEventListener('cancel',e=>{e.preventDefault();$('close-detail').click();});
