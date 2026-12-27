@@ -538,8 +538,45 @@ function appendWritingComponent(parent, component, section, index, criterionCode
   parent.append(aspect);
 }
 
+function appendTeacherWritingChecks(sourcePane, writing) {
+  if (writing.standalone || writing.gradingMethod === 'blank_rule') return;
+  const {lengthReview: length, evidenceReview: evidence, reviewUnavailable} = writing;
+  if (!length && !evidence && !reviewUnavailable) return;
+  const block = createNode('aside', 'writing-criterion-card');
+  const add = text => block.append(createNode('p', 'writing-feedback-text', text));
+  block.append(createNode('h3', '', 'Đối chiếu bài đã chấm'));
+  if (reviewUnavailable) {
+    add('Chưa khớp nội dung bài với bản đã chấm. Gửi tên lớp, học viên, kỳ thi và số Task cho người phụ trách thi để xác nhận lượt. Không yêu cầu học viên nộp lại.');
+  } else {
+    if (length?.short) add('Bài có ' + length.words + ' từ, yêu cầu ' + length.required + ' từ. Đánh giá từng tiêu chí theo bằng chứng trong bài.');
+    if (length?.possibleCaps?.length) {
+      const places = new Set();
+      for (const path of length.possibleCaps) {
+        const match = /^criteria\.(\d+)\.(?:components\.(\d+)\.)?/.exec(path);
+        const item = match && writing.criteria?.[Number(match[1])];
+        places.add(item ? item.code + (match[2] ? ' · mục ' + (Number(match[2])+1) : '') : 'nhận xét tổng hợp');
+      }
+      add('Kiểm tra cách giải thích điểm ở ' + [...places].join(', ') + '. Không tự đặt trần điểm theo số từ.');
+    }
+    for (const check of evidence?.checks || []) {
+      const part = evidence.parts?.find(p => p.kind === check.part);
+      const [a,b] = part?.range || [];
+      if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || a < 0 || b <= a || b > writing.essay.length) continue;
+      add(evidence.code + ' · ' + check.message);
+      const quote = createNode('blockquote', 'writing-feedback-text', writing.essay.slice(a,b));
+      quote.lang='en';
+      block.append(quote);
+    }
+    if (block.childElementCount === 1) return;
+    add('Các lưu ý này không tự thay đổi điểm đã trả.');
+  }
+  sourcePane.append(block);
+}
+
 function openTeacherWritingFeedback(studentName, writing) {
   const taskNumber = Number(writing.taskNumber);
+  const mismatch = writing.reviewUnavailable === 'source';
+  const flagged = Boolean(writing.lengthReview?.possibleCaps?.length || writing.evidenceReview?.checks?.length);
   const dialog = createNode('dialog', 'writing-feedback-dialog');
   dialog.setAttribute('aria-labelledby', `teacherWritingTitle${taskNumber}`);
   const shell = createNode('div', 'writing-feedback-shell');
@@ -547,8 +584,8 @@ function openTeacherWritingFeedback(studentName, writing) {
   const headerCopy = document.createElement('div');
   headerCopy.append(
     createNode('span', '', `${studentName} · Kết quả Writing`),
-    createNode('h2', '', `Task ${taskNumber} · Band ${formatBand(Number(writing.taskScore))}`),
-    createNode('p', '', `${Number(writing.wordCount || 0)} từ · ${writing.gradingMethod==='blank_rule'?'Điểm theo quy tắc bài trắng':'Chấm theo 4 tiêu chí IELTS'}`)
+    createNode('h2', '', `Task ${taskNumber} · Band ${formatBand(Number(writing.taskScore))}` + (mismatch ? ' · Chưa khớp bài' : flagged ? ' · Cần rà nhận xét' : '')),
+    createNode('p', '', mismatch ? 'Điểm đã trả. Tạm ẩn nhận xét vì chưa khớp bài.' : `${Number(writing.wordCount || 0)} từ · ${writing.gradingMethod==='blank_rule'?'Điểm theo quy tắc bài trắng':'Chấm theo 4 tiêu chí IELTS'}`)
   );
   headerCopy.querySelector('h2').id = `teacherWritingTitle${taskNumber}`;
   const closeButton = createNode('button', 'writing-feedback-close', '×');
@@ -559,6 +596,7 @@ function openTeacherWritingFeedback(studentName, writing) {
 
   const layout = createNode('div', 'writing-feedback-layout');
   const sourcePane = createNode('section', 'writing-feedback-source');
+  appendTeacherWritingChecks(sourcePane, writing);
   sourcePane.append(createNode('h3', '', 'Đề bài'), createNode('p', 'writing-feedback-prompt', writing.prompt || 'Chưa lưu nội dung đề bài.'));
   const imageUrl = safeWritingImageUrl(writing.promptImage);
   // Task 2 chỉ có đề chữ; không dùng giá trị ảnh cũ từ dữ liệu bài chấm.
@@ -570,7 +608,7 @@ function openTeacherWritingFeedback(studentName, writing) {
     image.referrerPolicy = 'no-referrer';
     sourcePane.append(image);
   }
-  const reportSummary = writingReportSummary(writing.report);
+  const reportSummary = mismatch ? '' : writingReportSummary(writing.report);
   if (reportSummary) {
     sourcePane.append(createNode('h3', '', 'Nhận xét tổng hợp'));
     const report = createNode('div', 'writing-feedback-text writing-feedback-richtext');
@@ -591,7 +629,9 @@ function openTeacherWritingFeedback(studentName, writing) {
   scorePane.append(createNode('h3', '', writing.gradingMethod==='blank_rule'?'Quy tắc tính điểm':'Nhận xét theo tiêu chí'));
   if (writing.gradingMethod==='blank_rule') scorePane.append(createNode('p','',
     'Không có nội dung bài làm. Task bắt buộc đã nộp nhận Band 0; điểm này vẫn được tính vào Writing tổng. Không sử dụng AI để nhận xét bài trắng.'));
-  for (const criterion of Array.from(writing.criteria || [])) {
+  if (mismatch) scorePane.append(createNode('p', '', 'Chưa thể đối chiếu nhận xét với bài đang xem.'));
+  if (flagged && !mismatch) scorePane.append(createNode('p', '', 'Nhận xét ban đầu cần kiểm lại. Đối chiếu dẫn chứng trong bài. Nếu có thể ảnh hưởng điểm, báo người phụ trách thi kèm lớp, học viên, kỳ thi và số Task.'));
+  for (const criterion of Array.from(mismatch ? [] : writing.criteria || [])) {
     const card = createNode('article', 'writing-criterion-card');
     const criterionHeader = document.createElement('header');
     criterionHeader.append(
