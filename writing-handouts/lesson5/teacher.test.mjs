@@ -11,7 +11,7 @@ import {ORDER,FIELDS,createState} from '../lesson5-demo/core.mjs';
 function fixture(fetcher){
  const elements=new Map();
  const get=id=>{if(!elements.has(id))elements.set(id,{handlers:{},addEventListener(k,f){this.handlers[k]=f;},hidden:false,textContent:'',innerHTML:'',value:'',dataset:{}});return elements.get(id);};
- const context=vm.createContext({...dashboard,workflowFor,isWhole,isMulti,isPrepared,isOpinion,isBodyOutline,planFields,solutionsFor,AGREEMENT_LEVELS,requiredFields,preparationError,PLAN_FIELDS,SOLUTIONS,bodyView,bodyKey,bodyIndexOf,localKey,classQuery,resolveClassRef,location:{search:''},ORDER,FIELDS,installStyles(){},savedContent:()=>'',approvalLabel:()=>'',threadsView:()=>'',fetch:fetcher,document:{body:{dataset:{}},getElementById:get,querySelectorAll:()=>[],addEventListener(){}},AbortSignal,JSON,String,Object,Number,Date,crypto,Error,Promise,setTimeout,clearTimeout,clearInterval,setInterval,window:{}});
+ const context=vm.createContext({process:{env:{__STRYKER_ACTIVE_MUTANT__:process.env.__STRYKER_ACTIVE_MUTANT__}},...dashboard,workflowFor,isWhole,isMulti,isPrepared,isOpinion,isBodyOutline,planFields,solutionsFor,AGREEMENT_LEVELS,requiredFields,preparationError,PLAN_FIELDS,SOLUTIONS,bodyView,bodyKey,bodyIndexOf,localKey,classQuery,resolveClassRef,location:{search:''},ORDER,FIELDS,installStyles(){},savedContent:()=>'',approvalLabel:()=>'',threadsView:()=>'',fetch:fetcher,document:{body:{dataset:{}},getElementById:get,querySelectorAll:()=>[],addEventListener(){}},AbortSignal,JSON,String,Object,Number,Date,crypto,Error,Promise,setTimeout,clearTimeout,clearInterval,setInterval,window:{}});
  installTeacherAuthFixture(context);
  const source=fs.readFileSync(new URL('./teacher.js',import.meta.url),'utf8').replace(/^import .*\r?\n/gm,'').replace('void boot();','');vm.runInContext(source,context);
  return {run:code=>vm.runInContext(code,context),context,get};
@@ -96,4 +96,82 @@ test('T-TEACHER-UI-LATE · read detail cũ sau ACK góp ý không ghi đè nhậ
  const read=h.run("readDetail('same-session')");
  h.run('detailSequence++;detailVersion=2;');resolve({ok:true,session:{version:1}});await read;
  assert.equal(h.run('detailVersion'),2);
+});
+
+import {commentOwnerKey} from '../js/teacher-comment-recovery.mjs';
+import {isTeacherSessionChange} from '../../shared/teacher-comment-session.mjs';
+for(const eventKey of ['izone:teacher-sso-login','izone:teacher-sso-logout']){
+ test('Bảo toàn góp ý đúng người sau '+eventKey,async()=>{
+  let calls=0;
+  const h=fixture(()=>{calls++;throw Error('unexpected request');});
+  const {run,get,context}=h;
+  Object.assign(context,{commentOwnerKey,isTeacherSessionChange,eventKey});
+  get('detail').close=()=>{get('detail').open=false;};
+  run("boot=()=>{};actorEmail='a';activeClass='c';rows=[{studentRef:'s',sessionRef:'r'}];selected={studentRef:'s',ref:'r'};recoverComments({ref:'r'});");
+  get('comment-section').value='a1';
+  get('comment-text').value='Bản nháp';
+  run("sessionChanged({key:'other'})");
+  assert.equal(get('comment-text').value,'Bản nháp');
+  run("selected=null;sessionChanged({key:eventKey})");
+  assert.equal(get('comment-text').value,'');
+  assert.equal(get('dashboard').hidden,true);
+  assert.equal(get('detail').hidden,true);
+  run("actorEmail='b';activeClass='c';rows=[{studentRef:'s',sessionRef:'r'}];selected={studentRef:'s',ref:'r'};recoverComments({ref:'r'});");
+  assert.equal(get('comment-text').value,'');
+  run("actorEmail='a'");
+  for(const bad of [{ref:'z'},{studentRef:'x'},{classRef:'d'},{activitySlug:'lesson9'}]){
+   context.bad=bad;
+   run("recoverComments({ref:'r',...bad})");
+   assert.equal(get('comment-text').value,'');
+  }
+  run("recoverComments({ref:'r',studentRef:'s',classRef:'c',activitySlug:'lesson5'})");
+  assert.equal(get('comment-text').value,'Bản nháp');
+  assert.equal(get('comment-section').value,'a1');
+  assert.equal(run('pendingComments.size'),0);
+  assert.equal(calls,0);
+ });
+}
+for(const status of [401,403]){
+ test('Ẩn đúng bài khi quyền đọc bị thu hồi '+status,async()=>{
+  const h=fixture(async()=>({ok:false,status,json:async()=>({ok:false})}));
+  h.context.handout67ApiBase='http://127.0.0.1:3199/mock';
+  h.get('detail').close=()=>{};
+  h.run("actorEmail='a';openedKey='k';selected={studentRef:'s',ref:'r'}");
+  h.get('comment-text').value='giữ';
+  await assert.rejects(h.run("request('/sessions/r')"),e=>e.status===status);
+  assert.equal(h.get('dashboard').hidden,true);
+  assert.equal(h.get('detail').hidden,true);
+  assert.equal(h.get('comment-text').value,'');
+  assert.equal(h.run("pendingComments.get('k').text"),'giữ');
+  assert.equal(h.run('actorEmail'),'');
+ });
+}
+test('Chỉ nhận đúng cặp học viên và lượt đã chọn',()=>{
+ const h=fixture(()=>{throw Error('unexpected');});
+ h.context.commentOwnerKey=commentOwnerKey;
+ h.run("actorEmail='a';activeClass='c';rows=[{studentRef:'s',sessionRef:'r'}];");
+ for(const pick of [null,{studentRef:'s',ref:'other'},{studentRef:'other',ref:'r'}]){
+  h.context.pick=pick;
+  h.run("selected=pick;recoverComments({ref:'r'})");
+  assert.equal(h.run('openedKey'),null);
+ }
+ h.run("selected={studentRef:'s',ref:'other'};recoverComments({ref:'other'})");
+ assert.equal(h.run('openedKey'),null);
+});
+test('Phân biệt mất quyền lớp với lỗi phụ trợ',async()=>{
+ let status=200;
+ const h=fixture(async()=>({status,ok:status===200,json:async()=>({ok:status===200})}));
+ h.get('detail').close=()=>{};
+ h.run("actorEmail='a'");
+ await h.run("request('/sessions/r')");
+ status=403;
+ await assert.rejects(h.run("request('/config')"));
+ assert.equal(h.run("actorEmail"),'a');
+ status=500;
+ await assert.rejects(h.run("request('/sessions/r')"));
+ assert.equal(h.run("actorEmail"),'a');
+ status=403;
+ await assert.rejects(h.run("request('/students?class=c')"),{message:'TEACHER_ACCESS_CHANGED'});
+ assert.equal(h.run("actorEmail"),'');
+ await assert.rejects(h.run("request('/students?class=c')"),{message:'TECHNICAL_FAILURE'});
 });
