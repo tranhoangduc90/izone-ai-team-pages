@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {demoJournalPage as currentDemoPage} from '../term-tests/demo/journal-entry-v9.mjs';
 import {demoJournalPage} from '../term-tests/demo/journal-entry-v4.mjs';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -16,7 +17,7 @@ buttons.push(Object.assign(element(), {textContent:'Mini Test',dataset:{test:'mi
 let response={ok:true,students:[{ref:'synthetic',name:'Học viên giả lập'}]};
 const context=vm.createContext({
   window:{TERM_TEST_APP_CONFIG:{API_BASE_URL:'https://example.test/mapping-api-k56',API_FOR_CLASS:classCode=>classCode==='CODEXDEMO56'?'https://example.test/mapping-api-demo':'https://example.test/mapping-api-k56',GOOGLE_CLIENT_ID:'synthetic'},location:{href:'https://example.test/term-tests/k56-demo/?class=IC2264'},history:{replaceState(_state,_title,url){history.push(url)}},sessionStorage:{}},
-  demoJournalPage,location:{search:'?class=IC2264'},URLSearchParams,URL,AbortController,AbortSignal,sortClassesNewestFirst,buildK56LandingClasses,
+  demoJournalPage,currentDemoPage,location:{search:'?class=IC2264'},URLSearchParams,URL,AbortController,AbortSignal,sortClassesNewestFirst,buildK56LandingClasses,
   document:{getElementById:id=>elements[id],createElement:()=>element(),head:{append(){}},querySelectorAll:selector=>selector==='[data-test]'?buttons:selector==='[data-mode]'?modes:[]},
   createTeacherSessionClient:()=>({login:async()=>({ok:true}),restore:async()=>false,logout:async()=>({ok:true})}),
   teacherSessionRequestOptions:options=>({...options,credentials:'include'}),
@@ -29,7 +30,7 @@ async function open(button) {
   await elements.openExam.handlers.click();
 }
 await open(buttons[0]);
-assert.equal(context.window.location.href,'../term-test-1-k56-computer-based/demo-journal-v1/?class=CODEXDEMO56&mode=lis_first');
+assert.equal(context.window.location.href,'https://ducizone.ddns.net/exam-demo/term-tests/term-test-1-k56-computer-based/demo-journal-v1/index-jr1.html?class=CODEXDEMO56&mode=lis_first');
 assert.ok(requests[0].url.endsWith('roster?class=CODEXDEMO56&test=term-test-1-k56'));
 context.window.location.href='';response={ok:false,message:'Lớp chưa được mở'};
 await open(buttons[1]);assert.equal(context.window.location.href,'');assert.match(elements.classHelp.textContent,/Lớp chưa được mở/);
@@ -39,18 +40,18 @@ assert.equal(elements.classSelect.hidden,false);assert.equal(elements.classCode.
 assert.equal(elements.classSelect.children.length,2);
 assert.equal(elements.classSelect.children[0].value,'CODEXDEMO56');
 response={ok:true,students:[{ref:'synthetic'}]};
-await open(buttons[1]);assert.equal(context.window.location.href,'../term-test-2-k56-computer-based/demo-journal-v1/?class=CODEXDEMO56&mode=lis_first');
-await open(buttons[2]);assert.equal(context.window.location.href,'../mini-test-k56-computer-based/index-mini-cbt-listening-recovery-v2-verified-exit-v1.html?class=CODEXDEMO56&mode=lis_first');
+await open(buttons[1]);assert.equal(context.window.location.href,'https://ducizone.ddns.net/exam-demo/term-tests/term-test-2-k56-computer-based/demo-journal-v1/index-jr1.html?class=CODEXDEMO56&mode=lis_first');
+await open(buttons[2]);assert.equal(context.window.location.href,'https://ducizone.ddns.net/exam-demo/term-tests/mini-test-k56-computer-based/index-jr1-writing21.html?class=CODEXDEMO56&mode=lis_first');
 buttons[1].handlers.click();
 assert.equal(elements.paperExamLink.href,'https://example.test/term-tests/term-test-2-k56/?class=IC2264&mode=lis_first');
-elements.teacherDashboard.handlers.click();assert.equal(context.window.location.href,'../teacher-k56/?class=IC2264&test=term-test-2-k56');
+elements.teacherDashboard.handlers.click();assert.equal(context.window.location.href,'../teacher-k56/writing-e1.html?class=IC2264&test=term-test-2-k56');
 await elements.logoutButton.handlers.click();assert.equal(elements.classSelect.hidden,true);
 assert.ok(requests.filter(r=>r.url.includes('/roster?')).every(r=>r.url.startsWith('https://example.test/mapping-api-demo/')));
 assert.ok(requests.some(r=>r.options?.credentials==='include'));
   const demoPaths = [
-    '../term-test-1-k56-computer-based/demo-journal-v1/',
-    '../term-test-2-k56-computer-based/demo-journal-v1/',
-    '../mini-test-k56-computer-based/index-mini-cbt-listening-recovery-v2-verified-exit-v1.html'
+    'https://ducizone.ddns.net/exam-demo/term-tests/term-test-1-k56-computer-based/demo-journal-v1/index-jr1.html',
+    'https://ducizone.ddns.net/exam-demo/term-tests/term-test-2-k56-computer-based/demo-journal-v1/index-jr1.html',
+    'https://ducizone.ddns.net/exam-demo/term-tests/mini-test-k56-computer-based/index-jr1-writing21.html'
   ];
 for(const classCode of ['IC2264','IC2305','CODEXDEMO56']) for(const mode of ['lis_first','read_first']) {
   elements.classCode.value=classCode;

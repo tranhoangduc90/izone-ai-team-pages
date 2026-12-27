@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {demoJournalPage as currentDemoPage} from '../term-tests/demo/journal-entry-v9.mjs';
 import {demoJournalPage} from '../term-tests/demo/journal-entry-v4.mjs';
 import test from 'node:test';
 import fs from 'node:fs';
@@ -7,9 +8,9 @@ import * as model from '../term-tests/k56-demo/landing-model.js';
 
 const source=fs.readFileSync(new URL('../term-tests/k56-demo/landing-mini-k56-verified-exit-v1.js',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'');
 const demoEntry = {
- 'term-test-1-k56-computer-based': '../term-test-1-k56-computer-based/demo-journal-v1/',
- 'term-test-2-k56-computer-based': '../term-test-2-k56-computer-based/demo-journal-v1/',
- 'mini-test-k56-computer-based': '../mini-test-k56-computer-based/index-mini-cbt-listening-recovery-v2-verified-exit-v1.html'
+ 'term-test-1-k56-computer-based': 'https://ducizone.ddns.net/exam-demo/term-tests/term-test-1-k56-computer-based/demo-journal-v1/index-jr1.html',
+ 'term-test-2-k56-computer-based': 'https://ducizone.ddns.net/exam-demo/term-tests/term-test-2-k56-computer-based/demo-journal-v1/index-jr1.html',
+ 'mini-test-k56-computer-based': 'https://ducizone.ddns.net/exam-demo/term-tests/mini-test-k56-computer-based/index-jr1-writing21.html'
 };
 const fakeClasses=[{name:'CODEXDEMO806'},{name:'IC2305'},{name:'IC2264'}];
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -26,7 +27,7 @@ async function fixture({query='?class=CODEXDEMO56&mode=lis_first',classes=fakeCl
  const calls=[],history=[];
  const config={API_BASE_URL:'https://example.invalid/demo',API_BASE_URLS:['https://example.invalid/demo','https://example.invalid/live'],API_FOR_CLASS:code=>code==='CODEXDEMO56'?'https://example.invalid/demo':'https://example.invalid/live',GOOGLE_CLIENT_ID:'synthetic'};
  const context=vm.createContext({
-  ...model,demoJournalPage,URLSearchParams,URL,AbortController,AbortSignal,location,
+  ...model,demoJournalPage,currentDemoPage,URLSearchParams,URL,AbortController,AbortSignal,location,
   window:{TERM_TEST_APP_CONFIG:config,location,history:{replaceState(_state,_title,url){history.push(url);location.search=url;}},google:{accounts:{id:{disableAutoSelect(){}}}}},
   document:{getElementById:id=>elements[id],createElement:()=>element(),head:{append(){}},querySelectorAll:s=>s==='[data-test]'?tests:s==='[data-mode]'?modes:[]},
   createTeacherSessionClient:({apiBaseUrl})=>({restore:async()=>{if(restoreError&&apiBaseUrl.endsWith('/demo'))throw new Error('Synthetic restore network error');return authenticated;},login:async()=>({ok:true}),logout:async()=>({ok:true})}),
@@ -86,9 +87,11 @@ test('roster lỗi giữ trang và cho thử lại, không mở bài',async()=>{
 });
 test('Phiếu chính và dashboard giữ lớp thật, phiếu giữ đúng thứ tự',async()=>{
  const f=await fixture({query:'?class=IC2264&mode=read_first'});
- f.elements.teacherDashboard.handlers.click();assert.equal(f.location.href,'../teacher-k56/?class=IC2264');
+ f.elements.teacherDashboard.handlers.click();assert.equal(f.location.href,'../teacher-k56/writing-e1.html?class=IC2264');
  for(const b of f.tests) {
   b.handlers.click();
+  f.elements.teacherDashboard.handlers.click();
+  assert.equal(f.location.href,`../teacher-k56/writing-e1.html?class=IC2264&test=${b.dataset.slug}`);
   assert.equal(f.elements.paperExamLink.href,`https://example.invalid/term-tests/${b.dataset.slug}/?class=IC2264&mode=read_first`);
  }
 });

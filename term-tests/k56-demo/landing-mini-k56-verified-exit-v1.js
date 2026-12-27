@@ -349,7 +349,7 @@ document.getElementById('teacherDashboard')?.addEventListener('click', () => {
   const query = new URLSearchParams();
   if (validClassCode(classCode)) query.set('class', classCode);
   if (selectedTest) query.set('test', selectedTest.dataset.slug);
-  window.location.href = `../teacher-k56/${query.size ? '?' + query : ''}`;
+  window.location.href = `../teacher-k56/writing-e1.html${query.size ? '?' + query : ''}`;
 });
 
 logoutButton.addEventListener('click', async () => {
