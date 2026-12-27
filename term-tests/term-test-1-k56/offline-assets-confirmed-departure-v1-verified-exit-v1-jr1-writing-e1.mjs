@@ -16,7 +16,7 @@ export const ASSETS={
   "../k56-exam-order.js": "a697bcd6f0e87725b099a22366fec29ab765c0290bc3875377333eb089490731",
   "../k56-offline-shared/exam-departure-v1.css": "d9b5a95e45c16fac9e231d735f6b878efc55214738c728529cbf13b8ea542611",
   "../k56-offline-shared/exam-departure-v1.mjs": "1611a2af7b49be2783407777018c91b5e590bcb1839b23718a1d9f6c57eb6033",
-  "../k56-shared/app-term1-paper-demo-journal-v1-confirmed-departure-v1-verified-exit-v1-jr1-writing-e1.js": "bc2ab6bea67c9206e4a0cbe480b17bb5362432d1c5cdbaa1f2d48892b03e03a9",
+  "../k56-shared/app-term1-paper-demo-journal-v1-confirmed-departure-v1-verified-exit-v1-jr1-writing-e1.js": "51a9ea1caa65fb8392a54cfdec13a629b664e5ff515ecd59a2adf9fee30781c2",
   "../k56-shared/app-term1-paper-demo-journal-v1-confirmed-departure-v1-verified-exit-v1.js": "e426ea716bf28e7bedaebf68fa7124f439d6420627f42adb1e1d1623f4432c43",
   "../k56-shared/app-term1-paper-demo-journal-v1-confirmed-departure-v1.js": "e2c591594bb1e4320ae39775aa56264e1ec3fb5a9a8c96a0796e68cd8b6f22fd",
   "../k56-shared/config.js": "cb5c63536b11fc24615a8819421e899211d1840382f4f024bcf1e5e7c50baaea",
@@ -48,4 +48,4 @@ export const ASSETS={
   "test-config-paper-demo-journal-v1-jr1.js": "e29a10a1f5cc70238a4312cc363cfede8330c75c26685e46624b0129a58cee4e",
   "test-config-paper-demo-journal-v1.js": "d0b404ba3ea5d653f01e6a1e8285fc5de71a66ace4ed034b88f61139433442ab"
 };
-export const BUILD="103da5b0de34fc794e76ddbd2fe7211296033c08bb00e765cf21ab8e136c35f0";
+export const BUILD="9f4b7a93f127386ca3f44a166b73f8f783d0014a3550381c51bd2be51c1aa17a";

@@ -2406,11 +2406,19 @@
         notice.setAttribute('role','status');
         elements.writingSubmissionResult.prepend(notice);
       }
-      notice.textContent = 'Đang xác minh bài Writing đã nộp. Bạn không cần nộp lại. Nếu vẫn chưa xem được, báo giáo viên lớp và số Task.';
+      notice.textContent = writingReviewLabel(n) + '. Chưa xác minh được bài đã nộp. Hãy gửi thông báo này cho giáo viên ngay. Bạn không cần nộp lại.';
       return;
     }
     elements.writingSubmissionResult.querySelector('[data-review-hold]')?.remove();
     openWritingFeedback(taskResult, text);
+  }
+
+  function writingReviewLabel(n) {
+    const exam = new Map([
+      ['term-test-1', 'Term Test 1 · Khóa 67'], ['term-test-2', 'Term Test 2 · Khóa 67'],
+      ['term-test-1-k56', 'Term Test 1 · Khóa 56'], ['term-test-2-k56', 'Term Test 2 · Khóa 56']
+    ]).get(testConfig.slug);
+    return (exam ? exam + ' · ' : '') + 'Writing Task ' + n;
   }
 
   function appendWritingReview(pane, result, text) {
@@ -2424,23 +2432,29 @@
       box.append(item);
       return item;
     };
-    add('strong', 'Độ dài bài viết');
-    add('p', length.words + ' từ · Yêu cầu tối thiểu ' + length.required + ' từ.');
+    add('strong', writingReviewLabel(result.taskNumber));
+    add('p', 'Độ dài bài viết · ' + length.words + ' từ · Yêu cầu tối thiểu ' + length.required + ' từ.');
     const evidence = result.evidenceReview;
     let flagged = false;
     if (length.possibleCaps?.length) {
-      add('p', 'Phần giải thích điểm theo số từ cần được kiểm tra. Độ dài không tự quyết định mức điểm.');
+      add('p', 'Nếu nhận xét nói điểm bị giới hạn chỉ vì thiếu từ, hãy báo giáo viên. Số từ không tự quyết định điểm.');
       flagged = true;
     }
     for (const check of evidence?.checks || []) {
       const part = evidence.parts?.find(p => p.kind === check.part);
       const [a,b] = part?.range || [];
       if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || a < 0 || b <= a || b > text.length) continue;
-      add('p', check.message);
+      const note = new Map([
+        ['year-scope', 'Bạn đã nêu số liệu cho năm dưới đây. Hãy xem nhận xét nói thiếu cả năm hay chỉ thiếu một đối tượng.'],
+        ['scope-of-conclusion', 'Bạn có thể đã nêu ý này ở thân bài dù chưa nhắc lại trong kết luận.'],
+        ['mention-vs-development', 'Bạn có thể đã nêu quan điểm. Hãy xem bạn đã giải thích lý do chưa.'],
+        ['ending-unverified', 'Hãy đọc lại câu cuối trong bài đã nộp. Câu này có trọn ý không?']
+      ]).get(check.kind);
+      add('p', note || 'Hãy so đoạn này trong bài đã nộp với nhận xét bên dưới.');
       add('blockquote', text.slice(a,b)).lang = 'en';
       flagged = true;
     }
-    if (flagged) add('p', 'Đây là điểm đã trả. Nếu cần đối chiếu nhận xét bên dưới, hãy báo giáo viên tên kỳ thi và số Task. Không cần nộp lại.');
+    if (flagged) add('p', 'Nếu nhận xét không khớp, hãy gửi giáo viên tên kỳ thi và số Task ở trên, kèm câu cần kiểm tra. Điểm đã trả vẫn giữ nguyên. Bạn không cần nộp lại.');
     pane.append(box);
   }
 

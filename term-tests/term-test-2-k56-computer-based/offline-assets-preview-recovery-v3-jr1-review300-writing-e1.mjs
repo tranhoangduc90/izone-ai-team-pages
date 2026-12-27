@@ -123,7 +123,7 @@ export const ASSET_HASHES={
   "../k56-shared/config.js": "cb5c63536b11fc24615a8819421e899211d1840382f4f024bcf1e5e7c50baaea",
   "../k56-shared/public-audio-audio-status-v1.mjs": "30c109b154046f13fef9f9b53e722b35b3f268fa60d2d874b507a9fed077e24c",
   "../k56-shared/teacher-session-client.js": "e23d770dc0a4beb35a5b9751990cfd9667e1ea2568d0bffb3125e721dafefa27",
-  "../k56-test2-shared/app-term2-listening-first-frame-v1-log-renewal-v1-protected-listening-v1-jr1-review300-writing-e1.js": "81a283e5ad02e7858552b6b33ce9ae9d4b07d644f7529d0c800017d2e6740877",
+  "../k56-test2-shared/app-term2-listening-first-frame-v1-log-renewal-v1-protected-listening-v1-jr1-review300-writing-e1.js": "d20b5a6762c48bd69fea75395ee4dba7af9b1fd8da9ea2e4daa1a93ddbd1d328",
   "../k56-test2-shared/app-term2-listening-first-frame-v1-log-renewal-v1-protected-listening-v1-jr1.js": "29cb562fcff5894dbec60b0ab46088910115b0d430b4a778c78e99ca396a0662",
   "../k56-test2-shared/app-term2-listening-first-frame-v1-log-renewal-v1-protected-listening-v1.js": "f6eabc218567b4cafa7036aa64de2d9e089ac6ba75b3f179a466f6e63747c4b5",
   "../k56-test2-shared/app-term2-listening-first-frame-v1-log-renewal-v1.js": "292d30a8f5d4956f01a975cfed81e13384bad00cf85c2d5188bf64199e81d21f",
@@ -311,4 +311,4 @@ export const ASSET_HASHES={
   "worker-listening-report-v3.mjs": "2b945e08a2e5b9cca8488bc854481a963675a2e9d1fc770e5740df3c3cf1d20b",
   "worker-sso-repair-v1.mjs": "f519a4240a721cb354f1e2c0eea6faa7a989f14c8072be55d1f89da5500d29ce"
 };
-export const ASSET_BUILD_ID="4c5a0469480a4d8b75fe9bb6034902e5eab22a8f5b088ab7a1cf7bb7e8f6f3d0";
+export const ASSET_BUILD_ID="9b70cbeddc551bc9f8fb69e85d826ac7ee8852eb30762723fdbe419b9c339cea";

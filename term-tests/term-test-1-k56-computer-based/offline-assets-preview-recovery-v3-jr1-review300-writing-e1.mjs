@@ -117,7 +117,7 @@ export const ASSET_HASHES={
   "../k56-offline-shared/worker-term-submission-recovery-v1.mjs": "f63a7138eeacadc6335f1cb646d0b60658a5c49426bff445670f814b500451c5",
   "../k56-offline-shared/worker.mjs": "e094dddd9acb1cdea894969cf04e6e055878f76eba8d3d6ea1e3f62a37fee97e",
   "../k56-shared/app-term-submission-recovery-v1.js": "36b80dde15199302c4a6e9831b1513657247ca60bffb05aa24d5a3a09616e4c1",
-  "../k56-shared/app-term1-listening-first-frame-v1-log-renewal-v1-listening-recovery-v1-jr1-review300-writing-e1.js": "7b80f2f0d2d916278ebaeb8797be855c3186cae882a8d66163457827eecbcb1e",
+  "../k56-shared/app-term1-listening-first-frame-v1-log-renewal-v1-listening-recovery-v1-jr1-review300-writing-e1.js": "38a0ddbc0befc661265f5be744f5b6e5dfcc027a7032f90f3028fd21f88f64ee",
   "../k56-shared/app-term1-listening-first-frame-v1-log-renewal-v1-listening-recovery-v1-jr1.js": "8ee24bf7919260b8c64613d68f6bf4a8f7b22264cc79d9f3cd4ed9ab8b77da43",
   "../k56-shared/app-term1-listening-first-frame-v1-log-renewal-v1-listening-recovery-v1.js": "f9204caf38a78c047137a399457a3fe0dfbca09b18d8915f1c2d2b462f7db005",
   "../k56-shared/app-term1-listening-first-frame-v1-log-renewal-v1.js": "6c7e19edc03e7e6a05b6607ecffb2536d8c8152d2e8a8ff421da85ab6f889ed5",
@@ -299,4 +299,4 @@ export const ASSET_HASHES={
   "worker-term1-cache-repair-v3.mjs": "ee4c8bde5da480e93759a9bb05a083ac755b0bb0315099fb7e30a2fe4ee5f296",
   "worker-term1-parallel-entry-v1.mjs": "9c49eda70033829d2500741d828bdda5c9ee63d0015fb25093d8fc56cade3540"
 };
-export const ASSET_BUILD_ID="8d9cec4b9d01c602ed2ea72ad9b0d56737451ba6743722444c63b1b40461b82f";
+export const ASSET_BUILD_ID="701e7a4be69943e9f61afe3de62db37ec92c00ceaeeab550959f4d28dbbf435d";
