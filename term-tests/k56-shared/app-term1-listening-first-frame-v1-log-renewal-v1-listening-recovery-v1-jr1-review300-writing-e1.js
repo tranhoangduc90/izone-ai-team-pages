@@ -2377,7 +2377,9 @@
       heading.textContent = 'Bài Writing đã nộp';
       const status = document.createElement('p');
       status.className = 'writing-grading-status';
-      status.textContent = pendingMessage;
+      status.textContent = state.result?.writing?.grading?.reviewReason === 'writing_run_mismatch'
+        ? 'Bài đã lưu. Chưa xác nhận được điểm và nhận xét thuộc cùng một lần chấm. Bạn không cần nộp lại. Nếu cần hỗ trợ, hãy báo giáo viên tên lớp và bài thi.'
+        : pendingMessage;
       section.append(heading, status);
       elements.writingSubmissionResult.replaceChildren(section);
       writingSubmission.sync();
