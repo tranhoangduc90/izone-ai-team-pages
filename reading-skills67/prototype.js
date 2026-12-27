@@ -343,11 +343,27 @@ function reviewTargetLabel(target){
   }
   return target.label;
 }
+function materialsReceiptView(){
+  return serverMode&&!teacher&&!localDemo&&!homeworkDemo&&document.body.hasAttribute('data-receipt-tabs');
+}
+function materialsAttemptText(a){
+  if(a.status==='queued')return 'Đã nhận bài, đang chờ chấm. Bạn có thể xem lại trong Lịch sử.';
+  if(a.status==='processing')return 'Đã nhận bài, đang chấm. Bạn có thể xem lại trong Lịch sử.';
+  if(a.status==='needs_review'||(a.status==='failed'&&a.errorCode==='AI_OUTCOME_UNKNOWN'))
+    return 'Đã nhận bài, chưa có điểm. Hãy báo giáo viên số lượt và bản gửi để đối chiếu. Không nộp lại.';
+  if(a.status==='failed')return 'Đã nhận bài nhưng chấm chưa thành công. Hãy báo giáo viên số lượt và bản gửi. Không nộp lại.';
+  if(a.status==='done')return 'Đã có kết quả. Chọn Xem để đọc phản hồi.';
+  return '';
+}
+function materialsHistoryNote(attempts){
+  if(receiptPending())return 'Chưa xác minh được lần nộp đang chờ. Về nháp và chọn “Kiểm tra biên nhận”. Nếu vẫn chưa rõ, hãy liên hệ giáo viên. Không nộp lại.';
+  return attempts.length?'Xem trạng thái của từng bản gửi bên dưới.':'Lịch sử hiện chưa hiển thị bản gửi nào.';
+}
 function review(){
   if(serverMode&&window.MaterialsRepairWorkspace?.review())return;
   const sending=document.querySelector('#grade-button')?.dataset.submitting;
   const groups=headings()?window.ReadingHeadingsRenderer.reviewGroups:lessonRenderer()?lessonRenderer().reviewGroups:materialsV2()?[['Cô đọng thông tin cần tìm','radar'],['Đoạn chứa thông tin','section'],['Cô đọng câu chứa thông tin','evidence_l1'],['Cô đọng các đoạn A–H','paragraph']]:[['Nén thông tin câu hỏi','radar'],['Nén câu chứa thông tin','evidence_l1'],['Đáp án Matching Information','section'],['Nén các đoạn A–H','paragraph']];
-  showModal('Rà soát bài làm',`<p>Đã điền <strong>${completed()}/${totalTargets()} phần</strong>. ${sending||(receiptPending()?'Chưa rõ lần nộp trước.':serverClient?.peerReceived?.()?'Đã nhận bài ở thẻ khác. Nháp tại đây được giữ riêng.':completed()<minimumRequired()?'Cần thêm '+(minimumRequired()-completed())+' phần để đủ điều kiện gửi chấm.':'Đã đủ khối lượng để chấm.')}</p><div class="review-groups">${groups.map(([label,kind])=>`<div class="review-group"><h3>${label}</h3><div class="review-items">${content.targets.filter(t=>t.kind===kind).map(t=>`<button data-jump-field="${t.id}" class="${filled(t)?'filled':''} ${state.flags.includes(t.question)?'flagged':''}" data-status="${filled(t)?'✓':'Trống'}" aria-label="${e(t.label)}">${e(reviewTargetLabel(t))}</button>`).join('')}</div></div>`).join('')}</div><p class="minimum-note">Chữ được tô là phần đã điền, chưa phải kết quả đúng. ⚑ là câu bạn muốn xem lại.</p>`,sending?'<button class="primary" disabled data-grade-wait>Đang gửi…</button>':writable()?'<button class="primary" data-action="grade">'+(receiptPending()?'Kiểm tra biên nhận':serverClient?.peerReceived?.()?'Xem Lịch sử':'Chấm bài')+'</button>':'');
+  showModal('Rà soát bài làm',`<p>Đã điền <strong>${completed()}/${totalTargets()} phần</strong>. ${sending||(receiptPending()?'Chưa rõ lần nộp trước.':serverClient?.peerReceived?.()?'Đã nhận bài ở thẻ khác. Nháp tại đây được giữ riêng.':completed()<minimumRequired()?'Cần thêm '+(minimumRequired()-completed())+' phần để đủ điều kiện gửi chấm.':'Đã đủ khối lượng để chấm.')}</p><div class="review-groups">${groups.map(([label,kind])=>`<div class="review-group"><h3>${label}</h3><div class="review-items">${content.targets.filter(t=>t.kind===kind).map(t=>`<button data-jump-field="${t.id}" class="${filled(t)?'filled':''} ${state.flags.includes(t.question)?'flagged':''}" data-status="${filled(t)?'✓':'Trống'}" aria-label="${e(t.label)}">${e(reviewTargetLabel(t))}</button>`).join('')}</div></div>`).join('')}</div><p class="minimum-note">Chữ được tô là phần đã điền, chưa phải kết quả đúng. ⚑ là câu bạn muốn xem lại.</p>`,sending?'<button class="primary" disabled data-grade-wait>Đang gửi…</button>':writable()?'<button class="primary" data-action="grade">'+(receiptPending()?'Kiểm tra biên nhận':serverClient?.peerReceived?.()?'Xem Lịch sử':materialsReceiptView()?e(document.querySelector('#grade-button')?.textContent.trim()||'Nộp bài'):'Chấm bài')+'</button>':'');
   if(serverClient?.draftNotice?.())receiptControl();
 }
 function grade(){
@@ -710,9 +726,9 @@ function adaptServerScreen(){
   }
   else if(state.status==='draft'){const b=document.querySelector('#grade-button');if(b)b.textContent=serverClient.initialHistory?.attempts?.some(a=>a.status==='done')?'Chấm lại bản sửa':'Nộp bài để chấm';}
   if(state.status==='grading-error'){
-    const notice=document.createElement('div');notice.className='notice server-error';notice.textContent=state.serverAttempt?.status==='needs_review' && ['67-reading-green-roofs','67-reading-the-desolenator'].includes(content.code)
+    const notice=document.createElement('div');notice.className='notice server-error';notice.textContent=(materialsReceiptView()&&state.serverAttempt&&materialsAttemptText(state.serverAttempt))||(state.serverAttempt?.status==='needs_review' && ['67-reading-green-roofs','67-reading-the-desolenator'].includes(content.code)
       ? 'Có mục đang chờ đối chiếu. Mục này chưa được tính là sai.'
-      : 'Chưa có phản hồi hoàn tất. '+(state.serverAttempt?.errorCode==='AI_OUTCOME_UNKNOWN'?'Chưa rõ kết quả gọi AI; cần đối chiếu trước khi gọi lại.':'Bộ chấm trả lỗi: '+(state.serverAttempt?.errorCode||'CHƯA XÁC ĐỊNH'));
+      : 'Chưa có phản hồi hoàn tất. '+(state.serverAttempt?.errorCode==='AI_OUTCOME_UNKNOWN'?'Chưa rõ kết quả gọi AI; cần đối chiếu trước khi gọi lại.':'Bộ chấm trả lỗi: '+(state.serverAttempt?.errorCode||'CHƯA XÁC ĐỊNH')));
     notice.dataset.state=(state.serverAttempt?.status==='needs_review'||state.serverAttempt?.errorCode==='AI_OUTCOME_UNKNOWN')?'attention':'error';
     document.querySelector('.lesson-head').after(notice);const b=document.querySelector('#grade-button');if(b){b.textContent='Quay lại nháp';b.dataset.action='server-return-draft';}
   }
@@ -1006,11 +1022,11 @@ function showServerAttempt(attempt,announce=false){
 }
 async function serverHistoryModal(){
   try{const data=await serverClient.historyDetail(),attempts=data.attempts,archives=data.archives||[];
-    const rows=attempts.map(a=>'<div class="history-row"><div><strong>Lượt '+(a.runNo||1)+' · Bản gửi #'+a.draftRevision+e(butterflies()?.versionLabel(a.contentVersion)||'')+'</strong><small>'+new Date(a.createdAt).toLocaleString('vi-VN')+' · '+e(({done:'Đã có phản hồi',queued:'Đang chờ chấm',processing:'Đang chấm',failed:'Chấm lỗi',needs_review:'Cần đối chiếu'})[a.status]||a.status)+'</small></div><button class="secondary" data-server-attempt="'+a.attemptId+'">Xem</button></div>').join('');
+    const rows=attempts.map(a=>'<div class="history-row"><div><strong>Lượt '+(a.runNo||1)+' · Bản gửi #'+a.draftRevision+e(butterflies()?.versionLabel(a.contentVersion)||'')+'</strong><small>'+new Date(a.createdAt).toLocaleString('vi-VN')+' · '+e((materialsReceiptView()&&materialsAttemptText(a))||({done:'Đã có phản hồi',queued:'Đang chờ chấm',processing:'Đang chấm',failed:'Chấm lỗi',needs_review:'Cần đối chiếu'})[a.status]||a.status)+'</small></div><button class="secondary" data-server-attempt="'+a.attemptId+'">Xem</button></div>').join('');
     const drafts=archives.map((a,i)=>'<div class="history-row"><div><strong>Nháp trước khi làm lại · Lượt '+a.runNo+e(butterflies()?.versionLabel(a.contentVersion)||'')+'</strong><small>'+new Date(a.savedAt).toLocaleString('vi-VN')+' · Chỉ xem</small></div><button class="secondary" data-server-archive="'+i+'">Xem nháp</button></div>').join('');
     const green=content.type==='green-roofs'&&!teacher;
     const reset='<button class="secondary" data-action="reset">Làm lại từ đầu</button>';
-    showModal(localDemo?'Lịch sử trên trình duyệt':'Lịch sử đã lưu trên máy chủ',(data.firstCompleted?'<p>Lần hoàn thành đầu: lượt '+data.firstCompleted.runNo+' · '+new Date(data.firstCompleted.finishedAt).toLocaleString('vi-VN')+'</p>':'<p>Chưa có lần hoàn thành. Nháp hiện tại vẫn được lưu riêng.</p>')+'<div class="history-list">'+rows+drafts+'</div>'+(green?'<details><summary style="padding:12px 0;cursor:pointer">Tạo nháp mới</summary>'+reset+'</details>':''),'<button class="secondary" data-close-modal>Đóng</button><button class="primary" data-action="server-return-draft">Về nháp hiện tại</button>'+(!teacher&&!green?reset:''));modal._serverArchives=archives;
+    showModal(localDemo?'Lịch sử trên trình duyệt':'Lịch sử đã lưu trên máy chủ',(materialsReceiptView()?'<p>'+e(materialsHistoryNote(attempts))+'</p>':'')+(data.firstCompleted?'<p>Lần hoàn thành đầu: lượt '+data.firstCompleted.runNo+' · '+new Date(data.firstCompleted.finishedAt).toLocaleString('vi-VN')+'</p>':materialsReceiptView()?'':'<p>Chưa có lần hoàn thành. Nháp hiện tại vẫn được lưu riêng.</p>')+'<div class="history-list">'+rows+drafts+'</div>'+(green?'<details><summary style="padding:12px 0;cursor:pointer">Tạo nháp mới</summary>'+reset+'</details>':''),'<button class="secondary" data-close-modal>Đóng</button><button class="primary" data-action="server-return-draft">Về nháp hiện tại</button>'+(!teacher&&!green?reset:''));modal._serverArchives=archives;
   }catch(error){toast(error.message);}
 }
 async function serverAction(name){

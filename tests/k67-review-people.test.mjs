@@ -15,7 +15,7 @@ function fixture(many='R'){
  return {type:'matching_people',people,targets};
 }
 function mount(content,flags=[]){
- const ctx={serverMode:true,window:{},document:{querySelector:()=>null},content,teacher:false,state:{status:'draft',flags},serverClient:{},
+ const ctx={serverMode:true,localDemo:false,homeworkDemo:false,window:{},document:{body:{hasAttribute:k=>k==='data-receipt-tabs'&&content.type==='matching_people'},querySelector:()=>null},content,teacher:false,state:{status:'draft',flags},serverClient:{},
   e:x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),
   headings:()=>false,lessonRenderer:()=>({reviewGroups:['answer','compressed_level_1',...kinds].map(v=>[v,v])}),
   completed:()=>0,totalTargets:()=>25,filled:()=>false,receiptPending:()=>false,minimumRequired:()=>20,writable:()=>true,
@@ -41,7 +41,7 @@ for(const many of ['R','P'])test('All 25 review buttons keep the field identity 
  }
  ctx.state.answers=Object.fromEntries(c.targets.map(x=>[x.id,'another answer']));
  const old=ctx.html;ctx.review();assert.equal(ctx.html,old);assert.equal(JSON.stringify(c),before);
- assert(!ctx.html.includes('undefined'));assert.match(ctx.actions,/Chấm bài/);
+ assert(!ctx.html.includes('undefined'));assert.equal(ctx.actions,'<button class="primary" data-action="grade">Nộp bài</button>');
 });
 test('Review preserves paragraph identifiers, numbers, and does not guess a speaker',()=>{
  for(const type of ['matching_people','headings','sentence_completion','green-roofs','tfng','matching_information']){

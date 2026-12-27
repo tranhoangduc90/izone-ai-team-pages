@@ -19,7 +19,7 @@ function setup({target=true,person='student',count=25,description='Đã đủ 20
  let active=noButton?null:btn;
  const progress={textContent:'',parentElement:{classList:{toggle(){}}}};
  const modal={open:false,querySelector:match=>match==='[data-grade-wait]'&&modal.actions?.includes('data-grade-wait')?{}:null};
- const ctx={serverMode:true,teacher:person==='teacher',state:{status:'draft',flags:[]},gradeSending:false,window:{},modal,
+ const ctx={serverMode:true,localDemo:false,homeworkDemo:false,teacher:person==='teacher',state:{status:'draft',flags:[]},gradeSending:false,window:{},modal,
   content:{type:'matching_people',targets:[{question:9,kind:'answer',label:'Q9',id:'k'}]},
   document:{body:{hasAttribute:k=>k==='data-submit-progress'||(target&&k==='data-receipt-tabs')},
     querySelector:q=>q==='#grade-button'?active:q==='#progress-label'?progress:null},
@@ -84,7 +84,7 @@ test('Dừng tại tự lưu hoặc dưới ngưỡng không gửi, trả lại 
   f.flushDone();await p;cleared(f);
   assert.equal(btn.disabled,false);assert.equal(btn.textContent,'Nộp bài');assert.equal(attrs.has('aria-description'),false);
   assert.equal(model.send,0);
-  if(reason==='count'){assert.match(progress.textContent,/Cần điền thêm 1/);assert.equal(modal.title,'Rà soát bài làm');assert.match(modal.actions,/Chấm bài/);}
+  if(reason==='count'){assert.match(progress.textContent,/Cần điền thêm 1/);assert.equal(modal.title,'Rà soát bài làm');assert.equal(modal.actions,'<button class="primary" data-action="grade">Nộp bài</button>');}
  }
 });
 test('Giữ hộp khác và không để kết thúc muộn ghi nhầm màn hình',async()=>{
@@ -133,7 +133,7 @@ for(const kind of ['older','review'])test('Hướng dẫn đối chiếu xuất 
    assert.equal(modal.title,'Bản này chưa được nộp');assert.match(modal.body,/sao chép/);assert.match(modal.body,/không lưu lên máy chủ/);
    assert.match(modal.actions,/Giữ bản này để xem/);assert.equal(btn.textContent,action);assert.equal(progress.textContent,text);
  }else{
-   assert.equal(notice,'');assert.equal(modal.title,'Rà soát bài làm');assert.match(modal.actions,/Chấm bài/);
+   assert.equal(notice,'');assert.equal(modal.title,'Rà soát bài làm');assert.equal(modal.actions,'<button class="primary" data-action="grade">Nộp bài</button>');
    assert.equal(btn.textContent,'Nộp bài');assert.equal(btn.dataset.receipt,undefined);assert.equal(btn.dataset.draftMessage,undefined);
    assert.equal(attrs.has('aria-description'),false);assert.match(progress.textContent,/có thể nộp/);
  }
@@ -165,3 +165,14 @@ test('Khi lỗi lưu hoặc nộp xác nhận nháp cũ thì bỏ trạng thái 
    assert.deepEqual(model.notes,['Bản này chưa được nộp']);
  }
 });
+
+for(const [kind,expected] of Object.entries({new:'Nộp bài',edit:'Chấm lại bản sửa',missing:'Nộp bài',other:'Chấm bài',teacher:'Chấm bài',local:'Chấm bài',demo:'Chấm bài',offline:'Chấm bài'})){
+ test('Rà soát chỉ theo nút của bài có biên nhận, mở chưa gửi: '+kind,()=>{
+  const {ctx,modal,model}=setup({target:kind!=='other',person:kind==='teacher'?'teacher':'student',
+   noButton:kind==='missing',original:kind==='edit'?'Chấm lại bản sửa':'Nộp bài'});
+  ctx.localDemo=kind==='local';ctx.homeworkDemo=kind==='demo';ctx.serverMode=kind!=='offline';
+  ctx.review();
+  assert.equal(modal.actions,'<button class="primary" data-action="grade">'+expected+'</button>');
+  assert.deepEqual([model.send,model.flush,model.read],[0,0,0]);
+ });
+}
