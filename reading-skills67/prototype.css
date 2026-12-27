@@ -72,3 +72,10 @@ body.reading-skills{background:#f5f6f8;color:#202b3b;overflow:hidden}
  body[data-submit-progress][data-homework-layout="compact"] .study-footer:has(>.homework-submit-progress:not([hidden]))>.footer-tools{grid-row:2}
  body[data-submit-progress][data-homework-layout="compact"] .study-footer:has(>.homework-submit-progress:not([hidden]))>.footer-status{grid-column:1}
 }
+
+body[data-receipt-tabs] .footer-status [data-local-drafts]{min-height:32px;padding:4px 10px;border:1px solid currentColor;border-radius:9px;font-size:13px;font-weight:650;color:#075565;white-space:nowrap}
+body[data-receipt-tabs] .local-draft-compare{overflow:auto;max-height:48dvh;padding:0 4px;overscroll-behavior:contain}
+body[data-receipt-tabs] .local-draft-group{border-block-start:1px solid #acbabb;padding-block:8px}
+body[data-receipt-tabs] .local-draft-line{padding:8px 12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+body[data-receipt-tabs] .local-draft-line:nth-of-type(odd){background:#dff2ee;color:#16493e;border-radius:8px}
+body[data-receipt-tabs] .local-draft-line strong{display:block;font-size:13px}

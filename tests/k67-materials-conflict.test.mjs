@@ -63,7 +63,12 @@ test('Cùng nháp trước nộp, B lưu trước. Chỉ A bị từ chối, B p
  await assert.rejects(a.submit(),{status:409,code:conflict});
  assert.equal(events.length,3);
  const [added,marked,removed]=events;
- assert.deepEqual(JSON.parse(removed.oldValue),{requestId:model.sent.requestId,revision:9,runNo:2,declined:conflict,serverRevision:10});
+ const original=JSON.parse(added.newValue);
+ assert.match(original.instance,/^[0-9a-f-]{36}$/);
+ assert.deepEqual(JSON.parse(removed.oldValue),{
+   requestId:model.sent.requestId,revision:9,runNo:2,instance:original.instance,
+   scope:JSON.stringify(['A','one','lesson',1,2]),status:'refused',httpStatus:409,errorCode:conflict,serverRevision:10
+ });
  assert.equal(a.draftNotice(),'older');assert.equal(a.pendingSubmission(),null);
  assert.equal(a.acknowledgeDraft(),undefined);assert.equal(a.draftNotice(),'older');
  for(const client of [b,c]){
@@ -81,9 +86,9 @@ test('Cùng nháp trước nộp, B lưu trước. Chỉ A bị từ chối, B p
  a.schedule({answers:{a:'local-A'}});
  await assert.rejects(a.flush(),{code:conflict});
  assert.equal(puts(),1);
- const key='reading67-web-backup:A:lesson:1';
- assert.equal(JSON.parse(db.get(key)).body.answers.a,'unsent-B');
- assert.equal(JSON.parse(db.get(key+':conflict')).body.answers.a,'local-A');
+ const copies=[...db].filter(([k])=>k.startsWith('reading67-web-backup:A:lesson:1:writer:'));
+ assert.equal(copies.length,2);
+ assert.deepEqual(copies.map(([,v])=>JSON.parse(v).body.answers.a).sort(),['local-A','unsent-B']);
  await b.flush();assert.equal(puts(),2);assert.equal(model.body.answers.a,'unsent-B');
  for(let i=0;i<2;i++){const r=await start();assert.equal(r.loaded,'unsent-B');assert.equal(r.draftNotice(),'');assert.equal(r.pendingSubmission(),null);}
  assert.equal(posts(),1);
@@ -110,7 +115,11 @@ for(const reason of ['offline','other','reused','no details','old','equal','type
  };
  await assert.rejects(a.submit(),{code:unknown});
  assert.equal(posts(),1);assert.equal(events.length,1);assert.equal(a.draftNotice(),'');
- assert.equal(b.observeSubmission(events[0]),true);assert.equal(b.pendingSubmission().requestId,model.sent.requestId);
+ // Ignore the old event if the slot now identifies a newer revision.
+ assert.equal(b.observeSubmission(events[0]),reason!=='marker');
+ assert.equal(b.pendingSubmission().requestId,model.sent.requestId);
+ assert.equal(b.pendingSubmission().revision,reason==='marker'?10:9);
+ assert.equal(db.get(events[0].key),JSON.stringify(b.pendingSubmission()));
  assert.equal(b.draftNotice(),'');assert.equal(b.peerReceived(),false);
  await assert.rejects(b.submit(),{code:unknown});assert.equal(posts(),1);
  if(reason==='edit')await assert.rejects(a.flush(),{code:conflict});
@@ -120,10 +129,11 @@ for(const mismatch of ['no operation','revision','id','wrong error','equal','fra
  await change(b);await assert.rejects(a.submit(),{code:conflict});
  const [first,,removed]=events;
  const v=JSON.parse(removed.oldValue),e={...removed};
- if(mismatch!=='no operation')assert.equal(b.observeSubmission(first),true);
+ if(mismatch==='no operation')delete v.instance;
+ else assert.equal(b.observeSubmission(first),true);
  if(mismatch==='revision')v.revision=8;
  if(mismatch==='id'){v.requestId='other';e.key=e.key.replace(model.sent.requestId,'other');}
- if(mismatch==='wrong error')v.declined='OTHER';
+ if(mismatch==='wrong error')v.errorCode='OTHER';
  if(mismatch==='equal')v.serverRevision=v.revision;
  if(mismatch==='fraction')v.serverRevision=10.1;
  if(mismatch==='generation')b.stopPoll();
@@ -143,11 +153,30 @@ test('Lỗi lưu trước nộp không có POST. Vẫn chặn ghi bản cũ, b�
  await change(b);a.schedule({answers:{a:'old'}});await assert.rejects(a.submit(),{code:conflict});
  assert.equal(a.draftNotice(),'older');assert.equal(b.draftNotice(),'');
  assert.equal(posts(),0);assert.equal(puts(),2);assert.equal(model.body.answers.a,'newer');
- assert.equal(JSON.parse(db.get('reading67-web-backup:A:lesson:1:conflict')).body.answers.a,'old');
+ const [[,raw]]=[...db].filter(([k])=>k.startsWith('reading67-web-backup:A:lesson:1:writer:'));
+ assert.equal(JSON.parse(raw).body.answers.a,'old');
  const reopened=await start();assert.equal(reopened.loaded,'newer');assert.equal(reopened.pendingSubmission(),null);
 });
 test('Cùng 409 trên đường cũ không có thông báo hai thẻ',async()=>{
  const {start,change,posts}=setup(),a=await start(false),b=await start();
  await change(b);await assert.rejects(a.submit(),{code:conflict});
  assert.equal(a.draftNotice(),'');assert.equal(a.pendingSubmission(),null);assert.equal(posts(),1);
+});
+
+for(const mode of ['only removal','stored terminal','write and remove'])test('Từ chối đúng một lần khi chỉ thấy '+mode,async()=>{
+ const {start,events,change,db,posts}=setup(),a=await start(),b=await start();
+ await change(b);await assert.rejects(a.submit(),{code:conflict});
+ const [added,marked,removed]=events;
+ if(mode==='only removal')assert.equal(b.observeSubmission(removed),true);
+ else{
+   db.set(marked.key,marked.newValue);
+   if(mode==='write and remove')assert.equal(b.observeSubmission(marked),true);
+   assert.equal(b.pendingSubmission(),null);
+   db.delete(removed.key);
+ }
+ assert.equal(b.draftNotice(),'review');assert.equal(b.peerReceived(),false);
+ for(const event of [removed,added,marked,removed])assert.equal(b.observeSubmission(event),false);
+ await assert.rejects(b.submit(),{code:check});b.acknowledgeDraft();
+ assert.equal(b.pendingSubmission(),null);assert.equal(b.draftNotice(),'');
+ assert.equal(b.observeSubmission(removed),false);assert.equal(b.draftNotice(),'');assert.equal(posts(),1);
 });

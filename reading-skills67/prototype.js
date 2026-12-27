@@ -557,6 +557,50 @@ async function bootstrap(){
 bootstrap();
 
 // Nhánh máy chủ thật giữ renderer chặng 1, thay nguồn nháp/lượt/phản hồi.
+// Chỉ đọc các bản cục bộ đã xác minh cùng người, lớp, bài, phiên bản và lượt.
+function otherLocalDrafts(){
+  if(!serverMode||teacher||!state||state.status!=='draft'||state.archived||
+     serverClient.state.accessRevoked||!document.body.hasAttribute('data-receipt-tabs'))return [];
+  return serverClient.draftCopies?.()||[];
+}
+function readLocalDrafts(){
+  const copies=otherLocalDrafts();
+  if(!copies.length)return;
+  const row=(label,text)=>'<div class="local-draft-line"><strong>'+e(label)+'</strong><div dir="auto">'+e(text)+'</div></div>';
+  const cards=copies.map((copy,index)=>{
+    const changes=[],answers=copy.answers||{};
+    const compare=(name,current,other)=>{
+      if(current===other)return;
+      changes.push(row(name,other||'Để trống')+row('Đang làm',current||'Để trống'));
+    };
+    for(const item of content.targets){
+      const label=item.label||reviewTargetLabel(item);
+      compare(label,state.answers[item.id]||'',answers[item.id]||'');
+    }
+    compare('Ghi chú',state.notes||'',copy.notes||'');
+    compare('Câu đánh dấu',state.flags.join(', '),(copy.flags||[]).join(', '));
+    const marks=body=>(body.annotations||[]).map(v=>[v?.quote||v?.text,v?.note].filter(Boolean).join(' · ')).join('\n');
+    compare('Đánh dấu trong bài',marks(state),marks(copy));
+    return '<section class="local-draft-group"><h3>Nháp '+(index+1)+' trên thiết bị</h3>'+
+      (changes.join('')||'<p>Không có khác biệt về chữ trong các ô trả lời.</p>')+'</section>';
+  });
+  showModal('Nháp khác trên thiết bị',
+    '<p>Chỉ hiện phần khác với bài đang làm. Hãy sao chép phần bạn cần, quay lại rồi dán vào đúng ô. Xem nháp không thay đổi bài và không gửi chấm.</p>'+
+    '<div class="local-draft-compare" tabindex="0">'+cards.join('')+'</div>',
+    '<button type="button" class="primary" data-close-modal>Quay lại bài đang làm</button>');
+}
+function adaptDraftCopies(target){
+  const count=otherLocalDrafts().length;
+  let button=document.querySelector('[data-local-drafts]');
+  if(!count){button?.remove();return;}
+  if(!button){
+    button=document.createElement('button');button.type='button';button.className='quiet';
+    button.setAttribute('aria-haspopup','dialog');button.dataset.localDrafts='';
+    button.addEventListener('click',readLocalDrafts);target.before(button);
+  }
+  const text='Xem '+count+' nháp khác';
+  if(button.textContent!==text)button.textContent=text;
+}
 function adaptServerSave(){
   const target=document.querySelector('#save-state');if(!target)return;
   const saved=serverClient.state;
@@ -569,6 +613,7 @@ function adaptServerSave(){
   if(serverClient.draftNotice?.()==='older')target.textContent='Không lưu lên máy chủ · Giữ thẻ này';
   if(localDemo)target.textContent=saved.status==='error'?'Nháp trong tab này · trình duyệt chưa cho lưu':saved.savedAt?'Đã lưu trên trình duyệt · '+timeLabel(saved.savedAt):'Nháp lưu trên trình duyệt';
   target.dataset.saveStatus=saved.status;
+  if(document.body.hasAttribute('data-receipt-tabs'))adaptDraftCopies(target);
   if(!teacher&&saved.homework&&saved.homework.status!=='not_started'){
     let notice=document.querySelector('.homework-sync');if(!notice){notice=document.createElement(compact?'span':'div');notice.className=compact?'save-state homework-sync':'notice homework-sync';notice.setAttribute('role','status');if(compact)statusRow.append(notice);else document.querySelector('.lesson-head')?.after(notice);}
     const h=saved.homework,blocked=h.status==='blocked'||h.jobs?.some(j=>j.status==='blocked'),missing=h.jobs?.some(j=>j.errorCode==='HOMEWORK_NOT_FOUND');
