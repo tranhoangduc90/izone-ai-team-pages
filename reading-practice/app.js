@@ -766,7 +766,7 @@ function practiceSupport() {
  if(!preparationLessons.has(LESSON.code)||!identity)return Promise.resolve(null);
  if(preparationUi)return Promise.resolve(preparationUi);
  if(!preparationLoading){
-  preparationLoading=import('./reading-pre-homework.js?v=2412a')
+  preparationLoading=import('./reading-pre-homework.js?v=2412a&retry=2712a')
    .then(mod=>preparationUi=mod.createPreHomeworkUi({request,app,
     identity:()=>identity&&({...identity,attemptId:current()?.id,code:LESSON.code}),
     frozen:()=>LESSON.code===FROZEN_FOOD_CODE}))
