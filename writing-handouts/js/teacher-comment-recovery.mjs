@@ -1,21 +1,21 @@
+export function commentOwnerKey(owner, activity, student) {
+  const ids = [owner, student?.classRef, activity, student?.studentRef, student?.sessionRef];
+  if (student?.readOnly || !ids.every(id => typeof id === 'string' && id.trim())) return null;
+  return JSON.stringify(ids);
+}
+
 // Never serialize free text outside this tab. Reconnect only to the same
 // teacher, roster member, activity and attempt after fresh detail reads.
 export function createCommentRecovery() {
   const drafts = new Map();
   const fields = new WeakMap();
 
-  function scope(owner, activity, student) {
-    const ids = [owner, student?.classRef, activity, student?.studentRef, student?.sessionRef];
-    if (student?.readOnly || !ids.every(id => typeof id === 'string' && id.trim())) return null;
-    return JSON.stringify(ids);
-  }
-
   function register(input, section, field, text, read, apply) {
     fields.set(input, {key:JSON.stringify([section,field]), text, read, apply});
   }
 
   function transfer(inputs, owner, activity, student, restore) {
-    const id = scope(owner, activity, student);
+    const id = commentOwnerKey(owner, activity, student);
     if (!id) return false;
     const bucket = drafts.get(id) || new Map();
     let changed = false;

@@ -1,3 +1,4 @@
+import {createTeacherCommentSession,isTeacherSessionChange} from '../../../shared/teacher-comment-session.mjs?v=1';
 import {createCheckFeedback,missingCheckFields} from '../../../shared/writing-check-feedback.mjs?v=20261101-v1';
 import {PEOPLE,ACTIVITY,TASK,LABELS,fixture,wordCount} from './model.mjs?v=20261104-overview-v1';
 import {studentLayout,teacherLayout,esc,SECTION_FIELDS} from './lesson9-view.mjs?v=20261031-threads&overview=20261104-v1';
@@ -14,7 +15,9 @@ import {createSwRosterDialog,clearLegacySwInvitation} from '../../../shared/sw-c
 installStyles();
 const root=document.querySelector('#app'),teacher=document.body.dataset.view==='teacher',$=s=>root.querySelector(s);
 const checkFeedback=createCheckFeedback({root,serverField});let checkingRef=null;
-const namespace='izone:sw-task2:production:'+ACTIVITY+':',drafts=new Map(),composers=new Map();
+const namespace='izone:sw-task2:production:'+ACTIVITY+':';
+let drafts=new Map();
+const teacherComments=teacher?createTeacherCommentSession(ACTIVITY):null;
 const openDetails=new Map(),historyCounts=new Map(),resultIndexes=new Map();let renderedOwner='login';
 const vocabularyRequests=new Set(),resultRequests=new Map();
 let legacyDraft=null;
@@ -53,8 +56,17 @@ function openRoster(){
 }
 function authMessage(error){return error.status===403?'Tài khoản Google chưa có quyền xem lớp hoặc bài này.':error.status===401?'Chưa xác minh được phiên Google. Hãy đăng nhập lại.':error.status>=500?'Dịch vụ đăng nhập đang gián đoạn. Lời đang soạn được giữ; bạn có thể thử lại.':error.message;}
 async function api(path,method='GET',body){
+ const stamp=generation;
+ if(teacher&&method==='POST'&&path.startsWith('admin/')){
+  const session=await api('auth/session');
+  if(stamp!==generation||!loggedIn||!teacherComments.matches(session)){
+   if(stamp===generation)invalidateTeacher('Phiên đã thay đổi. Hãy xác minh lại đúng tài khoản để xem nháp góp ý.');
+   throw Error('Chưa gửi thay đổi.');
+  }
+ }
  const response=await fetch(apiBase+path,{method,credentials:'include',cache:'no-store',headers:{'Content-Type':'application/json','X-Izone-Csrf':'1'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
  const data=await response.json().catch(()=>({}));
+ if(teacher&&stamp!==generation)throw Error('Phiên hoặc lựa chọn đã thay đổi.');
  if(!response.ok)throw Object.assign(Error(data.message||data.error||'Chưa kết nối được máy chủ.'),{status:response.status,code:data.error,data});return data;
 }
 function message(text){notice=text;const node=$('#notice');if(node){node.textContent=text;if(conflict)node.insertAdjacentHTML('beforeend',' <button class="secondary" data-action="compare-conflict">Đối chiếu hai bản</button>');}const modal=$('#comment-status');if(modal)modal.textContent=text;}
@@ -71,6 +83,7 @@ function draftComparison(values){
 }
 function detailsKey(el,scope=root){const group=el.closest('.teacher-detail-section'),index=group?[...scope.querySelectorAll('.teacher-detail-section')].indexOf(group):'';return el.id||(el.dataset.history?'history:'+el.dataset.history:el.className+':'+index+':'+el.querySelector(':scope>summary')?.textContent.trim().split('·')[0]);}
 function draw({background=false}={}){
+ if(teacher) ({drafts,composer}=teacherComments.select(person,loggedIn&&detailOpen?current:null,composer));
  for(const el of root.querySelectorAll('details'))openDetails.set(renderedOwner+':'+detailsKey(el),el.open);
  const owner=person?.id||'login',count=current?.comments.length||0;
  if(historyCounts.get(owner)!==count){for(const key of openDetails.keys())if(key.startsWith(owner+':history:'))openDetails.delete(key);historyCounts.set(owner,count);}
@@ -422,9 +435,9 @@ root.addEventListener('click',async e=>{
   if(b.id==='next-idea'){await action('open_idea2');draw();jump('idea2');return;}
   if(b.dataset.filter){filter=filter===b.dataset.filter?'all':b.dataset.filter;draw();return;}
   if(b.dataset.student){
-   if(composer&&person)composers.set(person.id,composer);
+
    const row=rows.find(r=>r.id===b.dataset.student);if(!row)return;
-   generation++;person=row.person;composer=composers.get(person.id)||null;current=null;detailOpen=false;
+   generation++;person=row.person;current=null;detailOpen=false;
    if(await openTeacherDetail(row.sessionRef))draw();return;
   }
   if(b.dataset.commentField){composer={personId:person.id,field:b.dataset.commentField,quote:''};draw();$('#comment-body').focus();return;}
@@ -465,7 +478,7 @@ root.addEventListener('click',async e=>{
   if(a==='teacher-logout'){try{await api('auth/session','DELETE');}catch(error){if(error.status!==401)throw error;}invalidateTeacher('Đã đăng xuất phiên dùng chung. Lời đang soạn được giữ trong tab.');return;}
   if(a==='refresh'){if(teacher&&!detailOpen){await loadTeacher();return;}if(dirty)await save();await refresh();if(teacher)draw();}
   if(a==='identity'){if(dirty)await save();conflict=false;conflictServer=null;current=null;generation++;clearTimeout(pollTimer);draw();fillPeople();}
-  if(a==='close-detail'){if(person&&composer)composers.set(person.id,composer);detailOpen=false;draw();$(`[data-student="${person.id}"]`)?.focus();}
+  if(a==='close-detail'){detailOpen=false;draw();$(`[data-student="${person.id}"]`)?.focus();}
   if(a==='cancel-attest'){attestKey=null;draw();}
   if(a==='copy-draft'){const overwrite=!!responses.draft2?.trim();if(overwrite&&!confirm('Sao chép lại sẽ thay Draft 2. Tiếp tục?'))return;await action('copy_draft',{confirmed:overwrite});draw();$('#field-draft2').focus();}
   if(a==='grade')await check('draft');
@@ -496,7 +509,7 @@ function selectQuote(){
  $('#comment-field').value=composer.field;let bar=$('#selection-action');if(!bar){bar=document.createElement('div');bar.id='selection-action';$('#comment-form').before(bar);}bar.innerHTML='<blockquote>'+esc(composer.quote)+'</blockquote><button class="secondary" type="button">Góp ý đoạn đã chọn</button>';bar.querySelector('button').onclick=()=>{draw();$('#comment-body').focus();};
 }
 root.addEventListener('mouseup',selectQuote);root.addEventListener('keyup',e=>{if(e.key==='Shift')selectQuote();});
-function closeDialog(){if(attestKey)attestKey=null;else{if(composer)composers.set(person.id,composer);detailOpen=false;}draw();$(`[data-student="${person?.id}"]`)?.focus();}
+function closeDialog(){if(attestKey)attestKey=null;else{detailOpen=false;}draw();$(`[data-student="${person?.id}"]`)?.focus();}
 root.addEventListener('cancel',e=>{if(e.target.id==='writing-check-dialog')return;if(e.target.tagName==='DIALOG'){e.preventDefault();if(e.target.id==='conflict-dialog'){e.target.remove();return;}closeDialog();}},true);
 let down=false;const outside=e=>{if(e.target.tagName!=='DIALOG')return false;const r=e.target.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom;};
 root.addEventListener('pointerdown',e=>down=outside(e));root.addEventListener('pointerup',e=>{if(down&&outside(e))closeDialog();down=false;});
@@ -504,7 +517,7 @@ window.addEventListener('beforeunload',e=>{if(dirty||editor){cache();e.preventDe
 async function restoreTeacher(){
  const epoch=generation;teacherAuth='checking';notice='';draw();
  try{
-  if(await window.IzoneTeacherSso?.restore('shops')===false)throw Object.assign(Error('Chưa có phiên đăng nhập.'),{status:401});await api('auth/session');
+  if(await window.IzoneTeacherSso?.restore('shops')===false)throw Object.assign(Error('Chưa có phiên đăng nhập.'),{status:401});
   if(epoch!==generation)return;await setupTeacher();
  }catch(error){
   if(epoch!==generation)return;
@@ -527,7 +540,9 @@ async function boot(){
   const p=PEOPLE.find(p=>p.id===remembered?.id&&p.classRef===remembered?.classRef&&(!entry.has('student')||p.id===entry.get('student')));if(p&&(!p.requiresAccessCode||remembered.sessionRef))await openPerson(p,undefined,remembered.sessionRef);else{draw();fillPeople();}}
 }
 async function setupTeacher(){
- const epoch=generation,access=await api('admin/me');if(epoch!==generation)return;
+ const epoch=generation,session=await api('auth/session');if(epoch!==generation)return;
+ teacherComments.verify(session);
+ const access=await api('admin/me');if(epoch!==generation)return;
  const data=await api('admin/activities/'+ACTIVITY+'/roster');if(epoch!==generation)return;
  classes=data.classes;rosterPermissions=data.permissions||{};
  if(access.reviewer.role!=='admin'){const allowed=new Set(access.classes.map(c=>c.classCode));classes=classes.filter(c=>allowed.has(c.className));}
@@ -546,6 +561,9 @@ async function setupTeacher(){
  }
  startPoll();
 }
-function invalidateTeacher(text){pendingClass=null;rosterDialog?.close();rosterPermissions={};teacherAuth='signedOut';if(composer&&person)composers.set(person.id,composer);loggedIn=false;detailOpen=false;current=null;threads=[];generation++;clearTimeout(pollTimer);draw();message(text);}
-window.addEventListener('storage',event=>{if(teacher&&['izone:teacher-sso-logout'].includes(event.key))invalidateTeacher('Phiên đã đăng xuất ở tab khác. Lời đang soạn được giữ.');});
+function invalidateTeacher(text){
+ ({drafts,composer}=teacherComments.reset(composer));
+ rows=[];responses={};query='';
+ pendingClass=null;rosterDialog?.close();rosterPermissions={};teacherAuth='signedOut';loggedIn=false;detailOpen=false;current=null;threads=[];generation++;clearTimeout(pollTimer);draw();message(text);}
+window.addEventListener('storage',event=>{if(teacher&&isTeacherSessionChange(event.key))invalidateTeacher('Phiên đã thay đổi ở thẻ khác. Hãy xác minh lại đúng tài khoản để xem nháp góp ý.');});
 boot().catch(error=>{root.innerHTML=top()+banner()+'<main><h1>Chưa mở được handout</h1><p role="alert">'+esc(error.message)+'</p><button data-action="reload">Thử lại</button></main>';});
