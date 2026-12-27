@@ -7,6 +7,9 @@ export function pilot(input,session){
  const practice=select?document.getElementById(base+'-open'):card.querySelector('.practice-button');
  const confirmBtn=document.getElementById(base+'-confirm')||panel.querySelector('.confirm-button');
  if(!practice||!confirmBtn)return;
+ // Keep the original link, including the current exercise URL and click handlers.
+ const home=document.createComment('practice');
+ practice.before(home);
  const actions=document.createElement('div'),wrap=document.createElement('div');
  actions.className='stage-actions';wrap.className='stage-links';
  if(select){practice.after(actions,wrap);input.nextElementSibling.hidden=true;}else{practice.parentElement.append(actions);panel.prepend(wrap);}
@@ -96,6 +99,12 @@ export function pilot(input,session){
   make.setAttribute('aria-disabled',String(bad));
  }
  function message(s){status.textContent=card.classList.contains('part-accepted')&&s.startsWith('Đã lưu nháp')?'':s;syncButtons();}
+ function positionPractice(){
+  const field=!wrap.hidden&&!list.hidden&&list.querySelector('input[id]');
+  if(field){
+   if(field.previousElementSibling!==practice)field.before(practice);
+  }else if(practice.parentNode!==home.parentNode)home.after(practice);
+ }
  function show(m,focus=false){
   undo.hidden=m!=='submit'||!saved||saved!==links.length;mode=m;actions.hidden=!!select&&!select.value;
   const start=!m||m==='back',cont=m==='resume';
@@ -106,9 +115,6 @@ export function pilot(input,session){
   const reuse=cont&&saved>0&&saved===links.length;
   card.classList.toggle('stage-form',!start);
   card.classList.toggle('stage-resuming',reuse);
-  if(!start)area.after(actions);
-  else if(select)practice.after(actions);
-  else practice.parentElement.insertBefore(actions,practice.parentElement.querySelector('.practice-steps'));
   heading.hidden=!!reuse;
   list.hidden=cont&&(!ready.hidden||reuse);
   tip.hidden=!reuse||!ready.hidden;
@@ -117,6 +123,10 @@ export function pilot(input,session){
   pictures.hidden=!reuse&&ready.hidden;
   make.textContent=reuse?'Lấy lại tin nối để luyện tiếp':'Tạo tin để luyện tiếp';
   wrap.hidden=start;area.hidden=!cont;confirmBtn.hidden=m!=='submit';
+  positionPractice();
+  if(!start)area.after(actions);
+  else if(select)practice.after(actions);
+  else practice.parentElement.insertBefore(actions,practice.parentElement.querySelector('.practice-steps'));
   practice.textContent=m?'Mở lại chatbot ↗':'Bắt đầu luyện với chatbot ↗';
   practice.classList.toggle('button-primary',!m);
   actions.classList.toggle('back',!!m);
@@ -179,6 +189,7 @@ export function pilot(input,session){
     };row.append(field);
    }
   }
+  positionPractice();
  }
  async function save(){
   if(!loaded||conflict||input.disabled)return;
