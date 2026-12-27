@@ -10,19 +10,27 @@
     return writing && viewport?.scale === 1 && viewport.height < innerHeight &&
       field.matches('.student-layout:is(:not(.lesson3-student-layout),[data-tablet-writing]) .editor-card textarea.writing-area:read-write');
   }
-  function revealEnd(field) {
+  function revealActiveLine(field, caret) {
     const pos = field.selectionDirection === 'backward' ? field.selectionStart : field.selectionEnd;
-    if (pos !== field.value.length || !field.value || field.scrollHeight <= field.clientHeight) return;
+    if (!caret && (pos !== field.value.length || !field.value || field.scrollHeight <= field.clientHeight)) return;
     const card = field.closest('.editor-card');
     const bar = card.querySelector('.editor-bottom');
     const style = getComputedStyle(field);
     const bottom = () => field.getBoundingClientRect().top + field.clientTop +
-      field.scrollHeight - field.scrollTop - parseFloat(style.paddingBottom);
+      (caret ? caret.y + caret.line : field.scrollHeight - parseFloat(style.paddingBottom)) - field.scrollTop;
     const limit = () => {
       const footer = bar?.getBoundingClientRect();
       const edge = footer?.height && footer.top > viewport.offsetTop ? footer.top : Infinity;
       return Math.min(edge, viewport.offsetTop + viewport.height, card.getBoundingClientRect().bottom) - 6;
     };
+    if (caret) {
+      const gap = () => bottom() - caret.line - Math.max(viewport.offsetTop, card.getBoundingClientRect().top || 0) - 6;
+      if (gap() < 0) {
+        if (card.scrollTop > 0) card.scrollBy({top:Math.max(-card.scrollTop, gap()),behavior:'instant'});
+        if (gap() < 0 && scrollY > 0) window.scrollBy({top:Math.max(-scrollY, gap()),behavior:'instant'});
+        return;
+      }
+    }
     let dy = bottom() - limit();
     if (dy > 0 && card.scrollHeight > card.clientHeight) card.scrollBy({top:dy,behavior:'instant'});
     dy = bottom() - limit();
@@ -84,8 +92,7 @@
     if (!field?.matches('textarea, input:not([type]), input:is([type=text],[type=url],[type=number])') ||
         !field.offsetWidth || field.readOnly || field.disabled || (innerWidth > 1000 && !direct9 && !editing(field))) return;
     if (!direct9 && innerWidth > 1000) {
-      revealWritingLine(field);
-      revealEnd(field);
+      revealActiveLine(field, revealWritingLine(field, true));
       return;
     }
     if (field.matches('textarea.writing-area')) {
@@ -130,7 +137,7 @@
         extendScroll(document.body, document.scrollingElement, missing);
       }
     }
-    if (editing(field)) revealEnd(field);
+    if (editing(field)) revealActiveLine(field);
   }
   // A textarea has no DOM Range for its caret. Measure the active end without
   // moving the selection, rewriting the draft or firing an input event.

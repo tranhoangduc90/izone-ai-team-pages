@@ -349,3 +349,54 @@ test('Writing Fashion keeps the active line visible through rotation and keyboar
  }
  console.log('DRAFT',calls.filter(x=>x.endsWith('/draft')).length,errors);assert.deepEqual(errors,[]);assert.equal(calls.filter(p=>p.endsWith('/draft')).length,3);assert.equal(fails,0);
 },true));
+
+test('Writing keeps short and selected lines visible in the last field',async t=>exercise(t,async({page,writing,errors})=>{
+  await page.addInitScript(()=>{window.kb=h=>{
+    Object.defineProperty(visualViewport,'height',{configurable:true,value:h});
+    visualViewport.dispatchEvent(new Event('resize'));
+  }});
+  await page.setViewportSize({width:1366,height:800});
+  await page.goto(writing);
+  await page.locator('#online-login').click();
+  const field=page.locator('#essay-conclusion');
+  await field.waitFor();
+  const failures=[];
+  for(const width of [1366,1001]){
+    await page.setViewportSize({width,height:800});
+    for(const [label,value,start,end,direction] of [
+      ['short','One.\nTwo.',9,9,'none'],
+      ['middle','Line.\n'.repeat(60),180,180,'none'],
+      ['backwards','Line.\n'.repeat(60),180,193,'backward']
+    ]){
+      await page.evaluate(()=>kb(800));
+      await field.fill(value);
+      await field.evaluate((e,[a,b,d])=>{
+        e.scrollIntoView({block:'center'});
+        e.focus();
+        e.setSelectionRange(a,b,d);
+        e.scrollTop=Math.max(0,Math.floor(a/6)*parseFloat(getComputedStyle(e).lineHeight)-50);
+      },[start,end,direction]);
+      await page.waitForTimeout(350);
+      const read=()=>field.evaluate(e=>{
+        const s=getComputedStyle(e),r=e.getBoundingClientRect(),card=e.closest('.editor-card');
+        const bar=card.querySelector('.editor-bottom').getBoundingClientRect(),box=card.getBoundingClientRect();
+        const pos=e.selectionDirection==='backward'?e.selectionStart:e.selectionEnd;
+        const line=e.value.slice(0,pos).split('\n').length-1;
+        const top=r.top+e.clientTop+parseFloat(s.paddingTop)+line*parseFloat(s.lineHeight)-e.scrollTop;
+        const low=Math.min(visualViewport.height,bar.top>0?bar.top:Infinity,box.bottom,r.bottom);
+        const high=Math.max(0,r.top,box.top);
+        return {top,bottom:top+parseFloat(s.lineHeight),low,high,height:r.height,
+          active:document.activeElement===e,range:[e.selectionStart,e.selectionEnd,e.selectionDirection]};
+      });
+      const before=await read();
+      await page.evaluate(()=>kb(340));await page.waitForTimeout(450);
+      const after=await read();
+      console.log('LINE',width,label,JSON.stringify([before,after]));
+      if(!after.active||after.top<after.high-1||after.bottom>after.low+1||
+        after.height!==before.height||JSON.stringify(before.range)!==JSON.stringify(after.range)||
+        await field.inputValue()!==value)failures.push([width,label]);
+    }
+  }
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(failures,[]);
+},true));

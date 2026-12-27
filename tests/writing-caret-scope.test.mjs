@@ -5,19 +5,25 @@ import vm from 'node:vm';
 const code=readFileSync(new URL('../shared/learner-field-view.js',import.meta.url),'utf8');
 const home='.student-layout:is(:not(.lesson3-student-layout),[data-tablet-writing]) .editor-card textarea.writing-area:read-write';
 const hand='#workspace textarea[data-field]:read-write';
-function check({direct=false,embedded=false,active=true,match=true,view=true,mark=true,width=1001,height=340,scale=1,disabled=false,readOnly=false,hidden=false,absent=false,caret=3,limit=null,sticky=false}={}){
+function check({direct=false,embedded=false,active=true,match=true,view=true,mark=true,width=1001,height=340,scale=1,disabled=false,readOnly=false,hidden=false,absent=false,caret=3,backward=false,short=false,padding=0,offset=0,cardTop=0,boxTop=0,pageTop=0,limit=null,sticky=false}={}){
  const steps=[],queue=[],listeners={};
- const vv={height,scale,offsetTop:0,addEventListener(k,fn){listeners['vv'+k]=fn}};
- const field={value:'abc',selectionStart:caret,selectionEnd:caret,selectionDirection:'none',_y:0,set scrollTop(y){this._y=Math.min(90,y)},get scrollTop(){return this._y},
-  clientHeight:80,scrollHeight:170,offsetWidth:hidden?0:300,clientTop:0,disabled,readOnly,
+ const vv={height,scale,offsetTop:offset,addEventListener(k,fn){listeners['vv'+k]=fn}};
+ let recovered=0;
+ const field={value:'abc',selectionStart:caret,selectionEnd:backward?3:caret,selectionDirection:backward?'backward':'none',_y:0,set scrollTop(y){this._y=Math.min(90,y)},get scrollTop(){return this._y},
+  clientHeight:80,scrollHeight:short?80:170,offsetWidth:hidden?0:300,clientTop:0,disabled,readOnly,
   matches(s){if(s===home||s===hand)return match&&s===(direct?hand:home);return s.startsWith('textarea,')||(!direct&&s==='textarea.writing-area')},
-  getBoundingClientRect:()=>({top:510,height:80,bottom:590}),closest(s){if(s==='.editor-card')return {scrollHeight:300,clientHeight:300,querySelector:()=>null,getBoundingClientRect:()=>({bottom:620})};return null},
+  getBoundingClientRect:()=>({top:510+recovered,height:80,bottom:590+recovered}),closest(s){if(s==='.editor-card')return {scrollTop:cardTop,scrollBy({top,behavior}){assert.equal(behavior,"instant");steps.push(top);recovered-=top},scrollHeight:300,clientHeight:300,querySelector:()=>null,getBoundingClientRect:()=>({top:boxTop,bottom:620})};return null},
   style:{setProperty(){steps.push('height')}}};
- const win={scrollBy({top}){steps.push(top)},addEventListener(k,f){listeners[k]=f},visualViewport:absent?null:vv};
+ const win={scrollBy({top,behavior}){if(top<0)assert.equal(behavior,"instant");steps.push(top)},addEventListener(k,f){listeners[k]=f},visualViewport:absent?null:vv};
  win.top=embedded?{}:win;
  const document={currentScript:mark===null?null:{hasAttribute:n=>mark&&n===(direct?'data-handout9-caret':'data-writing-caret')},
   body:{matches:s=>view&&s==='[data-activity="lesson9"][data-view="student"]'},activeElement:active?field:null,
   querySelector:()=>null,querySelectorAll:()=>[],addEventListener(k,f){listeners[k]=f}};
+ if(caret!==3||short){
+  document.body.append=()=>{};
+  document.createElement=tag=>tag==='span'?{getClientRects:()=>[{top:40}]}:
+    {style:{},append(){},remove(){},getBoundingClientRect:()=>({top:0})};
+ }
  let count=0,extra=0,top=510;
  if(limit!==null){
   document.scrollingElement={get scrollHeight(){return 1000+extra}};
@@ -35,7 +41,7 @@ function check({direct=false,embedded=false,active=true,match=true,view=true,mar
   win.scrollBy=()=>{};
   field.closest=s=>s==='.editor-card'?card:null;
  }
- const sandbox={process:{env:{__STRYKER_ACTIVE_MUTANT__:process.env.__STRYKER_ACTIVE_MUTANT__}},document,window:win,scrollY:0,innerWidth:width,innerHeight:800,requestAnimationFrame:f=>queue.push(f),cancelAnimationFrame(){},getComputedStyle:()=>({paddingBottom:'0px',lineHeight:'20px'})};
+ const sandbox={process:{env:{__STRYKER_ACTIVE_MUTANT__:process.env.__STRYKER_ACTIVE_MUTANT__}},document,window:win,scrollY:pageTop,innerWidth:width,innerHeight:800,requestAnimationFrame:f=>queue.push(f),cancelAnimationFrame(){},getComputedStyle:()=>({paddingBottom:padding+'px',lineHeight:'20px'})};
  if(sticky==='moving')win.scrollBy=()=>{sandbox.scrollY=1;};
  vm.runInNewContext(code,sandbox);
  listeners.focusin();while(queue.length)queue.shift()();
@@ -67,7 +73,7 @@ function check({direct=false,embedded=false,active=true,match=true,view=true,mar
   vv.height=800;listeners.vvresize();while(queue.length)queue.shift()();
   assert.equal(count,0);assert.equal(extra,0);return first;
  }
- assert.equal(field.value,'abc');assert.equal(field.selectionEnd,caret);return [field.scrollTop,...steps];
+ assert.equal(field.value,'abc');assert.equal(field.selectionEnd,backward?3:caret);assert.equal(field.selectionStart,caret);return [field.scrollTop,...steps];
 }
 for(const direct of [true,false]){
  const name=direct?'Handout':'Homework';
@@ -98,3 +104,19 @@ test('sticky Writing conclusion with sufficient space',()=>assert.deepEqual(chec
 test('remove extra space when rotating to width 1000',()=>assert.deepEqual(check({sticky:'rotate',limit:220.5}),[333.5,1,36]));
 test('page still moving: wait for frame before extending',()=>assert.deepEqual(check({sticky:'moving',limit:220.5}),[369.5,0,0]));
 test('width 1000 keeps tablet editor in control',()=>assert.deepEqual(check({width:1000,sticky:'tablet',limit:220.5}),[369.5,0,0]));
+
+test('active line in the middle of an essay',()=>assert.deepEqual(check({caret:1}),[0,236]));
+test('backward selection uses the active start',()=>assert.deepEqual(check({caret:1,backward:true}),[0,236]));
+test('short conclusion with a hidden second line',()=>assert.deepEqual(check({short:true}),[0,236]));
+test('short conclusion on the original tablet path',()=>assert.deepEqual(check({short:true,width:1000}),[0,'height',462]));
+
+test('old tablet mid-essay stays on its original path',()=>assert.deepEqual(check({width:1000,caret:1}),[0,'height',462]));
+test('tablet bottom accounts for padding',()=>assert.deepEqual(check({width:1000,padding:8}),[90,'height',462,248]));
+test('clipped top of a scrolled editor',()=>assert.deepEqual(check({short:true,offset:570,cardTop:100}),[0,-26]));
+test('clipped top of a scrolled document',()=>assert.deepEqual(check({short:true,offset:570,pageTop:100}),[0,-26]));
+test('no available reverse scroll',()=>assert.deepEqual(check({short:true,offset:570}),[0]));
+
+test('card edge can clip even above viewport origin',()=>assert.deepEqual(check({short:true,boxTop:570,cardTop:100}),[0,-26]));
+test('no scroll at exactly six pixels of clearance',()=>assert.deepEqual(check({short:true,offset:544,cardTop:100,pageTop:100}),[0]));
+test('do not scroll page after editor cleared line',()=>assert.deepEqual(check({short:true,offset:570,cardTop:100,pageTop:100}),[0,-26]));
+test('scroll page only for the unhandled distance',()=>assert.deepEqual(check({short:true,offset:570,cardTop:10,pageTop:100}),[0,-10,-16]));
