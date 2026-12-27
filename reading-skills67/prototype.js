@@ -561,7 +561,28 @@ bootstrap();
 function otherLocalDrafts(){
   if(!serverMode||teacher||!state||state.status!=='draft'||state.archived||
      serverClient.state.accessRevoked||!document.body.hasAttribute('data-receipt-tabs'))return [];
-  return serverClient.draftCopies?.()||[];
+  const copies=serverClient.draftCopies?.()||[];
+  if(!copies.length||serverClient.state.status!=='saved'||serverClient.state.conflict)return copies;
+  const saved=visibleDraftContents(state);
+  return saved===null?copies:copies.filter(copy=>visibleDraftContents(copy)!==saved);
+}
+// Chỉ ẩn lời nhắc khi phần học viên làm trùng với bài đã lưu.
+// Giữ nguyên bản sao, vị trí từng dấu và nội dung chưa nhận diện được.
+function visibleDraftContents(body){
+  const {answers,flags,notes,annotations}=body;
+  if(!answers||typeof answers!=='object'||Array.isArray(answers)||typeof notes!=='string'||
+     !Array.isArray(flags)||!flags.every(Number.isSafeInteger)||!Array.isArray(annotations))return null;
+  const fields=Object.keys(answers).sort().map(k=>[k,answers[k]]);
+  if(fields.some(([,value])=>typeof value!=='string'))return null;
+  const marks=[];
+  for(const item of annotations){
+    if(!item||!['note','highlight'].includes(item.kind)||typeof item.note!=='string'||
+       typeof item.rootKey!=='string'||!item.rootKey||typeof item.quote!=='string'||!item.quote||
+       !Number.isSafeInteger(item.start)||!Number.isSafeInteger(item.end)||item.start<0||item.end<=item.start)return null;
+    const keys=Object.keys(item).filter(k=>!['id','createdAt','updatedAt'].includes(k)).sort();
+    marks.push(keys.map(k=>[k,item[k]]));
+  }
+  return JSON.stringify([fields,notes,[...flags].sort((a,b)=>a-b),marks]);
 }
 function readLocalDrafts(){
   const copies=otherLocalDrafts();
@@ -590,13 +611,23 @@ function readLocalDrafts(){
       compare('Câu '+q.number+' · Cờ đánh dấu',flag(state,q.number),flag(copy,q.number),'Quay lại và bấm cờ bên cạnh câu này để đổi.');
     }
     const marks=body=>new Map((body.annotations||[]).filter(Boolean).map(note=>[
-      JSON.stringify([note.rootKey,note.start,note.end,note.kind]),note
+      JSON.stringify([note.rootKey,note.start,note.end,note.kind,note.quote||note.text,note.questionRef,note.skill]),note
     ]));
     const current=marks(state),other=marks(copy);
+    const locations=new Map();
+    const positions=mark=>JSON.stringify([mark.rootKey,mark.quote||mark.text]);
+    for(const mark of [...current.values(),...other.values()]){
+      const where=positions(mark);
+      if(!locations.has(where))locations.set(where,new Set());
+      locations.get(where).add(mark.start);
+    }
     for(const key of new Set([...other.keys(),...current.keys()])){
       const a=current.get(key),b=other.get(key),mark=b||a;
       const ref=String(mark.questionRef||'');
-      const place=/^\d+(?:[–-]\d+)?$/.test(ref)?'Câu '+ref+' · ':'';
+      const part=String(mark.rootKey||'').startsWith('reading-passage-')?'Bài đọc · ':'';
+      const starts=[...locations.get(positions(mark))].sort((x,y)=>x-y);
+      const ordinal=starts.length<2?'':'Dấu '+(starts.indexOf(mark.start)+1)+' trong '+starts.length+' vị trí · ';
+      const place=part+(/^\d+(?:[–-]\d+)?$/.test(ref)?'Câu '+ref+' · ':'')+ordinal;
       const quote=mark.quote||mark.text||'';
       if(mark.kind==='note'){
         const noteText=item=>item?(item.note||'Chưa nhập nội dung'):'Không có ghi chú';
