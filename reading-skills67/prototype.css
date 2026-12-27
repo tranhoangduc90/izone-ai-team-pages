@@ -79,3 +79,6 @@ body[data-receipt-tabs] .local-draft-group{border-block-start:1px solid #acbabb;
 body[data-receipt-tabs] .local-draft-line{padding:8px 12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
 body[data-receipt-tabs] .local-draft-line:nth-of-type(odd){background:#dff2ee;color:#16493e;border-radius:8px}
 body[data-receipt-tabs] .local-draft-line strong{display:block;font-size:13px}
+body[data-receipt-tabs] .local-draft-pair{padding-bottom:12px}
+body[data-receipt-tabs] .local-draft-pair p{margin:2px 12px 0;color:#34495b;font-size:14px;line-height:1.45}
+body[data-receipt-tabs] .local-draft-pair+.local-draft-pair{padding-top:12px;border-top:1px solid #c6d3db}

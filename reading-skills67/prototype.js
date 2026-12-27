@@ -567,25 +567,49 @@ function readLocalDrafts(){
   const copies=otherLocalDrafts();
   if(!copies.length)return;
   const row=(label,text)=>'<div class="local-draft-line"><strong>'+e(label)+'</strong><div dir="auto">'+e(text)+'</div></div>';
+  const choices=new Map([...document.querySelectorAll('select[data-target]')].map(control=>[control.dataset.target,control]));
   const cards=copies.map((copy,index)=>{
     const changes=[],answers=copy.answers||{};
-    const compare=(name,current,other)=>{
+    const compare=(name,current,other,how,empty='Để trống')=>{
       if(current===other)return;
-      changes.push(row(name,other||'Để trống')+row('Đang làm',current||'Để trống'));
+      changes.push('<div class="local-draft-pair">'+row(name,other||empty)+row('Đang làm',current||empty)+'<p>'+e(how)+'</p></div>');
     };
+    const paste='Sao chép phần cần giữ, quay lại và dán vào ô này.';
     for(const item of content.targets){
-      const label=item.label||reviewTargetLabel(item);
-      compare(label,state.answers[item.id]||'',answers[item.id]||'');
+      const a=state.answers[item.id]||'',b=answers[item.id]||'';
+      if(a===b)continue;
+      const label=item.label||reviewTargetLabel(item),control=choices.get(item.id);
+      if(control){
+        const labelOf=value=>value?([...control.options].find(option=>option.value===value)?.textContent||'Lựa chọn cũ không còn trong danh sách'):'';
+        compare(label,labelOf(a),labelOf(b),'Quay lại và chọn lại trong danh sách.','Chưa chọn');
+      }else compare(label,a,b,b?paste:'Quay lại ô này nếu bạn muốn xóa phần đã nhập.');
     }
-    compare('Ghi chú',state.notes||'',copy.notes||'');
-    compare('Câu đánh dấu',state.flags.join(', '),(copy.flags||[]).join(', '));
-    const marks=body=>(body.annotations||[]).map(v=>[v?.quote||v?.text,v?.note].filter(Boolean).join(' · ')).join('\n');
-    compare('Đánh dấu trong bài',marks(state),marks(copy));
+    compare('Ghi chú chung',state.notes||'',copy.notes||'',copy.notes?'Sao chép phần cần giữ rồi mở Ghi chú để dán.':'Mở Ghi chú để xem lại phần đang viết.');
+    const flag=(body,n)=>body.flags?.includes(n)?'Đã đánh dấu':'Chưa đánh dấu';
+    for(const q of content.questions){
+      compare('Câu '+q.number+' · Cờ đánh dấu',flag(state,q.number),flag(copy,q.number),'Quay lại và bấm cờ bên cạnh câu này để đổi.');
+    }
+    const marks=body=>new Map((body.annotations||[]).filter(Boolean).map(note=>[
+      JSON.stringify([note.rootKey,note.start,note.end,note.kind]),note
+    ]));
+    const current=marks(state),other=marks(copy);
+    for(const key of new Set([...other.keys(),...current.keys()])){
+      const a=current.get(key),b=other.get(key),mark=b||a;
+      const ref=String(mark.questionRef||'');
+      const place=/^\d+(?:[–-]\d+)?$/.test(ref)?'Câu '+ref+' · ':'';
+      const quote=mark.quote||mark.text||'';
+      if(mark.kind==='note'){
+        const noteText=item=>item?(item.note||'Chưa nhập nội dung'):'Không có ghi chú';
+        compare(place+'Ghi chú ở “'+quote+'”',noteText(a),noteText(b),
+          b?.note?'Sao chép ghi chú. Quay lại đoạn chữ trên, mở hoặc thêm ghi chú rồi dán.':'Quay lại đoạn chữ trên để xem hoặc chỉnh ghi chú.');
+      }else compare(place+'Tô sáng “'+quote+'”',a?'Đã tô sáng':'Chưa tô sáng',b?'Đã tô sáng':'Chưa tô sáng',
+        'Quay lại đoạn chữ trên để đổi phần tô sáng.');
+    }
     return '<section class="local-draft-group"><h3>Nháp '+(index+1)+' trên thiết bị</h3>'+
-      (changes.join('')||'<p>Không có khác biệt về chữ trong các ô trả lời.</p>')+'</section>';
+      (changes.join('')||'<p>Các phần hiển thị đã giống bài đang làm.</p>')+'</section>';
   });
   showModal('Nháp khác trên thiết bị',
-    '<p>Chỉ hiện phần khác với bài đang làm. Hãy sao chép phần bạn cần, quay lại rồi dán vào đúng ô. Xem nháp không thay đổi bài và không gửi chấm.</p>'+
+    '<p>Chỉ hiện phần khác với bài đang làm. Xem nháp không thay đổi bài và không gửi chấm.</p>'+
     '<div class="local-draft-compare" tabindex="0">'+cards.join('')+'</div>',
     '<button type="button" class="primary" data-close-modal>Quay lại bài đang làm</button>');
 }
