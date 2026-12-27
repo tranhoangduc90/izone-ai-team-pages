@@ -343,6 +343,9 @@ function addWritingResultSummaryButton(student, taskNumber, value, ready) {
 }
 
 function cleanWritingFeedback(value) {
+  if (['term-test-1','term-test-2'].includes(state.selectedTestSlug)) {
+    value = String(value || '').replace(/\[\s*\(?\s*Xem phân tích chi tiết[^\]\n]*\]\(\s*CHI_TIET_LINK_\d+\s*\)/gi, '');
+  }
   return String(value || '')
     .replace(/\r/g, '')
     // Bỏ liên kết điều hướng do bộ chấm sinh vì giao diện đã có nút mở chi tiết riêng.
@@ -659,6 +662,17 @@ function openTeacherWritingFeedback(studentName, writing) {
         appendWritingComponent(list, components[index], sections[index], index, criterion.code, taskNumber);
       }
       card.append(list);
+      if (!writing.standalone && ['term-test-1','term-test-2'].includes(state.selectedTestSlug)) {
+        const text = cleanWritingFeedback(criterion.feedback);
+        const heading = /^#{2,5}\s+(?:\*\*)?KẾT LUẬN(?:\*\*)?\s*$/im.exec(text);
+        const conclusion = heading && text.slice(heading.index + heading[0].length).trim();
+        if (conclusion) {
+          const block = createNode('div', 'writing-feedback-text writing-feedback-richtext');
+          block.append(createNode('h5', '', 'Kết luận'));
+          appendSafeWritingFeedback(block, conclusion);
+          card.append(block);
+        }
+      }
     } else {
       const feedback = createNode('div', 'writing-feedback-text writing-feedback-richtext');
       appendSafeWritingFeedback(feedback, criterion.feedback || 'Chưa có nhận xét chi tiết.');

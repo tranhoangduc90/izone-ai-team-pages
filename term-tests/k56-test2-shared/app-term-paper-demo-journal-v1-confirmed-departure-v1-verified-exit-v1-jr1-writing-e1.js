@@ -1962,6 +1962,9 @@
   }
 
   function cleanWritingFeedback(value) {
+    if (['term-test-1-k56','term-test-2-k56'].includes(testConfig.slug)) {
+      value = String(value || '').replace(/\[\s*\(?\s*Xem phân tích chi tiết[^\]\n]*\]\(\s*CHI_TIET_LINK_\d+\s*\)/gi, '');
+    }
     return String(value || '')
       .replace(/\r/g, '')
       .replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g, '$1')
