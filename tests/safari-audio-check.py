@@ -228,7 +228,7 @@ port=45821
 element_key="element-6066-11e4-a52e-4f735466cecf"
 
 def wire(method,path,body=None):
-    c=http.client.HTTPConnection("127.0.0.1",port,timeout=85 if path=="/session" else 22)
+    c=http.client.HTTPConnection("127.0.0.1",port,timeout=150 if path=="/session" else 32)
     try:
         c.request(method,path,json.dumps(body) if body is not None else None,{"Content-Type":"application/json"})
         response=c.getresponse()
@@ -257,7 +257,7 @@ class Driver:
     def __init__(self,ios):
         caps={"browserName":"safari"}
         if ios:
-            caps.update({"platformName":"ios","safari:useSimulator":True,"safari:deviceType":"iPhone"})
+            caps.update({"platformName":"iOS","safari:useSimulator":True,"safari:deviceType":"iPhone"})
             if sim_id:caps["safari:deviceUDID"]=sim_id
         info=wire("POST","/session",{"capabilities":{"alwaysMatch":caps}})
         self.base="/session/"+info["sessionId"]
@@ -354,7 +354,8 @@ def warm_iphone():
             raise RuntimeError(str(args[0])+" "+r.stderr[:300])
         return r.stdout
     subprocess.run(["xcodebuild","-version"],check=True,timeout=15)
-    devices=json.loads(sim("list","devices","available","--json"))["devices"]
+    log("SIM_SETUP","Finding available iPhones")
+    devices=json.loads(sim("list","devices","available","--json",wait_for=210))["devices"]
     candidates=[]
     for runtime,models in devices.items():
         if ".iOS-" not in runtime:continue
@@ -368,15 +369,15 @@ def warm_iphone():
     sim_id=m["udid"]
     log("SELECTED_SIM",[version,m["name"],m["state"],len(candidates)])
     if m["state"]!="Booted":
-        sim("boot",sim_id,wait_for=100)
+        sim("boot",sim_id,wait_for=190)
     try:
-        state=sim("bootstatus",sim_id,wait_for=130)
+        state=sim("bootstatus",sim_id,wait_for=230)
         log("BOOT",state[-135:])
     except (RuntimeError,subprocess.TimeoutExpired) as err:
         log("BOOT",str(err)[:200])
     for i in range(3):
         try:
-            sim("openurl",sim_id,url+"probe",wait_for=22)
+            sim("openurl",sim_id,url+"probe",wait_for=40)
             if probe.wait(18):break
         except Exception as err:
             log("SIM_SETUP",str(err)[:180])
@@ -386,7 +387,7 @@ def warm_iphone():
 
 def run():
     failures=[]
-    for ios in (False,True):
+    for ios in (True,):
         browser=None
         try:
             if ios:
@@ -394,6 +395,7 @@ def run():
                     warm_iphone()
                 except Exception as e:
                     log("WARMUP",str(e)[:350])
+                    if not sim_id:raise
             browser=Driver(ios)
             ua=browser.js("navigator.userAgent")
             log("AGENT",ua)

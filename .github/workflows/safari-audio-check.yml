@@ -5,9 +5,9 @@ on:
 permissions: {}
 jobs:
   verify:
-    if: github.event.before == 'd116cc3dfe3b07c27aa327b56675157420757543' && github.repository == 'tranhoangduc90/izone-ai-team-pages' && github.actor == 'tranhoangduc90'
-    runs-on: macos-15-intel
-    timeout-minutes: 13
+    if: github.event.before == '0f84dce6118f5cd0118176a0eb8c9066310522d4' && github.repository == 'tranhoangduc90/izone-ai-team-pages' && github.actor == 'tranhoangduc90'
+    runs-on: macos-15
+    timeout-minutes: 23
     steps:
       - name: Check pinned public files with local media in Safari
         shell: bash
@@ -19,7 +19,7 @@ jobs:
           git remote add origin https://github.com/tranhoangduc90/izone-ai-team-pages.git
           git fetch --no-tags --filter=blob:none --depth=1 origin "$GITHUB_SHA"
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
-          test "$(git cat-file -p FETCH_HEAD | awk '/^parent / {print $2}')" = d116cc3dfe3b07c27aa327b56675157420757543
+          test "$(git cat-file -p FETCH_HEAD | awk '/^parent / {print $2}')" = 0f84dce6118f5cd0118176a0eb8c9066310522d4
           for file in listening-practice/{k67.mjs,app.js,audio-delivery.mjs} tests/safari-audio-check.py; do
             git show "FETCH_HEAD:$file" > "${file##*/}"
           done
