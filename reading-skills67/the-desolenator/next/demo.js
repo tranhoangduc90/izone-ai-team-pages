@@ -120,6 +120,29 @@
   practiceOpen.className = 'primary practice-open';
   practiceOpen.textContent = 'Mở bài luyện ↗';
   q('.practice-open').replaceWith(practiceOpen);
+  // This native frame builds its own chat rows. Keep one link, including its
+  // lesson URL and the controller's click handler, beside the editable row.
+  const openHome = backend?.native ? document.createComment('practice-open') : null;
+  function restorePracticeOpen() {
+    if (openHome && openHome.nextSibling !== practiceOpen) openHome.after(practiceOpen);
+  }
+  if (openHome) {
+    practiceOpen.before(openHome);
+    const alignPracticeOpen = () => {
+      const field = practice.querySelector('.chat-steps > section:not([hidden]) .rows:not([hidden]) input[type="url"]');
+      if (!field) {
+        restorePracticeOpen();
+        return;
+      }
+      if (field.previousElementSibling !== practiceOpen) field.before(practiceOpen);
+      const label = 'Mở lại bài luyện ↗';
+      if (practiceOpen.textContent !== label) practiceOpen.textContent = label;
+    };
+    // The chain redraws rows after restoring a draft or switching chats.
+    new MutationObserver(alignPracticeOpen).observe(practice, {
+      childList: true, subtree: true, attributeFilter: ['hidden']
+    });
+  }
   const practiceHelp = document.createElement('a');
   practiceHelp.href = 'guide.html#link-luyen';
   practiceHelp.target = '_blank';
@@ -388,6 +411,7 @@
       : 'Lớp DEMO · ' + nameOf(id);
     document.body.dataset.demoView = 'lesson';
     entry.hidden = true;
+    restorePracticeOpen();
     shareInput.chain?.stop();
     delete shareInput.chain;
     shareInput.value = record.link;
