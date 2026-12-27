@@ -330,10 +330,19 @@ function focusHistoryDestination(){
   const heading=app.querySelector('h1');if(!heading)return;
   heading.tabIndex=-1;heading.focus({preventScroll:true});heading.scrollIntoView({block:'nearest',behavior:'instant'});
 }
+function reviewTargetLabel(target){
+  if(target.paragraph||target.question||content.type!=='matching_people')return target.paragraph||target.question;
+  // Dùng đúng người và thứ tự phát biểu trên bài, độc lập với đáp án học viên đã chọn.
+  for(const person of content.people){
+    const statement=person.analyses.find(a=>a.targets[target.kind]===target.id);
+    if(statement)return person.analyses.length>1?person.id+(statement.index+1):person.id;
+  }
+  return target.label;
+}
 function review(){
   if(serverMode&&window.MaterialsRepairWorkspace?.review())return;
   const groups=headings()?window.ReadingHeadingsRenderer.reviewGroups:lessonRenderer()?lessonRenderer().reviewGroups:materialsV2()?[['Cô đọng thông tin cần tìm','radar'],['Đoạn chứa thông tin','section'],['Cô đọng câu chứa thông tin','evidence_l1'],['Cô đọng các đoạn A–H','paragraph']]:[['Nén thông tin câu hỏi','radar'],['Nén câu chứa thông tin','evidence_l1'],['Đáp án Matching Information','section'],['Nén các đoạn A–H','paragraph']];
-  showModal('Rà soát bài làm',`<p>Đã điền <strong>${completed()}/${totalTargets()} phần</strong>. ${receiptPending()?'Chưa rõ lần nộp trước.':serverClient?.peerReceived?.()?'Đã nhận bài ở thẻ khác. Nháp tại đây được giữ riêng.':completed()<minimumRequired()?'Cần thêm '+(minimumRequired()-completed())+' phần để đủ điều kiện gửi chấm.':'Đã đủ khối lượng để chấm.'}</p><div class="review-groups">${groups.map(([label,kind])=>`<div class="review-group"><h3>${label}</h3><div class="review-items">${content.targets.filter(t=>t.kind===kind).map(t=>`<button data-jump-field="${t.id}" class="${filled(t)?'filled':''} ${state.flags.includes(t.question)?'flagged':''}" data-status="${filled(t)?'✓':'Trống'}" aria-label="${e(t.label)}">${t.paragraph||t.question}</button>`).join('')}</div></div>`).join('')}</div><p class="minimum-note">Chữ được tô là phần đã điền, chưa phải kết quả đúng. ⚑ là câu bạn muốn xem lại.</p>`,writable()?'<button class="primary" data-action="grade">'+(receiptPending()?'Kiểm tra biên nhận':serverClient?.peerReceived?.()?'Xem Lịch sử':'Chấm bài')+'</button>':'');
+  showModal('Rà soát bài làm',`<p>Đã điền <strong>${completed()}/${totalTargets()} phần</strong>. ${receiptPending()?'Chưa rõ lần nộp trước.':serverClient?.peerReceived?.()?'Đã nhận bài ở thẻ khác. Nháp tại đây được giữ riêng.':completed()<minimumRequired()?'Cần thêm '+(minimumRequired()-completed())+' phần để đủ điều kiện gửi chấm.':'Đã đủ khối lượng để chấm.'}</p><div class="review-groups">${groups.map(([label,kind])=>`<div class="review-group"><h3>${label}</h3><div class="review-items">${content.targets.filter(t=>t.kind===kind).map(t=>`<button data-jump-field="${t.id}" class="${filled(t)?'filled':''} ${state.flags.includes(t.question)?'flagged':''}" data-status="${filled(t)?'✓':'Trống'}" aria-label="${e(t.label)}">${e(reviewTargetLabel(t))}</button>`).join('')}</div></div>`).join('')}</div><p class="minimum-note">Chữ được tô là phần đã điền, chưa phải kết quả đúng. ⚑ là câu bạn muốn xem lại.</p>`,writable()?'<button class="primary" data-action="grade">'+(receiptPending()?'Kiểm tra biên nhận':serverClient?.peerReceived?.()?'Xem Lịch sử':'Chấm bài')+'</button>':'');
 }
 function grade(){
   if(homeworkDemo){homeworkDemo.showFeedback(showModal);return;}
