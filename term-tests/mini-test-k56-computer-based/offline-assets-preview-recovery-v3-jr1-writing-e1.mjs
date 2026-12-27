@@ -390,11 +390,11 @@ export const ASSET_HASHES={
   "../k56-exam-integrity/styles.css": "a19764edbec0b712c585402eec5f36b78570e44004f8d73f04df09f88058064a",
   "../k56-exam-order.js": "a697bcd6f0e87725b099a22366fec29ab765c0290bc3875377333eb089490731",
   "../k56-listening-offline-worker.js": "127318a193ed5689f1f42cc4c841582c1af4fcbe695aea9a61341cd526a10e0e",
-  "../k56-mini-shared/app-listening-mini-cbt-recovery-v2-jr1-writing-e1.js": "bf3dc9c35c055b5ada1d95600cc59d2feacaaa4ed3616596cc10d6110a215c89",
+  "../k56-mini-shared/app-listening-mini-cbt-recovery-v2-jr1-writing-e1.js": "048f8cce829a6ad195b34b719aa953bb854d0bd39f674e319e3d2ee8ec8d1246",
   "../k56-mini-shared/app-listening-mini-cbt-recovery-v2.js": "00db28173ee2e7a447ed6fcc513a4127d3c4df3c1868331e7878652fa3c1a376",
   "../k56-mini-shared/app-listening-view-v1.js": "6286f5aea3e72e62843419d2171f9d393e32ef2f391f14635e425198ccae5756",
   "../k56-mini-shared/app-mini-browser-cloud-v1.js": "c850c472aea380875aac938d8421078ba88f8d060e2ad24cc17fb9060210dce6",
-  "../k56-mini-shared/app-mini-demo-journal-v1-jr1-writing-e1.js": "0e3147dec99cddaddc20cf26f7186bf3e6413e0ff4b3c0aac9b58f1ab08ba455",
+  "../k56-mini-shared/app-mini-demo-journal-v1-jr1-writing-e1.js": "d1d5bdf3ee2fcd226532be70801f293df346f4df75e8f70c787756377ac98ed1",
   "../k56-mini-shared/app-mini-demo-journal-v1.js": "43f53a4653e884585e45c1d971af6a853b0b2cfc32b5270aa2a686df2065e924",
   "../k56-mini-shared/app.js": "880dc63722c9c7b1e47fa2993ccbb664c4d6c4009fa3aa563b06f7c4be2667a3",
   "../k56-mini-shared/config.js": "62ac8509d583c6c696ce746ed0e169655a732ea0c6d11ac740629c644b76a58f",
@@ -583,4 +583,4 @@ export const ASSET_HASHES={
   "worker-mini-student-cache-v2.mjs": "fe9ffdd0b41d50c2cd7f2a67970e7e1a4c6f55670a91d02066e938fb873b4551",
   "worker-shell-v3.mjs": "2fcf27265779afb0e342830072870cdb48890c683027ee04e901059b06c3d6b0"
 };
-export const ASSET_BUILD_ID="4dfb9aacc14638ffafca649448b265b24fa34c3be44c0156c476f97f3cf6e3ba";
+export const ASSET_BUILD_ID="489051d62af135e86f72855b73cf7d13930661615922b7ed97aa41953cfdb98a";

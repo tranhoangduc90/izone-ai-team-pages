@@ -1136,7 +1136,11 @@
       renderResult(payload);
       if (payload.writing?.grading?.ready) {
         stopWritingGradingPolling();
-        if (!wasReady) showNotice('Bài Writing đã được chấm xong. Điểm và phân tích chi tiết đã hiển thị bên dưới.', 'success');
+        if (!wasReady) {
+          const mismatch=elements.writingSubmissionResult?.firstElementChild?.dataset.miniReview==='mismatch';
+          if(mismatch) showNotice('Writing chưa khớp bài nộp. Không nộp lại.','warning');
+          else showNotice('Đã cập nhật kết quả Writing.','success');
+        }
       }
       return payload.writing?.grading?.ready ? 'ready' : 'pending';
     } catch {
