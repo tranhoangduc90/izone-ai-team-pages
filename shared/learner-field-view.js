@@ -33,7 +33,11 @@
         const before = {window:scrollY, card:card.scrollTop, deficit:bottom() - limit()};
         if (before.deficit <= 0) return;
         window.scrollBy({top:before.deficit,behavior:'instant'});
-        if (scrollY <= before.window) return;
+        if (scrollY <= before.window) {
+          if (innerWidth > 1000 && card.scrollHeight > card.clientHeight)
+            extendScroll(card, card, Math.ceil(bottom() - limit()));
+          return;
+        }
         cancelAnimationFrame(writingFrame);
         writingFrame = requestAnimationFrame(() => {
           if (document.activeElement !== field || !editing(field) || field.value !== text ||
@@ -56,7 +60,19 @@
     tail?.remove();
     tail = undefined;
   }
+  function extendScroll(host, box, missing) {
+    if (missing <= 0) return;
+    if (!tail) {
+      tail = document.createElement('div');
+      tail.setAttribute('aria-hidden','true');
+      tail.style.cssText = 'position:absolute;left:0;width:1px;height:1px;pointer-events:none;visibility:hidden';
+      host.append(tail);
+    }
+    tail.style.top = (box.scrollHeight + missing - 1) + 'px';
+    (host === document.body ? window : box).scrollBy({top:missing,behavior:'instant'});
+  }
   function reveal() {
+    if (writing && (innerWidth <= 1000 || viewport?.scale !== 1 || viewport.height >= innerHeight)) releaseTail();
     const field = document.activeElement;
     let caret;
     if (direct9) {
@@ -111,17 +127,7 @@
       if (dy) window.scrollBy({top:dy,behavior:'instant'});
       if (direct9 && dy > 0 && document.scrollingElement) {
         const missing = Math.ceil(activeRect().bottom - low + 6);
-        if (missing > 0) {
-          if (!tail) {
-            tail = document.createElement('div');
-            tail.setAttribute('aria-hidden','true');
-            tail.style.cssText = 'position:absolute;left:0;width:1px;height:1px;pointer-events:none;visibility:hidden';
-            document.body.append(tail);
-          }
-          const end = document.scrollingElement.scrollHeight;
-          tail.style.top = (end + missing - 1) + 'px';
-          window.scrollBy({top:missing,behavior:'instant'});
-        }
+        extendScroll(document.body, document.scrollingElement, missing);
       }
     }
     if (editing(field)) revealEnd(field);
@@ -174,7 +180,7 @@
     frame = requestAnimationFrame(reveal);
   }
   document.addEventListener('focusin', schedule);
-  if (direct9) document.addEventListener('focusout', releaseTail);
+  if (direct9 || writing) document.addEventListener('focusout', releaseTail);
   window.addEventListener('resize', schedule);
   viewport?.addEventListener('resize', schedule);
 })();

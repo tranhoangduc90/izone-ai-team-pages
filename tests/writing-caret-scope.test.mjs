@@ -5,7 +5,7 @@ import vm from 'node:vm';
 const code=readFileSync(new URL('../shared/learner-field-view.js',import.meta.url),'utf8');
 const home='.student-layout:is(:not(.lesson3-student-layout),[data-tablet-writing]) .editor-card textarea.writing-area:read-write';
 const hand='#workspace textarea[data-field]:read-write';
-function check({direct=false,embedded=false,active=true,match=true,view=true,mark=true,width=1001,height=340,scale=1,disabled=false,readOnly=false,hidden=false,absent=false,caret=3,limit=null}={}){
+function check({direct=false,embedded=false,active=true,match=true,view=true,mark=true,width=1001,height=340,scale=1,disabled=false,readOnly=false,hidden=false,absent=false,caret=3,limit=null,sticky=false}={}){
  const steps=[],queue=[],listeners={};
  const vv={height,scale,offsetTop:0,addEventListener(k,fn){listeners['vv'+k]=fn}};
  const field={value:'abc',selectionStart:caret,selectionEnd:caret,selectionDirection:'none',_y:0,set scrollTop(y){this._y=Math.min(90,y)},get scrollTop(){return this._y},
@@ -27,12 +27,29 @@ function check({direct=false,embedded=false,active=true,match=true,view=true,mar
   field.getBoundingClientRect=()=>({top,height:80,bottom:top+80});
   win.scrollBy=({top:dy,behavior})=>{assert.equal(behavior,'instant');top-=Math.min(dy,limit+extra-(510-top))};
  }
- vm.runInNewContext(code,{process:{env:{__STRYKER_ACTIVE_MUTANT__:process.env.__STRYKER_ACTIVE_MUTANT__}},document,window:win,scrollY:0,innerWidth:width,innerHeight:800,requestAnimationFrame:f=>queue.push(f),cancelAnimationFrame(){},getComputedStyle:()=>({paddingBottom:'0px',lineHeight:'20px'})});
+ if(sticky){
+  const card={clientHeight:300,get scrollHeight(){return 1000+extra},querySelector:()=>null,
+    getBoundingClientRect:()=>({bottom:620}),append:document.body.append,
+    scrollBy({top:dy,behavior}){assert.equal(behavior,'instant');top-=Math.min(dy,limit+extra-(510-top))}};
+  document.body.append=()=>assert.fail('must scroll card');
+  win.scrollBy=()=>{};
+  field.closest=s=>s==='.editor-card'?card:null;
+ }
+ const sandbox={process:{env:{__STRYKER_ACTIVE_MUTANT__:process.env.__STRYKER_ACTIVE_MUTANT__}},document,window:win,scrollY:0,innerWidth:width,innerHeight:800,requestAnimationFrame:f=>queue.push(f),cancelAnimationFrame(){},getComputedStyle:()=>({paddingBottom:'0px',lineHeight:'20px'})};
+ if(sticky==='moving')win.scrollBy=()=>{sandbox.scrollY=1;};
+ vm.runInNewContext(code,sandbox);
  listeners.focusin();while(queue.length)queue.shift()();
  if(limit!==null){
   const snap=()=>[top+80,count,extra];
   const first=snap();
-  if(!direct){assert.equal(listeners.focusout,undefined);return first;}
+  if(sticky==='moving'||sticky==='tablet')return first;
+  if(sticky==='rotate'){
+   sandbox.innerWidth=1000;
+   listeners.vvresize();while(queue.length)queue.shift()();
+   assert.equal(count,0);assert.equal(extra,0);
+   return first;
+  }
+  if(!direct&&!sticky){assert.equal(listeners.focusout,undefined);return first;}
   if(limit===570){
    top=-60;vv.height=20;listeners.vvresize();while(queue.length)queue.shift()();
    return snap();
@@ -74,3 +91,10 @@ test('direct page already has room',()=>assert.deepEqual(check({direct:true,limi
 
 test('unmarked phone gets no extra scrolling space',()=>assert.deepEqual(check({mark:false,width:390,limit:220}),[370,0,0]));
 test('a viewport one line high does not keep extending',()=>assert.deepEqual(check({direct:true,limit:570}),[20,0,0]));
+
+test('sticky Writing conclusion at both scroll limits',()=>assert.deepEqual(check({sticky:true,limit:220.5}),[333.5,1,36]));
+test('sticky Writing conclusion with sufficient space',()=>assert.deepEqual(check({sticky:true,limit:300}),[334,0,0]));
+
+test('remove extra space when rotating to width 1000',()=>assert.deepEqual(check({sticky:'rotate',limit:220.5}),[333.5,1,36]));
+test('page still moving: wait for frame before extending',()=>assert.deepEqual(check({sticky:'moving',limit:220.5}),[369.5,0,0]));
+test('width 1000 keeps tablet editor in control',()=>assert.deepEqual(check({width:1000,sticky:'tablet',limit:220.5}),[369.5,0,0]));

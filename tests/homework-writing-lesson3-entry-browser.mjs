@@ -19,10 +19,14 @@ outline.responses.body1_topicSentence='Dàn ý đã lưu của đúng học viê
 for(const step of Object.values(outline.steps))Object.assign(step,{status:'passed',direction:'disagree'});
 const assigned={id:assignment,experience:'fast-food-introduction-v1',classId,writingPart:'introduction',
   approvedOutlineRequired:true,question:lesson.topic,title:lesson.title,handoutRequired:false};
-const query=new URLSearchParams({mode:'student',assignment,documentId,workspace:'k67'});
 const base='/student/assignments/'+assignment,editor=base+'/handout-editor';
 
-async function exercise(t,run){
+async function exercise(t,run,fashion=false){
+  const assignment=fashion?'hw-k67-writing-lesson9-101':assigned.id;
+  const documentId=fashion?'fixture-lesson9-document-000001':'fixture-lesson3-document-000001';
+  const sample=fashion?{...assigned,id:assignment,experience:'lesson9-fashion-writing-v1',writingPart:'essay',title:'Fashion'}:assigned;
+  const query=new URLSearchParams({mode:'student',assignment,documentId,workspace:'k67'});
+  const base='/student/assignments/'+assignment,editor=base+'/handout-editor';
   const server=process.env.LESSON3_SITE_ROOT?null:await serveDirectory(fileURLToPath(new URL('..',import.meta.url)));
   if(server)t.after(()=>server.close());
   const site=process.env.LESSON3_SITE_ROOT||server.origin;
@@ -96,9 +100,10 @@ async function exercise(t,run){
       if(p==='/session')return send({person,csrf:'1'});
       if(p==='/access/entry')return send({entry:{documentId,assignmentId:assignment,studentRef,classId}});
       if(p==='/access/identity/resolve')return send({ok:true,status:'unique',identity:{authority:'erp-contact',id:'201'},aliases:[{studentRef,classId,classCode:classRef,studentName:person.label}]});
-      if(p==='/assignments')return send([assigned]);
-      if(p===base)return send({assignment:assigned,submission:state.returned?{id:'fixture-submission',text:'Mở bài đã nộp.'}:null,draft:{text:'',revision:0}});
-      if(p===base+'/handout')return send({assignmentId:assignment,sourceVersion:8,status:'ready',outlineApproved:true,outlinePreview:true,tables:[
+      if(p==='/assignments')return send([sample]);
+      if(fashion&&p===base+'/draft'&&req.method()==='PUT')return send({revision:req.postDataJSON().expectedRevision+1});
+      if(p===base)return send({assignment:sample,...(fashion?{outlineConfirmation:{version:8,sessionRef:ref}}:{}),submission:state.returned?{id:'fixture-submission',text:'Mở bài đã nộp.'}:null,draft:{text:'',revision:0}});
+      if(p===base+'/handout')return send({assignmentId:assignment,sourceVersion:8,...(fashion?{sourceSessionRef:ref}:{}),status:'ready',outlineApproved:true,outlinePreview:true,tables:[
         {id:'body-1',title:'Thân bài 1',outlinePosition:'Nghiêng về phản đối',topicSentence:'Topic sentence one.',outlineIdeas:['Idea one.','Idea two.']},
         {id:'body-2',title:'Thân bài 2',topicSentence:'Topic sentence two.',outlineIdeas:['Idea three.','Idea four.']},
       ]});
@@ -312,3 +317,35 @@ test('Standalone Lesson 3 requires class selection and verified identity before 
   assert.ok(!calls.includes('standalone:/sessions'));
   assert.deepEqual(errors,[]);
 }));
+
+test('Writing Fashion keeps the active line visible through rotation and keyboard changes',async t=>exercise(t,async({page,writing,calls,errors})=>{
+ await page.addInitScript(()=>{window.kb=h=>{Object.defineProperty(visualViewport,'height',{configurable:true,value:h});visualViewport.dispatchEvent(new Event('resize'));}});
+ await page.setViewportSize({width:1366,height:800});
+ let fails=0;
+ await page.goto(writing);
+ await page.locator('#online-login').click();
+ const fields=page.locator('textarea.writing-area:visible:not([readonly])');await fields.first().waitFor();
+ console.log('FIELDS',await fields.evaluateAll(es=>es.map(e=>e.id)));
+ assert.equal(await fields.count(),3);
+ for(const field of await fields.all()){
+ const name=await field.getAttribute('id');
+ await field.fill('Test line.\n'.repeat(75)+'End');
+ await field.press('Control+End');
+ await page.keyboard.type('!');
+ const snap=()=>field.evaluate(e=>{
+ const r=e.getBoundingClientRect(),bar=e.closest('.editor-card').querySelector('.editor-bottom')?.getBoundingClientRect();
+ const bottom=r.top+e.clientTop+e.scrollHeight-e.scrollTop-parseFloat(getComputedStyle(e).paddingBottom);
+ const limit=Math.min(visualViewport.height,bar?.height&&bar.top>0?bar.top:Infinity,e.closest('.editor-card').getBoundingClientRect().bottom);
+ return {height:r.height,bottom,limit,focus:document.activeElement===e,sel:e.selectionStart,end:e.selectionEnd,len:e.value.length,ok:e.value.endsWith('End!')};
+ });
+ for(const [w,h,small] of [[1366,800,340],[1001,800,340],[999,800,380],[1000,800,380],[820,1180,470],[1180,820,380],[1366,800,340]]){
+ await page.setViewportSize({width:w,height:h});await page.evaluate(h=>kb(h),h);await page.waitForTimeout(260);
+ const before=await snap();await page.evaluate(h=>kb(h),small);await page.waitForTimeout(420);
+ const now=await snap();
+ const ok=now.len===829&&now.focus&&now.ok&&now.sel===now.len&&now.end===now.len&&now.bottom<=now.limit+1&&now.bottom>0&&(w<=1000||now.height===before.height);
+ if(!ok)fails++; console.log('RESULT',name,w,ok,Math.round(now.bottom),Math.round(now.limit),before.height,now.height,now.focus,now.sel,now.len);
+ await page.evaluate(h=>kb(h),h);await page.waitForTimeout(240);
+ }
+ }
+ console.log('DRAFT',calls.filter(x=>x.endsWith('/draft')).length,errors);assert.deepEqual(errors,[]);assert.equal(calls.filter(p=>p.endsWith('/draft')).length,3);assert.equal(fails,0);
+},true));
