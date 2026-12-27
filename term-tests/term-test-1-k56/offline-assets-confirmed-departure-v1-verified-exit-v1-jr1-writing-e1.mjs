@@ -20,6 +20,7 @@ export const ASSETS={
   "../k56-shared/app-term1-paper-demo-journal-v1-confirmed-departure-v1-verified-exit-v1.js": "e426ea716bf28e7bedaebf68fa7124f439d6420627f42adb1e1d1623f4432c43",
   "../k56-shared/app-term1-paper-demo-journal-v1-confirmed-departure-v1.js": "e2c591594bb1e4320ae39775aa56264e1ec3fb5a9a8c96a0796e68cd8b6f22fd",
   "../k56-shared/config.js": "cb5c63536b11fc24615a8819421e899211d1840382f4f024bcf1e5e7c50baaea",
+  "../k56-writing-result-e1.css": "826a88ee0d87919b984f7974474fa31d7c3e0729a062f663b812824fb06582c9",
   "../k67-shared/exam-departure-v1.mjs": "435132cfc9344e46224f09f558775872f7dcfb5d4e1be6978fe9c6d7337f6043",
   "../k67-shared/exam-departure-verified-v1.mjs": "f243073915dbad7f4ddb636395a5b121a5e43603fbfc392ce2ac2e25cd2e9170",
   "../shared/exam-clock.js": "54e54acbe25ceea6670cf96afb683d583430e088eac28a753a8f028775072fbd",
@@ -42,10 +43,10 @@ export const ASSETS={
   "../shared/term-paper-confirmed-departure-v1-verified-exit-v1.mjs": "a49bfc010ae196bbff960c1f6d6836b888a46985f0462f242393b4313c05ae78",
   "../shared/term-paper-confirmed-departure-v1.mjs": "8f7dcfc53001fade9a5429a582fbe30d36b459976de9ed8209886aa85b89c41d",
   "../shared/writing-submission.mjs": "6bd89beb3cdc09740aa63f7f07554efb5131b1c60424f883239836428d6410de",
-  "index-confirmed-departure-v1-verified-exit-v1-jr1-writing-e1.html": "45e582cf7d179ffa571301f509c4d621418910fa05d23e29ff7b069b75c1b281",
+  "index-confirmed-departure-v1-verified-exit-v1-jr1-writing-e1.html": "0f7dde51580f8f9b5e6350ea3139dd1ed4d828183a4f535260bdafeb6ea6f879",
   "index-confirmed-departure-v1-verified-exit-v1.html": "9970b8a954d0bda652e0e209b967d1759ddad39403e9b6214288bdd41ffdb170",
   "index-confirmed-departure-v1.html": "7525f3647cc200011ce02e0dd06c811f852ec465bdb216fbaaf006bfe1afb442",
   "test-config-paper-demo-journal-v1-jr1.js": "e29a10a1f5cc70238a4312cc363cfede8330c75c26685e46624b0129a58cee4e",
   "test-config-paper-demo-journal-v1.js": "d0b404ba3ea5d653f01e6a1e8285fc5de71a66ace4ed034b88f61139433442ab"
 };
-export const BUILD="9f4b7a93f127386ca3f44a166b73f8f783d0014a3550381c51bd2be51c1aa17a";
+export const BUILD="93be628d1586558430b726220ce5459613a4af5eca48671a8c290ea305d1aef3";

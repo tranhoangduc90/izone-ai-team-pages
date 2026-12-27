@@ -20,6 +20,7 @@ export const ASSETS={
   "../k56-test2-shared/app-term-paper-demo-journal-v1-confirmed-departure-v1-verified-exit-v1-jr1-writing-e1.js": "a460d2afb2efcbe824bf0a9b640d1c97275b682cae6a6dd44f98d4358ad02a76",
   "../k56-test2-shared/app-term-paper-demo-journal-v1-confirmed-departure-v1-verified-exit-v1.js": "a335e588dfa686300bacd0c89ccdd7071b1c9d51fa1ad08bd36ab62ff22bae75",
   "../k56-test2-shared/app-term-paper-demo-journal-v1-confirmed-departure-v1.js": "ff59f76d9dd7f549d6bf45fcc0de7f1dd1b00f4eb6a060bbd94d9945ea8dcb49",
+  "../k56-writing-result-e1.css": "826a88ee0d87919b984f7974474fa31d7c3e0729a062f663b812824fb06582c9",
   "../k67-shared/exam-departure-v1.mjs": "435132cfc9344e46224f09f558775872f7dcfb5d4e1be6978fe9c6d7337f6043",
   "../k67-shared/exam-departure-verified-v1.mjs": "f243073915dbad7f4ddb636395a5b121a5e43603fbfc392ce2ac2e25cd2e9170",
   "../shared/exam-clock.js": "54e54acbe25ceea6670cf96afb683d583430e088eac28a753a8f028775072fbd",
@@ -42,10 +43,10 @@ export const ASSETS={
   "../shared/term-paper-confirmed-departure-v1-verified-exit-v1.mjs": "a49bfc010ae196bbff960c1f6d6836b888a46985f0462f242393b4313c05ae78",
   "../shared/term-paper-confirmed-departure-v1.mjs": "8f7dcfc53001fade9a5429a582fbe30d36b459976de9ed8209886aa85b89c41d",
   "../shared/writing-submission.mjs": "6bd89beb3cdc09740aa63f7f07554efb5131b1c60424f883239836428d6410de",
-  "index-confirmed-departure-v1-verified-exit-v1-jr1-writing-e1.html": "2d2737240d9e777caad87f854d9bee211fa84ec2d3127ceae0ed23b8fd948d4c",
+  "index-confirmed-departure-v1-verified-exit-v1-jr1-writing-e1.html": "e198c314e709729bfdd0296fe817280980d8333a2cb8d3400d4608a9107ead36",
   "index-confirmed-departure-v1-verified-exit-v1.html": "01755b1ff14d52a58c5c5f4bb17c0c9720a7de8827480c519a1d287b69c4a26e",
   "index-confirmed-departure-v1.html": "14cb063fc2d1342b73246076d64eb5ca96f3413eb5c2691e781f8dd60319bb38",
   "test-config-paper-demo-journal-v1-jr1.js": "dc79e77f73224a2f6090c14032ba5c5db74244a463a974766364e1b17ca463cb",
   "test-config-paper-demo-journal-v1.js": "de6209adcc4cf10eb27cd5ad390a86684b909e87a6521700fb0c423a0449fbb4"
 };
-export const BUILD="dedc9d1c952bed172f9a30ab0496abd710ea43cb57d259c44cafee6290051466";
+export const BUILD="decb68a4f6b57d8f020e08ceef321ecf881099f9cecb93c50941851ac1ef6bcb";
