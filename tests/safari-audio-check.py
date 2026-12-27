@@ -27,8 +27,8 @@ def read_file(name, digest):
     log("SOURCE", [name, digest])
     return contents.decode("utf-8")
 
-pre = read_file("k67.mjs", "e3f207b24d244d783ca8b26efd1a83c00697e169aecb3660525fbf44ff6b3263")
-app = read_file("app.js", "561abdcf6d8f4921c8c42e168ec4c43446233ba2d6a971b6da1fd5ff1e523e7b")
+pre = read_file("k67.mjs", "1407dfd3dcc2c14faa21a69ea614f6d9f7e98a9f5d60103d18c015c2ce2a1978")
+app = read_file("app.js", "55de5f711463df593728ac628c010b7e4627f0024af926377930ff1bb6705a57")
 delivery = read_file("audio-delivery.mjs", "31d967e9b119feec7ea889ffecc88184dd93e6435f37772fe8f2a16b0f72e8ee")
 play = app[app.index("let failedPlaybackAttempt="):app.index("function audioFinished(")]
 finish = app[app.index("function audioFinished("):].splitlines()[0]
@@ -74,6 +74,28 @@ const preState={enabled:true,stage:'task',round:1,rev:1,index:0,reviewed:0,count
   scope:'Test',listening:true,clip:'0',fields:[],intro:[],heard:false,left:180000,
   prompts:isMap?Array.from({length:6},(_,i)=>'Place '+(i+1)):[],
   map:isMap?'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 92"><text x="20" y="55">A · B · C · D · E · F</text></svg>':null};
+const useCue=kind==='cueChoice'||kind==='cueText';
+if(useCue){
+ Object.assign(preState,{tries:2,hint:'Read the clue before your next check.',heard:true,
+   listening:kind==='cueText',round:kind==='cueText'?2:1,
+   fields:[kind==='cueText'?'my draft':'B'],prompts:[kind==='cueText'?'Complete the phrase':'Find the match — A. Alpha B. Beta C. Gamma']});
+ if(kind==='cueText')preState.transcript=Array.from({length:11},(_,i)=>['A','Long sample line '+i+' for a small screen with a saved answer.']);
+}
+window.cueSnap=()=>{
+ const note=query('#retry-step'),check=query('button.primary'),field=query('input:not([type=hidden])');
+ const opts=[...root().querySelectorAll('[data-choice]')],panel=document.querySelector('dialog');
+ const vars=opts.length?opts:[field];
+ const txt=note?.textContent||'', normal=s=>s.replace(/\s+/g,' ').trim();
+ const raw=normal(query('section').innerText);
+ const box=e=>{const {top,bottom,left,right}=e.getBoundingClientRect();return [top,bottom,left,right].map(n=>Math.round(n))};
+ return {kind,errors:result.errors.slice(),ua:navigator.userAgent,screen:[innerWidth,visualViewport.height],visible:visible(note),one:root().querySelectorAll('#retry-step').length,
+  message:normal(txt),role:note?.getAttribute('role'),label:check?.textContent,enabled:!check?.disabled,
+  field:visible(vars.at(-1)),action:visible(check),actionBox:box(check),noteBox:box(note),fieldBox:box(vars.at(-1)),
+  noPan:panel.scrollWidth<=panel.clientWidth+1,
+  described:[...vars,check].every(el=>el?.getAttribute('aria-describedby')?.split(/\s+/).includes(note?.id)),
+  draft:field?.value||opts.find(b=>b.getAttribute('aria-pressed')==='true')?.dataset.choice||'',
+  counts:['Alpha','Beta','Gamma'].map(l=>raw.split(l).length-1),choices:opts.length,requests:result.requests};
+};
 const result=window.result={kind,events:[],signals:[],requests:0,plays:[],trusted:[],acks:[],saved:null,errors:[]};
 addEventListener('error',e=>result.errors.push(String(e.message)));
 addEventListener('unhandledrejection',e=>result.errors.push(String(e.reason)));
@@ -194,7 +216,13 @@ if(kind==='main'){
 }
 window.ready=true;
 
-if(kind!=='probe'){
+if(useCue){
+ await new Promise(r=>setTimeout(r,960));
+ try{
+   await globalThis.fetch('/report',{method:'POST',body:JSON.stringify(['CUE',window.cueSnap(),''])});
+ }catch(e){await globalThis.fetch('/report',{method:'POST',body:JSON.stringify(['CUE_FAILURE',String(e),''])})}
+ location.replace('/?'+(kind==='cueChoice'?'cueText':'phrase'));
+}else if(kind!=='probe'){
  const order=['phrase','map','main','mapCut','mapType'],idx=order.indexOf(kind);
  const say=async(n,x,cmd='')=>{await globalThis.fetch('/report',{method:'POST',body:JSON.stringify([n,x,cmd])})};
  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -318,6 +346,18 @@ threading.Thread(target=server.serve_forever,daemon=True).start()
 url="http://127.0.0.1:%d/?" % server.server_port
 def ensure(value,note):
     if not value:raise AssertionError(note)
+
+def verify_cue(row):
+    ensure(row["kind"] in ("cueChoice","cueText") and not row["errors"],"page")
+    ensure(row["visible"] and row["one"]==1 and row["role"]=="status","one accessible warning before assistance")
+    ensure(row["action"] and row["enabled"] and row["label"]=="Kiểm tra" and row["noPan"],"usable action")
+    ensure(row["field"] and row["described"] and not row["requests"],"answer visible with description")
+    ensure("2 lần" in row["message"] and "lời giải" in row["message"],"notice")
+    if row["kind"]=="cueChoice":
+        ensure(row["draft"]=="B" and row["choices"]==3 and row["counts"]==[1,1,1],"distinct choices and restored selection")
+    else:
+        ensure(row["draft"]=="my draft" and not row["choices"],"restored draft")
+    log("CUE_PASS",row["kind"])
 
 sim_id=None
 def warm_iphone():
@@ -453,7 +493,7 @@ ensure(probe.is_set(),"Safari not open")
 def begin():
     if connected.wait(500):
         time.sleep(1)
-        subprocess.run(["xcrun","simctl","openurl",sim_id,url+"phrase"],timeout=70,check=True)
+        subprocess.run(["xcrun","simctl","openurl",sim_id,url+"cueChoice"],timeout=70,check=True)
 threading.Thread(target=begin,daemon=True).start()
 cmd=["xcodebuild","test","-project","Loopback.xcodeproj","-scheme","Host","-destination","platform=iOS Simulator,id="+sim_id,
      "-derivedDataPath","AppBuild","-parallel-testing-enabled","NO","-quiet"]
@@ -505,4 +545,9 @@ for kind in ("phrase","map","main","mapCut","mapType"):
     except Exception as e:
         log("FAIL",[kind,str(e)[:230]])
 server.shutdown()
+ensure(len(reports.get("CUE",[]))==2,"cue render count")
+ensure([x["kind"] for x in reports["CUE"]]==["cueChoice","cueText"],"cue screens")
+for row in reports["CUE"]:
+    ensure("iPhone" in row["ua"] and "Safari/" in row["ua"],"iPhone")
+    verify_cue(row)
 if len(ok)!=5 or rc:raise SystemExit(1)

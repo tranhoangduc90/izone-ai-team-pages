@@ -5,7 +5,7 @@ on:
 permissions: {}
 jobs:
   verify:
-    if: github.event.before == 'fe49750d4c26d250adb0826f91b7011d90d7776d' && github.repository == 'tranhoangduc90/izone-ai-team-pages' && github.actor == 'tranhoangduc90'
+    if: github.event.before == '6a4031691d3d51234e7469c7ebe0c3dc5e252d70' && github.repository == 'tranhoangduc90/izone-ai-team-pages' && github.actor == 'tranhoangduc90'
     runs-on: macos-15
     timeout-minutes: 35
     steps:
@@ -19,10 +19,12 @@ jobs:
           git remote add origin https://github.com/tranhoangduc90/izone-ai-team-pages.git
           git fetch --no-tags --filter=blob:none --depth=1 origin "$GITHUB_SHA"
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
-          test "$(git cat-file -p FETCH_HEAD | awk '/^parent / {print $2}')" = fe49750d4c26d250adb0826f91b7011d90d7776d
-          for file in listening-practice/{k67.mjs,app.js,audio-delivery.mjs} tests/safari-audio-check.py; do
+          test "$(git cat-file -p FETCH_HEAD | awk '/^parent / {print $2}')" = 6a4031691d3d51234e7469c7ebe0c3dc5e252d70
+          for file in listening-practice/{k67.mjs,app.js,audio-delivery.mjs} tests/safari-audio-check.py tests/safari-mac-check.py tests/safari-client-inputs.patch; do
             git show "FETCH_HEAD:$file" > "${file##*/}"
           done
+          git apply --check -p2 --unidiff-zero safari-client-inputs.patch
+          git apply -p2 --unidiff-zero safari-client-inputs.patch
           sw_vers
           export HOMEBREW_NO_ANALYTICS=1 HOMEBREW_NO_AUTO_UPDATE=1
           if ! command -v lame && ! command -v ffmpeg; then
@@ -30,4 +32,8 @@ jobs:
           fi
           command -v xcodegen || brew install --formula xcodegen
           xcodegen version
-          python3 -B -u safari-audio-check.py
+          /usr/bin/safaridriver --version
+          rc=0
+          python3 -B -u safari-mac-check.py || rc=1
+          python3 -B -u safari-audio-check.py || rc=1
+          exit "$rc"

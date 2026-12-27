@@ -1,0 +1,45 @@
+diff --git a/listening-practice/app.js b/listening-practice/app.js
+index 687c5c5b..055c1c68 100644
+--- a/listening-practice/app.js
++++ b/listening-practice/app.js
+@@ -76 +76 @@ async function launchStudy(resetMode=false){
+-  const {mountPreparation}=initial.guided?await import('./guided-preparation.mjs?v=20261218-1&notice=20261224-13'):
++  const {mountPreparation}=initial.guided?await import('./guided-preparation.mjs?v=20261218-1&notice=20261224-13&retry=2712c'):
+@@ -446 +446 @@ function before67(){
+- import('./k67.mjs?v=2712u').then(m=>m.prepare67(data=>request('/pre-homework/k67',data),live)).then(result=>{
++ import('./k67.mjs?v=2712u&hint=1407dfd3dcc2').then(m=>m.prepare67(data=>request('/pre-homework/k67',data),live)).then(result=>{
+diff --git a/listening-practice/k67.mjs b/listening-practice/k67.mjs
+index b75143b5..0a19c42f 100644
+--- a/listening-practice/k67.mjs
++++ b/listening-practice/k67.mjs
+@@ -9,0 +10,5 @@ const action=(box,text,fn)=>{
++// The server counts checks. Phrase practice and map entries do not use the three-try rule.
++function secondTry67(s){
++ if(s.stage!=='task'||s.tries!==2||s.feedback||s.pending||s.batch||s.map)return false;
++ return s.listening===false?(s.round===1||s.round===2):s.listening===true&&s.round===2&&s.heard===true;
++}
+@@ -101,0 +107,2 @@ export async function prepare67(send,live=()=>true,optional=false){
++ #retry-step{box-sizing:border-box;width:100%;margin:8px 0 12px;padding:10px 14px;border:1px solid #e5bd69;border-left:4px solid #bc6908;border-radius:8px;background:#fff8df;color:#523208;line-height:1.45;text-align:left}
++ #retry-step strong{color:#753900;font-weight:750}
+@@ -111 +118 @@ export async function prepare67(send,live=()=>true,optional=false){
+- button[data-choice]{display:block;min-height:44px;width:100%;text-align:left;margin:6px 0;padding:8px 12px}
++ button[data-choice]{display:block;white-space:normal;overflow-wrap:anywhere;min-height:44px;width:100%;text-align:left;margin:6px 0;padding:8px 12px}
+@@ -450,0 +458,18 @@ export async function prepare67(send,live=()=>true,optional=false){
++    if(fields.length===1&&secondTry67(s)){
++     const field=fields[0],choice=field.type==='hidden';
++     const retry=choice?'Chọn lại theo gợi ý rồi bấm Kiểm tra.':'Sửa phần chưa đúng theo gợi ý rồi bấm Kiểm tra.';
++     const note=node('p',null);
++     node('strong','Em đã thử sai 2 lần.',note);
++     note.append(' ');
++     node('strong',retry,note);
++     note.append(' Nếu vẫn chưa đúng, em sẽ được xem lời giải.');
++     note.id='retry-step';
++     note.setAttribute('role','status');
++     main.insertBefore(note,check);
++     for(const control of choice?[...main.querySelectorAll('[data-choice]'),check]:[field,check]){
++      control.setAttribute('aria-describedby',note.id);
++     }
++     // Long transcripts can put both the field and the explanation below the fold.
++     const gap=check.getBoundingClientRect().bottom+12-modal.getBoundingClientRect().bottom;
++     if(gap>0)modal.scrollTop+=gap;
++    }
