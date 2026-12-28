@@ -16,6 +16,11 @@ function sandbox(extra={}){
 }
 // Hàm không export được đọc ở ranh giới nguyên hàm; cú pháp thay đổi sẽ làm harness báo lỗi.
 function loadFunction(context,file,name){
+ if(name==='serverAction'){
+  context.document??={body:{hasAttribute:()=>false}};
+  loadFunction(context,file,'peerScope');
+  loadFunction(context,file,'returnToPeerDraft');
+ }
  const text=read(file),at=text.search(new RegExp('(?:async )?function '+name+'\\('));assert.ok(at>=0,name+' exists');
  const firstEnd=text.indexOf('\n',at),line=text.slice(at,firstEnd);
  const end=line.endsWith('}')?firstEnd:text.indexOf('\n}',firstEnd)+2;assert.ok(end>at);
