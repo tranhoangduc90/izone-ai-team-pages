@@ -674,7 +674,10 @@ function openTeacherWritingFeedback(studentName, writing) {
       scorePane.append(createNode('h3','','Xác nhận của Đức'));
       mountReview(dialog,scorePane,writing,'k67',appConfig.API_BASE_URL,teacherSessionRequestOptions,{
         label:studentName+' · '+getSelectedClass().name,
-        confirmed:()=>{headerCopy.querySelector('span').textContent=studentName+' · Đã xác nhận Writing';}
+        confirmed:()=>{
+          headerCopy.querySelector('span').textContent=studentName+' · Đã xác nhận Writing';
+          headerCopy.querySelector('p').textContent=writing.wordCount+' từ · Đã xác nhận giữ điểm lần đầu.';
+        }
       });
     } else scorePane.append(
       createNode('h3', '', 'Vì sao cần rà?'),

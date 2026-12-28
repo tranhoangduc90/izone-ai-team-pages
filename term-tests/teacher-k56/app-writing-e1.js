@@ -727,7 +727,10 @@ function openTeacherWritingFeedback(studentName, writing) {
     if(writing.personalReview?.family==='k56'){
       mountReview(dialog,scorePane,writing,'k56',appConfig.API_BASE_URL,teacherSessionRequestOptions,{
         label:studentName+' · '+getSelectedClass().name,
-        confirmed:()=>{headerCopy.querySelector('span').textContent=studentName+' · Đã xác nhận Writing';}
+        confirmed:()=>{
+          headerCopy.querySelector('span').textContent=studentName+' · Đã xác nhận Writing';
+          headerCopy.querySelector('p').textContent=writing.wordCount+' từ · Đã xác nhận giữ điểm lần đầu.';
+        }
       });
       if(imageUrl && window.matchMedia('(max-width: 760px)').matches){
         const jump=createNode('button','','Đến phần đối chiếu');
