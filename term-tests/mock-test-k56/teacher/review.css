@@ -1,0 +1,8 @@
+.mock-review{padding:1rem;margin:1rem 0;border:1px solid #bd9148;border-radius:12px;background:#fff9ef;color:#24364a;overflow-wrap:anywhere}
+.mock-review h3,.mock-review h4{margin:.5rem 0;color:#253a50}
+.mock-review p{white-space:pre-wrap;line-height:1.55;margin:.45rem 0 .85rem}
+.mock-review img{display:block;max-width:100%;height:auto;background:#fff}
+.mock-review summary{cursor:pointer;text-decoration:underline;padding:.65rem 0}
+.mock-review button.button{max-width:100%;min-height:44px;white-space:normal;height:auto;padding:.65rem .9rem}
+.mock-review button:disabled{opacity:.65;cursor:wait}
+.mock-review button:focus-visible,.mock-review summary:focus-visible{outline:3px solid #195880;outline-offset:4px}
