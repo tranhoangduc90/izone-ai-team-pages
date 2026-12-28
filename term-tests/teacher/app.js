@@ -1,3 +1,4 @@
+import { mountReview, showReceipt } from '../writing-personal-review.js?rev=e1-961';
 /*
  * Dữ liệu nhận vào: phiên đăng nhập ứng dụng và JSON kết quả lớp từ API đã phân quyền.
  * Xử lý: tải lớp/bài test được phép xem, tạo tab tổng quan và tab cá nhân, rồi dựng lại màn hình kết quả chi tiết.
@@ -667,8 +668,15 @@ function openTeacherWritingFeedback(studentName, writing) {
   sourcePane.append(essay);
 
   const scorePane = createNode('section', 'writing-feedback-scores');
+  if(!held)showReceipt(scorePane,writing,'k67');
   if (held) {
-    scorePane.append(
+    if(writing.personalReview?.family==='k67'){
+      scorePane.append(createNode('h3','','Xác nhận của Đức'));
+      mountReview(dialog,scorePane,writing,'k67',appConfig.API_BASE_URL,teacherSessionRequestOptions,{
+        label:studentName+' · '+getSelectedClass().name,
+        confirmed:()=>{headerCopy.querySelector('span').textContent=studentName+' · Đã xác nhận Writing';}
+      });
+    } else scorePane.append(
       createNode('h3', '', 'Vì sao cần rà?'),
       createNode('p', '', `Bài dưới ${taskNumber === 1 ? 75 : 125} từ nhưng điểm đề xuất của Task hoặc một tiêu chí từ 6,0. Bài chưa bị trừ điểm vì độ dài.`),
       createNode('h3', '', 'Giáo viên cần làm gì?'),

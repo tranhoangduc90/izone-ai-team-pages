@@ -1,3 +1,4 @@
+import { mountReview, showReceipt } from '../writing-personal-review.js?rev=e1-961';
 /*
  * Dữ liệu nhận vào: phiên đăng nhập ứng dụng và JSON kết quả lớp từ API đã phân quyền.
  * Xử lý: tải lớp/bài test được phép xem, tạo tab tổng quan và tab cá nhân, rồi dựng lại màn hình kết quả chi tiết.
@@ -721,8 +722,25 @@ function openTeacherWritingFeedback(studentName, writing) {
   sourcePane.append(essay);
 
   const scorePane = createNode('section', 'writing-feedback-scores');
+  if(!held)showReceipt(scorePane,writing,'k56');
   if (held) {
-    scorePane.append(
+    if(writing.personalReview?.family==='k56'){
+      mountReview(dialog,scorePane,writing,'k56',appConfig.API_BASE_URL,teacherSessionRequestOptions,{
+        label:studentName+' · '+getSelectedClass().name,
+        confirmed:()=>{headerCopy.querySelector('span').textContent=studentName+' · Đã xác nhận Writing';}
+      });
+      if(imageUrl && window.matchMedia('(max-width: 760px)').matches){
+        const jump=createNode('button','','Đến phần đối chiếu');
+        jump.type='button';
+        jump.style.cssText='margin-top:6px;padding:7px 12px;color:#173f70;background:white;border:0;border-radius:6px';
+        jump.addEventListener('click',()=>{
+          scorePane.scrollIntoView({block:'start'});
+          scorePane.tabIndex=-1;
+          scorePane.focus({preventScroll:true});
+        });
+        headerCopy.append(jump);
+      }
+    } else scorePane.append(
       createNode('h3', '', 'Vì sao cần rà?'),
       createNode('p', '', `Bài dưới ${taskNumber === 1 ? 75 : 125} từ nhưng điểm đề xuất của Task hoặc một tiêu chí từ 6,0. Bài chưa bị trừ điểm vì độ dài.`),
       createNode('h3', '', 'Giáo viên cần làm gì?'),
