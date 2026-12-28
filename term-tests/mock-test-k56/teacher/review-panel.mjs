@@ -74,7 +74,7 @@ export function mountReview(host,s,request,current,refresh) {
         const reply=await call('receipt',{...body,receipt});
         if(!live())return;
         if(reply.status==='confirmed'&&reply.receipt===receipt){
-          if(navigator.locks)await exclusive(()=>book.clear(receipt));
+          if(navigator.locks)await exclusive(()=>live() && book.clear(receipt));
           done();
         }else message.textContent='Chưa xác minh được. Giữ mã và tra lại sau, không gửi lại xác nhận.';
       }catch{if(live())message.textContent='Chưa tra được biên nhận. Kiểm tra kết nối rồi tra lại.'}
@@ -122,7 +122,8 @@ export function mountReview(host,s,request,current,refresh) {
           try{
             const reply=await call('confirm',{...body,snapshot:p.snapshot,receipt:p.receipt});
             if(reply.status==='confirmed'&&reply.receipt===p.receipt){
-              book.clear(p.receipt);done();return;
+              if(live()){book.clear(p.receipt);done()}
+              return;
             }
           }catch{}
           recover(p.receipt);
