@@ -346,13 +346,21 @@ function sectionScoreText(section, unavailableText = 'Chưa có kết quả') {
   return section ? `${section.correct}/${section.total} · Band ${section.band}` : unavailableText;
 }
 
+function needsShortReview(student, taskNumber) {
+  const w = student.writing;
+  return ['term-test-1','term-test-2'].includes(state.selectedTestSlug) &&
+    w?.status === 'review_required' && w[`task${taskNumber}ReviewReason`] === 'short_high';
+}
+
 function addWritingResultSummaryButton(student, taskNumber, value, ready) {
-  if (!ready) return addResultSummaryCard(`Writing Task ${taskNumber}`, value);
+  const held = needsShortReview(student, taskNumber);
+  if (held) value = 'Xem bài ngắn cần rà';
+  if (!ready && !held) return addResultSummaryCard(`Writing Task ${taskNumber}`, value);
   const button = createNode('button', 'summary-card teacher-writing-score-button');
   button.type = 'button';
   button.dataset.writingStudent = student.ref;
   button.dataset.writingTask = String(taskNumber);
-  button.setAttribute('aria-label', `Xem bài chấm chi tiết Writing Task ${taskNumber} của ${student.name}`);
+  button.setAttribute('aria-label', held ? `Xem bài ngắn cần rà · Task ${taskNumber} · ${student.name}` : `Xem bài chấm chi tiết Writing Task ${taskNumber} của ${student.name}`);
   button.append(
     createNode('span', '', `Writing Task ${taskNumber} · nhấn để xem chi tiết`),
     createNode('strong', '', value)
@@ -606,6 +614,7 @@ function appendTeacherWritingChecks(sourcePane, writing) {
 }
 
 function openTeacherWritingFeedback(studentName, writing) {
+  const held = writing.status === 'review_required' && writing.reviewReason === 'short_high';
   const taskNumber = Number(writing.taskNumber);
   const mismatch = writing.reviewUnavailable === 'source';
   const flagged = Boolean(writing.lengthReview?.possibleCaps?.length || writing.evidenceReview?.checks?.length);
@@ -615,9 +624,9 @@ function openTeacherWritingFeedback(studentName, writing) {
   const header = createNode('header', 'writing-feedback-header');
   const headerCopy = document.createElement('div');
   headerCopy.append(
-    createNode('span', '', `${studentName} · Kết quả Writing`),
-    createNode('h2', '', `Task ${taskNumber} · Band ${formatBand(Number(writing.taskScore))}` + (mismatch ? ' · Chưa khớp bài' : flagged ? ' · Cần rà nhận xét' : '')),
-    createNode('p', '', mismatch ? 'Điểm đã trả. Tạm ẩn nhận xét vì chưa khớp bài.' : `${Number(writing.wordCount || 0)} từ · ${writing.gradingMethod==='blank_rule'?'Điểm theo quy tắc bài trắng':'Chấm theo 4 tiêu chí IELTS'}`)
+    createNode('span', '', held ? `${studentName} · Writing chưa công bố` : `${studentName} · Kết quả Writing`),
+    createNode('h2', '', held ? `Task ${taskNumber} · Cần rà bài ngắn` : `Task ${taskNumber} · Band ${formatBand(Number(writing.taskScore))}` + (mismatch ? ' · Chưa khớp bài' : flagged ? ' · Cần rà nhận xét' : '')),
+    createNode('p', '', held ? `${writing.wordCount} từ · Chờ Đức xác nhận trước khi trả điểm.` : mismatch ? 'Điểm đã trả. Tạm ẩn nhận xét vì chưa khớp bài.' : `${Number(writing.wordCount || 0)} từ · ${writing.gradingMethod==='blank_rule'?'Điểm theo quy tắc bài trắng':'Chấm theo 4 tiêu chí IELTS'}`)
   );
   headerCopy.querySelector('h2').id = `teacherWritingTitle${taskNumber}`;
   const closeButton = createNode('button', 'writing-feedback-close', '×');
@@ -658,6 +667,14 @@ function openTeacherWritingFeedback(studentName, writing) {
   sourcePane.append(essay);
 
   const scorePane = createNode('section', 'writing-feedback-scores');
+  if (held) {
+    scorePane.append(
+      createNode('h3', '', 'Vì sao cần rà?'),
+      createNode('p', '', `Bài dưới ${taskNumber === 1 ? 75 : 125} từ nhưng điểm đề xuất của Task hoặc một tiêu chí từ 6,0. Bài chưa bị trừ điểm vì độ dài.`),
+      createNode('h3', '', 'Giáo viên cần làm gì?'),
+      createNode('p', '', 'Đối chiếu bài với đề. Gửi Đức nhận xét kèm lớp, học viên, kỳ thi và số Task. Học viên không cần nộp lại.')
+    );
+  } else {
   scorePane.append(createNode('h3', '', writing.gradingMethod==='blank_rule'?'Quy tắc tính điểm':'Nhận xét theo tiêu chí'));
   if (writing.gradingMethod==='blank_rule') scorePane.append(createNode('p','',
     'Không có nội dung bài làm. Task bắt buộc đã nộp nhận Band 0; điểm này vẫn được tính vào Writing tổng. Không sử dụng AI để nhận xét bài trắng.'));
@@ -698,6 +715,7 @@ function openTeacherWritingFeedback(studentName, writing) {
     }
     scorePane.append(card);
   }
+  }
   layout.append(sourcePane, scorePane);
   shell.append(header, layout);
   dialog.append(shell);
@@ -736,6 +754,7 @@ async function loadTeacherWritingDetail(student, taskNumber, button) {
   try {
     button.disabled = true;
     if (button.querySelector('strong')) button.querySelector('strong').textContent = 'Đang tải…';
+    if (needsShortReview(student, taskNumber)) payload = null;
     if (!payload) {
       const query = new URLSearchParams({
         class: selectedClass.name,
@@ -744,9 +763,13 @@ async function loadTeacherWritingDetail(student, taskNumber, button) {
         task: String(taskNumber)
       });
       payload = await apiRequest(`/api/term-tests/teacher/writing-detail?${query}`, { isCurrent });
-      state.writingDetailCache.set(cacheKey, payload);
+      if (payload.writing?.status !== 'review_required') state.writingDetailCache.set(cacheKey, payload);
     }
     if (!isCurrent()) return;
+    if (Number(payload.writing?.taskNumber) !== taskNumber ||
+        needsShortReview(student, taskNumber) !== (payload.writing.status === 'review_required' && payload.writing.reviewReason === 'short_high')) {
+      throw new Error('Trạng thái bài đã thay đổi. Tải lại danh sách lớp để xem bản mới.');
+    }
     const dialog = openTeacherWritingFeedback(payload.studentName || student.name, payload.writing);
     restoreTeacherDetailFocus(dialog, button, isCurrent);
   } catch (error) {
