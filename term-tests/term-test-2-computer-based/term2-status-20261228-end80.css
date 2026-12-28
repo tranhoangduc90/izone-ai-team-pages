@@ -1,0 +1,5 @@
+/* Two-child choices have no A/B/C badge. Use the remaining columns for the label. */
+.cbt-choice > input[type=radio] + span:last-child:not(.cbt-choice-letter) {
+  grid-column: 2 / -1;
+  min-width: 0;
+}
