@@ -130,6 +130,7 @@ script="""(async function(){
   function receiptProbe(){
     const modal=document.createElement('dialog');
     document.body.append(modal);
+    const e=value=>{const el=document.createElement('span');el.textContent=value;return el.innerHTML};
     let pending=true;
     const state={status:'draft'},teacher=false,serverClient={peerReceived:()=>!pending};
     const receiptPending=()=>pending,draftGuidance=()=>null;
