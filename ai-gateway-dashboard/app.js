@@ -21,7 +21,7 @@ function node(tag, className, textValue) {
 }
 
 function when(value) {
-  return value ? new Intl.DateTimeFormat('vi-VN', { dateStyle:'short', timeStyle:'medium' }).format(new Date(value)) : '—';
+  return value ? new Intl.DateTimeFormat('vi-VN', { dateStyle:'short', timeStyle:'medium',timeZone:'Asia/Ho_Chi_Minh' }).format(new Date(value)) : '—';
 }
 
 function seconds(value) {
@@ -132,22 +132,60 @@ function showDashboard() {
 
 let generation = 0;
 const fmt = n => n.toLocaleString('vi-VN');
-const keyStates = {ready:'Sẵn sàng',paused:'Tạm nghỉ',waiting:'Chờ lượt thử',probing:'Đang thử lại'};
+const money = x => Number.isFinite(x) ? (x>0 && x<0.000001 ? '<0,000001 USD' : x.toLocaleString('vi-VN',{minimumFractionDigits:2,maximumFractionDigits:6})+' USD') : '—';
+function reason(code){
+  if(code==='credit_balance_exhausted')return 'Hết credit';
+  if(code==='provider_http_429')return 'Giới hạn tốc độ';
+  if(['provider_http_401','provider_http_403'].includes(code))return 'Cần kiểm tra khóa và quyền truy cập';
+  if(/quota|billing|limit/.test(code))return 'Giới hạn chi tiêu hoặc hạn mức';
+  return code || 'Chưa rõ nguyên nhân';
+}
+const keyStates = {disabled:'Đã khóa',ready:'Sẵn sàng',paused:'Tạm nghỉ',waiting:'Chờ lượt thử',probing:'Đang thử lại'};
 function renderOpenAI(data) {
   const accounts = data.accounts;
   const keys = accounts?.keys || [];
   $('snapshot').textContent = 'Cập nhật ' + when(data.asOf) + (accounts ? ' · Đếm lượt từng khóa từ ' + when(accounts.since) : '');
   $('keys').replaceChildren();
   if (!keys.length) $('keys').append(node('p','','Chưa có trạng thái khóa. Bấm Làm mới để thử lại.'));
-  const sum = keys.reduce((n, k) => n + k.weight, 0);
+  const sum = keys.reduce((n,k)=>n+(k.state==='ready'?k.weight:0),0);
+  const total = field => keys.reduce((n,k)=>n+k[field],0);
+  $('costTotal').textContent = accounts?.started ?
+    'Ước trả hôm nay '+money(total('today'))+' · Tháng này '+money(total('month'))+' · Tiết kiệm tháng này '+money(total('savedMonth'))+' · Ghi nhận từ '+when(accounts.started) +
+    (accounts.failures || total('missing') ? ' · Thiếu dữ liệu, tổng chưa đầy đủ.' : '') :
+    'Chưa có dữ liệu chi phí. Bấm Làm mới để thử lại.';
   for (const k of keys) {
     const card = node('article','oa-key');
     const head = node('div','oa-key-head');
-    head.append(node('strong','',k.name),node('span','status status-'+(k.state==='ready'?'success':k.state==='paused'?'failed':'running'),keyStates[k.state] || 'Chưa rõ'));
+    head.append(node('strong','',k.name),node('span','status status-'+(k.state==='ready'?'success':['paused','disabled'].includes(k.state)?'failed':'running'),keyStates[k.state] || 'Chưa rõ'));
+    const costs=node('div','oa-costs');
+    for (const [label,value] of [['Ước trả hôm nay',k.today],['Ước trả tháng này',k.month]]){
+      const block=node('div');
+      block.append(node('small','',label),node('b','',money(value)));
+      costs.append(block);
+    }
     const line=node('div','oa-details');
-    line.append(node('span','',fmt(k.calls)+' lượt'),node('span','', 'Trọng số '+k.weight+' · '+(100*k.weight/sum).toLocaleString('vi-VN',{maximumFractionDigits:1})+'%'));
-    card.append(head,line);
-    if(k.state==='paused')card.append(node('p','','Thử lại từ '+when(k.resumeAt)));
+    line.append(node('span','',fmt(k.calls)+' lượt'),node('span','', 'Trọng số '+k.weight+' · '+(sum && k.state==='ready'?100*k.weight/sum:0).toLocaleString('vi-VN',{maximumFractionDigits:1})+'%'));
+    card.append(head,costs);
+    card.append(node('p','oa-saving','Tiết kiệm ước tính · Hôm nay '+money(k.savedToday)+' · Tháng này '+money(k.savedMonth)));
+    const quota=node('div','oa-incentive');
+    if(k.allowance){
+      quota.append(node('strong','','Token ưu đãi · Ước tính theo tổ chức'));
+      for(const g of k.allowance){
+        const r=node('div','oa-quota');
+        const label=g.band==='large'?'1 triệu':'10 triệu';
+        r.append(node('span','',label+' · Đã dùng '+fmt(g.used)),node('b','','Còn '+fmt(g.remaining)));
+        quota.append(r);
+        if(g.held)quota.append(node('small','','Đang giữ chỗ '+fmt(g.held)+' token'));
+      }
+    }else quota.append(node('span','','Chưa xác minh ưu đãi. Tính theo giá tiêu chuẩn.'));
+    card.append(quota,line);
+    if(k.reason) card.append(node('p','oa-warning',reason(k.reason)+(k.resumeAt?' · Thử từ '+when(k.resumeAt):' · Chờ xử lý thủ công')));
+    if(k.missing) card.append(node('p','oa-warning',fmt(k.missing)+' lượt chưa tính được chi phí.'));
+    const log=node('details','oa-log');
+    log.append(node('summary','','Lịch sử trạng thái · '+fmt(k.probes||0)+' lượt kiểm tra tháng này'));
+    if(!k.events?.length) log.append(node('p','','Chưa ghi nhận thay đổi.'));
+    for(const e of k.events||[])log.append(node('p','',when(e.at_time)+' · '+(e.transition==='recovered'?'Đã phục hồi':reason(e.reason)+' ('+e.reason+')')));
+    card.append(log);
     $('keys').append(card);
   }
   const counts = {success:0,failed:0,running:0};
@@ -203,7 +241,7 @@ async function refreshAll() {
   } finally { if(turn===generation) $('refreshAll').disabled=false; }
 }
 function clearView(){
-  for(const id of ['keys','totals','daily','historyBody','detailBody']) $(id).replaceChildren();
+  for(const id of ['costTotal','keys','totals','daily','historyBody','detailBody']) $(id).replaceChildren();
   $('historyEmpty').hidden=true;
 }
 function renderHistory(data) {
