@@ -7,9 +7,9 @@
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'sha256-CJ02OVqT7p9v9HDCMKiouj0TJ0ooW7ybXUHymIEqyeE=' 'sha256-RU4sU0AaS8IBGZx8XrGt/pa9A5SLA3dQszGeqT5L3Kw=' https://accounts.google.com/gsi/style; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://ducizone.ddns.net https://accounts.google.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'self' https://accounts.google.com; upgrade-insecure-requests">
   <meta name="description" content="Dashboard vận hành Cổng AI Trung tâm">
-  <title>Cổng AI Trung tâm — Đang vận hành</title>
+  <title>OpenAI · Cổng AI Trung tâm</title>
   <link rel="icon" type="image/svg+xml" href="../shared/izone-favicon.svg?v=20261105">
-  <link rel="stylesheet" href="./styles.css?v=20261024-master170-login1">
+  <link rel="stylesheet" href="./styles.css?v=20261229-openai1">
 <link rel="stylesheet" href="../shared/master170/theme.css">
 <link rel="stylesheet" href="../shared/master170/ai-gateway.css">
 <script defer src="../shared/red-focus-glow.js?v=20261102-r1"></script>
@@ -17,11 +17,11 @@
 <body data-m170-product="ai-gateway">
   <header class="topbar">
     <div class="brand"><img class="m170-logo" src="../shared/master170/assets/izone-logo-color.png" alt="IZONE — IELTS chiến lược" width="145" height="48">
-      <h1>Cổng AI Trung tâm</h1>
-      <p>Điều phối bốn tài khoản Google, fallback OpenAI và lịch sử debug 14 ngày</p>
+      <h1>OpenAI</h1>
+      <p>Cổng AI Trung tâm</p>
     </div>
     <div class="header-actions">
-      <span class="environment-pill">ĐANG VẬN HÀNH · Dữ liệu thật</span>
+      <span class="environment-pill">AI Gateway</span>
       <span id="operatorBadge" class="operator-badge" hidden></span>
       <button id="logoutButton" class="header-button" hidden>Đăng xuất</button>
     </div>
@@ -32,66 +32,44 @@
     <section id="loginView" hidden class="login-card" aria-labelledby="loginTitle">
       <p class="eyebrow">KHU VỰC HẠN CHẾ</p>
       <h2 id="loginTitle">Đăng nhập để xem tình hình vận hành</h2>
-      <p>Chỉ tài khoản Google đã được cấp quyền mới xem lịch sử, prompt/response và thay đổi cấu hình.</p>
+      <p>Chỉ tài khoản Google đã được cấp quyền mới xem được dữ liệu OpenAI.</p>
       <div id="googleSignInButton" class="google-signin"></div>
     </section>
 
     <div id="dashboardView" hidden>
       <div class="notice"><strong>Lưu ý quyền riêng tư:</strong> Hệ thống lưu prompt, response và IP thật trong 14 ngày. Không chia sẻ ảnh chụp hoặc dữ liệu trên màn hình ra ngoài nhóm vận hành.</div>
 
-      <section class="section">
+      <section class="section" aria-labelledby="poolTitle">
         <div class="section-head">
-          <div><h2>Tình trạng chung</h2><p>14 ngày gần nhất, cập nhật khi bạn mở trang hoặc bấm làm mới.</p></div>
+          <div><h2 id="poolTitle">Tài khoản OpenAI</h2><p id="snapshot" role="status">Đang tải trạng thái phân tải…</p></div>
           <button class="secondary" id="refreshAll">Làm mới</button>
         </div>
-        <div class="section-body"><div class="cards">
-          <article class="card"><div class="label">Tổng yêu cầu</div><div class="value" id="kpiTotal">—</div><div class="sub">trong 14 ngày</div></article>
-          <article class="card"><div class="label">Tỷ lệ thành công</div><div class="value" id="kpiSuccess">—</div><div class="sub">Google + OpenAI</div></article>
-          <article class="card"><div class="label">Độ trễ trung vị</div><div class="value" id="kpiP50">—</div><div class="sub">p50, giây</div></article>
-          <article class="card"><div class="label">Độ trễ cao</div><div class="value" id="kpiP95">—</div><div class="sub">p95, giây</div></article>
-          <article class="card"><div class="label">Fallback OpenAI</div><div class="value" id="kpiFallback">—</div><div class="sub">đã throttle, không qua OpenRouter</div></article>
-        </div></div>
+        <div class="section-body">
+          <div id="keys" class="oa-grid"></div>
+          <div class="oa-credit"><span><strong>Credit còn lại</strong> · Chưa đồng bộ. Chọn đúng tổ chức trên OpenAI để xem số dư và hạn dùng.</span>
+            <a href="https://platform.openai.com/settings/organization/billing/credit-grants" target="_blank" rel="noopener noreferrer">Xem Credit Grants ↗</a>
+          </div>
+        </div>
       </section>
-
-      <section class="section" id="usageSection">
+      <section class="section" aria-labelledby="activityTitle">
         <div class="section-head">
-          <div><h2>Mức sử dụng & tín dụng</h2><p>Xu hướng theo ngày, phân nhóm theo bốn tài khoản và các phân tích cơ bản.</p></div>
-          <div class="filters">
-            <label>Khoảng thời gian<select id="usageDays"><option value="7">7 ngày</option><option value="14" selected>14 ngày</option><option value="30">30 ngày</option></select></label>
-            <label>Tài khoản<select id="usageAccount"><option value="all">Cả 4 tài khoản</option></select></label>
-            <button id="applyUsage">Áp dụng</button>
-          </div>
+          <div><h2 id="activityTitle">Lượt gọi OpenAI trực tiếp</h2><p>Mỗi lần thử tính một lượt, kể cả khi chuyển khóa. Theo ngày Việt Nam.</p></div>
+          <label>Thời gian<select id="usageDays"><option value="1">Hôm nay</option><option value="7">7 ngày</option><option value="14" selected>14 ngày</option></select></label>
         </div>
-        <div class="section-body">
-          <div class="accounts" id="billingAccounts"></div>
-          <div class="charts">
-            <div class="chart-box"><div class="chart-title"><strong>Credit đã dùng từng ngày</strong><span>VND ước tính · xếp chồng theo tài khoản</span></div><canvas id="costChart" width="900" height="300"></canvas></div>
-            <div class="chart-box"><div class="chart-title"><strong>Yêu cầu AI từng ngày</strong><span>Tổng request và số lỗi</span></div><canvas id="requestChart" width="600" height="300"></canvas></div>
-          </div>
-          <div class="analysis-grid" id="usageInsights"></div>
-        </div>
-      </section>
-
-      <section class="section">
-        <div class="section-head"><div><h2>Phân tải bốn máy</h2><p>Trọng số quyết định tỷ lệ lượt đầu; thay đổi có hiệu lực ngay và được ghi lịch sử.</p></div></div>
-        <div class="section-body"><div class="workers" id="workers"></div></div>
-      </section>
-
-      <section class="section">
-        <div class="section-head"><div><h2>Tài khoản Google xử lý AI</h2><p>Bấm “Thay tài khoản Google” tại đúng máy ở phía trên. JSON được nhập trên trang bảo mật của gateway và khóa riêng không bao giờ hiển thị lại.</p></div></div>
-        <div class="section-body">
-          <div class="credentials" id="credentials"></div>
-          <div class="empty" id="credentialEmpty">Chưa có credential để hiển thị.</div>
+        <div class="section-body oa-activity">
+          <div id="totals"></div>
+          <div><div class="oa-legend"><span>Thành công</span><span>Lỗi</span><span>Đang chạy</span></div>
+          <div id="daily" role="group" aria-label="Lượt gọi từng ngày"></div></div>
         </div>
       </section>
 
       <section class="section">
         <div class="section-head">
-          <div><h2>Lịch sử yêu cầu AI</h2><p>Lọc cả IP nguồn và tên máy gọi. Bấm một dòng để xem timeline, prompt và response đầy đủ.</p></div>
+          <div><h2>Lịch sử gọi OpenAI</h2><p>Chọn một lượt để xem yêu cầu gốc và kết quả. Bộ lọc dưới đây chỉ áp dụng cho lịch sử.</p><p role="status" id="historyStatus"></p></div>
           <div class="filters">
             <label>Sản phẩm<input id="filterProduct" placeholder="Ví dụ: writing"></label>
             <label>Trạng thái<select id="filterStatus"><option value="all">Tất cả</option><option value="success">Thành công</option><option value="failed">Thất bại</option><option value="running">Đang chạy</option></select></label>
-            <label>Model<input id="filterModel" placeholder="gemini..."></label>
+            <label>Model<input id="filterModel" placeholder="gpt-6…"></label>
             <label>IP / tên máy<input id="filterSource" placeholder="IP hoặc tên đã đặt"></label>
             <button id="applyHistory">Tìm</button>
           </div>
@@ -104,7 +82,7 @@
             <button id="saveSource">Lưu tên máy</button>
           </div>
           <div class="table-wrap"><table>
-            <thead><tr><th>Thời gian</th><th>Nguồn gọi</th><th>Sản phẩm</th><th>Model</th><th>Kết quả</th><th>Tuyến cuối</th><th>Độ trễ</th><th>Mã request</th></tr></thead>
+            <thead><tr><th>Thời gian</th><th>Nguồn gọi</th><th>Sản phẩm</th><th>Model</th><th>Kết quả</th><th>Nhà cung cấp</th><th>Độ trễ</th><th>Mã request</th></tr></thead>
             <tbody id="historyBody"></tbody>
           </table></div>
           <div class="empty" id="historyEmpty">Chưa có yêu cầu trong phạm vi lọc.</div>
@@ -121,6 +99,6 @@
 
   <script src="./config.js?v=20260830-google-auth-v1"></script>
   <script src="./session-client.js?v=20260922-dashboard-session-v1"></script>
-  <script type="module" src="./app.js?v=20261024-master170-login1&startup=20261026-v2"></script>
+  <script type="module" src="./app.js?v=20261229-openai1&startup=20261026-v2"></script>
 </body>
 </html>
