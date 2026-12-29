@@ -9,3 +9,19 @@
 #young-results{scroll-margin-top:28px;outline-offset:5px}
 #young-status,#young-read{font-weight:650}
 #young-check:has(#young-read:not(:empty)) ~ .editor-bottom{position:static}
+#young-check h3{margin:0;font-size:1.18em;line-height:1.35}
+#young-check .actions{margin:12px 0 4px;gap:8px}
+#young-check .actions button{white-space:normal;max-width:100%}
+#young-check .actions button.primary{width:100%;min-height:50px;background:#07539b;border-color:#07539b;color:#fff;font-weight:750;font-size:1em}
+#young-check .actions button.primary:hover{background:#053e78}
+#young-check p:empty{display:none}
+#young-count,#young-limit{font-size:.9em;color:#354f65}
+#young-check #young-count{margin-top:4px;font-weight:600}
+#young-rules{border-top:1px solid #b2c7d6;margin-top:12px}
+#young-rules ul{padding-left:1.2em;margin:0;line-height:1.5}
+#young-rules li+li{margin-top:4px}
+#young-check ~ .editor-bottom .save-hint{color:#174265;font-weight:600;flex:1 1 210px}
+#young-check ~ .editor-bottom #submit:disabled{background:#e9edf2;border-color:#c7d2df;color:#536071;opacity:1}
+#young-check ~ .editor-bottom #submit:enabled{background:#07539b;color:white}
+/* Keep the required action clear of the sticky footer on short screens. */
+#young-check:has(#young-start.primary) ~ .editor-bottom{position:static}

@@ -29,7 +29,7 @@ import {highlightHtml} from './text-highlights.js';
 const $ = selector => document.querySelector(selector);
 const personalAssignment=new URLSearchParams(location.search).get('assignment');
 const initialPageTitle = document.title;
-import {mountCheck} from './young-check.js?v=3';
+import {mountCheck} from './young-check.js?v=4';
 const lawTitle='Phạt tù hay biện pháp thay thế? · Homework Writing Lesson 15 · IZONE';
 const youngTitle='Lãnh đạo trẻ hay lớn tuổi? · Homework Writing Lesson 13 · IZONE';
 const trafficPageTitle = 'Giảm ùn tắc giao thông · Homework Writing Lesson 11 · IZONE';

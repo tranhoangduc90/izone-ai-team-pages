@@ -8,7 +8,27 @@ export function mountCheck(m,{api,saveDraft,locateRevision,current,busy}){
   const active=()=>current()&&host.isConnected;
   const submit=by('submit');
   submit.disabled=true;
-  host.innerHTML='<h3>Tự kiểm trước khi nộp</h3><p>Cả lượt kiểm một phần cũng tính vào 3 lượt. Em cần kiểm đủ bốn đoạn ít nhất một lần. Sau khi xem, hãy sửa nội dung và lưu. Nếu đạt 7/7, em có thể nộp ngay sau khi xem.</p><div class="actions"><button id="young-start" type="button">Tự kiểm</button><button type="button" id="young-show" hidden>Xem kết quả</button></div><p role="status" id="young-status"></p><div class="actions"><button id="young-missing" type="button" hidden></button><button id="young-retry" type="button" hidden>Đọc lại trạng thái · Không dùng lượt</button></div><div id="young-results" tabindex="-1"></div><p id="young-read"></p>';
+  host.innerHTML=`
+    <h3 id="young-title">Tự kiểm trước khi nộp</h3>
+    <p id="young-guide">Viết xong rồi? Nhấn <b>Tự kiểm bài ngay</b> để nhận góp ý.</p>
+    <p role="status" id="young-status"></p>
+    <div class="actions">
+      <button type="button" id="young-show" hidden>Xem kết quả</button>
+      <button id="young-missing" type="button" hidden></button>
+      <button id="young-retry" type="button" hidden>Đọc lại trạng thái · Không dùng lượt</button>
+      <button id="young-start" type="button" aria-describedby="young-count young-limit">Tự kiểm bài ngay</button>
+    </div>
+    <p id="young-count"></p>
+    <div id="young-rules">
+      <p><b>Sau khi tự kiểm cả bài</b></p>
+      <ul>
+        <li><b>Đạt 7/7</b> — Xem hết kết quả rồi nộp ngay.</li>
+        <li><b>Chưa đạt 7/7</b> — Xem hết góp ý, sửa bài và lưu lại trước khi nộp.</li>
+      </ul>
+    </div>
+    <p id="young-limit">Cần ít nhất 1 lượt kiểm cả 4 đoạn. Kiểm một phần cũng tính 1 lượt.</p>
+    <div id="young-results" tabindex="-1"></div><p id="young-read"></p>`;
+  const hint=submit.closest('.editor-bottom')?.querySelector('.save-hint');
   const start=by('young-start'),show=by('young-show'),status=by('young-status'),panel=by('young-results'),read=by('young-read');
   const jump=by('young-missing'),retry=by('young-retry');
   const returnTo=document.createElement('button');
@@ -47,7 +67,7 @@ export function mountCheck(m,{api,saveDraft,locateRevision,current,busy}){
     if(state.revision!==m.baseRevision)return 'Bản nháp đã thay đổi. Em cập nhật trạng thái nhé.';
     if(!saved())return 'Hãy lưu thay đổi để kiểm tra điều kiện nộp.';
     if(missing()>=0)return 'Em còn thiếu '+Object.values(labels)[missing()]+'. '+(state.remaining===1&&!state.current?'Dành lượt cuối cho bài đủ bốn phần.':'');
-    if(!state.current)return 'Em cần Tự kiểm cả bài trước khi nộp.';
+    if(!state.current)return 'Nhấn “Tự kiểm bài ngay” để kiểm cả bài.';
     if(state.ready)return 'Đã đủ điều kiện. Em có thể nộp bài.';
     if(!state.results.find(r=>r.id===state.current)?.seen)return 'Em hãy xem đủ các nhận xét của lần kiểm toàn bài mới nhất.';
     return (state.remaining?'':'Đã dùng 3/3 lượt. ')+'Em hãy sửa nội dung sau khi xem góp ý rồi lưu để nộp. Không cần Tự kiểm lại.';
@@ -62,8 +82,32 @@ export function mountCheck(m,{api,saveDraft,locateRevision,current,busy}){
     retry.hidden=!problem&&(!state||state.revision===m.baseRevision);
     retry.disabled=working;
     start.disabled=!!(!state||problem||state.revision!==m.baseRevision||pending||state?.remaining===0||!m.text.trim()||state?.remaining===1&&!state.current&&missing()>=0);
-    start.textContent=state?'Tự kiểm · Còn '+state.remaining+'/3 lượt':'Tự kiểm';
-    status.textContent=(state?.failed?law?'Chưa có kết quả mới. Không trừ lượt. Nếu mới có vài từ, em viết rõ ý rồi thử lại. Nếu vẫn lỗi, báo GV mã TK15. ':'Chưa có kết quả mới. Không trừ lượt. Nếu lỗi lặp lại, báo GV mã TK13. ':'')+tip();
+    // Mirror the existing controls. Only refresh() above decides availability.
+    const first=!state?.current;
+    const checking=!!state&&first&&!pending&&retry.hidden;
+    const failed=state?.failed&&!pending&&retry.hidden;
+    const message=tip();
+    const seen=state?.results.find(r=>r.id===state.current)?.seen;
+    const heading=!submit.disabled?'Bài đã sẵn sàng để nộp'
+      :checking?'Em cần tự kiểm bài trước khi nộp':'Tự kiểm trước khi nộp';
+    by('young-title').textContent=heading;
+    by('young-guide').hidden=!checking||failed||index>=0;
+    by('young-rules').hidden=!first;
+    by('young-limit').hidden=!first;
+    by('young-count').textContent=state?'Còn '+state.remaining+'/3 lượt tự kiểm':'';
+    start.textContent=first?'Tự kiểm bài ngay':'Tự kiểm lại';
+    start.classList.toggle('primary',checking&&index<0&&!start.disabled);
+    show.classList.toggle('primary',!!state?.current&&!state.ready&&!seen&&retry.hidden&&!pending);
+    retry.classList.add('primary');
+    status.textContent=failed
+      ? 'Chưa tự kiểm thành công. Không trừ lượt. '+(!first||start.disabled?message:'Kiểm tra lại nội dung rồi nhấn “'+start.textContent+'”.')+' Nếu vẫn lỗi, báo giáo viên mã '+(law?'TK15.':'TK13.')
+      : !submit.disabled||checking&&index<0&&saved()?'':message;
+    if(hint)hint.textContent=!submit.disabled?'Đã đủ điều kiện. Nhấn “Nộp bài” để gửi.'
+      :!retry.hidden?'Chưa thể nộp. Hãy đọc lại trạng thái tự kiểm.'
+      :checking&&index<0&&saved()?'Chưa thể nộp. Em cần tự kiểm cả bài.'
+      :state?.current&&saved()&&!pending&&!state.ready&&index<0
+        ?seen?'Sửa bài và lưu nháp để mở nút nộp.':'Xem hết góp ý để tiếp tục.'
+        :message;
   }
   function render(){
     const rows=[...state.results].reverse().sort((a,b)=>Number(b.id===state.current&&!b.seen)-Number(a.id===state.current&&!a.seen));
