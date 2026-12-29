@@ -1359,7 +1359,16 @@ async function bootstrap(){
   ready=true;
   if(sessionToken){courseIdentity.pin(identity.studentRef);navigate(['running','paused'].includes(current()?.status)?'resume':'prep');}
   else{let automatic=false;try{automatic=await autoLoginRemembered();}catch(e){notify(e.message);}if(!automatic)navigate('login');}
- }catch(e){app.innerHTML=`<section class="card card-pad">${location.pathname.endsWith('/teacher.html')?'<h1>Chưa mở được bài Listening</h1>':'<h1>Chọn tên của bạn</h1><label class="field">Lớp<select disabled><option>Chọn lớp của bạn</option></select></label><label class="field">Học viên<select disabled><option>Chọn tên của bạn</option></select></label>'}<p>${escape(e.message)}</p><p>Giữ nguyên link và thử tải lại khi kết nối ổn định.</p></section>`;}
+ }catch(e){
+  if(e.code==='LESSON_NOT_OPEN' && !personalEntry && !classroomRoute && !location.pathname.endsWith('/teacher.html')){
+   const recycling=requestedLesson==='67-practice-listening_c19_t2_p3_recycling_footwear';
+   const heading=recycling?'Listening thực chiến · Buổi 6':'Listening thực chiến';
+   document.title=recycling?heading+' · Recycling footwear':heading;
+   document.querySelector('.topbar h1').textContent=heading;
+   app.innerHTML='<section class="card card-pad" role="status"><h1>'+(recycling?'Recycling footwear':'Bài Listening chưa mở')+'</h1><p>'+escape(e.message)+'</p><p>Hãy mở lại đường dẫn này khi giáo viên giao bài. Nếu lớp đã nhận bài, hãy báo giáo viên kiểm tra.</p></section>';
+   return;
+  }
+  app.innerHTML=`<section class="card card-pad">${location.pathname.endsWith('/teacher.html')?'<h1>Chưa mở được bài Listening</h1>':'<h1>Chọn tên của bạn</h1><label class="field">Lớp<select disabled><option>Chọn lớp của bạn</option></select></label><label class="field">Học viên<select disabled><option>Chọn tên của bạn</option></select></label>'}<p>${escape(e.message)}</p><p>Giữ nguyên link và thử tải lại khi kết nối ổn định.</p></section>`;}
 }
 bootstrap();
 
