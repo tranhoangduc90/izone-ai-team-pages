@@ -11,6 +11,7 @@ def log(name, data):
 def sha(b):
     return hashlib.sha256(b).hexdigest()
 assets={
+  "reading-skills67/prototype.js": "a71459634669ca5e29a857bf32d3e3f96796d5893df3464ef2174c20ace47e00",
   "reading-practice/styles.css": "693ad67f4fad0fcb1471054e88589dd389a8736f4827b33e01b7816dadd5c1da",
   "reading-practice/term-style/computer-based.css": "8882dc4dfa815f023a406bebb06d67128500d9b6d17d799335c014b612f23fde",
   "reading-practice/explanation-dialog.css": "667b8f5866cba7918f10b9049947a76a459bd78ff13e70cf22b40187978ecaa1",
@@ -56,7 +57,7 @@ for n,src in sources.items():
 assert "</style" not in style.lower()
 for n in ("reading-skills67/practice-chain.js","shared/learner-field-view.js"):
     assert "</script" not in sources[n].lower()
-log("PIN",{"ui":"ab0246aee40e73a8d66fc1e9cff766aac58701f5","assets":len(sources),"controller":sha(bind.encode()),"styles":sum(k.endswith(".css") for k in assets)})
+log("PIN",{"ui":"bb4b18a13a895cd8dff2c0153e4a397d40ceddd7","assets":len(sources),"controller":sha(bind.encode()),"styles":sum(k.endswith(".css") for k in assets)})
 probe=threading.Event()
 phone=[]
 bodytag=re.search(r"<body .*?>",doc).group(0)
@@ -71,6 +72,9 @@ body=bodytag+"""<main id="app" aria-busy="false"><section class="share-practice"
 <p id="practice-status" role="status" aria-live="polite"></p></section></main>"""
 lesson_view=re.search(r"document\.body\.dataset\.demoView = 'lesson';",code).group(0)
 assert "body:not([data-demo-view=\"lesson\"]) #app > :not(#demo-entry)" in style
+proto=sources["reading-skills67/prototype.js"]
+control=proto[proto.index("function receiptControl(message)"):proto.index("async function checkGradeReceipt(")]
+assert "</script" not in control.lower()
 script="""(async function(){
  const backend={native:true};
  """+lesson_view+"""
@@ -123,7 +127,29 @@ script="""(async function(){
   const restored=practiceOpen.isConnected&&openHome.nextSibling===practiceOpen;
   await render();await settle();
   const second=await observe();
-  window.done={first,second,restored,kept,requests};
+  function receiptProbe(){
+    const modal=document.createElement('dialog');
+    document.body.append(modal);
+    let pending=true;
+    const state={status:'draft'},teacher=false,serverClient={peerReceived:()=>!pending};
+    const receiptPending=()=>pending,draftGuidance=()=>null;
+    const button=document.createElement('button');
+    button.id='grade-button';document.body.append(button);
+    const completed=()=>20,updateProgressLabel=()=>{};
+    function showModal(title,body,actions){
+      modal.innerHTML='<h2 id="modal-title">'+title+'</h2>'+body+actions;
+      modal.showModal();
+    }
+    """+control+"""
+    receiptControl('Checking');
+    const close=modal.querySelector('[data-close-modal]');
+    close.focus();pending=false;receiptControl();
+    const ok=modal.open&&document.activeElement===close&&modal.querySelector('h2').textContent==='Đã nhận bài'&&
+      modal.querySelector('p').textContent.includes('Xem Lịch sử')&&button.textContent==='Xem Lịch sử';
+    modal.close();modal.remove();button.remove();
+    return ok;
+  }
+  window.done={first,second,restored,kept,requests,receipt:receiptProbe()};
   await send(window.done);
  }catch(e){window.done={error:String(e).slice(0,135)};await send(window.done)}
 })();"""
@@ -249,6 +275,7 @@ def warm_iphone():
         time.sleep(3)
     log("SIM_VIEW_REACHED",probe.is_set())
 def verify(d):
+    ensure(d.get("receipt"),"receipt updated with focus retained")
     ensure(d.get("error") is None and d["requests"]==["read","read"],"reads")
     ensure(d["restored"] and d["kept"],"position and value on re-entry")
     for stage in ("first","second"):
