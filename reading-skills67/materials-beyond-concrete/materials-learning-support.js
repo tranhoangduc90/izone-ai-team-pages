@@ -97,7 +97,7 @@
             <h2 id="materials-intro-main">Bước 2 · Homework chính</h2>
             <ul>
               <li>Đọc bài Materials và làm bài Matching Information.</li>
-              <li>Rê chuột hoặc chạm vào cụm từ có nền xanh nhạt để xem nghĩa.</li>
+              <li>${support.bundle.assignedGloss?'Chạm vào một số từ trong bài đọc để xem nghĩa.':'Rê chuột hoặc chạm vào cụm từ có nền xanh nhạt để xem nghĩa.'}</li>
             </ul>
           </section>
         </div>

@@ -8,3 +8,13 @@
 .people-analysis-title{font-size:22px;margin:28px 0 16px}.people-analysis{padding:20px 0;border-bottom:1px solid #d8dee5}.people-analysis h3{font-size:20px;margin:0 0 12px;color:var(--m170-structure,#174265)}.people-analysis h4{font-size:18px;margin:16px 0 12px}.people-analysis-row+.people-analysis-row{padding-top:16px;border-top:1px solid #d8dee5;margin-top:20px}.people-hint{font-size:16px;line-height:1.5}
 .people-work :is(textarea,select){box-sizing:border-box;min-width:0;width:100%;max-width:100%;font-size:calc(18px * var(--reading-scale,1));line-height:1.5}.people-work select{white-space:normal;min-height:44px}.people-work .selection-field{display:block;margin:16px 0}.people-work .selection-field label{display:block;margin-bottom:8px}.people-work .answer-field label{overflow-wrap:break-word}.people-work .feedback{overflow-wrap:anywhere}
 @media(max-width:1100px){.people-work{padding:16px}.people-question .question-top{gap:8px}}
+/* Hộp Rà soát cuộn một lần, giữ trọn hàng Câu khớp phía trên chú thích. */
+#modal .review-groups {
+  max-height: none;
+  overflow: visible;
+  row-gap: 14px;
+}
+#modal .review-groups + .minimum-note { margin-top: 10px; }
+@media (max-height: 750px) {
+  #modal .review-groups { row-gap: 10px; }
+}

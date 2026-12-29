@@ -37,16 +37,21 @@ test('Nộp gặp timeout vẫn giữ mã thao tác để đối chiếu/chống
  const original=structuredClone(h.requests[0].body);
  Object.assign(h.context,{reviewPracticeResume,route:'resume',modal:{open:false},openModal(){throw Error('Unexpected choice');},snapshotFrom:a=>a});
  Object.assign(h.context.identity,{studentRef:'student',classCode:'demo'});
+ Object.assign(h.context.LESSON,{code:'synthetic-8'});
+ let complete=false;
  Object.assign(h.context.current(),{answers:{3:'demo'},leaseId:'lease-1'});
  const send=h.context.request;
  h.context.request=async(path,body)=>{
   if(path!=='/state')return send(path,body);
   h.requests.push({path});
-  return {identity:{...h.context.identity},lesson:{...h.context.LESSON},attempts:[{...h.context.current()}]};
+  return {identity:{...h.context.identity},...(complete?{lesson:{...h.context.LESSON}}:{}),attempts:[{...h.context.current()}]};
  };
  vm.runInContext('resume()',h.context);await new Promise(resolve=>setImmediate(resolve));
- assert.deepEqual(h.requests.map(r=>r.path),['/submit','/state','/state','/submit','/state']);assert.equal(h.requests[0].body.operationId,h.requests[3].body.operationId);
- assert.deepEqual(structuredClone(h.requests[3].body),original);
+ assert.deepEqual(h.requests.map(r=>r.path),['/submit','/state','/state']);assert.equal(h.session.size,1);
+ complete=true;
+ vm.runInContext('resume()',h.context);await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(h.requests.map(r=>r.path),['/submit','/state','/state','/state','/submit','/state']);assert.equal(h.requests[0].body.operationId,h.requests[4].body.operationId);
+ assert.deepEqual(structuredClone(h.requests[4].body),original);
 });
 
 test('Rời màn khi đang chờ kích hoạt audio vẫn cho Tiếp tục đúng lượt và giữ nháp',()=>{
@@ -121,7 +126,7 @@ test('missing optional clock file does not block the existing student or teacher
  const load=async path=>{
    if(path.includes('recovery-clock.mjs'))throw Error('asset unavailable');
    if(path.includes('grading-status.mjs'))return {renderGradingStatus:()=>42};
-   if(path==='../shared/practice-recovery-v1.mjs?v=27')return {ownedPracticeDraft,practiceReplyMatches,practiceSubmitGuard,readPracticeSubmission,rememberPracticeRejection,rejectedPracticeReview,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,reviewPracticeResume};
+   if(path==='../shared/practice-recovery-v1.mjs?v=27&k67=2612q&receipt=2712b')return {ownedPracticeDraft,practiceReplyMatches,practiceSubmitGuard,readPracticeSubmission,rememberPracticeRejection,rejectedPracticeReview,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,reviewPracticeResume};
    throw Error('unexpected asset');
  };
  const code=prelude.replaceAll('import(', 'load(');

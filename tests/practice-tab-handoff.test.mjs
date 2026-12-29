@@ -978,7 +978,7 @@ function reviewFixture(){
  const latest={id:'one',no:1,leaseId:'lease',sequence:5,answers:{1:'server'},notes:'server note',activeMs:321,audioPosition:10,status:'paused'};
  const local={attemptId:'one',lease,reviewOwner:{...identity},snapshot:{sequence:5,answers:{1:'device'},notes:'device note',audioPosition:20,activeMs:654}};
  const attempt={...latest,...local.snapshot};
- const state={identity:{...identity},attempts:[latest]};
+ const state={identity:{...identity},lesson:{code:'fake',lesson:1},attempts:[latest]};
  const operation={action:'submit',payload:{operationId:'original',attemptId:'one',lease,snapshot:{...local.snapshot,answers:{1:'sent'}}}};
  return {identity,attempt,local,state,latest,operation};
 }
@@ -1061,7 +1061,7 @@ test('newer device sequence remains recoverable and is not a choice',()=>{
 
 import {reviewPracticeResume} from '../shared/practice-recovery-v1.mjs';
 async function openReview(mode,prepare){
- const f=reviewFixture();f.attempt.no=1;f.state.lesson={code:'fake',lesson:1};
+ const f=reviewFixture();
  if(mode==='choose')delete f.operation;
  const log=[],data=new Map([['draft',JSON.stringify(f.local)]]);
  const radios=[],button={},doc={createElement:tag=>{
@@ -1171,7 +1171,7 @@ for(const authored of [false,true])test('Listening keeps the verified lesson in 
   modal:{open:false},current:()=>({}),pendingOperation:null,navigator:{onLine:true},route:'resume',
   localStorage:{},cacheKey:()=>'',TAB:'demo',notify(){},snapshotFrom(){},openModal(){},
   reviewPracticeResume:ui=>{context=ui.read();}};
- vm.runInNewContext(source.match(/function reviewResume\(\)\{[^]*?\n}/)[0],ctx);
+ vm.runInNewContext(source.match(/function reviewResume\([^)]*\)\{[^]*?\n}/)[0],ctx);
  ctx.reviewResume();
  assert.deepEqual(structuredClone(context.lesson),LESSON||{code:original,lesson:8});
 });

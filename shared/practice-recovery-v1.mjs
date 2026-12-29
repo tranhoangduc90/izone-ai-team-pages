@@ -726,7 +726,8 @@ export function showPracticeRecoveryNotice(root,message) {
     notice.setAttribute('role','status');
     notice.setAttribute('aria-live','polite');
     notice.style.overflowWrap='anywhere';
-    button.before(notice);
+    const first=button.previousElementSibling;
+    (first?.dataset?.action==='lookup-receipt'?first:button).before(notice);
   }
   notice.textContent=message;
   const prior=root.querySelector('#listening-recovery-notice');
@@ -758,7 +759,9 @@ export async function reviewPracticeResume(ui) {
     const now=read();
     return !abandoned&&!doc?.hidden&&owner(now.identity,now.lesson)&&now.attempt===attempt&&now.operation===operation&&(!ready||now.ready);
   };
-  const warn=()=>{if(same())notify('Chưa xác minh được bản hiện tại. Giữ thẻ này mở và bấm Tiếp tục để kiểm tra lại.');};
+  const warn=()=>{if(same())notify(ui.receiptOnly
+    ?'Chưa xác minh được kết quả. Bài chưa được gửi lại. Giữ thẻ này mở và kiểm tra lại.'
+    :'Chưa xác minh được bản hiện tại. Giữ thẻ này mở và bấm Tiếp tục để kiểm tra lại.');};
   try {
     const raw=storage.getItem(key);
     let local;
@@ -829,6 +832,12 @@ export async function reviewPracticeResume(ui) {
     if(result(initial))return;
     const {plan}=initial;
     if(!plan)return warn();
+    // A learner may ask only for the receipt, even when retry would be safe.
+    if(ui.receiptOnly){
+      if(!stable())return warn();
+      notify('Chưa thấy biên nhận cho lần này. Bài chưa được gửi lại. Bạn có thể kiểm tra lại sau.');
+      return;
+    }
     if(plan.kind==='retry')return ui.retry(operation);
     if(plan.kind==='recover'||plan.kind==='server')return ui.resume(plan.recovery);
     const signature=p=>p?.kind==='choose'?JSON.stringify([p.kind,p.latest.id,p.latest.leaseId,p.latest.sequence,snapshotFrom(p.latest),p.device,p.rejected,p.serverOnly]):JSON.stringify(p);
@@ -918,4 +927,24 @@ function practiceReviewMatches(identity,lesson,attempt,state,tab){
 
 export function practiceSubmissionReceipt(identity,lesson,attempt,state,tab){
   return practiceReviewMatches(identity,lesson,attempt,state,tab)&&state.attempts.at(-1).status==='submitted';
+}
+
+// Preserve a separate, read-only copy of newer device edits on the result screen.
+export function practiceDraftNotice(storage,key,identity,attempt,escape){
+  try{
+    if(attempt?.status!=='submitted'||!validId(attempt.id))return '';
+    const draft=JSON.parse(storage.getItem(key));
+    if(draft?.attemptId!==attempt.id||!sameOwner(identity,draft.reviewOwner))return '';
+    const copy=draft.snapshot;
+    if(!copy||sameContent(attempt,copy))return '';
+    const answers=Object.entries(copy.answers).filter(([,v])=>v.length)
+      .map(([n,v])=>'<li>Câu '+escape(n)+' · '+escape(v)+'</li>').join('');
+    const notes=(copy.annotations??[]).map(a=>'<li>'+escape(a.quote)+(a.note?' · '+escape(a.note):'')+'</li>').join('');
+    const list=(label,items)=>items?.length?'<p>'+label+escape(items.join(', '))+'</p>':'';
+    return '<details class="note warning" data-practice-saved-edits style="overflow-wrap:anywhere"><summary>Nháp trên thiết bị khác bài đã nộp · Xem nháp</summary>'+
+      '<p>Điểm tính theo bài máy chủ đã nhận. Nháp này được giữ riêng để bạn đối chiếu.</p>'+
+      (answers?'<ul>'+answers+'</ul>':'<p>Chưa nhập đáp án.</p>')+
+      (copy.notes?'<p>Ghi chú · '+escape(copy.notes)+'</p>':'')+(notes?'<ul>'+notes+'</ul>':'')+
+      list('Câu đánh dấu · ',copy.flags)+list('Câu tô sáng · ',copy.highlighted)+'</details>';
+  }catch{return '';}
 }

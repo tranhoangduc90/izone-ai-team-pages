@@ -743,3 +743,205 @@ test('invalid prior draft fields cannot advance a reviewed save',()=>{
   if(fault!=='empty')assert.equal(data.get('draft'),raw);
  }
 });
+
+for(const product of ['reading','listening'])for(const choice of [0,1])
+for(const mode of ['ahead','changed','wrong-owner','aligned'])test(product+' rejected submit then confirmed lease / '+choice+' / '+mode,async()=>{
+ const first=fixture(product,{status:409,code:'STALE_DRAFT'});
+ const raw=JSON.parse(first.local.get(first.key));
+ raw.snapshot.sequence=mode==='aligned'?6:12;
+ raw.snapshot.notes='B remains available';
+ first.local.set(first.key,JSON.stringify(raw));await first.review();
+ const boot=fullBoot(product,savedImage(first)),{c,h}=boot,paths=[];
+ const server={...clone(first.op.payload.snapshot),answers:{1:'S'},status:'paused',sequence:5,no:1};
+ let granted=null;
+ c.startPlayback=async(id,proof)=>{assert.equal(id,server.id);assert.equal(proof.id,'renewed');paths.push('play')};
+ const state=()=>({identity:clone(c.identity),lesson:clone(c.LESSON),attempts:[clone(server)]});
+ c.apply=data=>{Object.assign(c.current(),clone(data.attempts.at(-1)));if(data.lease)c.lease=data.lease};
+ c.fetch=async(url,options)=>{
+  const path=new URL(url).pathname;
+  if(path==='/state')return Response.json(state());
+  const body=JSON.parse(options.body);paths.push(path);
+  if(path==='/activate'){
+   assert.equal(body.lease.id,'renewed');
+   return Response.json({...state(),attempts:[{...granted,status:'running'}]});
+  }
+  assert.equal(path,'/resume');
+  if(!choice)assert.equal(body.recovery.snapshot.answers[1],'B');
+  else assert.equal(body.recovery,undefined);
+  const lease={id:'renewed',owner:mode==='wrong-owner'?'foreign':c.TAB};
+  granted={...clone(server),...clone(body.recovery?.snapshot||{}),leaseId:lease.id,sequence:6};
+  if(mode==='changed'){
+   const later=clone(raw);later.snapshot.notes='second tab';later.snapshot.sequence++;
+   h.local.set(h.key,JSON.stringify(later));
+  }
+  return Response.json({...state(),attempts:[granted],lease});
+ };
+ const act=await boot.open(),box=c.modal.querySelector('[data-drafts]');
+ const radios=inputs(box);assert.equal(radios.length,2);radios[choice].checked=true;radios[choice].change();
+ await act();await settle();
+ const local=JSON.parse(h.local.get(h.key));
+ if(mode==='changed'||mode==='wrong-owner'){
+  assert.deepEqual(paths,['/resume']);assert.equal(c.route,'resume');
+  assert.equal(local.snapshot.notes,mode==='changed'?'second tab':'B remains available');
+  assert.equal(local.lease.id,'synthetic-lease');
+ }else{
+  assert.deepEqual(paths,['/resume',product==='reading'?'/activate':'play']);assert.equal(c.route,'exercise');
+  assert.equal(local.lease.id,'renewed');assert.equal(local.snapshot.sequence,mode==='aligned'?7:13);
+  assert.equal(local.snapshot.answers[1],choice===0?'B':'S');
+  if(choice===1)assert(h.archives().some(d=>d.snapshot.notes==='B remains available'));
+ }
+ assert(h.archives().some(d=>d.rejectedOperation?.payload.operationId==='synthetic-op'));
+});
+
+for(const product of ['reading','listening'])test(product+' confirmed lease lookup stays off the submit path',async()=>{
+ const h=fixture(product,{status:409,code:'STALE_DRAFT'});
+ const raw=h.local.get(h.key);let reads=0;
+ h.c.observePracticeDraft=()=>{reads++;throw Error('No lease grant for submit')};
+ await h.review();
+ assert.equal(reads,0);assert.equal(h.posts.length,1);assert.equal(h.local.get(h.key),raw);
+ assert.equal(JSON.parse(h.posts[0]).operationId,h.op.payload.operationId);
+ assert.equal(h.c.pendingOperation.rejectedDraft,true);
+});
+
+for(const product of ['reading','listening'])for(const fault of ['no lease','no attempt','no observation']){
+ test(product+' confirmed lease is scoped to a complete handoff / '+fault,async()=>{
+  const h=fixture(product),c=h.c;
+  const before=h.local.get(h.key),records=[];
+  const reply={identity:c.identity,lesson:c.LESSON,attempts:[clone(c.current())]};
+  if(fault!=='no lease')reply.lease={id:'fresh',owner:c.TAB};
+  if(fault==='no attempt')reply.attempts=[];
+  if(fault==='no observation')c.observePracticeDraft=()=>undefined;
+  c.pendingOperation=null;
+  c.fetch=async url=>{assert(url.endsWith('/begin'));return Response.json(reply)};
+  // Inspect the handoff at the boundary before persist can update local storage.
+  c.persist=(schedule,grant,op)=>{records.push({schedule,grant,action:op.action});return false};
+  await c.perform('begin',{},true);
+  assert.equal(h.local.get(h.key),before);assert.equal(h.results.length,0);
+  assert.equal(records.length,1);
+  assert.equal(records[0].schedule,false);assert.equal(records[0].action,'begin');
+  if(fault==='no attempt'){
+   assert.equal(records[0].grant.attemptId,undefined);
+   assert.equal(records[0].grant.leaseId,'fresh');
+  }else assert.equal(records[0].grant,undefined);
+ });
+}
+
+function receiptFixture(product,{identical=false}={}){
+ const h=fixture(product,{pending:true}),{c}=h,log={actions:[],dialogs:0,notifications:[],calls:0};
+ if(identical){
+  const d=JSON.parse(h.local.get(h.key));d.snapshot=clone(h.op.payload.snapshot);
+  h.local.set(h.key,JSON.stringify(d));
+ }
+ const request=c.request;
+ c.request=async(...args)=>{log.actions.push(args[0]);return request(...args)};
+ c.notify=(message,inCard)=>log.notifications.push([message,inCard]);
+ c.openModal=()=>{log.dialogs++};
+ const original=c.reviewPracticeResume;
+ c.reviewPracticeResume=opts=>{
+  log.calls++;
+  log.canWrite=typeof opts.retry==='function'||typeof opts.resume==='function';
+  return original(opts);
+ };
+ return {...h,log,check:async()=>{c.reviewResume(true);await settle()}};
+}
+
+for(const product of ['reading','listening']){
+ for(const identical of [true,false]){
+  test(product+' receipt only reads once, no replay or confirmation even when same draft '+identical,async()=>{
+   const h=receiptFixture(product,{identical}),before=[...h.local];
+   await h.check();
+   assert.deepEqual(h.log.actions,['/state']);assert.equal(h.log.calls,1);assert.equal(h.log.canWrite,false);
+   assert.equal(h.log.dialogs,0);assert.deepEqual(h.posts,[]);assert.deepEqual(h.results,[]);
+   assert.equal(h.c.pendingOperation,h.op);assert.deepEqual([...h.local],before);
+   assert.deepEqual(h.log.notifications,[['Đang kiểm tra kết quả…',true],['Chưa thấy biên nhận cho lần này. Bài chưa được gửi lại. Bạn có thể kiểm tra lại sau.',true]]);
+   h.submitted();await h.check();
+   assert.deepEqual(h.log.actions,['/state','/state']);assert.deepEqual(h.results,[1]);assert.deepEqual(h.posts,[]);
+   assert.equal(h.c.pendingOperation,null);assert.equal(h.local.get(h.key),before[0][1]);
+   if(!identical)assert(h.archives().some(d=>d.snapshot.answers[1]==='B'));
+  });
+ }
+ test(product+' Continue is still a deliberate retry of the exact same command after a read',async()=>{
+  const h=receiptFixture(product,{identical:true});await h.check();
+  const replay=[];h.c.perform=(...args)=>replay.push(args);
+  h.c.reviewResume();await settle();
+  assert.deepEqual(h.log.actions,['/state','/state']);assert.equal(h.log.canWrite,true);
+  assert.equal(h.log.dialogs,0);assert.equal(replay.length,1);
+  assert.deepEqual(replay[0],['submit',h.op.payload,true]);
+ });
+ for(const type of ['offline','other route','no command','rejected','different attempt']){
+  test(product+' receipt lookup ignored for '+type,async()=>{
+   const h=receiptFixture(product);
+   if(type==='offline')h.c.navigator.onLine=false;
+   if(type==='other route')h.c.route='prep';
+   if(type==='no command')h.c.pendingOperation=null;
+   if(type==='rejected')h.op.rejectedDraft=true;
+   if(type==='different attempt')h.op.payload.attemptId='some-other-attempt';
+   await h.check();
+   assert.deepEqual(h.log.actions,[]);assert.deepEqual(h.log.notifications,[]);assert.equal(h.log.calls,0);
+   assert.deepEqual(h.posts,[]);assert.deepEqual(h.results,[]);
+  });
+ }
+ for(const type of ['network','wrong person','wrong lesson','wrong no','no receipt','changed user','changed snapshot','new request']){
+  test(product+' receipt lookup discards '+type+' without retry, stale result or dialog',async()=>{
+   const h=receiptFixture(product),{c}=h,orig=c.request;
+   h.submitted();
+   c.request=async(...args)=>{
+    const data=await orig(...args);
+    if(type==='network')throw Error('offline');
+    if(type==='wrong person')data.identity.studentRef='not-me';
+    if(type==='wrong lesson')data.lesson.code='different';
+    if(type==='wrong no')data.attempts[0].no=2;
+    if(type==='no receipt')delete data.attempts[0].submissionId;
+    if(type==='changed user')c.identity={...c.identity,bindingId:'different'};
+    if(type==='changed snapshot')h.local.set(h.key,h.local.get(h.key)+' ');
+    if(type==='new request')c.reviewResume.active={};
+    return data;
+   };
+   await h.check();
+   assert.deepEqual(h.log.actions,['/state']);assert.deepEqual(h.posts,[]);assert.deepEqual(h.results,[]);
+   assert.equal(h.c.pendingOperation,h.op);assert.equal(h.log.dialogs,0);assert.deepEqual(h.archives(),[]);
+   assert.deepEqual(h.log.notifications[0],['Đang kiểm tra kết quả…',true]);
+   if(type==='changed user'||type==='new request')assert.equal(h.log.notifications.length,1);
+   else assert.deepEqual(h.log.notifications[1],['Chưa xác minh được kết quả. Bài chưa được gửi lại. Giữ thẻ này mở và kiểm tra lại.',true]);
+  });
+ }
+}
+
+test('A network notice goes before both receipt actions and stays in the card',()=>{
+ for(const action of ['lookup-receipt','other','empty','no dataset']){
+  const before=[],view=[],notice={setAttribute(){},style:{},getBoundingClientRect:()=>({top:160,bottom:190})};
+  const previousElementSibling=action==='empty'?null:{dataset:action==='no dataset'?null:{action},before:x=>before.push(['first',x])};
+  const button={ownerDocument:{defaultView:{innerHeight:340},createElement:()=>notice},
+   previousElementSibling,before:x=>before.push(['resume',x]),scrollIntoView:({block})=>view.push(block),
+   closest:()=>({querySelector:()=>null}),getBoundingClientRect:()=>({bottom:400})};
+  const root={querySelector:s=>s.startsWith('.resume-card')?button:null};
+  assert.equal(recovery.showPracticeRecoveryNotice(root,'Synthetic notice'),true);
+  assert.deepEqual(before,[[action==='lookup-receipt'?'first':'resume',notice]]);
+  assert.equal(notice.textContent,'Synthetic notice');assert.deepEqual(view,['end']);
+ }
+});
+
+for(const product of ['reading','listening']){
+ test(product+' manual Continue keeps the original in-card notice on failed verification',async()=>{
+  const h=receiptFixture(product);
+  h.c.request=async()=>{throw Error('offline')};
+  h.c.reviewResume();await settle();
+  assert.deepEqual(h.log.notifications,[['Chưa xác minh được bản hiện tại. Giữ thẻ này mở và bấm Tiếp tục để kiểm tra lại.',true]]);
+  assert.deepEqual(h.posts,[]);assert.deepEqual(h.results,[]);
+ });
+ test(product+' receipt lookup cannot report a stale negative after comparison',async()=>{
+  const h=receiptFixture(product),get=h.c.localStorage.getItem;
+  let reads=0;
+  h.c.localStorage.getItem=k=>k===h.key&&++reads>=3?get(k)+' ':get(k);
+  await h.check();
+  assert(reads>=3);assert.deepEqual(h.posts,[]);assert.deepEqual(h.results,[]);
+  assert.deepEqual(h.log.notifications.at(-1),['Chưa xác minh được kết quả. Bài chưa được gửi lại. Giữ thẻ này mở và kiểm tra lại.',true]);
+ });
+ test(product+' only the submitted command may defer the warning until the resume card is present',()=>{
+  const source=fs.readFileSync(new URL('../'+product+'-practice/app.js',import.meta.url),'utf8');
+  const c={route:'exercise',saveError:false},op={action:'submit'};
+  vm.runInNewContext(method(source,'notify'),c);
+  c.notify('Waiting for the receipt',true,op);
+  assert.equal(c.notify.held.submission,op);assert.equal(c.notify.held.message,'Waiting for the receipt');
+ });
+}

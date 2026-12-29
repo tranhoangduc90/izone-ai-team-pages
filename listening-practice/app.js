@@ -8,12 +8,12 @@ const [{renderGradingStatus},{listeningSnapshotPosition}]=await Promise.all([
    return {listeningSnapshotPosition:a=>a.audioPosition||0};
  })
 ]);
-const {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,practiceResultMatches,practiceReplyMatches,practiceSubmitGuard,readPracticeSubmission,practiceSubmissionHint,rejectedPracticeReview,rememberPracticeRejection,showPracticeRecoveryNotice,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=27');
+const {ownedPracticeDraft,practiceRecovery,observePracticeDraft,savePracticeDraft,retryPracticeDraft,showPracticeComparison,refreshPracticeConnection,deferPracticeResume,practicePauseGuard,practiceResultMatches,practiceReplyMatches,practiceSubmitGuard,readPracticeSubmission,practiceDraftNotice,practiceSubmissionHint,rejectedPracticeReview,rememberPracticeRejection,showPracticeRecoveryNotice,reviewPracticeResume}=await import('../shared/practice-recovery-v1.mjs?v=27&k67=2612q&receipt=2712b');
 const {expandPracticePulseAck}=await import('../shared/practice-pulse-ack.mjs?v=20261102-pulse1');
 const {expandPracticeHistory,practiceHistoryPath}=await import('../shared/practice-history.mjs?v=20261102-history1');
 const {createPracticeResultView,patchPracticeResultView,patchPracticeResultPart}=await import('../shared/practice-result-view.mjs?v=20261102-result1');
 let serverCapabilities={};
-const AuthoredUI=await import('./authored-ui.js?routes=20261217-1&v=20261109-map-flow1&editorial=20261203-1');
+const AuthoredUI=await import('./authored-ui.js?k67=2712a&routes=20261217-1&v=20261109-map-flow1&editorial=20261203-1');
 const {fetchListeningAudio,clearListeningAudioMemory}=await import('./audio-delivery.mjs?v=20261026-review-fast1&journal=20261024-audio-v1&audio=20261028-part-rescue-v1&r2=20261107-1&practice-r2-catalog=20261127-1');
 let AUTHORED_DEF=null;
 // Nhận bài từ API sau bắt đầu. Nháp giữ trên máy; điểm, lượt và thời gian do máy chủ xác nhận.
@@ -28,7 +28,7 @@ const ClassroomUI=classroomRoute?await import('../shared/classroom-practice-entr
 const classroomBinding=ClassroomUI?.classroomBindingFromHash(location.hash);
 let classroomPreparation,stopClassroomRefresh;
 const entryQuery=new URLSearchParams(location.search);
-const {sharedLesson}=await import('../shared/practice-links.mjs?v=20261225');
+const {sharedLesson}=await import('../shared/practice-links.mjs?v=20261226-6');
 const requestedLesson=classroomRoute||entryQuery.has('documentId')||location.pathname.endsWith('/teacher.html')
  ?(entryQuery.get('lesson')||entryQuery.get('assignmentCode')||CODE):sharedLesson('listening',entryQuery,CODE);
 if(requestedLesson===null){
@@ -52,6 +52,7 @@ const dateLabel=date=>new Date(date).toLocaleString('vi-VN',{hour:'2-digit',minu
 const timeLabel=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;};
 const normal=s=>String(s||'').trim().toLowerCase().replace(/\s+/g,' ');
 let KEY=Object.fromEntries(Array.from({length:10},(_,i)=>[i+21,[]]));
+const originalListening={code:CODE,keys:KEY,time:FULL_TIME,audio:AUDIO_DURATION,review:REVIEW_TIME};
 let LESSON=null;
 let routesAvailable=false,stopStudy=null,plannedVariant=null,studyGeneration=0;
 const routeCode='67-practice-listening_c21_t1_full_test';
@@ -146,9 +147,18 @@ function syncReading(a){
 
 const total=()=>Object.keys(KEY).length;
 function setAuthoredLesson(lesson){
- if(!lesson?.authored)return;
- LESSON=lesson;document.body.classList.toggle("listening-short",lesson.variant==="parts34");document.body.classList.toggle('listening-full-test',Boolean(lesson.parts?.length));CODE=lesson.code;FULL_TIME=lesson.totalMs;AUDIO_DURATION=lesson.audioMs/1000;REVIEW_TIME=lesson.reviewMs;
- KEY=Object.fromEntries(lesson.questionIds.map(n=>[n,[]]));document.body.dataset.teacherCode=CODE;
+ // A teacher can open a second submission in this same tab. Lesson 8 uses the
+ // original template, so it must not inherit the previous paper or timer.
+ if(!lesson?.authored){
+  if(!LESSON||lesson?.code!==originalListening.code)return;
+  LESSON=null;CODE=originalListening.code;KEY=originalListening.keys;
+  FULL_TIME=originalListening.time;AUDIO_DURATION=originalListening.audio;REVIEW_TIME=originalListening.review;
+ }else{
+  LESSON=lesson;CODE=lesson.code;FULL_TIME=lesson.totalMs;AUDIO_DURATION=lesson.audioMs/1000;REVIEW_TIME=lesson.reviewMs;
+  KEY=Object.fromEntries(lesson.questionIds.map(n=>[n,[]]));
+ }
+ document.body.classList.toggle("listening-short",lesson.variant==="parts34");
+ document.body.classList.toggle('listening-full-test',Boolean(LESSON?.parts?.length));document.body.dataset.teacherCode=CODE;
  document.title=`Listening thực chiến · Buổi ${lesson.lesson} · ${lesson.title}`;
  document.querySelectorAll('[data-lesson-title]').forEach(el=>el.textContent=`Listening thực chiến · Buổi ${lesson.lesson}`);
  const heading=document.querySelector('.topbar h1');if(heading)heading.textContent=`Listening thực chiến · Buổi ${lesson.lesson}`;
@@ -159,7 +169,7 @@ function questionPane(n){
  if(LESSON&&AuthoredUI.isNoteDocument(LESSON.groups))return 'questions';
  return LESSON?(LESSON.groups.length>1&&n<=LESSON.groups[0].end?'passage':'questions'):n<=25?'passage':'questions';
 }
-function audioScope(){return LESSON?.variant==='parts34'?'Part 3 và Part 4':LESSON?.parts?.length?'Listening · 4 part':`Listening Part ${LESSON?.part||3}`;}
+function audioScope(){return LESSON?.variant==='parts34'?'Part 3 và Part 4':LESSON?.parts?.length?LESSON.title?.startsWith('Part ')?LESSON.title:'Listening · 4 part':`Listening Part ${LESSON?.part||3}`;}
 let PASSAGE={},HEADINGS=[],MCQ=[],BANK=[],FLOW=[],SUMMARY=[],STUDENTS=[],identity,entryInfo,entryToken='',sessionToken='';
 let db={students:{}},studentId='',route='',routeParams=new URLSearchParams(),lastTick=0,lastSave=0;
 let saveError=false,simulatedOffline=false,toastTimeout,modalAction=null,fontSize=17,lease=null,queue=Promise.resolve(),debounce,networkFailed=false,busy=false,ready=false;
@@ -281,7 +291,16 @@ function showActivity(label,busy=true,onRetry){
  }
  return ()=>{if(host.parentNode===toast){toast.replaceChildren();delete toast.dataset.gradingActivity;toast.hidden=true;}};
 }
-function notify(message,recovery=false){
+function notify(message,recovery=false,submission=null){
+ // stopLocal has already queued the same message for this attempt's resume card.
+ if(!submission&&message&&message===recoveryNotice&&!saveError&&failedPlaybackAttempt!=null&&
+    failedPlaybackAttempt===current()?.id&&location.hash.split('?')[0]==='#resume')return;
+ // stopLocal changes the hash before the resume card exists. Wait for that
+ // exact command's view instead of showing a toast on top of the actions.
+ if(submission&&route==='exercise'&&!saveError){
+  notify.held={submission,message};
+  return;
+ }
  if(recovery&&route==='resume'&&showPracticeRecoveryNotice(app,message))return;
  const t=document.querySelector('#toast');delete t.dataset.gradingActivity;t.textContent=message;t.hidden=false;clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>t.hidden=true,4000);}
 function footer(){return `<footer class="page-footer">IZONE · Listening thực chiến · Buổi ${LESSON?.lesson||8}${annotationBackup()?textBtn('Xem Highlight/Note đã sao lưu','show-annotation-backup'):''}</footer>`;}
@@ -415,7 +434,32 @@ function retryStorage(){
  }catch{saveError=true;showStorageError();}
 }
 function showStorageError(){app.innerHTML=`<section class="notice-panel card card-pad"><h1>Chưa lưu được bài trên thiết bị</h1><p>Đồng hồ đã dừng. Giữ nguyên tab và cho phép trình duyệt lưu dữ liệu để bảo toàn phần vừa nhập.</p>${btn('Thử lưu lại','retry-save')}</section>`;}
+let active67=false, seen67=null, busy67=null;
+function before67(){
+ if(!active67||current()||!sessionToken||sessionToken===seen67||classroomBinding&&!classroomPreparation?.canBegin)return false;
+ if(busy67===sessionToken)return true;
+ const token=busy67=sessionToken, owner=identity?.bindingId;
+ const live=()=>token===sessionToken&&identity?.bindingId===owner&&route==='prep';
+ app.replaceChildren();
+ const notice=document.createElement('p');notice.setAttribute('role','status');
+ notice.textContent='Đang kiểm tra phần ôn của em…';app.append(notice);
+ import('./k67.mjs?v=2712u&hint=1407dfd3dcc2').then(m=>m.prepare67(data=>request('/pre-homework/k67',data),live)).then(result=>{
+   if(!live())return;
+   if(result.lesson)setAuthoredLesson(result.lesson);
+   seen67=token;prep();
+ }).catch(()=>{
+   if(!live())return;
+   notice.textContent='Chưa đọc được tiến độ. Bài chính chưa tính giờ. ';
+   const b=document.createElement('button');b.textContent='Thử lại';b.onclick=()=>prep();notice.append(b);
+ }).finally(()=>{if(busy67===token)busy67=null});
+ return true;
+}
 function apply(response,{preserve=false}={}){
+ // A compact save receipt does not change the active learner's preparation.
+ const sameLearner67=!!identity?.bindingId&&identity.bindingId===response.identity?.bindingId;
+ if(!sameLearner67)seen67=null;
+ if(!sameLearner67||!preserve||response.hasSupport67!==undefined)active67=!!response.hasSupport67;
+
  if(!preserve)routesAvailable=!!response.listeningRoutes;
  if(identity?.bindingId!==response.identity?.bindingId){AUTHORED_DEF=null;PASSAGE={};lease=null;pendingOperation=null;}
  if(classroomBinding&&response.preparation)classroomPreparation=response.preparation;
@@ -516,7 +560,7 @@ async function perform(action,payload,reviewed=false,reviewedRaw){
    const saved=await readPracticeSubmission({identity:sentOwner,lesson:activeLesson(),attempt:sentAttempt,operation:op,tab:TAB,
     live:liveSubmit,send:()=>confirmOperation(action,op),read:()=>request('/state')});
    if(!liveSubmit())return;
-   if(!saved){if(reviewed){notify('Chưa xác minh được phản hồi cho lượt này. Giữ thẻ đang mở và nhấn Tiếp tục để kiểm tra lại.',true);return;}throw Error('Chưa xác minh được phản hồi cho lượt này. Giữ thẻ đang mở và nhấn Tiếp tục để kiểm tra lại.');}
+   if(!saved){if(reviewed){notify('Chưa xác minh được phản hồi cho lượt này. Giữ thẻ đang mở và chọn “Chỉ kiểm tra kết quả”.',true);return;}throw Error('Chưa xác minh được phản hồi cho lượt này. Giữ thẻ đang mở và nhấn Tiếp tục để kiểm tra lại.');}
    received=true;
    lastTick=0;clearTimeout(debounce);
    apply(saved);lease=null;clearPendingOperation();
@@ -562,7 +606,7 @@ async function perform(action,payload,reviewed=false,reviewedRaw){
     clearPendingOperation();launchStudy(action==='reset');
    }else if(e.code==='ATTEMPT_EXISTS'||e.code==='ATTEMPT_CHANGED')location.reload();
   }else stopLocal(e.code,e.message,reviewed&&action==='submit');
-  notify(e.message,reviewed||action==='resume');}finally{try{reservation?.(false);}catch{}clearActivity?.();busy=false;}
+  notify(e.message,reviewed||action==='resume'||action==='submit',action==='submit'?pendingOperation:null);}finally{try{reservation?.(false);}catch{}clearActivity?.();busy=false;}
 }
 
 // Giữ tiến độ nghe và giờ rà trong lượt; tải audio qua API có kiểm chủ bài.
@@ -614,6 +658,7 @@ function updateAudioToolbar() {
     if(a.phase==='review')document.querySelector('#audio-status').textContent='Audio đã kết thúc · kiểm tra đáp án rồi nộp';
   }
 
+let failedPlaybackAttempt=null;
 async function startPlayback(id,proof){
  clearBufferingCheck();
  const generation=++playbackGeneration;audioStarted=false;seekingAudio=true;
@@ -633,8 +678,14 @@ async function startPlayback(id,proof){
    if(generation!==playbackGeneration||current()?.id!==id)return;
    if(audioBlob)URL.revokeObjectURL(audioBlob);audioBlob=URL.createObjectURL(blob);audioBlobAttempt=id;audio.src=audioBlob;
   }
-  if(audio.readyState===0)await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{cleanup();reject(new Error('Audio chưa sẵn sàng.'));},10000);const done=()=>{cleanup();resolve();};const error=()=>{cleanup();reject(new Error('Không giải mã được audio.'));};const cleanup=()=>{clearTimeout(timer);audio.removeEventListener('loadedmetadata',done);audio.removeEventListener('error',error);};audio.addEventListener('loadedmetadata',done);audio.addEventListener('error',error);audio.load();});
+  if(audio.readyState===0)await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{cleanup();reject(new Error('Audio chưa sẵn sàng.'));},10000);const done=()=>{cleanup();resolve();};const error=()=>{
+   cleanup();
+   const again=failedPlaybackAttempt===id;
+   failedPlaybackAttempt=id;
+   reject(new Error(again?'Vẫn chưa phát được. Giữ thẻ này và báo giáo viên. Đừng Reset.':'Chưa phát được âm thanh. Nhấn Tiếp tục để thử lại.'));
+  };const cleanup=()=>{clearTimeout(timer);audio.removeEventListener('loadedmetadata',done);audio.removeEventListener('error',error);};audio.addEventListener('loadedmetadata',done);audio.addEventListener('error',error);audio.load();});
   if(generation!==playbackGeneration||current()?.id!==id||current()?.status!=='running')return;
+  failedPlaybackAttempt=null;
   observeListeningAudio('ready',undefined,{durationMs:Math.min(600000,Math.round(performance.now()-audioLoadStarted))},id);
   audio.currentTime=Math.min(a.audioPosition||0,AUDIO_DURATION);audio.playbackRate=1;seekingAudio=false;
  }
@@ -687,18 +738,28 @@ function resume(){
  if(recovery&&recovery.snapshot.sequence===a.sequence)return reviewResume();
  perform('resume',{attemptId:a.id,owner:TAB,...(recovery?{recovery}:{})});
 }
-function reviewResume(){
+function reviewResume(receiptOnly=false){
  if(busy||activating||changingStudent||modal.open)return;
- const token={};reviewResume.active=token;
  const attempt=current();
  if(!attempt)return;
+ if(receiptOnly&&(route!=='resume'||!navigator.onLine||!practiceSubmissionHint(pendingOperation,attempt)||pendingOperation.rejectedDraft))return;
+ const token={};reviewResume.active=token;
  // Lesson 8 uses the original player and intentionally leaves LESSON null.
  const read=()=>({identity,lesson:LESSON??{code:CODE,lesson:8},attempt:current(),operation:pendingOperation,
   ready:reviewResume.active===token&&!busy&&!activating&&!changingStudent&&!modal.open&&navigator.onLine&&route==='resume'});
- void reviewPracticeResume({
-  read,storage:localStorage,key:cacheKey(),product:'listening',tab:TAB,notify:message=>notify(message,true),snapshotFrom,modal,openModal,closeModal:()=>closeModal(),
+ const review={
+  read,storage:localStorage,key:cacheKey(),product:'listening',tab:TAB,notify:message=>notify(message,true),snapshotFrom,modal,
   state:()=>request('/state'),
-  result:(saved,no)=>{apply(saved);lease=null;clearPendingOperation();void loadResult(no);},
+  result:(saved,no)=>{apply(saved);lease=null;clearPendingOperation();void loadResult(no);}
+ };
+ // Keep write callbacks out of the receipt check even if an older module is cached.
+ if(receiptOnly){
+  notify('Đang kiểm tra kết quả…',true);
+  void reviewPracticeResume({...review,receiptOnly:true});
+  return;
+ }
+ void reviewPracticeResume({
+  ...review,openModal,closeModal:()=>closeModal(),
   retry:op=>{pendingOperation=op;return perform('submit',op.payload,true);},
   resume:(recovery,reviewedRaw)=>{
    if(recovery&&(!Array.isArray(recovery.snapshot.annotations)||!fitsRecovery(attempt.id,recovery))){
@@ -783,9 +844,10 @@ async function loadResult(no){
 function docsNotice(a){const e=record()?.events.findLast(e=>e.attempt===a.no&&e.type==='completed'),verified=e?.docs==='verified';return `<div data-practice-docs="${escape(a.id)}" class="note ${verified?'success':'warning'}">${verified?'✓ Đã cập nhật tình trạng trong tài liệu bài tập.':e?.docsIssue==='write_unavailable'&&e?.docs!=='blocked'?'Kết quả đã lưu. Docs đang chờ quyền ghi; hệ thống sẽ tự thử lại.':e?.docs==='blocked'?'Bài đã nộp. Chưa cập nhật được Docs; giảng viên cần kiểm tra ô trạng thái.':'Bài đã nộp và được lưu trên máy chủ. Đang cập nhật tình trạng trong Docs.'} ${identity.documentUrl?`<a href="${escape(identity.documentUrl)}" target="_blank" rel="noopener noreferrer">Mở tài liệu ↗</a>`:''}</div>`;}
 function docs(){app.innerHTML=hero('BUỔI 8 · LISTENING THỰC CHIẾN','Science experiment for Year 12 students',LESSON?`${escape(AuthoredUI.sourceLabel(LESSON))} · ${total()} câu`:'Cambridge IELTS 19 · Test 3 · Listening Part 3 · 10 câu')+`<section class="card card-pad"><h2>Làm bài thực chiến</h2><p>Chọn đúng lớp và tên trước khi bắt đầu. Bài đang làm được lưu để bạn tiếp tục bằng thời gian còn lại.</p>${btn('Mở bài Listening →','open-assignment')}${identity?.documentUrl?`<p><a target="_blank" rel="noopener noreferrer" href="${escape(identity.documentUrl)}">Mở tài liệu bài tập ↗</a></p>`:''}</section>`+footer();}
 function login(){
+ const awaitingScope=CODE===routeCode||LESSON?.parts?.length>1||total()>10;
  const selected=personalEntry?entryInfo.selectedStudentRef:'';
  const classOptions=sharedEntry?CLASSES.map(c=>`<option value="${escape(c.id)}" ${c.id===selectedClassId?'selected':''}>${escape(c.classCode)}</option>`).join(''):`<option value="${escape(entryInfo?.classCode)}" ${selected?'selected':''}>${escape(entryInfo?.classCode)}</option>`;
- app.innerHTML=`<div class="login-layout"><section><span class="kicker">BUỔI ${LESSON?.lesson||8} · LISTENING THỰC CHIẾN</span><h1>${escape(LESSON?.title||'Science experiment for Year 12 students')}</h1><p class="login-copy">Nghe một lượt ở tốc độ gốc.<br>${CODE===routeCode?'Phần chuẩn bị sẽ hiện sau khi chọn tên.':total()+' câu và '+REVIEW_TIME/60000+' phút rà bài sau audio.'}</p><ul class="login-tasks"><li><span>01</span><div><strong>Chuẩn bị</strong><p>${CODE===routeCode?'Xem hướng dẫn trước khi bắt đầu.':LESSON?escape(LESSON.groups.map(g=>g.label).join(' · ')):'Nhắc nhanh MCQ và Flow-chart completion.'}</p></div></li><li><span>02</span><div><strong>Làm bài</strong><p>${CODE===routeCode?'Nghe và trả lời':total()+' câu'} · Tự lưu · Có thể tiếp tục lần đang làm.</p></div></li><li><span>03</span><div><strong>Xem kết quả</strong><p>Điểm, đáp án và số lần làm bài.</p></div></li></ul></section><section class="card login-card"><h2>${personalEntry?'Xác nhận người học':'Bạn học lớp nào?'}</h2><p class="muted">${personalEntry?`Bài của ${escape(STUDENTS[0]?.name)} · ${escape(entryInfo.classCode)}. Nếu không phải bạn, hãy mở link Homework của mình.`:'Chọn đúng lớp và tên trước khi bắt đầu.'}</p><form id="login-form"><label for="class-select">Lớp</label><select id="class-select" required ${personalEntry?'disabled':''}><option value="">Chọn lớp của bạn</option>${classOptions}</select><label for="student-select">Học viên</label><select id="student-select" required ${(sharedEntry?selectedClassId:selected)?'':'disabled'}><option value="">Chọn tên của bạn</option>${STUDENTS.map(s=>`<option value="${escape(s.id)}" ${s.id===selected?'selected':''}>${escape(s.name)}</option>`).join('')}</select><p class="memory-help">Xác minh bằng tài khoản Google của lớp để mở bài. Khi dùng chung thiết bị, hãy chọn Đổi người học.</p><button class="button full" id="login-submit" ${selected?'':'disabled'}><span>Mở bài Listening</span><span>→</span></button><p class="form-error" role="status" id="login-error"></p></form></section></div>`;
+ app.innerHTML=`<div class="login-layout"><section><span class="kicker">BUỔI ${LESSON?.lesson||8} · LISTENING THỰC CHIẾN</span><h1>${escape((awaitingScope?LESSON?.title?.replace(/\s*·\s*Full Listening$/i,''):LESSON?.title)||'Science experiment for Year 12 students')}</h1><p class="login-copy">Nghe một lượt ở tốc độ gốc.<br>${awaitingScope?'Chọn tên để xem số câu và thời gian của bài được giao.':total()+' câu và '+REVIEW_TIME/60000+' phút rà bài sau audio.'}</p><ul class="login-tasks"><li><span>01</span><div><strong>Chuẩn bị</strong><p>${awaitingScope?'Xem hướng dẫn trước khi bắt đầu.':LESSON?escape(LESSON.groups.map(g=>g.label).join(' · ')):'Nhắc nhanh MCQ và Flow-chart completion.'}</p></div></li><li><span>02</span><div><strong>Làm bài</strong><p>${awaitingScope?'Nghe và trả lời':total()+' câu'} · Tự lưu · Có thể tiếp tục lần đang làm.</p></div></li><li><span>03</span><div><strong>Xem kết quả</strong><p>Điểm, đáp án và số lần làm bài.</p></div></li></ul></section><section class="card login-card"><h2>${personalEntry?'Xác nhận người học':'Bạn học lớp nào?'}</h2><p class="muted">${personalEntry?`Bài của ${escape(STUDENTS[0]?.name)} · ${escape(entryInfo.classCode)}. Nếu không phải bạn, hãy mở link Homework của mình.`:'Chọn đúng lớp và tên trước khi bắt đầu.'}</p><form id="login-form"><label for="class-select">Lớp</label><select id="class-select" required ${personalEntry?'disabled':''}><option value="">Chọn lớp của bạn</option>${classOptions}</select><label for="student-select">Học viên</label><select id="student-select" required ${(sharedEntry?selectedClassId:selected)?'':'disabled'}><option value="">Chọn tên của bạn</option>${STUDENTS.map(s=>`<option value="${escape(s.id)}" ${s.id===selected?'selected':''}>${escape(s.name)}</option>`).join('')}</select><p class="memory-help">Xác minh bằng tài khoản Google của lớp để mở bài. Khi dùng chung thiết bị, hãy chọn Đổi người học.</p><button class="button full" id="login-submit" ${selected?'':'disabled'}><span>Mở bài Listening</span><span>→</span></button><p class="form-error" role="status" id="login-error"></p></form></section></div>`;
 }
 // Đổi lớp chỉ cập nhật danh sách tương ứng; bỏ phản hồi cũ nếu học viên đã chọn lớp khác.
 async function selectSharedClass(classId){
@@ -823,6 +885,11 @@ function render(){
  }
  ({docs,login,prep,resume:resumeScreen,exercise,result:resultScreen,teacher:teacherScreen}[route]||login)();if(route!=='exercise')window.scrollTo(0,0);
  if(route==='resume'&&current()?.progressRecovery){const note=document.createElement('p');note.className='note warning';note.textContent=current().progressRecovery.message;app.querySelector('.resume-card>div:last-child')?.prepend(note);}
+ if(notify.held){
+  const held=notify.held;
+  delete notify.held;
+  if(route==='resume'&&held.submission===pendingOperation)notify(held.message,true);
+ }
  if(route==='prep'&&classroomBinding)refreshClassroomStart();
  if(route==='login'&&!app.querySelector('[data-action="change-student"]'))app.insertAdjacentHTML('beforeend',textBtn('Đổi người học','change-student'));
 }
@@ -834,7 +901,7 @@ async function teacherScreen(afterLogin=false){
  if(!submissionId){app.innerHTML='<section class="card card-pad"><h1>Mở bài từ link kết quả</h1><p>Giảng viên mở link trong tài liệu homework của học viên.</p></section>';return;}
  try{const response=await request(`/teacher/result/${encodeURIComponent(submissionId)}`,undefined,true);if(!stillViewing())return;
   apply(response);resultCache.set(response.attempt.id,AuthoredUI.correctPublishedExplanationLabels(response));MCQ=response.definition.mcq;
-  const a=response.attempt;app.innerHTML='<div class="teacher-banner">Giảng viên xem bài · Chỉ xem '+textBtn('Đăng xuất','teacher-logout')+'</div>'+hero('BUỔI 8 · KẾT QUẢ LISTENING','Science experiment for Year 12 students',`${escape(identity.name)} · ${escape(identity.classCode)} · Lần làm ${a.no}`)+`<section class="card card-pad"><h2>${a.finalScore}/${total()} câu đúng</h2><p>${completionCopy(a)}</p><p>Bắt đầu: ${dateLabel(a.startedAt)} · Nộp bài: ${dateLabel(a.completedAt)}</p><p>${a.method==='timeout'?'Hệ thống thu bài khi hết giờ':'Học viên chủ động nộp bài'} · ${a.no-1} lần reset trước lượt này</p></section>`+teacherHistory(response,a)+resultTable(a)+`<section class="card card-pad"><h3>Ghi chú học viên</h3><p style="white-space:pre-wrap">${escape(a.notes||'Chưa có ghi chú.')}</p></section>`+footer();
+  const a=response.attempt;app.innerHTML='<div class="teacher-banner">Giảng viên xem bài · Chỉ xem '+textBtn('Đăng xuất','teacher-logout')+'</div>'+(response.supportReport67?'<p class="card card-pad">'+escape(response.supportReport67)+'</p>':'')+hero('BUỔI 8 · KẾT QUẢ LISTENING','Science experiment for Year 12 students',`${escape(identity.name)} · ${escape(identity.classCode)} · Lần làm ${a.no}`)+`<section class="card card-pad"><h2>${a.finalScore}/${total()} câu đúng</h2><p>${completionCopy(a)}</p><p>Bắt đầu: ${dateLabel(a.startedAt)} · Nộp bài: ${dateLabel(a.completedAt)}</p><p>${a.method==='timeout'?'Hệ thống thu bài khi hết giờ':'Học viên chủ động nộp bài'} · ${a.no-1} lần reset trước lượt này</p></section>`+teacherHistory(response,a)+resultTable(a)+`<section class="card card-pad"><h3>Ghi chú học viên</h3><p style="white-space:pre-wrap">${escape(a.notes||'Chưa có ghi chú.')}</p></section>`+footer();
   warmReviewResult(a,response);
  }catch(e){if(!stillViewing())return;if(e.code!=='TEACHER_LOGIN_REQUIRED'){app.innerHTML=`<section class="card card-pad"><h1>Chưa mở được kết quả</h1><p>${escape(e.message)}</p>${e.code==='ACCESS_DENIED'?btn('Đăng xuất và đổi tài khoản','teacher-logout'):''}</section>`;return;}
   app.innerHTML=hero('BUỔI 8 · GIẢNG VIÊN','Đăng nhập để xem kết quả','Dùng tài khoản Google đã có quyền lớp.')+'<section class="card card-pad"><label class="teacher-login-remember"><input id="teacher-remember" type="checkbox" checked> Tự đăng nhập Google trên thiết bị này</label><div id="google-signin"></div><p id="teacher-error" role="status"></p></section>';
@@ -902,9 +969,9 @@ function requestSubmit() {
     openModal('Nộp bài Listening?',`<p>Bạn đã trả lời <strong>${total()-blank}/${total()} câu</strong>${blank?` và còn <strong>${blank} câu trống</strong>`:''}.</p><p>Sau khi nộp, bạn có thể xem điểm, đáp án và bằng chứng. Muốn làm tiếp một lượt mới, hãy dùng Reset.</p>`,'Nộp bài',()=>finish('manual'));
   }
 
-function hero(kicker,title,copy) { if(LESSON){kicker=kicker.replace('BUỔI 8',`BUỔI ${LESSON.lesson}`);if(title==='Science experiment for Year 12 students')title=escape(LESSON.title);copy=copy.replace('10 câu',`${total()} câu`);}return `<section class="hero"><div><span class="kicker">${kicker}</span><h1>${title}</h1><p class="hero-copy">${copy}</p></div><span class="lesson-index" aria-hidden="true">${LESSON?String(LESSON.lesson).padStart(2,'0'):'07'}</span></section>`; }
+function hero(kicker,title,copy) { if(LESSON){kicker=kicker.replace('BUỔI 8',`BUỔI ${LESSON.lesson}`);if(title==='Science experiment for Year 12 students')title=escape(LESSON.title);copy=copy.replace('10 câu',`${total()} câu`);}return `<section class="hero"><div><span class="kicker">${kicker}</span><h1>${title}</h1><p class="hero-copy">${copy}</p></div><span class="lesson-index" aria-hidden="true">${LESSON?String(LESSON.lesson).padStart(2,'0'):'08'}</span></section>`; }
 
-function prep() {
+function prep() {if(before67())return;
     const a=current();
     if(!a&&routesAvailable&&(!classroomBinding||classroomPreparation?.canBegin))return launchStudy();
     if(LESSON){app.innerHTML=hero(`BUỔI ${LESSON.lesson} · CHUẨN BỊ LÀM BÀI`,escape(LESSON.title),'Nghe một lượt ở tốc độ gốc; sau audio có thời gian rà bài.')+identityBar()+AuthoredUI.prepHtml({...LESSON,groups:AUTHORED_DEF?.groups||LESSON.groups},a,'listening',btn,textBtn)+footer();return;}
@@ -914,7 +981,13 @@ function resumeScreen() {
     const a=current(); if(!a) { navigate('prep'); return; }
     const offline=!isOnline(), conflict=a.pauseReason==='conflict';
     const pendingHint=practiceSubmissionHint(pendingOperation,a);
-    app.innerHTML=hero('BUỔI 8 · TIẾP TỤC BÀI LISTENING',offline?'Bài đang tạm dừng':conflict?'Bài vừa được mở ở tab khác':pendingHint?(pendingOperation.rejectedDraft?'Bản gửi trước bị từ chối':'Chưa có biên nhận'):'Bạn còn thời gian để làm tiếp',offline?'Đáp án đã được giữ trên thiết bị. Khôi phục kết nối rồi tiếp tục đúng chỗ đang dừng.':pendingHint?'Thời gian làm bài đã tạm dừng. Nhấn Tiếp tục để kiểm tra lần nộp trước.':'Thời gian không trôi khi bạn rời màn làm bài. Tiếp tục lần hiện tại hoặc reset để bắt đầu lại.')+identityBar()+`<p id="listening-recovery-notice" class="m170-recovery-notice" role="status" ${recoveryNotice?'':'hidden'}>${escape(recoveryNotice)}</p><section class="card resume-card"><div><span class="kicker">LẦN LÀM BÀI SỐ ${a.no}</span><div class="remaining-big">${timeLabel(a.remainingMs)}</div><p class="muted">Thời gian còn lại</p><div class="resume-stats"><div><strong>${countAnswered(a)}/${attemptTotal(a)}</strong><span>Đã trả lời</span></div><div><strong>${a.flags.length}</strong><span>Câu đánh dấu</span></div><div><strong>${a.no-1}</strong><span>Lần reset</span></div></div><span class="pill good">✓ Đã giữ bản nháp</span></div><div><h2>${offline?'Kết nối đang tạm ngắt':pendingHint?'Kiểm tra lần nộp trước':'Sẵn sàng tiếp tục?'}</h2><p class="muted">${conflict?'Tiếp tục tại đây sẽ chuyển quyền làm bài về tab này. Tab kia sẽ tạm dừng. ':''}${pendingHint||(conflict?'':'Bạn sẽ quay lại phần câu hỏi đã mở, với toàn bộ đáp án và ghi chú.')}</p>${offline?`<div class="note warning">Đồng hồ đã dừng. Trong lúc mất mạng, vùng đề và câu hỏi được đóng lại.</div>${btn('Kiểm tra kết nối','check-network','outline')}`:btn(`Tiếp tục lần ${a.no} →`,'resume','full')}<div style="margin-top:16px">${textBtn('Reset và làm lại từ đầu','request-reset',offline?'disabled':'')}</div></div></section>`+footer();
+    const lookup=!offline&&pendingHint&&!pendingOperation.rejectedDraft;
+    const audioRetry=!offline&&!conflict&&!pendingHint&&failedPlaybackAttempt===a.id;
+    const summary=lookup||audioRetry
+     ?`<div><span class="kicker">Lần ${a.no} · Còn ${timeLabel(a.remainingMs)}</span><p class="muted" style="margin:4px 0 8px">Đã trả lời ${countAnswered(a)}/${attemptTotal(a)} · Đánh dấu ${a.flags.length} câu · Reset ${a.no-1} lần</p><span class="pill good">✓ Đã giữ bản nháp</span></div>`
+     :`<div><span class="kicker">LẦN LÀM BÀI SỐ ${a.no}</span><div class="remaining-big">${timeLabel(a.remainingMs)}</div><p class="muted">Thời gian còn lại</p><div class="resume-stats"><div><strong>${countAnswered(a)}/${attemptTotal(a)}</strong><span>Đã trả lời</span></div><div><strong>${a.flags.length}</strong><span>Câu đánh dấu</span></div><div><strong>${a.no-1}</strong><span>Lần reset</span></div></div><span class="pill good">✓ Đã giữ bản nháp</span></div>`;
+    const check=lookup?btn('Chỉ kiểm tra kết quả','lookup-receipt','outline full','style="margin-bottom:10px"'):'';
+    app.innerHTML=hero('BUỔI 8 · TIẾP TỤC BÀI LISTENING',offline?'Bài đang tạm dừng':conflict?'Bài vừa được mở ở tab khác':pendingHint?(pendingOperation.rejectedDraft?'Bản gửi trước bị từ chối':'Chưa có biên nhận'):audioRetry?'Âm thanh chưa phát':'Bạn còn thời gian để làm tiếp',offline?'Đáp án đã được giữ trên thiết bị. Khôi phục kết nối rồi tiếp tục đúng chỗ đang dừng.':lookup?'Đồng hồ đã dừng. Bạn có thể kiểm tra kết quả mà không gửi lại bài.':pendingHint?'Thời gian làm bài đã tạm dừng. Nhấn Tiếp tục để kiểm tra lần nộp trước.':audioRetry?'Đồng hồ đã dừng. Giữ lần làm bài này.':'Thời gian không trôi khi bạn rời màn làm bài. Tiếp tục lần hiện tại hoặc reset để bắt đầu lại.')+identityBar()+`<p id="listening-recovery-notice" class="m170-recovery-notice" role="status" ${recoveryNotice?'':'hidden'}>${escape(recoveryNotice)}</p><section class="card resume-card">${summary}<div>${audioRetry?'':`<h2>${offline?'Kết nối đang tạm ngắt':pendingHint?'Kiểm tra lần nộp trước':'Sẵn sàng tiếp tục?'}</h2><p class="muted">${conflict?'Tiếp tục tại đây sẽ chuyển quyền làm bài về tab này. Tab kia sẽ tạm dừng. ':''}${pendingHint||(conflict?'':'Bạn sẽ quay lại phần câu hỏi đã mở, với toàn bộ đáp án và ghi chú.')}</p>`}${offline?`<div class="note warning">Đồng hồ đã dừng. Trong lúc mất mạng, vùng đề và câu hỏi được đóng lại.</div>${btn('Kiểm tra kết nối','check-network','outline')}`:check+btn(`Tiếp tục lần ${a.no} →`,'resume','full')}<div style="margin-top:16px">${textBtn('Reset và làm lại từ đầu','request-reset',offline?'disabled':'')}</div></div></section>`+footer();
     showPracticeComparison(app,'listening',()=>({identity,attempt:current(),lesson:LESSON,switching:changingStudent,visible:route==='resume'&&!saveError}));
   }
 
@@ -1116,7 +1189,7 @@ function resultScreen({preserve=false}={}) {
     const selectedData=resultCache.get(a.id);
     if(selectedData?.lesson){setAuthoredLesson(selectedData.lesson);AUTHORED_DEF=selectedData.definition;}
     const submitted=a.status==='submitted';
-    const markup=hero(submitted?'BUỔI 8 · KẾT QUẢ LISTENING':'BUỔI 8 · LỊCH SỬ LÀM BÀI',submitted?'Bạn đã hoàn thành bài nghe':`Lần ${a.no} đã ${a.status==='reset'?'reset':'tạm dừng'}`,submitted?completionCopy(a):'Bài này chưa được nộp. Đáp án đúng chỉ mở sau khi hoàn thành.')+identityBar()+`<div class="meta-row section"><span>Lần làm bài <strong>${a.no}</strong></span><span>${submitted?(a.method==='timeout'?'Hệ thống thu bài khi hết giờ':'Bạn chủ động nộp bài'):'Chưa nộp bài'}</span><span>Đã làm <strong>${timeLabel(a.usedMs??FULL_TIME-a.remainingMs)}</strong></span></div>${submitted?`<section class="result-summary"><div class="score-box"><strong>${a.finalScore}<span>/${attemptTotal(a)}</span></strong><small>Số câu trả lời đúng<br>${LESSON?.variant==='parts34'?'Điểm Part 3 và Part 4':LESSON?.parts?.length?'Điểm toàn bài Listening':`Điểm của riêng Listening Part ${LESSON?.part||3}`}</small></div><div class="score-details"><h2>${escape(LESSON?.title||'Science experiment for Year 12 students')}</h2><p class="small muted">${LESSON?escape(AuthoredUI.sourceLabel(LESSON))+` · Câu ${LESSON.questionIds[0]}–${LESSON.questionIds.at(-1)}`:'Cambridge 19 · Test 3 · Part 3 · Câu 21–30'}</p><div class="type-scores">${(LESSON?.parts?.map(p=>({...p,label:p.title.split(' · ')[0]}))||LESSON?.groups||[{start:21,end:25,label:'Multiple Choice'},{start:26,end:30,label:'Flow-chart completion'}]).map(g=>`<div><strong>${resultFor(a,g.start,g.end)}/${g.end-g.start+1}</strong><span>${escape(g.label)}</span></div>`).join('')}</div></div></section>${docsNotice(a)}`:`<div class="note">${countAnswered(a)}/${attemptTotal(a)} câu đã trả lời. ${a.status==='reset'?'Lần này được lưu trong lịch sử nhưng không có điểm hoàn thành.':'Bạn có thể tiếp tục bằng thời gian còn lại.'}</div>`}<div class="actions section">${current()?.status==='paused'?btn('Tiếp tục lần đang làm','resume'):''}${btn('Reset và làm lại từ đầu','request-reset','outline')}${textBtn('Về tài liệu bài tập','show-docs')}</div><section class="section"><h3>Lịch sử làm bài</h3>${attemptHistory(rec,a.no)}</section>${submitted?resultTable(a):''}`+footer();
+    const markup=hero(submitted?'BUỔI 8 · KẾT QUẢ LISTENING':'BUỔI 8 · LỊCH SỬ LÀM BÀI',submitted?'Bạn đã hoàn thành bài nghe':`Lần ${a.no} đã ${a.status==='reset'?'reset':'tạm dừng'}`,submitted?completionCopy(a):'Bài này chưa được nộp. Đáp án đúng chỉ mở sau khi hoàn thành.')+identityBar()+`<div class="meta-row section"><span>Lần làm bài <strong>${a.no}</strong></span><span>${submitted?(a.method==='timeout'?'Hệ thống thu bài khi hết giờ':'Bạn chủ động nộp bài'):'Chưa nộp bài'}</span><span>Đã làm <strong>${timeLabel(a.usedMs??FULL_TIME-a.remainingMs)}</strong></span></div>${submitted?`${practiceDraftNotice(localStorage,cacheKey(),identity,a,escape)}<section class="result-summary"><div class="score-box"><strong>${a.finalScore}<span>/${attemptTotal(a)}</span></strong><small>Số câu trả lời đúng<br>${LESSON?.variant==='parts34'?'Điểm Part 3 và Part 4':LESSON?.parts?.length?'Điểm toàn bài Listening':`Điểm của riêng Listening Part ${LESSON?.part||3}`}</small></div><div class="score-details"><h2>${escape(LESSON?.title||'Science experiment for Year 12 students')}</h2><p class="small muted">${LESSON?escape(AuthoredUI.sourceLabel(LESSON))+` · Câu ${LESSON.questionIds[0]}–${LESSON.questionIds.at(-1)}`:'Cambridge 19 · Test 3 · Part 3 · Câu 21–30'}</p><div class="type-scores">${(LESSON?.parts?.map(p=>({...p,label:p.title.split(' · ')[0]}))||LESSON?.groups||[{start:21,end:25,label:'Multiple Choice'},{start:26,end:30,label:'Flow-chart completion'}]).map(g=>`<div><strong>${resultFor(a,g.start,g.end)}/${g.end-g.start+1}</strong><span>${escape(g.label)}</span></div>`).join('')}</div></div></section>${docsNotice(a)}`:`<div class="note">${countAnswered(a)}/${attemptTotal(a)} câu đã trả lời. ${a.status==='reset'?'Lần này được lưu trong lịch sử nhưng không có điểm hoàn thành.':'Bạn có thể tiếp tục bằng thời gian còn lại.'}</div>`}<div class="actions section">${current()?.status==='paused'?btn('Tiếp tục lần đang làm','resume'):''}${btn('Reset và làm lại từ đầu','request-reset','outline')}${textBtn('Về tài liệu bài tập','show-docs')}</div><section class="section"><h3>Lịch sử làm bài</h3>${attemptHistory(rec,a.no)}</section>${submitted?resultTable(a):''}`+footer();
     putResultMarkup(markup,preserve);if(submitted)resultView.sync();else resultView.close();
     if(submitted)warmReviewResult(a,resultCache.get(a.id));
   }
@@ -1128,7 +1201,7 @@ document.addEventListener('click',event=>{
   'open-assignment':()=>navigate('login'),'show-docs':()=>identity?.documentUrl?window.open(identity.documentUrl,'_blank','noopener'):navigate('docs'),
   'change-student':changeStudent,
   'retry-preparation':()=>launchStudy(route==='new-attempt'),'cancel-reset':backToWork,
-  begin,resume,'show-annotation-backup':showAnnotationBackup,pause:()=>pause(),'request-reset':requestReset,'request-submit':requestSubmit,'show-result':()=>loadResult(a.no),
+  begin,resume,'lookup-receipt':()=>reviewResume(true),'show-annotation-backup':showAnnotationBackup,pause:()=>pause(),'request-reset':requestReset,'request-submit':requestSubmit,'show-result':()=>loadResult(a.no),
   'close-modal':closeModal,'confirm-modal':()=>{const fn=modalAction;closeModal();fn?.();},
   tab:()=>switchTab(target.dataset.tab),jump:()=>jump(n),
   flag:()=>{if(!writable())return;a.flags=a.flags.includes(n)?a.flags.filter(x=>x!==n):[...a.flags,n];persist();updateProgress();},
@@ -1136,9 +1209,14 @@ document.addEventListener('click',event=>{
   'review-jump':()=>{document.querySelector('#review-panel').hidden=true;jump(n);},'mobile-pane':()=>setMobilePane(target.dataset.pane),
   notes:()=>{window.ReadingAnnotations?.closeNotePanel();window.ReadingAnnotations?.refreshNotes();const p=document.querySelector('#notes-panel');p.hidden=!p.hidden;a.notesOpen=!p.hidden;persist();if(!p.hidden)document.querySelector('#notes').focus();},
   'audio-play':()=>startPlayback(current().id,lease).catch(e=>{stopLocal('audio-error',e.message);notify(e.message);}),
+  'find-start':()=>{
+   const start=app.querySelector('.start-panel [data-action="begin"]');
+   start?.focus({preventScroll:true});
+   start?.scrollIntoView({block:'center'});
+  },
   'font-up':()=>changeFont(10),'font-down':()=>changeFont(-10),'explanation-toggle':()=>toggleExplanation(n,target),
   highlight:()=>{if(!writable())return;const letter=document.querySelector('.paragraph.spot')?.dataset.paragraph;if(!letter)return;a.highlighted=a.highlighted.includes(letter)?a.highlighted.filter(x=>x!==letter):[...a.highlighted,letter];persist();document.querySelector(`#paragraph-${letter}`).classList.toggle('highlighted',a.highlighted.includes(letter));},
-  'result-attempt':()=>loadResult(target.dataset.attempt),'check-network':async()=>{try{await request('/state');networkFailed=false;refreshPracticeConnection(app,render);notify(practiceSubmissionHint(pendingOperation,current())?'Đã kết nối. Nhấn Tiếp tục để kiểm tra lần nộp trước.':'Đã kết nối. Nhấn Tiếp tục để làm bài.',true);}catch(e){notify(e.message,true);}},
+  'result-attempt':()=>loadResult(target.dataset.attempt),'check-network':async()=>{try{await request('/state');networkFailed=false;refreshPracticeConnection(app,render);notify(practiceSubmissionHint(pendingOperation,current())?(pendingOperation.rejectedDraft?'Đã kết nối. Nhấn Tiếp tục để đối chiếu các bản.':'Đã kết nối. Chọn “Chỉ kiểm tra kết quả” nếu bạn chưa muốn gửi lại.'):'Đã kết nối. Nhấn Tiếp tục để làm bài.',true);}catch(e){notify(e.message,true);}},
   'teacher-logout':teacherLogout,
   'teacher-result':()=>{location.hash=`submission=${target.dataset.submission}`;},
   'retry-save':retryStorage

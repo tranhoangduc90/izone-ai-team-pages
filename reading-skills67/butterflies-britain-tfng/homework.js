@@ -256,7 +256,7 @@
      },'quiet bf-review');
      one('#pane-passage .pane-heading>div')?.append(review);
      const small=one('#pane-passage .pane-heading small');
-     if(small)small.textContent='Rê chuột hoặc chạm vào cụm có gạch chấm để xem nghĩa.';
+     if(small)small.textContent=flow.assignedGloss?'Chạm vào một số từ trong bài đọc để xem nghĩa.':'Rê chuột hoặc chạm vào cụm có gạch chấm để xem nghĩa.';
      glossary(flow.glossary);
    }
    page(view.page,false);

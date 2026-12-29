@@ -149,7 +149,7 @@
    clearFrame();display();
    const panel=element('section','','materials-pre-entry materials-intro');
    const actions=element('div','','actions'),ready=progress.ready;
-   panel.innerHTML='<h1>Chuẩn bị trước khi làm Butterflies in Britain</h1><div class="materials-intro-steps"><section class="materials-intro-step"><h2>Bước 1 · Pre-homework</h2><p>Ôn 6 nhóm từ, xem cách đối chiếu ba mảnh rồi làm 4 câu về câu lạc bộ phim.</p></section><section class="materials-intro-step"><h2>Bước 2 · Homework chính</h2><p>Đọc 9 đoạn, đối chiếu từng mảnh và kết luận 6 câu. Chạm vào cụm có gạch chấm để xem nghĩa.</p>'+
+   panel.innerHTML='<h1>Chuẩn bị trước khi làm Butterflies in Britain</h1><div class="materials-intro-steps"><section class="materials-intro-step"><h2>Bước 1 · Pre-homework</h2><p>Ôn 6 nhóm từ, xem cách đối chiếu ba mảnh rồi làm 4 câu về câu lạc bộ phim.</p></section><section class="materials-intro-step"><h2>Bước 2 · Homework chính</h2><p>Đọc 9 đoạn, đối chiếu từng mảnh và kết luận 6 câu. Chạm vào một số từ trong bài đọc để xem nghĩa.</p>'+
      (ready||progress.entered?'':'<p>Hoàn thành Bước 1 để mở bài chính.</p>')+'</section></div>';
    panel.append(element('p','Từ vựng '+progress.quiz+'/6　 ·　 Bài luyện '+progress.mini+'/4','materials-intro-reminder'));
    actions.append(button(ready?'Ôn lại Pre-homework':progress.state?'Tiếp tục Pre-homework':'Bắt đầu Pre-homework',()=>showPractice(ready?'vocab':undefined),'go'));

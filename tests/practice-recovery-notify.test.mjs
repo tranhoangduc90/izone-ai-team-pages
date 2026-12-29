@@ -19,7 +19,7 @@ function fixture(product,{route='resume',available=true}={}){
  const card={querySelector:s=>{assert.equal(s,'[data-practice-recovery-notice]');return notice;}};
  const button={ownerDocument:doc,getBoundingClientRect:()=>({bottom:480}),closest:()=>card,before:n=>{notice=n;}};
  const app={querySelector:s=>{if(s==='#listening-recovery-notice')return null;assert.equal(s,'.resume-card [data-action="resume"],.resume-card [data-action="check-network"]');return available?button:null;}};
- const ctx={route,app,showPracticeRecoveryNotice,toastTimeout:42,document:{querySelector:s=>{queries.push(s);assert.equal(s,'#toast');return toast;}},clearTimeout:id=>timers.push(['clear',id]),setTimeout:(fn,ms)=>{timers.push(['set',ms]);return 99;}};
+ const ctx={route,app,recoveryNotice:'',showPracticeRecoveryNotice,toastTimeout:42,document:{querySelector:s=>{queries.push(s);assert.equal(s,'#toast');return toast;}},clearTimeout:id=>timers.push(['clear',id]),setTimeout:(fn,ms)=>{timers.push(['set',ms]);return 99;}};
  vm.runInNewContext(notifySource(product),ctx);
  return {ctx,toast,timers,queries,notice:()=>notice,created:()=>created};
 }
@@ -111,4 +111,41 @@ test('Reading giữ lỗi đọc lại biên nhận tại thẻ qua hai lần v�
  }
  assert.deepEqual(paths,['/state','/state','/state']);
  assert.deepEqual(h.timers,[]);
+});
+
+// The resume route can be pending (hashchange) or already rendered.
+function playbackFixture(overrides={}){
+ const h=fixture('listening',{route:overrides.route||'exercise'});
+ Object.assign(h.ctx,{
+  recoveryNotice:'Playback blocked',failedPlaybackAttempt:'A',current:()=>({id:'A'}),
+  saveError:false,location:{hash:'#resume'},...overrides
+ });
+ return h;
+}
+for(const [label,overrides] of [
+ ['pending',{}],['visible',{route:'resume'}],['classroom',{location:{hash:'#resume?assignment=sample'}}]
+])test('listening shows one playback notice / '+label,()=>{
+ const h=playbackFixture(overrides);
+ h.ctx.notify('Playback blocked',overrides.route==='resume');
+ assert.deepEqual(h.queries,[]);assert.deepEqual(h.timers,[]);
+ assert.equal(h.created(),0);assert.equal(h.toast.textContent,'Grading in progress');
+});
+for(const [label,overrides,message='Playback blocked'] of [
+ ['different message',{},'Network interrupted'],['save error',{saveError:true}],
+ ['attempt changed',{current:()=>({id:'B'})}],['attempt gone',{current:()=>null}],
+ ['audio ready',{failedPlaybackAttempt:null}],['no attempt',{failedPlaybackAttempt:undefined,current:()=>null}],
+ ['cleared notice',{recoveryNotice:''}],['different screen',{location:{hash:'#exercise'}}],
+ ['similar route',{location:{hash:'#resume-other'}}],['no text',{recoveryNotice:''},'']
+])test('listening keeps the fallback toast / '+label,()=>{
+ const h=playbackFixture(overrides);
+ h.ctx.notify(message);
+ assert.equal(h.toast.hidden,false);assert.equal(h.toast.textContent,message);
+ assert.deepEqual(h.timers,[['clear',42],['set',4000]]);
+});
+test('listening leaves a pending submission attached to its own command',()=>{
+ const h=playbackFixture(),op={id:'X'};
+ h.ctx.notify('Playback blocked',true,op);
+ assert.equal(h.ctx.notify.held.submission,op);
+ assert.equal(h.ctx.notify.held.message,'Playback blocked');
+ assert.deepEqual(h.queries,[]);assert.deepEqual(h.timers,[]);
 });

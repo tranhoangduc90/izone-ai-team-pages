@@ -59,3 +59,19 @@ body.hw-homework .hw-legacy button{font-size:14px}
  body.hw-homework .access{padding:24px}
  body.hw-homework .history-entry{flex-wrap:wrap}
 }
+/* Read-only summary belongs to the current teacher selection. */
+body.hw-homework #teacher-support67 {
+ flex:0 0 auto;
+ margin:0 20px 4px;
+ padding:8px 12px;
+ border-left:3px solid #166157;
+ border-radius:4px;
+ background:#edf7f5;
+ color:#163d46;
+ font-size:14px;
+ line-height:1.5;
+ overflow-wrap:anywhere;
+}
+@media (max-width:700px) {
+ body.hw-homework #teacher-support67 {margin:0 10px 4px;padding:7px 10px}
+}
