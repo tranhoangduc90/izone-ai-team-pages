@@ -98,6 +98,7 @@ export function mountCheck(m,{api,saveDraft,locateRevision,current,busy}){
     start.textContent=first?'Tự kiểm bài ngay':'Tự kiểm lại';
     start.classList.toggle('primary',checking&&index<0&&!start.disabled);
     show.classList.toggle('primary',!!state?.current&&!state.ready&&!seen&&retry.hidden&&!pending);
+    panel.classList.toggle('needs-edit',!!seen&&!state.ready&&retry.hidden&&!pending);
     retry.classList.add('primary');
     status.textContent=failed
       ? 'Chưa tự kiểm thành công. Không trừ lượt. '+(!first||start.disabled?message:'Kiểm tra lại nội dung rồi nhấn “'+start.textContent+'”.')+' Nếu vẫn lỗi, báo giáo viên mã '+(law?'TK15.':'TK13.')
@@ -143,6 +144,10 @@ export function mountCheck(m,{api,saveDraft,locateRevision,current,busy}){
         if(f.question)nodes.push(line('p',f.question));
         if(!i&&r.id===state.current&&!r.seen)required.push(...nodes);
         const go=line('button','Về '+labels[f.section]);go.type='button';
+        if(r.id===state.current&&!clear&&!partial){
+          go.classList.add('edit-section');
+          go.textContent='Quay lại sửa bài · '+labels[f.section];
+        }
         go.onclick=()=>moveTo(by(fields[Object.keys(labels).indexOf(f.section)]),f.quote,go);
       }
     }
