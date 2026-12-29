@@ -9,7 +9,7 @@
   <meta name="description" content="Dashboard vận hành Cổng AI Trung tâm">
   <title>OpenAI · Cổng AI Trung tâm</title>
   <link rel="icon" type="image/svg+xml" href="../shared/izone-favicon.svg?v=20261105">
-  <link rel="stylesheet" href="./styles.css?v=20261229-openai1">
+  <link rel="stylesheet" href="./styles.css?v=20261229-meter3">
 <link rel="stylesheet" href="../shared/master170/theme.css">
 <link rel="stylesheet" href="../shared/master170/ai-gateway.css">
 <script defer src="../shared/red-focus-glow.js?v=20261102-r1"></script>
@@ -46,8 +46,8 @@
         </div>
         <div class="section-body">
           <div id="keys" class="oa-grid"></div>
-          <div class="oa-credit"><span><strong>Credit còn lại</strong> · Chưa đồng bộ. Chọn đúng tổ chức trên OpenAI để xem số dư và hạn dùng.</span>
-            <a href="https://platform.openai.com/settings/organization/billing/credit-grants" target="_blank" rel="noopener noreferrer">Xem Credit Grants ↗</a>
+          <div class="oa-credit"><span id="costTotal"></span>
+            <small>Chi phí token ước tính theo ngày Việt Nam, gồm lượt kiểm tra, chưa gồm Vercel. Ưu đãi làm mới lúc 07:00 mỗi ngày. Gateway ưu tiên khóa có ưu đãi phù hợp trước khi chia theo trọng số. Chỉ tính lưu lượng tại đây, số thực tế trên OpenAI có thể khác.</small>
           </div>
         </div>
       </section>
@@ -99,6 +99,6 @@
 
   <script src="./config.js?v=20260830-google-auth-v1"></script>
   <script src="./session-client.js?v=20260922-dashboard-session-v1"></script>
-  <script type="module" src="./app.js?v=20261229-openai1&startup=20261026-v2"></script>
+  <script type="module" src="./app.js?v=20261229-meter3&startup=20261026-v2"></script>
 </body>
 </html>

@@ -114,3 +114,18 @@ pre { background:#0f2638; color:#d9e9f5; border-radius:10px; padding:13px; white
 #historyStatus {font-weight:600}
 @media(max-width:960px){.oa-grid,.oa-activity {grid-template-columns:minmax(0,1fr);gap:10px}.oa-legend{justify-content:start}}
 @media(max-width:600px){.oa-key{padding:12px}.oa-credit{padding:12px}.section-head>div,.filters label,.source-tools label{min-width:0;max-width:100%}.oa-legend{gap:8px}body[data-m170-product='ai-gateway'] .brand{gap:8px}.brand p{display:none}}
+
+.oa-costs {display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 10px;font-variant-numeric:tabular-nums}
+.oa-costs b {display:block;font-size:clamp(16px,1.38vw,22px);color:var(--navy);overflow-wrap:anywhere}
+.oa-costs small,.oa-credit small {font-size:14px;color:var(--muted)}
+.oa-credit {display:grid;gap:4px}
+#costTotal {font-weight:700;color:var(--navy)}
+.oa-log {border-top:1px solid var(--line);padding-top:10px;margin-top:12px;font-size:14px;overflow-wrap:anywhere}
+.oa-log summary {cursor:pointer;color:var(--navy);font-weight:600}
+.oa-key .oa-warning {color:#9a1924;font-weight:600}
+.oa-key p {font-size:14px;margin:8px 0 0}
+.oa-incentive {background:#f2f7fa;border-radius:8px;padding:10px 12px;margin-top:12px;font-size:14px;color:#264962}
+.oa-saving {color:#08654e}
+.oa-quota {display:flex;justify-content:space-between;gap:3px 8px;flex-wrap:wrap;font-variant-numeric:tabular-nums;margin-top:4px}
+.oa-grid {align-items:start}
+.oa-key .oa-costs b {font-size:clamp(16px,1.25vw,20px)}
