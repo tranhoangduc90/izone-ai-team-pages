@@ -54,3 +54,16 @@ test('Reading and Listening load exactly the same second-try helper',()=>{
   for(const m of imports)assert.match(m[1],/(?:^|&)hint=[a-f0-9]{12}(?:&|$)/,entry);
  }
 });
+test('Unreadable network responses keep a useful recovery message in all four clients',()=>{
+ for(const folder of folders){
+  const text=read(folder+'/k67.mjs');
+  const code=text.slice(text.indexOf('function progressMessage67('),text.indexOf('function showError('));
+  const message=vm.runInNewContext('('+code+')');
+  for(const e of [new SyntaxError('Unexpected token F, Forbidden'),new TypeError('Failed to fetch'),null]){
+   assert.match(message(e),/tải lại tiến độ/);
+   assert.doesNotMatch(message(e),/Forbidden|token|fetch/);
+  }
+  assert.equal(message(new Error('Hãy nghe đủ đoạn trước khi kiểm.')),'Hãy nghe đủ đoạn trước khi kiểm.');
+  assert.ok(text.includes("node('output',progressMessage67(e),main)"));
+ }
+});

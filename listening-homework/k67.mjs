@@ -188,11 +188,17 @@ export async function prepare67(send,live=()=>true,optional=false){
    if(!left&&!busy){due=0;void submit('inspect')}
   }
   const timer=setInterval(tick,500);
+  function progressMessage67(error){
+   if(error?.name==='SyntaxError'||error?.name==='TypeError'||!error?.message){
+    return 'Chưa xác nhận được tiến độ. Giữ trang này và tải lại tiến độ. Nếu vẫn gặp lỗi, hãy báo giáo viên.';
+   }
+   return error.message;
+  }
   function showError(e){
    if(!live())return close(null,e);
    caption.textContent='Cần kiểm tra';
    main.querySelector('output[role="alert"]')?.remove();
-   const out=node('output',e.message||'Mất kết nối. Giữ trang này để kiểm tra tiến độ.',main);
+   const out=node('output',progressMessage67(e),main);
    out.setAttribute('role','alert');action(out,'Tải lại tiến độ',()=>submit('inspect'));out.scrollIntoView({block:'nearest'});
   }
   let autosave,pendingSave,uncertain=false,edited=false,sequence=0;

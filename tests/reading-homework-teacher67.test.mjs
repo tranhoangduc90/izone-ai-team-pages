@@ -55,7 +55,7 @@ test('The SC3 shell gets the existing teacher report and keeps the other route i
  const src=file('web-client.js'),html=file('athletes-and-stress/index.html');
  assert.match(src,/teacher:true,supportReport67:w\.supportReport67,readonly:w\.readonly/);
  assert.match(src,/w\.supportReport67&&!w\.content\.sc3/);
- assert.match(html,/sc3-v2\/mount\.js\?k67=2712t1&amp;owner=2712b/);assert.match(html,/web-client\.js\?k67=2712t1&amp;owner=2712b/);
+ assert.match(html,/sc3-v2\/mount\.js\?k67=2712t1&amp;owner=2712b/);assert.match(html,/web-client\.js\?k67=3012a&amp;owner=2712b/);
 });
 
 test('SC3 teacher report is bound to the requested course and learner before rendering',async()=>{
