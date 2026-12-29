@@ -189,3 +189,21 @@ for(const [kind,expected] of Object.entries({new:'Nộp bài',edit:'Chấm lại
   assert.deepEqual([model.send,model.flush,model.read],[0,0,0]);
  });
 }
+test('Tra ở thẻ thứ hai cập nhật đúng hộp đang mở, giữ nút đóng và nháp',()=>{
+ const {ctx,modal,model,btn}=setup();
+ const title={textContent:'Chưa xác nhận được lần nộp'},note={textContent:'Kiểm tra biên nhận'};
+ modal.open=true;
+ modal.querySelector=q=>q==='[data-unknown-receipt]'?note:q==='#modal-title'?title:null;
+ model.pending=true;
+ ctx.receiptControl();
+ assert.equal(note.textContent,'Kiểm tra biên nhận');
+ model.pending=false;model.other=true;
+ ctx.receiptControl();
+ assert.equal(title.textContent,'Đã nhận bài');
+ assert.match(note.textContent,/Xem Lịch sử/);
+ assert.doesNotMatch(note.textContent,/Kiểm tra biên nhận|ở thẻ khác/);
+ assert.equal(btn.textContent,'Xem Lịch sử');
+ assert.equal(ctx.state.answers.k,'A');
+ assert.equal(modal.open,true);
+ assert.deepEqual([model.send,model.flush,model.read],[0,0,0]);
+});

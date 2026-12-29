@@ -203,7 +203,7 @@ function updateProgressLabel(count){
   }
   const hint=materialsDraftHint(count);
   if(hint)text=count+'/'+total+' · '+hint;
-  if(state.status==='draft'&&!teacher&&serverClient?.peerReceived?.())text='Đã nhận bài ở thẻ khác. Nháp tại đây được giữ riêng.';
+  if(state.status==='draft'&&!teacher&&serverClient?.peerReceived?.())text='Đã nhận bài. Nháp tại đây được giữ riêng.';
   const advice=document.querySelector('#grade-button')?.dataset.draftMessage;
   if(advice&&!serverClient?.peerReceived?.())text=advice;
   if(receiptPending())text=`Đã điền ${count}/${total} mục. Chưa rõ lần nộp trước.`;
@@ -401,8 +401,8 @@ function materialsAttemptText(a){
   if(a.status==='queued')return 'Đã nhận bài, đang chờ chấm. Bạn có thể xem lại trong Lịch sử.';
   if(a.status==='processing')return 'Đã nhận bài, đang chấm. Bạn có thể xem lại trong Lịch sử.';
   if(a.status==='needs_review'||(a.status==='failed'&&a.errorCode==='AI_OUTCOME_UNKNOWN'))
-    return 'Đã nhận bài, chưa có điểm. Hãy báo giáo viên số lượt và bản gửi để đối chiếu. Không nộp lại.';
-  if(a.status==='failed')return 'Đã nhận bài nhưng chấm chưa thành công. Hãy báo giáo viên số lượt và bản gửi. Không nộp lại.';
+    return 'Đã nhận bài, chưa có điểm. Hãy báo giáo viên số lượt và thời gian nộp để đối chiếu. Không nộp lại.';
+  if(a.status==='failed')return 'Đã nhận bài nhưng chấm chưa thành công. Hãy báo giáo viên số lượt và thời gian nộp. Không nộp lại.';
   if(a.status==='done')return 'Đã có kết quả. Chọn Xem để đọc phản hồi.';
   return '';
 }
@@ -414,7 +414,7 @@ function review(){
   if(serverMode&&window.MaterialsRepairWorkspace?.review())return;
   const sending=document.querySelector('#grade-button')?.dataset.submitting;
   const groups=headings()?window.ReadingHeadingsRenderer.reviewGroups:lessonRenderer()?lessonRenderer().reviewGroups:materialsV2()?[['Cô đọng thông tin cần tìm','radar'],['Đoạn chứa thông tin','section'],['Cô đọng câu chứa thông tin','evidence_l1'],['Cô đọng các đoạn A–H','paragraph']]:[['Nén thông tin câu hỏi','radar'],['Nén câu chứa thông tin','evidence_l1'],['Đáp án Matching Information','section'],['Nén các đoạn A–H','paragraph']];
-  showModal('Rà soát bài làm',`<p>Đã điền <strong>${completed()}/${totalTargets()} phần</strong>. ${sending||(receiptPending()?'Chưa rõ lần nộp trước.':serverClient?.peerReceived?.()?'Đã nhận bài ở thẻ khác. Nháp tại đây được giữ riêng.':completed()<minimumRequired()?'Cần thêm '+(minimumRequired()-completed())+' phần để đủ điều kiện gửi chấm.':(materialsDraftHint(completed())||'Đã đủ khối lượng để chấm.'))}</p><div class="review-groups">${groups.map(([label,kind])=>`<div class="review-group"><h3>${label}</h3><div class="review-items">${content.targets.filter(t=>t.kind===kind).map(t=>`<button data-jump-field="${t.id}" class="${filled(t)?'filled':''} ${state.flags.includes(t.question)?'flagged':''}" data-status="${filled(t)?'✓':'Trống'}" aria-label="${e(t.label)}">${e(reviewTargetLabel(t))}</button>`).join('')}</div></div>`).join('')}</div><p class="minimum-note">Chữ được tô là phần đã điền, chưa phải kết quả đúng. ⚑ là câu bạn muốn xem lại.</p>`,sending?'<button class="primary" disabled data-grade-wait>Đang gửi…</button>':writable()?'<button class="primary" data-action="grade">'+(receiptPending()?'Kiểm tra biên nhận':serverClient?.peerReceived?.()?'Xem Lịch sử':materialsReceiptView()?e(document.querySelector('#grade-button')?.textContent.trim()||'Nộp bài'):'Chấm bài')+'</button>':'');
+  showModal('Rà soát bài làm',`<p>Đã điền <strong>${completed()}/${totalTargets()} phần</strong>. ${sending||(receiptPending()?'Chưa rõ lần nộp trước.':serverClient?.peerReceived?.()?'Đã nhận bài. Nháp tại đây được giữ riêng.':completed()<minimumRequired()?'Cần thêm '+(minimumRequired()-completed())+' phần để đủ điều kiện gửi chấm.':(materialsDraftHint(completed())||'Đã đủ khối lượng để chấm.'))}</p><div class="review-groups">${groups.map(([label,kind])=>`<div class="review-group"><h3>${label}</h3><div class="review-items">${content.targets.filter(t=>t.kind===kind).map(t=>`<button data-jump-field="${t.id}" class="${filled(t)?'filled':''} ${state.flags.includes(t.question)?'flagged':''}" data-status="${filled(t)?'✓':'Trống'}" aria-label="${e(t.label)}">${e(reviewTargetLabel(t))}</button>`).join('')}</div></div>`).join('')}</div><p class="minimum-note">Chữ được tô là phần đã điền, chưa phải kết quả đúng. ⚑ là câu bạn muốn xem lại.</p>`,sending?'<button class="primary" disabled data-grade-wait>Đang gửi…</button>':writable()?'<button class="primary" data-action="grade">'+(receiptPending()?'Kiểm tra biên nhận':serverClient?.peerReceived?.()?'Xem Lịch sử':materialsReceiptView()?e(document.querySelector('#grade-button')?.textContent.trim()||'Nộp bài'):'Chấm bài')+'</button>':'');
   if(serverClient?.draftNotice?.())receiptControl();
 }
 function grade(){
@@ -889,6 +889,12 @@ function explainDraft(button,guide){
 function receiptControl(message){
   if(document.querySelector('#grade-button')?.dataset.submitting)return;
   const reviewButton=typeof modal!=='undefined'&&modal?.open&&modal.querySelector('[data-action="grade"]');
+  // Another tab can confirm while the original receipt dialog still has focus.
+  const pendingNote=typeof modal!=='undefined'&&modal?.open&&modal.querySelector('[data-unknown-receipt]');
+  if(pendingNote&&!receiptPending()&&serverClient.peerReceived?.()){
+    modal.querySelector('#modal-title').textContent='Đã nhận bài';
+    pendingNote.textContent='Đã nhận bài. Nháp tại đây được giữ riêng. Đóng thông báo rồi chọn “Xem Lịch sử” để đối chiếu. Không nộp lại.';
+  }
   const guide=draftGuidance();
   if(guide){
     const primary=document.querySelector('#grade-button');
@@ -899,7 +905,7 @@ function receiptControl(message){
     const checking=receiptPending();
     reviewButton.textContent=checking?'Kiểm tra biên nhận':'Xem Lịch sử';
     const note=modal.querySelector('p');
-    if(note)note.textContent=checking?'Chưa rõ lần nộp trước.':'Đã nhận bài ở thẻ khác. Nháp tại đây được giữ riêng.';
+    if(note)note.textContent=checking?'Chưa rõ lần nộp trước.':'Đã nhận bài. Nháp tại đây được giữ riêng.';
   }
   const button=document.querySelector('#grade-button');
   if(!button)return;
@@ -908,7 +914,7 @@ function receiptControl(message){
     if(state.status==='draft'&&!teacher&&serverClient.peerReceived?.()){
       button.dataset.receipt='received';
       button.textContent='Xem Lịch sử';
-      button.setAttribute('aria-description','Đã nhận bài ở thẻ khác. Nháp tại đây được giữ riêng.');
+      button.setAttribute('aria-description','Đã nhận bài. Nháp tại đây được giữ riêng.');
       updateProgressLabel(completed());
     }
     return;
@@ -918,7 +924,7 @@ function receiptControl(message){
   button.dataset.receipt='pending';
   button.textContent='Kiểm tra biên nhận';
   button.setAttribute('aria-description','Chỉ kiểm tra lần nộp trước, không gửi lại bài.');
-  if(message)showModal('Chưa xác nhận được lần nộp', '<p>'+e(message)+'</p>',
+  if(message)showModal('Chưa xác nhận được lần nộp', '<p data-unknown-receipt role="status">'+e(message)+'</p>',
     '<button class="primary" data-close-modal>Đóng</button>');
 }
 async function checkGradeReceipt(button,background=false){
