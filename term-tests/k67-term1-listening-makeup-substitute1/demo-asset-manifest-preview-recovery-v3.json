@@ -1,6 +1,6 @@
 {
   "testId": "substitute-test-1-k67-listening-makeup",
-  "build": "issue611-39e1a374d8f363a8",
+  "build": "issue611-7723a6858267ffa4",
   "scopePath": "/term-tests/k67-term1-listening-makeup-substitute1/",
   "assets": [
     {
@@ -409,7 +409,7 @@
     },
     {
       "path": "./",
-      "sha256": "7495e26187efc99d8ea45272cf9c26e114496c87f59bb0fbd868a06b24f7ac6e"
+      "sha256": "109691b3c72f2fbb0aa73e25fca64005df2b8aeebd93fa18ea1ad0b5428c8aa8"
     },
     {
       "path": "app-listening-report-v1.mjs?v=20261116-listening-report-v1",
@@ -437,7 +437,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "7495e26187efc99d8ea45272cf9c26e114496c87f59bb0fbd868a06b24f7ac6e"
+      "sha256": "109691b3c72f2fbb0aa73e25fca64005df2b8aeebd93fa18ea1ad0b5428c8aa8"
     },
     {
       "path": "offline-sw-listening-report-v1.js",
@@ -518,6 +518,10 @@
     {
       "path": "../shared/preview-recovery-v3.mjs",
       "sha256": "6335ceb61324b938586e185cd80bb976fde87f4124cd5d66c0c78a5e2ab0217b"
+    },
+    {
+      "path": "../substitute-shared/listening-sections-v1.css",
+      "sha256": "850e75296c19e17b8a696b9f56cd71e921b5da466b9b67b3f92577c87eb5e4a0"
     }
   ],
   "previousBuild": "issue611-584532993216c6cb"
