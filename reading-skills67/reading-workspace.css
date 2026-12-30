@@ -53,6 +53,11 @@ body.headings-homework #modal[data-feedback] button:focus-visible {outline:2px s
 }
 dialog.workspace-menu[open] {width:min(340px,94vw); padding:16px;display:grid;gap:6px;overflow:auto;max-height:90dvh}
 dialog.workspace-menu button {min-height:42px}
+#app .reading-review-receipt {
+  flex:none; padding:6px 10px; background:#e6f5f1; color:#123e3a;
+  font:600 14px/1.35 system-ui,sans-serif; border-left:3px solid #197360;
+  white-space:normal; overflow-wrap:anywhere; max-height:24dvh; overflow:auto;
+}
 #app[data-working=true] #work {container-type:inline-size}
 @container (max-width:510px){
   #app[data-working=true] #study #work-header {padding:7px 5px}

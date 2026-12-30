@@ -103,7 +103,9 @@
       return [id, item && { ...item, reason: [item.reason, item.nextStep].filter(Boolean).join(' ') }];
     }));
     const stamp = new Date(row.createdAt).getTime();
-    return { number, partial:row.partial, id: row.attemptId, receipt: row.attemptId, runNo: row.runNo, draftRevision: row.draftRevision,
+    return { number, watchPending:!!(row.reviewPending||row.documentPending), reviewNotice:row.reviewPending?'Đã nhận bài. Một phần đang được kiểm tra thêm. Em không cần nộp lại.'+
+        (row.nextUpdate>Date.now()?' Cập nhật trước '+new Date(row.nextUpdate).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})+' (giờ Việt Nam).':''):
+        row.documentPending?'Đã có kết quả. Tài liệu đang được xác minh.':'',partial:row.partial, id: row.attemptId, receipt: row.attemptId, runNo: row.runNo, draftRevision: row.draftRevision,
       lazy: !row.snapshot, errorCode: row.errorCode, recovery: row.recovery, validationProgress: row.validationProgress,
       submittedAt: stamp, sentAt: stamp, readyAt: row.status === 'done' || ['failed', 'needs_review'].includes(row.status) ? stamp : Infinity,
       outcome: row.status === 'done' ? 'result' : row.status,
@@ -222,7 +224,7 @@
           if (row.attemptId !== attempt.id) return;
           Object.assign(attempt, toAttempt(row, attempt.number));
           window.parent.ReadingNativeUi.gradeStatus(attempt, false);
-          if (!['queued', 'processing'].includes(row.status)) { client.stopPoll(); watched = null; }
+          if (!row.reviewPending&&!row.documentPending&&!['queued', 'processing'].includes(row.status)) { client.stopPoll(); watched = null; }
           refresh();
         });
       },
@@ -364,6 +366,32 @@
   const normalize = text => String(text || '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
   const content = native && window.parent.ReadingNativeUi.loaded.content;
   const blanks = native && new Set(['', ...content.blankValues, ...content.dropdownPlaceholders].map(normalize));
-  window.ReadingBackend = { open, message, isFilled: native ? value => !blanks.has(normalize(value)) : null, realGrading: settings.realGrading === true,
+  function priorReceipt(previous) {
+    return previous?.reviewNotice ? {reviewNotice:'Em đang ở lượt mới. Lượt trước · '+previous.reviewNotice} : null;
+  }
+  function showReceipt(card,attempt,openHistory) {
+    const footer=card.closest('footer');
+    if(!footer)return;
+    let line=footer.previousElementSibling;
+    if(!line?.classList.contains('reading-review-receipt')){
+      if(!attempt?.reviewNotice)return;
+      line=document.createElement('div');
+      line.className='reading-review-receipt';
+      line.setAttribute('role','status');
+      footer.before(line);
+    }
+    if(!attempt?.reviewNotice){line.remove();return;}
+    if(line.firstChild?.textContent!==attempt.reviewNotice){
+      line.textContent=attempt.reviewNotice;
+      if(openHistory){
+        const button=document.createElement('button');
+        button.type='button';button.className='quiet';button.textContent='Xem lịch sử';
+        button.addEventListener('click',openHistory);
+        line.append(' ',button);
+      }
+    }
+    card.hidden=true;
+  }
+  window.ReadingBackend = { open, message, showReceipt, priorReceipt, isFilled: native ? value => !blanks.has(normalize(value)) : null, realGrading: settings.realGrading === true,
     native: Boolean(native), changeIdentity: () => window.parent.ReadingServerClient.changeIdentity() };
 })();

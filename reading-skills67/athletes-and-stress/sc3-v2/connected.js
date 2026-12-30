@@ -187,6 +187,11 @@ window.scRemote=(()=>{
    a=next;owner.history[i]=a;
   }
   if(visible&&!visible()){update();return}
+  if(!a.cards&&a.score==null){
+   const next=a.nextUpdate?' Lần cập nhật tiếp theo trước '+new Date(a.nextUpdate).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})+' (giờ Việt Nam).':'';
+   const feedback=a.reviewPending?'Một phần đang được kiểm tra thêm.':'Bài đang được chấm.';
+   return showDialog('Lượt '+a.no,'<p role="status">Đã nhận bài. '+feedback+' Em không cần nộp lại.'+next+' Xem lại trong Lịch sử.</p>');
+  }
   if(!a.cards)return showDialog('Lượt '+a.no,'<p>'+a.score+'/4 đáp án đúng · '+(['queued','processing'].includes(a.status)?'Đang chấm.':'Phần nhận xét cần kiểm tra.')+' Xem lại trong Lịch sử.</p>');
   update();feedback(i)
  }

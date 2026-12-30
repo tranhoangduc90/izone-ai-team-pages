@@ -5,6 +5,7 @@
     return p.review ? count+' · '+p.review+' mục cần đối chiếu, chưa tính là sai' : count;
   }
   function historyLabel(a,label){
+    if(a.reviewNotice)return a.reviewNotice;
     if(a.partial)return partialLabel(a.partial);
     const rows=Object.values(a.feedback||{});
     if(![14,15].includes(rows.length)||rows.some(x=>!['correct','partial','incorrect','blank'].includes(x?.status)))return label;
@@ -272,6 +273,7 @@
       else if (!demo && info.missing.length) message = `Cần hoàn thành nhóm ${info.missing.map(paragraph => label(groups.get(paragraph)).toLowerCase()).join(' và ')}.`;
       else message = `Còn thiếu ${state.range.minimum - info.filled} mục để nộp.`;
     }
+    if (currentAttempt()?.reviewNotice) message = viewingAttempt ? 'Bản đã nhận.' : 'Bản nháp đang sửa.';
     meter.dataset.short = info.filled + '/' + state.range.total;
     meter.innerHTML = `<strong>${info.filled}/${state.range.total} mục</strong> · ${message}`;
     find('#submit').disabled = !!currentAttempt()?.partial || !info.canSubmit;
@@ -559,6 +561,9 @@
     clearTimeout(attemptTimer);
     const control = find('#attempt-action');
     const latest = currentAttempt();
+    if(demo && control && !latest && backend?.priorReceipt) {
+      backend.showReceipt(find('#attempt-status'),backend.priorReceipt(record.attempts.at(-1)),showHistory);
+    }
     if (!demo || !latest || !control) return;
     const outcome = attemptOutcome(latest);
     const status = find('#attempt-status');
@@ -569,7 +574,7 @@
     control.dataset.value = String(latest.number);
     status.hidden = false;
     status.dataset.outcome = outcome;
-    const title = latest.partial ? partialLabel(latest.partial) : complete ? `Lượt ${latest.number} đã chấm` : attemptLabels[outcome];
+    const title = latest.reviewNotice || (latest.partial ? partialLabel(latest.partial) : complete ? `Lượt ${latest.number} đã chấm` : attemptLabels[outcome]);
     let summary = `Lượt ${latest.number} · ${time(latest.sentAt)}`;
     if (complete) {
       const matchedChoices = lesson.groups.reduce((total, group) => total + choiceResult(latest, group).matches, 0);
@@ -580,8 +585,9 @@
     }
     status.querySelector('.attempt-message').innerHTML = `${outcome === 'waiting' ? '<span class="grading-spinner" aria-hidden="true"></span>' : ''}<strong>${title}</strong>`;
     status.querySelector('.attempt-summary').textContent = latest.partial ? '' : summary;
+    backend?.showReceipt?.(status,latest,showHistory);
     grading.update(latest, outcome);
-    const next = record.attempts.filter(attempt => !attempt.lazy && !ready(attempt)).sort((a, b) => a.readyAt - b.readyAt)[0];
+    const next = record.attempts.filter(attempt => !attempt.lazy && (attempt.watchPending || !ready(attempt))).sort((a, b) => a.readyAt - b.readyAt)[0];
     if (next && connection?.watch) {
       connection.watch(next, () => {
           const alreadyOpen = dialog.open && dialog.dataset.attempt === String(next.number);
@@ -766,7 +772,7 @@
     }
     const outcome = attemptOutcome(attempt);
     if (outcome !== 'result' && !attempt.partial) {
-      showDialog(`Lượt ${attempt.number} · ${attemptLabels[outcome]}`, `<p>Đã lưu bản nộp lúc ${time(attempt.sentAt)}.</p>`,
+      showDialog(`Lượt ${attempt.number} · ${attemptLabels[outcome]}`, `<p>${escape(attempt.reviewNotice || ('Đã lưu bản nộp lúc '+time(attempt.sentAt)+'.'))}</p>`,
         '<button class="secondary" data-action="history">Về lịch sử</button>');
     } else {
       const completed = record.attempts.filter(entry => attemptOutcome(entry) === 'result');

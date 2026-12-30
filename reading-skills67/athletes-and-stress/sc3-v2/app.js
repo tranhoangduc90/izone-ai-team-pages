@@ -334,7 +334,7 @@ function update(){
   if(remote?.teacher){
    document.querySelectorAll('[data-key],[data-do=advance],[data-do=flag],[data-do=submit]').forEach(e=>e.disabled=true)
   }
-  $('#status').textContent=view?'Đang xem lượt '+view.no:record.history.length?(remote?record.history[latest].score+'/4 · Lượt ':'Đã chấm · Lượt ')+record.history.length:''
+  $('#status').textContent=view?'Đang xem lượt '+view.no:record.history.length?(remote?(record.history[latest].score==null?'Đã nhận · Lượt ':record.history[latest].score+'/4 · Lượt '):'Đã chấm · Lượt ')+record.history.length:''
  }
 }
 let tipTimeout;
@@ -573,7 +573,7 @@ document.addEventListener('click',e=>{
  if(a==='history'&&deck?.editing)syncAfterRepair();
  if(a==='resumeDraft'){modal.close();return move(home())}
  if(a==='legacy')return showDialog('Dữ liệu cũ · Chỉ đọc','<pre style="white-space:pre-wrap">'+esc(JSON.stringify(record.legacy,null,2))+'</pre>');
- if(a==='history')return showDialog('Lịch sử nộp bài',(record.legacy?btn('legacy','Bài phiên bản cũ','row secondary'):'')+record.history.map((at,i)=>btn('result'+i,'Lượt '+at.no+' · '+at.time+(remote?' · '+at.score+'/4':'')+(at.old?'<small>42 ô · Xem bản gốc →</small>':'<small>Xem phản hồi →</small>'),'row secondary')).reverse().join('')||'Em chưa nộp bài.');
+ if(a==='history')return showDialog('Lịch sử nộp bài',(record.legacy?btn('legacy','Bài phiên bản cũ','row secondary'):'')+record.history.map((at,i)=>btn('result'+i,'Lượt '+at.no+' · '+at.time+(remote?(at.score==null?' · Đã nhận':' · '+at.score+'/4'):'')+(at.old?'<small>42 ô · Xem bản gốc →</small>':'<small>Xem phản hồi →</small>'),'row secondary')).reverse().join('')||'Em chưa nộp bài.');
  if(a.startsWith('result'))return feedback(+a.slice(6),false,deck?.i===+a.slice(6)?deck.pos:0);
  if(a.startsWith('repair'))return repair(+a.slice(6));
 
