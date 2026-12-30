@@ -22,6 +22,55 @@ installStyles();
 const base=(globalThis.handout67ApiBase||'https://ducizone.ddns.net/api/handout67/v1')+'/teacher';
 const lessonActivity=globalThis.handout67Lesson?.activity||'lesson5';
 const $=id=>document.getElementById(id);
+let studentPreview = null;
+function closeStudentPreview() {
+ studentPreview?.close();
+ studentPreview=null;
+}
+function installStudentPreview(){
+ if(lessonActivity!=='lesson5'||readOnly||document.body?.dataset?.teacherStudentPreview!=='1')return;
+ const trigger=document.createElement('button');
+ trigger.type='button';
+ trigger.className='secondary';
+ trigger.textContent='Xem như học viên';
+ const status=document.createElement('p');
+ status.className='fine-print';
+ status.setAttribute('role','status');
+ $('detail-refresh').before(trigger);
+ $('detail-meta').after(status);
+ trigger.addEventListener('click',async()=>{
+  const target=selected;
+  if(!target||trigger.disabled)return;
+  const classRef=$('class-select').value;
+  const current=epoch;
+  const matches=()=>current===epoch&&selected===target&&$('detail').open&&$('class-select').value===classRef;
+  trigger.disabled=true;
+  status.textContent='Đang đọc bài hiện tại…';
+  try{
+   const list=await request('/students?class='+encodeURIComponent(classRef)+'&activity=lesson5');
+   if(!matches())return;
+   const row=list.students.find(person=>person.studentRef===target.studentRef);
+   if(!row)throw Error('Học viên không còn trong danh sách lớp bạn được xem.');
+   const source=row.sessionRef?(await request('/sessions/'+encodeURIComponent(row.sessionRef))).session:null;
+   if(!matches())return;
+   const [{copyLesson5},{showStudentPreview}]=await Promise.all([
+    import('./student-preview-state.mjs?v=1'),import('./teacher-student-preview.mjs?v=1')
+   ]);
+   if(!matches())return;
+   closeStudentPreview();
+   const copy=copyLesson5({lesson:globalThis.handout67Lesson,classRef,row,source},crypto.randomUUID());
+   studentPreview=showStudentPreview(copy,trigger);
+   status.textContent='';
+  }catch(error){
+   if(matches())status.textContent=error.status===401||error.status===403?
+    'Phiên giảng viên không còn quyền xem bài này.':'Chưa mở được bản sao. Kiểm tra lớp và học viên rồi thử lại.';
+  }finally{
+   trigger.disabled=false;
+   if(!matches())status.textContent='';
+  }
+ });
+}
+
 const fashionLesson=lessonActivity==='lesson9';
 const pinnedRefresh=['lesson5','lesson7'].includes(lessonActivity)&&document.body?.dataset.pinnedRefresh!==undefined;
 const preserveReading=pinnedRefresh||fashionLesson;
@@ -182,6 +231,7 @@ function sessionChanged(event){
  if(isTeacherSessionChange(event.key))clearTeacherView();
 }
 function clearTeacherView(denial){
+ closeStudentPreview();
  identityGeneration++;epoch++;readGeneration++;detailSequence++;activitySequence++;
  clearTimeout(timer);
  $('dashboard').hidden=true;
@@ -414,12 +464,12 @@ $('refresh').addEventListener('click',()=>refresh(true));$('search').addEventLis
 $('detail-refresh').addEventListener('click',()=>refresh(true));
 $('class-select').addEventListener('change',()=>{
  if(sending||hasThreadDraft()&&!window.confirm('Có lời góp ý chưa gửi. Bỏ bản nháp này để chuyển lớp?')){$('class-select').value=activeClass;return;}
- openedKey=null;activeClass=$('class-select').value;syncLibraryLink();epoch++;readGeneration++;loading=false;clearTimeout(timer);rows=[];preparation?.reset();renderRows();selected=null;composer=null;detailSession=null;detailVersion=null;$('comment-text').value='';$('detail-content').innerHTML='';delete $('detail-content').dataset.session;$('detail').close();$('detail').hidden=true;void refresh();
+ closeStudentPreview();openedKey=null;activeClass=$('class-select').value;syncLibraryLink();epoch++;readGeneration++;loading=false;clearTimeout(timer);rows=[];preparation?.reset();renderRows();selected=null;composer=null;detailSession=null;detailVersion=null;$('comment-text').value='';$('detail-content').innerHTML='';delete $('detail-content').dataset.session;$('detail').close();$('detail').hidden=true;void refresh();
  if(pinnedRefresh){pendingManualRefresh=false;$('refresh').removeAttribute('aria-busy');$('detail-refresh').removeAttribute('aria-busy');}
 });
 $('students').addEventListener('click',event=>{const b=event.target.closest('[data-student]');if(b)void openDetail(b.dataset.student);});
 // Đóng popup chỉ ẩn; giữ nguyên bản nháp, form, phần mở để tiếp tục khi mở lại.
-function closeDetail(){if(sending)return;const studentRef=selected?.studentRef;selected=null;preparation?.clearDetail();detailSequence++;activitySequence++;$('detail').close();$('detail').hidden=true;const trigger=$('students').querySelector(`[data-student="${studentRef}"]`);trigger?.focus();trigger?.scrollIntoView({block:'nearest',behavior:'instant'});}
+function closeDetail(){if(sending)return;closeStudentPreview();const studentRef=selected?.studentRef;selected=null;preparation?.clearDetail();detailSequence++;activitySequence++;$('detail').close();$('detail').hidden=true;const trigger=$('students').querySelector(`[data-student="${studentRef}"]`);trigger?.focus();trigger?.scrollIntoView({block:'nearest',behavior:'instant'});}
 $('close-detail').addEventListener('click',closeDetail);
 let backdropDown=false;
 const outside=e=>{const r=$('detail').getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom;};
@@ -480,7 +530,7 @@ $('detail-content').addEventListener('submit',async event=>{
  }catch(e){if(current===epoch&&selected?.ref===ref){status.dataset.state='error';status.textContent=e.message==='COMMENT_CONTENT_CHANGED'?'Nội dung trích đã thay đổi. Lời góp ý vẫn giữ; sao chép rồi hủy, cập nhật bài và chọn lại đoạn.':errorText(e);}}
  finally{if(current===epoch)sending=false;button.disabled=false;form.elements.body.disabled=false;}
 });
-$('logout').addEventListener('click',async()=>{if(authBusy)return;if(hasThreadDraft()&&!window.confirm('Bỏ lời trao đổi chưa gửi và đăng xuất?'))return;openedKey=null;const identity=++identityGeneration;authBusy=true;epoch++;clearTimeout(timer);selected=null;preparation?.reset();composer=null;detailSession=null;actorEmail='';rows=[];$('detail-content').innerHTML='';delete $('detail-content').dataset.session;$('detail').close();$('detail').hidden=true;$('dashboard').hidden=true;$('login').hidden=true;$('students').innerHTML='';$('comment-text').value='';try{await request('/session','DELETE');}catch(e){if(identity===identityGeneration)report(e,'login-error');}finally{if(identity!==identityGeneration)return;authBusy=false;authView.signedOut();await setupGoogle().catch(e=>report(e,'login-error'));}window.google?.accounts.id.disableAutoSelect();});
+$('logout').addEventListener('click',async()=>{if(authBusy)return;if(hasThreadDraft()&&!window.confirm('Bỏ lời trao đổi chưa gửi và đăng xuất?'))return;closeStudentPreview();openedKey=null;const identity=++identityGeneration;authBusy=true;epoch++;clearTimeout(timer);selected=null;preparation?.reset();composer=null;detailSession=null;actorEmail='';rows=[];$('detail-content').innerHTML='';delete $('detail-content').dataset.session;$('detail').close();$('detail').hidden=true;$('dashboard').hidden=true;$('login').hidden=true;$('students').innerHTML='';$('comment-text').value='';try{await request('/session','DELETE');}catch(e){if(identity===identityGeneration)report(e,'login-error');}finally{if(identity!==identityGeneration)return;authBusy=false;authView.signedOut();await setupGoogle().catch(e=>report(e,'login-error'));}window.google?.accounts.id.disableAutoSelect();});
 $('comment-form').addEventListener('submit',async event=>{
  event.preventDefault();if(sending||!selected?.ref||!Number.isSafeInteger(detailVersion))return;
  if(composer){$('comment-status').textContent='Hãy gửi hoặc hủy comment đang soạn trước khi gửi góp ý theo phần; bản nháp đang được giữ.';return;}
@@ -499,4 +549,5 @@ async function boot(){
 }
 $('detail').addEventListener('cancel',e=>{e.preventDefault();$('close-detail').click();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(timer);else if(!$('dashboard').hidden)void refresh();});
+installStudentPreview();
 void boot();
