@@ -376,8 +376,15 @@ function materialsDraftHint(count){
      !Number.isSafeInteger(revision)||revision<1||save?.conflict)return '';
   const last=reviewReference();
   if(last?.status!=='needs_review')return '';
+  if(last.reviewPending)return pendingReceipt(last);
   const draft=save?.status==='saved'?'Nháp #'+revision:'Nháp đang sửa';
   return draft+' · Đã nhận #'+last.draftRevision+' (lượt '+runNo+'). Báo giáo viên đối chiếu. '+(reviewLabel()==='Xem Lịch sử'?'Xem bản đã nhận.':'Kiểm tra nháp trước. Nếu đổi đáp án, bạn sẽ được hỏi trước khi nộp.');
+}
+function pendingReceipt(a){
+  if(a?.documentPending)return 'Đã có kết quả. Tài liệu đang được xác minh.';
+  if(!a?.reviewPending)return '';
+  return 'Đã nhận bài. Một phần đang được kiểm tra thêm. Em không cần nộp lại.'+
+    (a.nextUpdate>Date.now()?' Cập nhật trước '+new Date(a.nextUpdate).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})+' (giờ Việt Nam).':'');
 }
 function reviewLabel(){
   const ref=reviewReference();
@@ -398,6 +405,7 @@ function reviewReference(){
   return last?.status==='needs_review'?last:null;
 }
 function materialsAttemptText(a){
+  if(pendingReceipt(a))return pendingReceipt(a);
   if(a.status==='queued')return 'Đã nhận bài, đang chờ chấm. Bạn có thể xem lại trong Lịch sử.';
   if(a.status==='processing')return 'Đã nhận bài, đang chấm. Bạn có thể xem lại trong Lịch sử.';
   if(a.status==='needs_review'||(a.status==='failed'&&a.errorCode==='AI_OUTCOME_UNKNOWN'))
@@ -777,7 +785,7 @@ function adaptServerScreen(){
   }
   else if(state.status==='draft'){const b=document.querySelector('#grade-button');if(b)b.textContent=serverClient.initialHistory?.attempts?.some(a=>a.status==='done')?'Chấm lại bản sửa':'Nộp bài để chấm';}
   if(state.status==='grading-error'){
-    const notice=document.createElement('div');notice.className='notice server-error';notice.textContent=(materialsReceiptView()&&state.serverAttempt&&materialsAttemptText(state.serverAttempt))||(state.serverAttempt?.status==='needs_review' && ['67-reading-green-roofs','67-reading-the-desolenator'].includes(content.code)
+    const notice=document.createElement('div');notice.className='notice server-error';notice.textContent=pendingReceipt(state.serverAttempt)||(materialsReceiptView()&&state.serverAttempt&&materialsAttemptText(state.serverAttempt))||(state.serverAttempt?.status==='needs_review' && ['67-reading-green-roofs','67-reading-the-desolenator'].includes(content.code)
       ? 'Có mục đang chờ đối chiếu. Mục này chưa được tính là sai.'
       : 'Chưa có phản hồi hoàn tất. '+(state.serverAttempt?.errorCode==='AI_OUTCOME_UNKNOWN'?'Chưa rõ kết quả gọi AI; cần đối chiếu trước khi gọi lại.':'Bộ chấm trả lỗi: '+(state.serverAttempt?.errorCode||'CHƯA XÁC ĐỊNH')));
     notice.dataset.state=(state.serverAttempt?.status==='needs_review'||state.serverAttempt?.errorCode==='AI_OUTCOME_UNKNOWN')?'attention':'error';
@@ -1137,7 +1145,7 @@ async function serverGrade(consent){
 // Reload hoặc lịch sử nối lại đúng job; phản hồi muộn chỉ nhắc khi đang sửa nháp.
 function trackServerAttempt(attempt,{announce=false}={}){
   showServerAttempt(attempt,announce);serverClient.stopPoll();
-  if(!['queued','processing'].includes(attempt.status)&&!serverClient.access?.config?.capabilities?.stateStream)return;
+  if(!attempt.reviewPending&&!attempt.documentPending&&!['queued','processing'].includes(attempt.status)&&!serverClient.access?.config?.capabilities?.stateStream)return;
   serverClient.poll(attempt.attemptId,value=>{
     if(value.status==='connection_error'){if(gradeMarker&&modal.contains(gradeMarker))gradeMarker.textContent='Đang kết nối lại. Em có thể đóng và xem lại trong Lịch sử.';if(state.status==='waiting'&&state.serverAttempt?.attemptId===attempt.attemptId)renderReadingGradeWait(state.serverAttempt,true);toast('Chưa đọc được tiến độ. Bản gửi vẫn giữ trên máy chủ; đang kết nối lại.');return;}
     if(useGradeDialog()&&value.attemptId!==attempt.attemptId)return;
@@ -1171,7 +1179,7 @@ function showServerAttempt(attempt,announce=false){
     }
   }
   if(state.status!=='draft'&&state.serverAttempt?.attemptId===attempt.attemptId){
-    const visible=value=>JSON.stringify([value.status,value.errorCode,value.result,value.snapshot,value.validationProgress,value.recovery]);
+    const visible=value=>JSON.stringify([value.status,value.errorCode,value.result,value.snapshot,value.validationProgress,value.recovery,value.reviewPending,value.documentPending,value.nextUpdate]);
     if(visible(state.serverAttempt)===visible(attempt)){latestServerAttempt=attempt;if(state.status==='waiting')renderReadingGradeWait(attempt);return;}
     if(state.status==='waiting'&&['queued','processing'].includes(attempt.status)){
       latestServerAttempt=attempt;state.serverAttempt=attempt;
@@ -1186,6 +1194,7 @@ function showServerAttempt(attempt,announce=false){
   render();
   const own=useGradeDialog()&&gradeAttemptId===attempt.attemptId;
   const visible=own&&modal.open&&gradeMarker&&modal.contains(gradeMarker);
+  if(attempt.documentPending)toast(pendingReceipt(attempt));
   if(attempt.status==='done')window.ReadingMaterialsExperience?.outcome(attempt,{announce:announce&&!own});
   if(own&&state.status!=='waiting'){
     gradeAttemptId=null;
@@ -1197,7 +1206,7 @@ function showServerAttempt(attempt,announce=false){
 }
 async function serverHistoryModal(){
   try{const data=await serverClient.historyDetail(),attempts=data.attempts,archives=data.archives||[];
-    const rows=attempts.map(a=>'<div class="history-row"><div><strong>Lượt '+(a.runNo||1)+' · Bản gửi #'+a.draftRevision+e(butterflies()?.versionLabel(a.contentVersion)||'')+'</strong><small>'+new Date(a.createdAt).toLocaleString('vi-VN')+' · '+e((materialsReceiptView()&&materialsAttemptText(a))||({done:'Đã có phản hồi',queued:'Đang chờ chấm',processing:'Đang chấm',failed:'Chấm lỗi',needs_review:'Cần đối chiếu'})[a.status]||a.status)+'</small></div><button class="secondary" data-server-attempt="'+a.attemptId+'">Xem</button></div>').join('');
+    const rows=attempts.map(a=>'<div class="history-row"><div><strong>Lượt '+(a.runNo||1)+' · Bản gửi #'+a.draftRevision+e(butterflies()?.versionLabel(a.contentVersion)||'')+'</strong><small>'+new Date(a.createdAt).toLocaleString('vi-VN')+' · '+e(pendingReceipt(a)||(materialsReceiptView()&&materialsAttemptText(a))||({done:'Đã có phản hồi',queued:'Đang chờ chấm',processing:'Đang chấm',failed:'Chấm lỗi',needs_review:'Cần đối chiếu'})[a.status]||a.status)+'</small></div><button class="secondary" data-server-attempt="'+a.attemptId+'">Xem</button></div>').join('');
     const drafts=archives.map((a,i)=>'<div class="history-row"><div><strong>Nháp trước khi làm lại · Lượt '+a.runNo+e(butterflies()?.versionLabel(a.contentVersion)||'')+'</strong><small>'+new Date(a.savedAt).toLocaleString('vi-VN')+' · Chỉ xem</small></div><button class="secondary" data-server-archive="'+i+'">Xem nháp</button></div>').join('');
     const green=content.type==='green-roofs'&&!teacher;
     const reset='<button class="secondary" data-action="reset">Làm lại từ đầu</button>';

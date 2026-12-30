@@ -539,7 +539,7 @@
         needs_review: 'Chưa có phản hồi hoàn tất · Cần đối chiếu',
         result: 'Lượt ' + attempt.number + ' đã chấm'
       }[outcome];
-      attemptStatusLabel.append(textBlock(attempt.partial ? partialLabel(attempt.partial) : status, 'strong'));
+      attemptStatusLabel.append(textBlock(attempt.reviewNotice || (attempt.partial ? partialLabel(attempt.partial) : status), 'strong'));
       receiptLabel.textContent = 'Biên nhận ' + attempt.receipt;
       if (outcome === 'waiting') {
         const spinner = document.createElement('span');
@@ -553,7 +553,8 @@
         attemptSummary.textContent = correct + ' đúng · ' + (summary.length - correct) + ' cần sửa';
       }
     }
-    if (attempt && waiting(attempt)) {
+    window.ReadingBackend?.showReceipt?.(stateCard,attempt||backend.priorReceipt(record.attempts.at(-1)),history);
+    if (attempt && (attempt.watchPending || waiting(attempt))) {
       const expectedOwner = owner;
       const expectedReceipt = attempt.receipt;
       if (connection?.watch) connection.watch(attempt, () => {
@@ -842,7 +843,7 @@
     }
     if (!attempt.partial && attemptView !== 'result') {
       showDialog(attemptView === 'failed' ? 'Chấm lỗi' : 'Cần đối chiếu', [
-        textBlock('Bản gửi vẫn được giữ. Biên nhận ' + attempt.receipt)
+        textBlock(attempt.reviewNotice || ('Bản gửi vẫn được giữ. Biên nhận ' + attempt.receipt))
       ], fromHistory ? [makeButton('Về lịch sử', history)] : []);
       return;
     }

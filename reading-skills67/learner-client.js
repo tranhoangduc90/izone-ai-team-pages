@@ -11,7 +11,7 @@
   const state={status:'loading',savedAt:null,error:null,conflict:false,completeness:null,homework:null};
   let homeworkTimer=null,homeworkRead=0;
   let observer=null,observerTimer=null,observerStarting=false,observerCleanup=null,observationGeneration=0,unsupported=false,blocked=null,watchedId=null,watchedUpdate=null,lastAttempt=null,lastVisible=null;
-  const visibleAttempt=value=>JSON.stringify([value.attemptId,value.status,value.errorCode,value.snapshot,value.result,value.validationProgress,value.recovery]);
+  const visibleAttempt=value=>JSON.stringify([value.attemptId,value.status,value.errorCode,value.snapshot,value.result,value.validationProgress,value.recovery,value.reviewPending,value.documentPending,value.nextUpdate]);
   let practiceWatch=null,practiceFrame=null;
   let journal=null,journalBinding=null,journalEpoch=0;
   function bindJournal(context){
@@ -58,7 +58,7 @@
         async function pollState({signal}){
           const statusRead=request(path+'/status'+query,{signal},false);
           const knownAttempt=acceptedAttempt||lastAttempt;
-          if(!id||knownAttempt?.attemptId===id&&!['queued','processing'].includes(knownAttempt.status))return statusRead;
+          if(!id||knownAttempt?.attemptId===id&&!knownAttempt.reviewPending&&!knownAttempt.documentPending&&!['queued','processing'].includes(knownAttempt.status))return statusRead;
           const [value,attempt]=await Promise.all([statusRead,getAttempt(id,{signal})]);
           if(attempt.attemptId!==id)throw Object.assign(Error('ATTEMPT_IDENTITY_MISMATCH'),{code:'ATTEMPT_IDENTITY_MISMATCH',status:409});
           return {...value,status:attempt.status,errorCode:attempt.errorCode,revision:JSON.stringify([value.revision,visibleAttempt(attempt)]),polledAttempt:attempt};
@@ -272,7 +272,7 @@
   async function getAttempt(id,options={}){const scope=generation,value=await request(prefix+(access?.teacher?window.Reading67Access.teacherPath:'')+(window.ReadingNativeUi?.loaded?'/learner-v2':'')+'/attempts/'+encodeURIComponent(id),options);if(scope===generation)lastAttempt=value;return value;}
   function stopPoll(){generation++;clearTimeout(pollTimer);watchedId=null;watchedUpdate=null;lastVisible=null;if(usesObservation())restartObservation();}
   function legacyPoll(id,onUpdate,scope){
-    const work=async()=>{try{const value=await getAttempt(id);if(scope!==generation||blocked)return;deliverAttempt(value);refreshHomework();if(['queued','processing'].includes(value.status))pollTimer=setTimeout(work,1500);}catch(error){if(scope!==generation||blocked)return;reportAttemptConnectionError(onUpdate,error);pollTimer=setTimeout(work,4000);}};work();
+    const work=async()=>{try{const value=await getAttempt(id);if(scope!==generation||blocked)return;deliverAttempt(value);refreshHomework();if(value.reviewPending||value.documentPending)pollTimer=setTimeout(work,30000);else if(['queued','processing'].includes(value.status))pollTimer=setTimeout(work,1500);}catch(error){if(scope!==generation||blocked)return;reportAttemptConnectionError(onUpdate,error);pollTimer=setTimeout(work,4000);}};work();
   }
   function poll(id,onUpdate){
     stopPoll();const scope=generation;
