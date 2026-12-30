@@ -35,6 +35,7 @@ export function createClient(base,fetcher=fetch){
   fashionHandoutOffer:()=>call('/fashion-handout-offer','GET'),
   transferFashion:(ref,body)=>call('/sessions/'+encodeURIComponent(ref)+'/lesson9-transfer','POST',body),
   transferFashionHandout:(ref,body)=>call('/sessions/'+encodeURIComponent(ref)+'/lesson9-handout-transfer','POST',body),
+  lesson7HandoutOffer:()=>call('/lesson7-handout-offer').then(result=>result.offer),
   transferLesson7:(ref,body)=>call('/sessions/'+encodeURIComponent(ref)+'/lesson7-transfer','POST',body).then(result=>result.transfer),
   docsProgress:()=>call('/docs-progress').then(result=>result.docs),
   practice:ref=>call('/sessions/'+ref+'/practice').then(result=>result.practice),

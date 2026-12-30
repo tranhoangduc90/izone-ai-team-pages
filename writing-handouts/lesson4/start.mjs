@@ -2,7 +2,7 @@ import {nameFields} from '../../shared/verified-name-picker.mjs?v=20261217-1';
 import {classroomGuidedLesson} from '../../homework-writing/fast-food-dev-entry.js?v=20261205-classroom-guided';
 import runtime from '../../homework-writing/runtime-config.js?v=20261111-ic2363';
 import { frontendConfiguration, createOnlineAccess } from '../../homework-writing/online-access.js?v=20261211-writing-private-profile&picker=20261217c';
-import { lesson7Entry, rememberLesson7Entry } from '../shared/lesson7-context.mjs?v=20261125-lesson7';
+import { lesson7Entry, rememberLesson7Entry } from '../shared/lesson7-context.mjs?v=20261230-lesson7';
 
 import { rememberLesson5Entry } from '../shared/lesson5-context.mjs?v=20261230';
 import { lesson9Entry, rememberLesson9Entry } from '../shared/lesson9-context.mjs?v=20261225-classroom-fashion';
@@ -15,7 +15,8 @@ const query = new URLSearchParams(location.search);
 const assignment = query.get('assignment');
 const activity = document.body.dataset.activity;
 const inClassFashion = activity === 'lesson9' && query.get('from') === 'lesson8';
-const classroomIdeas = /^hw-classroom-writing-(lesson[468])-[1-9][0-9]{0,19}-[1-9][0-9]{0,19}$/.exec(assignment || '')?.[1] === (inClassFashion ? 'lesson8' : activity);
+const inClassLesson7 = activity === 'lesson7' && query.get('from') === 'lesson6';
+const classroomIdeas = /^hw-classroom-writing-(lesson[468])-[1-9][0-9]{0,19}-[1-9][0-9]{0,19}$/.exec(assignment || '')?.[1] === (inClassFashion ? 'lesson8' : inClassLesson7 ? 'lesson6' : activity);
 const directFashionEntry = inClassFashion && !classroomIdeas && query.get('early') === '1'
   ? { assignmentId: assignment, documentId: query.get('documentId') }
   : null;
@@ -55,7 +56,7 @@ async function start() {
     ((activity==='lesson7'||inClassFashion) ? docsContext : assignment.startsWith('hw-k67-writing-'+activity+'-'));
   if (query.get('mode') !== 'student' || query.get('workspace') !== 'k67' ||
       !['lesson4','lesson6','lesson7','lesson8','lesson9'].includes(activity) ||
-      !(legacy||classroomIdeas&&(!inClassFashion||docsContext)||classroomFashion) || !/^[\w-]{20,200}$/.test(documentId || '')) {
+      !(legacy||classroomIdeas&&(!(inClassFashion||inClassLesson7)||docsContext)||classroomFashion) || !/^[\w-]{20,200}$/.test(documentId || '')) {
     throw Object.assign(Error('WRITING_ENTRY_REQUIRED'), { status: 403 });
   }
   const access = createOnlineAccess(config, { onReady: enter, showOpening, compactStudentEntry: true, docsContext });
@@ -90,7 +91,7 @@ async function start() {
       apiBase, request, verifiedDocsStudent: studentRef, showOpeningError,
       ...(activity==='lesson4'&&classroomIdeas?{prepareLesson5:()=>rememberLesson5Entry({assignmentId:assignment,documentId})}:{}),
       lesson5Entry:selection=>access.lesson5Entry(selection),
-      ...(activity==='lesson6'&&!classroomIdeas?{prepareLesson7}:{}),
+      ...(activity==='lesson6'?{prepareLesson7,classroomLesson6:classroomIdeas}:{}),
       ...(activity==='lesson8'?{prepareLesson9:()=>rememberLesson9Entry({assignmentId:assignment,documentId})}:{}),
       ...(activity==='lesson7'?{writingUrl:sourceUrl.href}:{}),
       ...(activity==='lesson9'&&!inClassFashion?{writingUrl:writingUrl.href,fixedWritingBar:true,reviewOutline:true,isCurrent:()=>access.isCurrent(stamp)}:{}),
@@ -105,7 +106,7 @@ async function start() {
     if(activity==='lesson4')await import('../shared/loader.mjs?chain=1&v=20261205-classroom-ideas-cta&ideas=20261215-ideas&next=20261230');
     else if(activity==='lesson8')await import('../shared/loader.mjs?chain=1&v=20261205-classroom-ideas-cta&ideas=20261215-ideas');
     else if(activity==='lesson9')await import('../shared/loader.mjs?v=20261206-verified-class-label&ideas=20261215-ideas&save9=5');
-    else await import(activity==='lesson6'?'../shared/loader.mjs?chain=1&v=20261205-classroom-ideas-cta&ideas=20261215-ideas':'../shared/loader.mjs?v=20261125-lesson7&ideas=20261215-ideas');
+    else await import(activity==='lesson6'?'../shared/loader.mjs?chain=1&v=20261205-classroom-ideas-cta&ideas=20261215-ideas&lesson7=1':'../shared/loader.mjs?v=20261125-lesson7&ideas=20261215-ideas&lesson7=1');
   }
   await enter(await access.open(root));
 }

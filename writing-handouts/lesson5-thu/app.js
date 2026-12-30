@@ -1,6 +1,6 @@
 import {createCheckFeedback,missingCheckFields} from '../../shared/writing-check-feedback.mjs?v=20261101-v1';
 import {createState,canEdit,available,ideaPassed} from '../lesson5-demo/core.mjs?v=20261109-l3-v1&ideas=20261215-ideas';
-import {createClient} from './client.mjs?position=2&v=20261204-early-handout9&ideas=20261215-ideas&next=20261230';
+import {createClient} from './client.mjs?position=2&v=20261204-early-handout9&ideas=20261215-ideas&next=20261230&lesson7=1';
 import {lesson6CompletionConfirmed,lesson7TransferEligible,mountLesson6Completion,mountLesson7Transfer,mountLesson9Transfer} from '../shared/lesson7-transfer-ui.mjs?v=20261204-early-handout9';
 import {mountFixedHandoff} from '../shared/fixed-handoff-ui.mjs?v=20261203-fixed-handoff-l6';
 import {renderJourney,renderProcessing,renderRecap} from './recovery-ui.mjs?v=20261109-l3-v1&ideas=20261215-ideas';
@@ -382,6 +382,24 @@ function renderFashionContext(){
   if(text.data!==value)text.data=value;
  }
 }
+let classroomLesson7Offer;
+function readClassroomLesson7Offer(){
+ const offer={ref:state.ref,version:state.version,epoch:generation,result:null};
+ classroomLesson7Offer=offer;
+ void api.lesson7HandoutOffer().then(result=>{
+  if(classroomLesson7Offer!==offer||generation!==offer.epoch||state.ref!==offer.ref||state.version!==offer.version)return;
+  offer.result=result;
+  renderLesson7Transfer();
+ }).catch(error=>{
+  if(classroomLesson7Offer===offer&&![401,403,404].includes(error.status))
+   setTimeout(()=>{if(classroomLesson7Offer===offer){classroomLesson7Offer=null;renderLesson7Transfer();}},15000);
+ });
+}
+function lesson7TransferOffer(){
+ if(!writingHandoff?.classroomLesson6)return state.lesson7Transfer;
+ const saved=classroomLesson7Offer;
+ return saved?.ref===state.ref&&saved.version===state.version&&saved.epoch===generation?saved.result:null;
+}
 function renderLesson7Transfer(){
  if(!lesson6||!state.ref)return;
  const complete=lesson6CompletionConfirmed(state,conflict||Object.keys(dirty).length>0);
@@ -389,15 +407,19 @@ function renderLesson7Transfer(){
  if(complete&&!completion.firstChild)mountLesson6Completion(completion);
  completion.hidden=!complete;
  if(!writingHandoff?.prepareLesson7)return;
- const offer=state.lesson7Transfer;
+ if(complete&&writingHandoff.classroomLesson6&&
+   (classroomLesson7Offer?.ref!==state.ref||classroomLesson7Offer.version!==state.version||classroomLesson7Offer.epoch!==generation))
+  readClassroomLesson7Offer();
+ const offer=lesson7TransferOffer();
  if(!showLesson7Bridge&&!lesson7TransferEligible(offer,complete,state.version))return;
  showLesson7Bridge||=mountLesson7Transfer($('workspace'),async()=>{
-  const ref=state.ref,epoch=generation,offer=state.lesson7Transfer;
+  const ref=state.ref,epoch=generation,offer=lesson7TransferOffer();
   const canTransfer=()=>epoch===generation&&ref===state.ref&&
    lesson7TransferEligible(offer,lesson6CompletionConfirmed(state,conflict||Object.keys(dirty).length>0),state.version);
   if(!canTransfer()||!await flush()||!canTransfer())throw Error('LESSON7_SOURCE_CHANGED');
+  const url=writingHandoff.prepareLesson7();
   await api.transferLesson7(ref,{sourceVersion:offer.version,requestId:crypto.randomUUID()});
-  if(canTransfer())location.assign(writingHandoff.prepareLesson7());
+  if(canTransfer())location.assign(url);
  });
  showLesson7Bridge(offer,complete,state.version,state.ref);
 }

@@ -1,5 +1,5 @@
 const key = 'izone:writing67:lesson7-entry';
-const assignmentPattern = /^hw-k67-writing-lesson6-[1-9]\d{0,17}$/;
+const assignmentPattern = /^hw-(?:k67-writing-lesson6-[1-9]\d{0,17}|classroom-writing-lesson6-[1-9]\d{0,19}-[1-9]\d{0,19})$/;
 const valid = value => assignmentPattern.test(value?.assignmentId || '') && /^[\w-]{20,200}$/.test(value?.documentId || '');
 
 export function rememberLesson7Entry(context) {
