@@ -2,7 +2,9 @@ import {useVerifiedPractice} from './course-route.mjs?v=1';
 // A copied private link must never silently switch to practice.
 const query=new URLSearchParams(location.search);
 const activity=document.body.dataset.activity;
-if(!useVerifiedPractice(query)){
+if(activity==='lesson5'&&query.get('from')==='lesson4'){
+  await import('../lesson5/start.mjs?v=20261230-from-lesson4');
+}else if(!useVerifiedPractice(query)){
   switch(activity){
     case 'lesson3': await import('./loader.mjs?v=20261113-save-log-v1');break;
     case 'lesson5': await import('../lesson5/start.mjs?v=20261211-writing-private-profile&ideas=20261215-ideas&picker=20261217c');break;
