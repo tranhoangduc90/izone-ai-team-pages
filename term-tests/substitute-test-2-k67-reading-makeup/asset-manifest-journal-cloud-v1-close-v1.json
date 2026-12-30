@@ -1,6 +1,6 @@
 {
   "testId": "substitute-test-2-k67-reading-makeup",
-  "build": "issue611-38d6a8f815770bb6",
+  "build": "issue611-61df3a7c9b02defb",
   "assets": [
     {
       "path": "../../recordings/assets/fonts/SourceSansPro-Bold.ttf",
@@ -252,7 +252,7 @@
     },
     {
       "path": "../substitute-skill-shared/objective-controller-journey-20261127-v1-journal-cloud-v1-close-v1.mjs",
-      "sha256": "34365df3e6d6ae16eb76a079d9b994e1d0edbd0c09e1bd8c6c07ea0607341f4f"
+      "sha256": "d51238abca370cde70a151690008a55092ceba2f574dc4b38dcc975bdb6d6e94"
     },
     {
       "path": "../substitute-skill-shared/objective-controller-journey-20261127-v1.mjs?v=20261125",
