@@ -32,7 +32,7 @@ test('An authorized teacher can read the summary above the separate Athletes wor
  assert.equal(note.children[0].textContent,'An · Lớp Class Seven · Chỉ xem');
  assert.equal(note.children[0].style.display,'block');assert.equal(note.children[1].tag,'span');assert.equal(note.children[1].innerHTML,undefined);
  assert.match(note.style.cssText,/overflow:auto/);assert.equal(note.innerHTML,undefined);
- assert.equal(frame.tag,'iframe');assert.equal(frame.src,'./sc3-v2/index.html');assert.match(frame.style.cssText,/min-height:0/);
+ assert.equal(frame.tag,'iframe');assert.equal(frame.src,'./sc3-v2/index.html?receipt=6');assert.match(frame.style.cssText,/min-height:0/);
  assert.doesNotMatch(frame.style.cssText,/fixed/);
 });
 test('Teachers with no progress get no invented zero or skill classification',async()=>{
