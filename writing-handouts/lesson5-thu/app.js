@@ -410,6 +410,19 @@ function renderLesson7Ideas(){
   'Bạn có thể nhập ý trực tiếp. Để lấy ý đã chốt, hãy mở Homework Lesson 6 từ Docs cá nhân.';
  if(region.textContent!==text)region.textContent=text;
 }
+let lesson5Offer;
+function readLesson5Offer(ref,version,epoch){
+ const offer={ref,version,epoch,available:false};
+ lesson5Offer=offer;
+ void api.lesson5HandoutOffer().then(result=>{
+  if(lesson5Offer!==offer||generation!==epoch||state.ref!==ref||state.version!==version)return;
+  offer.available=result.available===true;
+  renderHomeworkIdeas();
+ }).catch(error=>{
+  if(lesson5Offer===offer&&![401,403,404].includes(error.status))
+   setTimeout(()=>{if(lesson5Offer===offer){lesson5Offer=null;renderHomeworkIdeas();}},15000);
+ });
+}
 function renderHomeworkIdeas(){
  if(lesson7&&state.ref){renderLesson7Ideas();return;}
  if(lesson5&&state.ref){
@@ -426,7 +439,13 @@ function renderHomeworkIdeas(){
   return;
  }
  if(lesson.activity!=='lesson4')return;
- const eligible=Boolean(state.ref&&writingHandoff?.verifiedDocsStudent&&state.lesson5IdeaAvailable);
+ const classroom=Boolean(writingHandoff?.prepareLesson5);
+ const complete=['body1_topic','body2_topic'].every(key=>state.steps[key]?.status==='passed');
+ const offered=lesson5Offer?.ref===state.ref&&lesson5Offer?.version===state.version&&lesson5Offer?.epoch===generation;
+ if(classroom&&state.ref&&complete&&!offered&&!conflict&&!Object.keys(dirty).length)
+  readLesson5Offer(state.ref,state.version,generation);
+ const eligible=Boolean(state.ref&&writingHandoff?.verifiedDocsStudent&&
+  (classroom?complete&&offered&&lesson5Offer.available:state.lesson5IdeaAvailable));
  if(!lesson4TransferBar&&!eligible)return;
  lesson4TransferBar||=mountFixedHandoff($('workspace'),{
   id:'homework-ideas-transfer',title:'Có thể đưa ý Thân bài 2 sang Lesson 5',
@@ -439,7 +458,21 @@ function renderHomeworkIdeas(){
 }
 async function transferLesson4Ideas(){
  const ref=state.ref,epoch=generation;
- if(!await flush()||epoch!==generation||ref!==state.ref||!state.lesson5IdeaAvailable)throw Error('DRAFT_UNSAVED');
+ if(!await flush()||epoch!==generation||ref!==state.ref)throw Error('DRAFT_UNSAVED');
+ if(writingHandoff.prepareLesson5){
+  const version=state.version;
+  const current=()=>epoch===generation&&ref===state.ref&&state.version===version&&!conflict&&!Object.keys(dirty).length;
+  if(!current()||lesson5Offer?.ref!==ref||lesson5Offer.version!==version||!lesson5Offer.available)
+   throw Error('LESSON5_SOURCE_CHANGED');
+  writingHandoff.prepareLesson5();
+  const next=await api.transferLesson5Handout(ref,{sourceVersion:version,requestId:crypto.randomUUID()});
+  if(!current())throw Error('LESSON5_SOURCE_CHANGED');
+  const url=new URL(next.url);
+  if(url.origin!==location.origin||!url.pathname.endsWith('/writing-handouts/lesson5/')||url.searchParams.get('from')!=='lesson4')
+   throw Error('HANDOFF_TARGET_CHANGED');
+  location.assign(url.href);return;
+ }
+ if(!state.lesson5IdeaAvailable)throw Error('DRAFT_UNSAVED');
  const version=state.version;
  const current=()=>epoch===generation&&ref===state.ref&&version===state.version&&
   state.lesson5IdeaAvailable&&!conflict&&!Object.keys(dirty).length;
