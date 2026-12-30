@@ -826,6 +826,9 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
     const course=draft.definition.courseCode;
     editorTitle.textContent=(reviewMode?'Duyệt bài tập':draft.id?'Sửa bài tập':'Tạo bài tập')+(shared?' · Kho chung'+(course?' · Khóa '+course:''):'');
     const info=el('section',undefined,{className:'thuy-editor-info'}),meta=el('div',undefined,{className:'thuy-editor-meta'});info.append(meta);
+    info.append(el('p',draft.definition.answerReleasePolicy==='immediate'
+      ?'Phần tự chấm hiện điểm và đáp án ngay sau khi nộp.'
+      :'Phần tự chấm hiện điểm ngay sau khi nộp. Bạn có thể mở đáp án từng phần trong Theo dõi buổi học.',{className:'help'}));
     field(meta,'Tên bài tập',draft.definition.title,value=>{draft.definition.title=value;},{disabled:readonly});
     const courses=[['34','3.0–4.0'],['45','4.0–5.0'],['56','5.0–6.0'],['67','6.0–7.0']];
     const allowed=shared?(reviewMode?[course]:library.sharedAccess().createCourses):courses.map(([code])=>code);
@@ -883,6 +886,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
     field(editor,'Tên phiếu',draft.definition.title,value=>{draft.definition.title=value;},{disabled:readonly});
     field(editor,'Mã khóa (theo các phiếu của lớp)',draft.definition.courseCode||'',value=>{if(value)draft.definition.courseCode=value.trim();else delete draft.definition.courseCode;},{disabled:readonly});
     field(editor,'Cấu trúc phiếu',draft.definition.kind,value=>{draft.definition.kind=value;},{disabled:readonly,options:[['mixed','Phiếu hỗn hợp'],['quiz','Phiếu câu hỏi'],['reflection','Phiếu nhìn lại bài học']]});
+    editor.append(el('p','Điểm tự chấm hiện sau khi nộp từng phần.'));
     field(editor,'Mở đáp án của cả phiếu',draft.definition.answerReleasePolicy,value=>{draft.definition.answerReleasePolicy=value;},{disabled:readonly,options:[['hidden','Ẩn'],['immediate','Sau khi nộp'],['teacher_release','Giảng viên mở']]});
     field(editor,'Thời gian dự kiến (phút; để trống nếu không dùng)',draft.definition.estimatedMinutes||'',value=>{if(value)draft.definition.estimatedMinutes=value;else delete draft.definition.estimatedMinutes;},{kind:'number',min:1,max:120,disabled:readonly});
     const structure=el('div',undefined,{className:'editor-structure'}),outline=el('nav',undefined,{className:'editor-outline'}),sections=el('div',undefined,{className:'editor-sections'});

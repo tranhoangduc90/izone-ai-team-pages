@@ -28,7 +28,10 @@ test('Bản Thủy thật: gạch chân, bảng điền, nháp riêng, nộp đ�
  const state=ref=>{if(!states.has(ref))states.set(ref,{draft:{},rev:0,checkpoints:[],final:false,attemptToken:ref===A?uid(30):uid(31)});return states.get(ref);};
  const owner=token=>token===uid(30)?A:B;
  const window=()=>({canSubmit:!closed,reason:closed?'manual_cutoff':null,completeStudents:0,serverNow:new Date().toISOString(),effectiveClosesAt:null});
- const result=s=>({answerRelease:'hidden',summary:{maxScore:0},items:definition.blocks.flatMap(b=>b.items).map(i=>({itemVersionId:i.itemVersionId,rawAnswer:s.draft[i.itemVersionId]??null,maxScore:0,verdict:'ungraded'}))});
+ const result=s=>({answerRelease:'hidden',summary:{maxScore:10},parts:[
+  {blockId:block2,status:'scored',summary:{scoreEarned:8,maxScore:10},answerRelease:'hidden',items:[]},
+  {blockId:block1,status:'unscored',answerRelease:'hidden',items:[]}
+ ],items:definition.blocks.flatMap(b=>b.items).map(i=>({itemVersionId:i.itemVersionId,rawAnswer:s.draft[i.itemVersionId]??null,maxScore:0,verdict:'ungraded'}))});
  await ctx.route('**/*',async route=>{
   const req=route.request(),u=new URL(req.url());let body;try{body=req.postDataJSON();}catch{}
   const send=(value,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(value)});
@@ -56,7 +59,7 @@ test('Bản Thủy thật: gạch chân, bảng điền, nháp riêng, nộp đ�
   }
   if(path==='/student/course-session-detail'){
    const s=state(body.studentRef);if(!s.final)return send({ok:false,error:'JOURNEY_SUBMISSION_NOT_READY',message:'Buổi này chưa có bài nộp cuối'},409);
-   return send({ok:true,detail:{classId:'1294',sessionNumber:11,student:person(body.studentRef),submissionId:uid(40),definition,responses:s.draft,gradingItems:result(s).items.map(item=>item.itemVersionId===uid(90)?{...item,expectedAnswer:['Tham khảo sau khi mở lại','B',uid(99)]}:item),status:'incomplete'}});
+   return send({ok:true,detail:{classId:'1294',sessionNumber:11,student:person(body.studentRef),submissionId:uid(40),definition,parts:result(s).parts,responses:s.draft,gradingItems:result(s).items.map(item=>item.itemVersionId===uid(90)?{...item,expectedAnswer:['Tham khảo sau khi mở lại','B',uid(99)]}:item),status:'incomplete'}});
   }
   if(path==='/attempts/resume'&&!started.has(body.studentRef))return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({ok:false,error:'ATTEMPT_NOT_FOUND'})});
   if(path==='/attempts/start'||path==='/attempts/resume'){
@@ -130,13 +133,19 @@ test('Bản Thủy thật: gạch chân, bảng điền, nháp riêng, nộp đ�
   await page.locator(`[data-part="${block2}"]`).getByRole('button',{name:'Bắt đầu làm',exact:true}).click();assert.equal(await page.locator('.thuy-comparison textarea').nth(0).inputValue(),'');
   await changeLearner(A);
   await page.locator(`[data-part="${block2}"]`).getByRole('button',{name:'Tiếp tục làm',exact:true}).click();assert.equal(await page.locator('.thuy-comparison textarea').nth(0).inputValue(),'Nháp A giữ đủ dấu');
-  await page.locator(`[data-part="${block2}"]`).getByRole('button',{name:'Nộp phần này',exact:true}).click();await page.getByText('Đã nộp 1/2 phần',{exact:true}).waitFor();assert.equal(state(A).final,false);assert.equal(await page.locator('.thuy-comparison textarea').nth(0).isDisabled(),true);
+  await page.locator(`[data-part="${block2}"]`).getByRole('button',{name:'Nộp phần này',exact:true}).click();await page.getByText('Đã nộp 1/2 phần',{exact:true}).waitFor();assert.equal(state(A).final,false);
+  const score=page.locator('[data-part-score="'+block2+'"]');
+  await score.waitFor();assert.match(await score.innerText(),/8\/10/);
+  assert.equal(await page.locator('.thuy-slot-review').count(),0);assert.equal(await page.locator('.thuy-comparison textarea').nth(0).isDisabled(),true);
   await page.locator(`[data-part="${block1}"]`).getByRole('button',{name:'Tiếp tục làm',exact:true}).click();assert.equal(await page.locator('[data-keyword=w3]').getAttribute('aria-pressed'),'true');
-  await page.locator(`[data-part="${block1}"]`).getByRole('button',{name:'Nộp phần này',exact:true}).click();await page.getByText('Đã nộp 2/2 phần',{exact:true}).waitFor();assert.equal(state(A).final,true);
+  await page.locator(`[data-part="${block1}"]`).getByRole('button',{name:'Nộp phần này',exact:true}).click();await page.getByText('Đã nộp 2/2 phần',{exact:true}).waitFor();assert.equal(state(A).final,true);await score.waitFor();
   assert.equal(await page.locator('#submitButton').isVisible(),false);assert.equal(requests.filter(r=>r.path==='/attempts/submit').length,1);
   const starts=requests.filter(r=>r.path==='/attempts/start').length;await page.close();page=await ctx.newPage();await page.clock.install({time:new Date('2026-01-01T12:00:00Z')});await page.goto(url);await page.locator('#formView').waitFor();
   await page.locator('#questionList .studentDetailHeader').waitFor();assert.equal(requests.filter(r=>r.path==='/attempts/start').length,starts);
   assert.equal(await page.locator('#studentDashboardSessions').isVisible(),false,'Xem lại bài chỉ đọc cũng không lặp danh sách buổi học');
+  const restoredScore=page.locator('#questionList .studentDetailScore');
+  assert.match(await restoredScore.innerText(),/8\/10/);
+  assert.match(await restoredScore.innerText(),/chưa mở đáp án/);
   const reference=page.locator('[data-review-item="'+uid(90)+'"] .reviewAnswer strong').last();
   assert.equal(await reference.textContent(),'Tham khảo sau khi mở lại / Phát âm và trọng âm / Không đối chiếu được lựa chọn');
   assert.equal(requests.filter(r=>r.path==='/attempts/submit').length,1);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
