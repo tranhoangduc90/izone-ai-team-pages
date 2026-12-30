@@ -156,7 +156,7 @@ function reportedByLearner(){
  return state?.phase==='technical_stop' && state.stopReason==='LEARNER_CANNOT_HEAR';
 }
 function renderFinished(){
- show('identity',false);show('preparation',false);show('exam',false);show('finished');
+ show('identity',false);show('preparation',false);show('exam',false);$('confirm-submit').close();show('finished');
  const review=pendingReview(state);
  show('sync-now',state.phase==='technical_stop'?!state.interruptionReceipt:!state.serverConfirmed);
  text('sync-now',review?'Kiểm tra biên nhận':'Kiểm tra và gửi lại');
@@ -224,7 +224,7 @@ async function technicalStop(reason,report){
 async function seal(reason,{reconcile=true}={}){
  if(!ownerHeld||!['playing','review'].includes(state?.phase)||busy)return;busy=true;
  try{state.submitReason=reason;state.phase='submitted';state.sealed=snapshot('submitted');state.pending=structuredClone(state.sealed);player.finish('submitted',reason,{stopAudio:reason==='manual'});$('listeningView').inert=true;await persist();journal.emit('submission_sealed',{operationId:state.sealed.operationId,revisionSent:state.sealed.revision,submitReason:reason});renderFinished();player.clear();if(reconcile)void synchronize(true);return true;}
- catch{note('Chưa lưu được bài đã khóa trên thiết bị. Giữ trang mở và liên hệ giảng viên ngay.');show('finished');text('finish-message','Chưa xác nhận lưu được bài trên thiết bị. Không đóng trang; hãy liên hệ giảng viên.');}
+ catch{note('Chưa lưu được bài đã khóa trên thiết bị. Giữ trang mở và liên hệ giảng viên ngay.');$('confirm-submit').close();show('finished');text('finish-message','Chưa xác nhận lưu được bài trên thiết bị. Không đóng trang; hãy liên hệ giảng viên.');}
  finally{busy=false;}
 }
 async function renderContent(){

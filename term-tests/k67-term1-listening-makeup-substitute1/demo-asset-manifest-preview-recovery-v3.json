@@ -1,6 +1,6 @@
 {
   "testId": "substitute-test-1-k67-listening-makeup",
-  "build": "issue611-7723a6858267ffa4",
+  "build": "issue611-61dd153a545fe723",
   "scopePath": "/term-tests/k67-term1-listening-makeup-substitute1/",
   "assets": [
     {
@@ -505,7 +505,7 @@
     },
     {
       "path": "../substitute-skill-shared/objective-controller-preview-recovery-v3.mjs",
-      "sha256": "26fe37f86d6916030c8e5d122e2b145ebec69e89bcd47beaf67caaeb54539c97"
+      "sha256": "e38ab9e21483a72ac0be9474bb28ba5f3e236cae4a02062da50bf4e9b1df53ee"
     },
     {
       "path": "../substitute-skill-shared/legacy-demo-offline-preview-recovery-v3.mjs",
