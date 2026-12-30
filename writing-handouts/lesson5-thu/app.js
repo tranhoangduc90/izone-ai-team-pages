@@ -1,6 +1,6 @@
 import {createCheckFeedback,missingCheckFields} from '../../shared/writing-check-feedback.mjs?v=20261101-v1';
 import {createState,canEdit,available,ideaPassed} from '../lesson5-demo/core.mjs?v=20261109-l3-v1&ideas=20261215-ideas';
-import {createClient} from './client.mjs?position=2&v=20261204-early-handout9&ideas=20261215-ideas';
+import {createClient} from './client.mjs?position=2&v=20261204-early-handout9&ideas=20261215-ideas&next=20261230';
 import {lesson6CompletionConfirmed,lesson7TransferEligible,mountLesson6Completion,mountLesson7Transfer,mountLesson9Transfer} from '../shared/lesson7-transfer-ui.mjs?v=20261204-early-handout9';
 import {mountFixedHandoff} from '../shared/fixed-handoff-ui.mjs?v=20261203-fixed-handoff-l6';
 import {renderJourney,renderProcessing,renderRecap} from './recovery-ui.mjs?v=20261109-l3-v1&ideas=20261215-ideas';
