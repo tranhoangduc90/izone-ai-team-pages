@@ -1659,16 +1659,24 @@ function blockIsOpen(block) {
   return !release || release.status === 'open';
 }
 
+import {partScoreText,partScoreNote,partSummary} from './part-score.js';
 function showCheckpointFeedback(block) {
   const result = state.checkpointSubmissions.get(block.blockId)?.result;
-  if (!result || result.answerRelease !== 'released' || !result.summary?.maxScore) return;
+  const grade=result?.parts?.find(p=>p.blockId===block.blockId);
+  if (grade && partScoreText(grade)) {
+    const score=document.createElement('p');score.className='checkpoint-score';
+    score.textContent=[partScoreText(grade),partScoreNote(grade)].filter(Boolean).join(' · ');
+    elements.questionList.prepend(score);
+  }
+  if (grade?.answerRelease !== 'released' && result?.answerRelease !== 'released') return;
+  if (!grade && !result.summary?.maxScore) return;
   const score = document.createElement('p');
   score.className = 'checkpoint-score';
   const correct = result.items.filter(item => item.verdict === 'correct').length;
   const total = result.items.filter(item => item.maxScore > 0).length;
   score.textContent = `${block.title.split(' · ')[0]}: ${correct}/${total} câu đúng`;
-  elements.questionList.prepend(score);
-  for (const item of result.items) {
+  if(!grade)elements.questionList.prepend(score);
+  for (const item of grade?.items||result.items) {
     if (!item.expectedAnswer) continue;
     const question = [...elements.questionList.querySelectorAll('[data-item-version-id]')]
       .find(node => node.dataset.itemVersionId === item.itemVersionId);
@@ -1731,14 +1739,16 @@ function answerLabel(item, answer) {
 }
 
 function renderFinalFeedback(result) {
-  const scored = result?.answerRelease === 'released'
+  const summary=partSummary(result?.parts,allBlocks());
+  const scored = result?.parts ? result.parts.filter(p=>p.answerRelease==='released').flatMap(p=>p.items).filter(i=>i.maxScore>0&&i.expectedAnswer!=null) : result?.answerRelease === 'released'
     ? (result.items || []).filter(item => item.maxScore > 0 && item.expectedAnswer != null)
     : [];
-  elements.gradedResults.hidden = scored.length === 0;
+  elements.gradedResults.hidden = !summary.length && scored.length === 0;
+  elements.gradedSummary.textContent=summary.join(' · ');
   elements.gradedItemList.replaceChildren();
   if (!scored.length) return;
   const correct = scored.filter(item => item.verdict === 'correct').length;
-  elements.gradedSummary.textContent = `${correct}/${scored.length} câu đúng`;
+  if(!summary.length) elements.gradedSummary.textContent = correct+'/'+scored.length+' câu đúng';
   for (const grade of scored) {
     const block = allBlocks().find(candidate => candidate.items.some(item => item.itemVersionId === grade.itemVersionId));
     const item = block?.items.find(candidate => candidate.itemVersionId === grade.itemVersionId);
@@ -1868,6 +1878,15 @@ async function refreshBlockReleases({background=false,source='navigation',trace}
   target.submissionWindow=assignment.submissionWindow;
   state.statusReadAt=Date.now();state.statusStale=false;
   updateSubmissionWindow(assignment.submissionWindow);
+  if(changed&&state.attempt&&!state.submitting&&!state.submissionPayload&&state.selectedStudent&&
+    target.blockReleases.some(r=>r.answersReleased&&state.checkpointSubmissions.get(r.blockId)?.result?.answerRelease==='hidden')){
+    const latest=await currentServerDraft(state.attempt,target,state.selectedStudent);
+    for(const read of latest.checkpointSubmissions||[]){
+      const local=state.checkpointSubmissions.get(read.blockId);
+      if(local?.checkpointSubmissionId&&read.checkpointSubmissionId===local.checkpointSubmissionId&&read.result?.answerRelease==='released')
+        local.result=read.result;
+    }
+  }
   if(background&&changed&&THUY_UI&&!state.submitting&&!elements.formView.hidden)renderCheckpoint(true);
 }
 
@@ -1891,7 +1910,7 @@ async function submitThuyPart(index){
       state.submitting=false;renderCheckpoint();
       if(received&&!elements.formView.hidden){
         const part=[...elements.questionList.querySelectorAll('[data-part]')].find(el=>el.dataset.part===String(block.blockId));
-        const receipt=elements.questionList.querySelector('.thuy-inline-error')||part?.querySelector('.thuy-readonly');
+        const receipt=elements.questionList.querySelector('.thuy-inline-error')||part?.querySelector('[data-part-score]')||part?.querySelector('.thuy-readonly');
         receipt?.scrollIntoView({block:'center',behavior:'instant'});
       }
     }
@@ -1965,7 +1984,7 @@ async function continueToNextCheckpoint() {
       justSubmitted = true;
     }
     await refreshBlockReleases();
-    if (justSubmitted && state.checkpointSubmissions.get(block.blockId)?.result?.answerRelease === 'released') {
+    if (justSubmitted && (state.checkpointSubmissions.get(block.blockId)?.result?.answerRelease==='released'||state.checkpointSubmissions.get(block.blockId)?.result?.parts?.some(p=>p.status!=='unscored'))) {
       setNotice(participationNotice() + ' ' + (blockIsOpen(nextBlock)
         ? 'Phần này đã được chấm. Xem kết quả rồi bấm “Tiếp tục phần tiếp theo”.'
         : 'Phần này đã được chấm. Xem kết quả và chờ giảng viên mở phần tiếp theo.'));
@@ -2470,7 +2489,7 @@ async function startAttempt({selection=null,pinned=false}={}) {
       if(state.confirmedStudent!==chosenStudent)return;
       const detail=previous?.detail;
       if(detail?.submissionId){
-        if(detail.student.studentRef!==chosenStudent.studentRef||String(detail.classId)!==String(state.assignment.class.id)
+        if((detail.assignmentId&&detail.assignmentId!==state.assignment.assignmentId)||detail.student.studentRef!==chosenStudent.studentRef||String(detail.classId)!==String(state.assignment.class.id)
           ||detail.sessionNumber!==state.assignment.sessionNumber)throw Error('Bài đã nộp chưa khớp người, lớp và buổi.');
         ({renderSessionReview}=await import('./session-review.js?rev=20261104-the25-v1'));
         if(state.confirmedStudent!==chosenStudent)return;
@@ -2590,6 +2609,7 @@ async function startAttempt({selection=null,pinned=false}={}) {
 function showSubmittedOutcome(payload) {
   state.reviewDialog?.close();
   state.submissionPayload = payload;
+  Object.assign(state.responses,payload.result?.responses||{});
   rememberSubmittedAttempt();
   finalReceipt.forget(finalKey(state.attempt.identity.studentRef),state.attempt.attemptToken);
   state.submitting = false;

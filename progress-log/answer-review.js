@@ -55,6 +55,12 @@ export function reviewItems(detail,{studentView=false}={}){
       }else answer='<p class="reviewAnswer"><small>Câu trả lời của em</small><strong>'+esc(plain(value))+'</strong></p>';
       const score=result&&Number.isFinite(result.scoreEarned)&&Number.isFinite(result.maxScore)&&result.maxScore>0?' · '+result.scoreEarned+'/'+result.maxScore+' điểm':'';
       if(!survey&&result?.slotResults)answer+='<ol class="reviewAnswerList">'+result.slotResults.map(slot=>'<li><small>'+esc(c.responseLabels?.[slot.slot]||'Ô '+(slot.slot+1))+'</small><strong>'+esc(verdicts[slot.verdict])+'</strong></li>').join('')+'</ol>';
+      const released=studentView && detail.parts?.some(part=>part.blockId===block.blockId&&part.answerRelease==='released');
+      if(released&&!survey&&applicable&&result?.expectedAnswer!=null){
+        const keys=Array.isArray(result.expectedAnswer)?result.expectedAnswer:[result.expectedAnswer];
+        answer+='<p class="reviewAnswer"><small>Đáp án</small><strong>'+esc(keys.map(v=>referenceLabel(item,v)).join(' · '))+'</strong></p>';
+        if(result.explanation)answer+='<p class="reviewInstructions">'+esc(result.explanation)+'</p>';
+      }
       if(survey&&applicable&&result){
         if(result.referenceSlots)answer+='<ol class="reviewAnswerList">'+result.referenceSlots.filter(slot=>slot.expectedAnswer.length).map(slot=>'<li><small>'+esc(c.responseLabels?.[slot.slot]||'Ô '+(slot.slot+1))+' · Đáp án tham khảo</small><strong>'+esc(slot.expectedAnswer.join(' / '))+'</strong></li>').join('')+'</ol>';
         else if(result.expectedAnswer!=null){const refs=Array.isArray(result.expectedAnswer)?result.expectedAnswer:[result.expectedAnswer];answer+='<p class="reviewAnswer"><small>Đáp án tham khảo</small><strong>'+esc(refs.map(value=>referenceLabel(item,value)).join(' / '))+'</strong></p>';}

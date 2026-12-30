@@ -1,5 +1,6 @@
 // Dữ liệu nhận: bài public đã được API lọc theo người/lớp/buổi, không có khóa đáp án.
 // Dựng hero, điểm khách quan và toàn bộ câu trả lời chỉ đọc; không ghi bài hoặc điểm danh.
+import {partSummary,partScoreNote} from './part-score.js';
 import {contentTitle,skillsLabel} from './session-presentation.js';
 import {reviewItems} from './answer-review.js?rev=20261104-the25-v1';
 import {commentPanel} from './session-comments.js?rev=20261030-the20-v2';
@@ -11,11 +12,13 @@ export function renderSessionReview(root,detail,{session={},studentView=false}={
  const date=String(detail.sessionDate||session.sessionDate||'').split('-'),when=date.length===3?date.reverse().join('/'):'Chưa xác nhận ngày';
  root.classList.add('referenceRegion');root.classList.toggle('student-review-compact',studentView);
  const person=esc(detail.student.name+(detail.student.discriminator?' · '+detail.student.discriminator:''));
- const result=units.length?'<section class="studentDetailScore"><small>'+(studentView?'KẾT QUẢ':'KẾT QUẢ CÂU ĐÃ CHẤM')+'</small> <strong>'+correct+'/'+units.length+'</strong>'
+ const summaries=studentView&&detail.parts?partSummary(detail.parts,detail.definition?.blocks||[]):[];
+ const result=summaries.length?'<section class="studentDetailScore"><small>KẾT QUẢ TỪNG PHẦN</small>'+
+   summaries.map((text,i)=>'<p><strong>'+esc(text)+'</strong> '+esc(partScoreNote(detail.parts[i]))+'</p>').join('')+'</section>':units.length?'<section class="studentDetailScore"><small>'+(studentView?'KẾT QUẢ':'KẾT QUẢ CÂU ĐÃ CHẤM')+'</small> <strong>'+correct+'/'+units.length+'</strong>'
   +(studentView?'':'<span>'+correct+' '+unit+' đúng · '+(units.length-correct)+' '+unit+' sai</span><p>Câu mở, câu khảo sát và câu chưa chấm hiển thị riêng trong bài.</p>')+'</section>':'';
  const prefix=studentView?'':'PROGRESS LOG '+(complete?'ĐÃ HOÀN THÀNH':'CỦA BUỔI HỌC')+' · ';
  const heading=studentView?'h2':'h1',metadata=studentView?'':'<p>'+esc([when,skillsLabel(title)].filter(Boolean).join(' · '))+'</p>';
- const header='<header class="studentDetailHeader"><div><span class="studentPortalEyebrow">'+prefix+'BUỔI '+esc(String(detail.sessionNumber).padStart(2,'0'))+'</span><'+heading+'>'+esc(title)+'</'+heading+'>'+metadata+'</div><span class="portalCompleteBadge">'+(complete?'✓ Đã hoàn thành':detail.status==='incomplete'?'Đã nộp · còn câu trống':'Dữ liệu hiện có')+'</span>'+(studentView?result:'')+'</header>';
+ const header='<header class="studentDetailHeader"><div><span class="studentPortalEyebrow">'+prefix+'BUỔI '+esc(String(detail.sessionNumber).padStart(2,'0'))+'</span><'+heading+'>'+esc(title)+'</'+heading+'>'+metadata+'</div><span class="portalCompleteBadge">'+(detail.status==='partial'?'Chỉ xem phần đã nộp':complete?'✓ Đã hoàn thành':detail.status==='incomplete'?'Đã nộp · còn câu trống':'Dữ liệu hiện có')+'</span>'+(studentView?result:'')+'</header>';
  root.innerHTML='<div class="studentDetailPage">'+header
   +(studentView?'':'<p class="reviewPerson">'+person+'</p>'+result)
   +(detail.definition?reviewItems(detail,{studentView}):'<p>Buổi này chưa có bài Progress Log hoàn tất để xem lại.</p>')+'</div>';

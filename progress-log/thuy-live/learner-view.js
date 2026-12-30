@@ -2,6 +2,7 @@
 // mở phần, lưu, nộp và quyền đáp án vẫn lấy từ máy chủ, không dùng kho dữ liệu demo.
 import {patchReadingView} from '../../shared/reading-view.mjs';
 const ownerByRoot=new WeakMap(), liveParts=new WeakMap();
+import {partScoreText,partScoreNote} from '../part-score.js';
 import {partFeedback} from './part-feedback.js?rev=20261030-the17-19-v1';
 import {studentInstructions} from '../student-instructions.js?rev=20261104-the25-v1';
 function node(tag,text='',className='') {const e=document.createElement(tag);e.textContent=text;e.className=className;return e;}
@@ -37,6 +38,7 @@ export function renderThuyLearner({state,elements,releaseOnly=false,blocks,build
     error.append(node('p',state.thuyCompletionError));const retry=node('button','Thử hoàn tất phiếu','button primary');retry.type='button';retry.addEventListener('click',onRetry);error.append(retry);nextRoot.append(error);
   }
   function openPart(block){
+    for(const id of state.checkpointSubmissions.keys())expanded.delete(id);
     expanded.add(block.blockId);onRefresh();
     const opened=[...root.querySelectorAll('[data-part]')].find(item=>item.dataset.part===String(block.blockId));
     if(!opened)return;
@@ -46,7 +48,7 @@ export function renderThuyLearner({state,elements,releaseOnly=false,blocks,build
     opened.scrollIntoView({block:'start',behavior:'instant'});
   }
   for(const [index,block] of blocks.entries()) {
-    const submitted=state.thuyReadOnly||state.checkpointSubmissions.has(block.blockId),release=releaseFor(block),open=!release||release.status==='open';
+    const submitted=state.thuyReadOnly||state.submissionPayload||state.checkpointSubmissions.has(block.blockId),release=releaseFor(block),open=!release||release.status==='open';
     const editable=expanded.has(block.blockId)&&!submitted&&open&&canSubmit&&!state.submitting&&
       !state.submissionPayload&&!state.statusDenied&&!state.dashboardDenied;
     const old=refresh&&editable&&[...root.children].find(e=>e.dataset.part===String(block.blockId));
@@ -59,11 +61,19 @@ export function renderThuyLearner({state,elements,releaseOnly=false,blocks,build
     const head=node('div','','thuy-part-head'),copy=node('div');
     copy.append(node('small',`PHẦN ${index+1}`),node('h2',block.title));
     head.append(copy,node('span',submitted?'Đã nộp':open?'Đã mở':release?.status==='closed'?'Đã đóng':'Chưa mở',submitted?'badge green':open?'badge blue':'badge'));
+    const outcome=state.submissionPayload?.result||state.checkpointSubmissions.get(block.blockId)?.result||savedResult;
+    const grade=outcome?.parts?.find(p=>p.blockId===block.blockId);
+    if(submitted && partScoreText(grade)){
+      const score=node('strong',partScoreText(grade),'checkpoint-score');
+      score.dataset.partScore=block.blockId;
+      copy.append(score);
+      if(partScoreNote(grade))copy.append(node('p',partScoreNote(grade),'muted'));
+    }
     part.append(head);
     if(expanded.has(block.blockId)) {
       const body=node('div','','thuy-part-body'),instructions=studentInstructions(block.instructions||'');
       if(instructions)body.append(node('p',instructions,'help'));
-      const feedback=submitted?partFeedback(block,state.submissionPayload?.result||state.checkpointSubmissions.get(block.blockId)?.result||savedResult):null;
+      const feedback=submitted?partFeedback(block,grade||outcome):null;
       if(feedback)body.append(feedback);else body.append(...buildQuestions(block.items.filter(i=>i.layoutType!=='inline_option_text')));
       const locked=submitted||!open||!canSubmit||Boolean(state.submissionPayload)||state.submitting;
       for(const control of body.querySelectorAll('input,textarea,select,button.keyword-word'))control.disabled=locked;
@@ -90,7 +100,7 @@ export function renderThuyLearner({state,elements,releaseOnly=false,blocks,build
       part.append(body);
       const collapse=node('button','Thu gọn','button text-button');collapse.type='button';collapse.addEventListener('click',()=>{expanded.delete(block.blockId);onRefresh();});part.append(collapse);
     } else if(submitted||open) {
-      const start=node('button',submitted?'Xem bài đã nộp':canSubmit?'Tiếp tục làm':'Xem nháp đã giữ',submitted?'button':'button primary');start.type='button';
+      const start=node('button',submitted?(grade?.answerRelease==='released'&&grade.status==='scored'?'Xem chữa bài':'Xem bài đã nộp'):canSubmit?'Tiếp tục làm':'Xem nháp đã giữ',submitted?'button':'button primary');start.type='button';
       if(!submitted&&!Object.keys(state.responses).some(id=>block.items.some(i=>i.itemVersionId===id)))start.textContent=canSubmit?'Bắt đầu làm':'Xem phần này';
       start.addEventListener('click',()=>openPart(block));part.append(start);
     } else part.append(node('p','Chờ giảng viên mở phần này.','muted'));

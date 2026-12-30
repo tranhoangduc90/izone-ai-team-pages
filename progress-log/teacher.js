@@ -918,7 +918,7 @@ function paintDashboardSections(){
   if(!THUY_UI)paintWhenChanged(elements.dashboardSummary,[assignmentId,students],()=>
     elements.dashboardSummary.replaceChildren(...buildSummary(students)));
   paintWhenChanged(elements.blockControls,[assignmentId,canManageClass(classId),blockReleases,
-    THUY_UI&&students.map(s=>s.checkpoints)],()=>
+    students.map(s=>s.checkpoints)],()=>
     elements.blockControls.replaceChildren(...blockReleases.map(buildBlockControl)));
   paintWhenChanged(elements.classInsights,[assignmentId,classInsights],()=>renderClassInsights(classInsights||[]));
 }
@@ -1031,7 +1031,43 @@ function buildBlockControl(release) {
   const status = document.createElement('small');
   status.textContent = releaseLabel(release.status);
   copy.append(title, status);
-  if(!canManageClass(state.dashboard.classId)){row.append(copy);return row;}
+  const owner=state.dashboard;
+  const block=owner.definition?.blocks?.find(b=>b.blockId===release.blockId);
+  const managed=canManageClass(owner.classId);
+  if(release.partScores===true&&block?.items.some(i=>i.maxScore>0&&i.graderType!=='none')){
+    const info=document.createElement('small');
+    const questions=block.items.filter(i=>i.maxScore>0&&i.graderType!=='none');
+    const eligible=questions.filter(i=>i.releasePolicy!=='hidden');
+    const shown=release.answersReleased===true||eligible.every(i=>i.releasePolicy==='immediate'||
+      (i.releasePolicy!=='teacher_release'&&owner.definition.answerReleasePolicy==='immediate'));
+    info.textContent='Điểm hiện sau khi nộp · '+(!eligible.length?'Đáp án được đặt ẩn từng câu':shown?'Đã mở đáp án':'Đang ẩn đáp án');
+    copy.append(info);
+    if(managed&&eligible.length&&!shown){
+      const answers=document.createElement('button');
+      answers.type='button';answers.className='button';answers.textContent='Mở đáp án';
+      answers.addEventListener('click',async()=>{
+        if(state.dashboard?.assignmentId!==owner.assignmentId||answers.disabled||
+          !canManageClass(owner.classId)||!answers.isConnected)return;
+        const count=owner.students.filter(s=>s.checkpoints?.some(c=>c.blockId===release.blockId)).length;
+        const label=owner.className+' · Buổi '+owner.sessionNumber+' · '+block.title;
+        if(!window.confirm(label+'\n'+count+'/'+owner.students.length+' đã nộp. Mở đáp án cho học viên đã nộp phần này và những bạn nộp sau? Không thể thu lại đáp án đã xem.'))return;
+        answers.disabled=true;
+        try{
+          const response=await apiRequest('/teacher/blocks/answers',{method:'POST',
+            body:{assignmentId:owner.assignmentId,blockId:release.blockId}});
+          if(response.release?.assignmentId!==owner.assignmentId||response.release.blockId!==release.blockId||
+             response.release.answersReleased!==true)throw Error('Chưa xác nhận mở đáp án.');
+          if(state.dashboard?.assignmentId===owner.assignmentId)await loadDashboard();
+        }catch{
+          if(state.dashboard?.assignmentId!==owner.assignmentId)return;
+          info.textContent='Chưa xác nhận được. Tải lại bảng lớp để kiểm tra trước khi thử lại.';
+          try{await loadDashboard();}catch{ /* Keep the warning and do not repeat the write. */ }
+        }
+      });
+      copy.append(answers);
+    }
+  }
+  if(!managed){row.append(copy);return row;}
   if(THUY_UI){
     const count=state.dashboard.students.filter(s=>s.checkpoints?.some(c=>c.blockId===release.blockId)).length;
     status.textContent=(release.status==='open'?'Đã mở':'Đang đóng')+' · '+count+'/'+state.dashboard.students.length+' đã nộp';

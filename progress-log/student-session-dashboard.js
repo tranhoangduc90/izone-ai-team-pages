@@ -12,7 +12,7 @@ export function visibleStudentSessions(sessions,now=Date.now()){
 }
 export function studentHistoryRows(sessions,now=Date.now()){
   const visible=new Set(visibleStudentSessions(sessions,now));
-  return sessions.filter(row=>visible.has(row)||row.testResult||row.sessionComment?.visibility==='visible'
+  return sessions.filter(row=>visible.has(row)||row.hasSubmittedParts&&!row.conflict||row.testResult||row.sessionComment?.visibility==='visible'
     ||['complete','incomplete'].includes(row.completeness));
 }
 export function latestAssignedSession(sessions,now=Date.now()){
@@ -40,9 +40,9 @@ export function dashboardSessionState(session,now=Date.now()){
     session.assignmentId?{title:session.title,status:session.assignmentStatus}:null,now);
   if(session.assignmentId&&status.kind!=='review'&&session.submissionWindow?.canSubmit===false){
     const reason=session.submissionWindow.reason;
-    return {...status,canLearn:false,kind:'locked',label:scheduleWindowLabel(session.submissionWindow)||(reason==='deadline_invalid'?'Hạn nhận bài cần được kiểm tra':'Phiếu đã đóng nhận bài'),action:session.sessionComment||session.testResult?'Xem kết quả và nhận xét':null,readOnly:true};
+    return {...status,canLearn:false,kind:'locked',label:scheduleWindowLabel(session.submissionWindow)||(reason==='deadline_invalid'?'Hạn nhận bài cần được kiểm tra':'Phiếu đã đóng nhận bài'),action:session.hasSubmittedParts&&!session.conflict?'Xem phần đã nộp':session.sessionComment||session.testResult?'Xem kết quả và nhận xét':null,readOnly:true};
   }
-  return {...status,action:status.canLearn?'Mở phiếu':session.sessionComment||session.testResult?'Xem kết quả và nhận xét':null,readOnly:!status.canLearn};
+  return {...status,action:status.canLearn?'Mở phiếu':session.hasSubmittedParts&&!session.conflict?'Xem phần đã nộp':session.sessionComment||session.testResult?'Xem kết quả và nhận xét':null,readOnly:!status.canLearn};
 }
 export function studentEntryState(session,now=Date.now(),available=true){
   const state=dashboardSessionState(session,now);
@@ -59,7 +59,7 @@ export function studentEntryState(session,now=Date.now(),available=true){
     ?state.label:!available||!submissionWindow?'Chưa kiểm tra được quyền mở phiếu'
       :session.firstBlockStatus==='open'?'Phiếu đã đóng nhận bài':'Chưa mở phần đầu';
   return {...state,kind:state.kind==='review'?'review':'locked',label,canLearn:false,
-    action:session.sessionComment||session.testResult?'Xem kết quả và nhận xét':null,readOnly:true};
+    action:session.hasSubmittedParts&&!session.conflict?'Xem phần đã nộp':session.sessionComment||session.testResult?'Xem kết quả và nhận xét':null,readOnly:true};
 }
 export function assignmentAllowsEntry(assignment,session,{studentRef,classId}){
   const first=assignment?.definition?.blocks?.[0]||assignment?.firstBlockId&&{blockId:assignment.firstBlockId};

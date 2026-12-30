@@ -27,7 +27,7 @@ for(const mode of ['one','multi','hidden','lost-receipt','lost-both','reload','c
     const server=createServer(async(req,res)=>{
       try {const path=resolve(root,'.'+new URL(req.url,'http://localhost').pathname);
         if(!path.startsWith(root))throw Error('Sai phạm vi');
-        res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(path)]||'text/plain');
+        res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css'}[extname(path)]||'text/plain');
         res.end(await readFile(path));
       }catch{res.writeHead(404);res.end();}
     });
@@ -41,6 +41,10 @@ for(const mode of ['one','multi','hidden','lost-receipt','lost-both','reload','c
     const graded={answerRelease:mode==='hidden'?'hidden':'released',summary:{maxScore:6,scoreEarned:4},
       items:items.map((item,i)=>({itemVersionId:item.itemVersionId,maxScore:1,rawAnswer:choices[i],
         verdict:choices[i]==='A'?'correct':'incorrect',...(mode==='hidden'?{}:{expectedAnswer:'A'})}))};
+    if(mode==='hidden'){
+      graded.items=[];
+      graded.parts=[{blockId:listening.blockId,answerRelease:'hidden',status:'scored',items:[],summary:graded.summary}];
+    }
     const saved={receipt:{message:'Đã nhận phiếu.',completeness:'complete',attendanceStatus:'self_confirmed'},result:graded};
     if(mode==='closed-after-submit')saved.submissionWindow={canSubmit:false,serverNow:'2026-10-13T16:00:00Z',effectiveClosesAt:'2026-10-13T15:00:00Z'};
     page.on('pageerror',error=>errors.push(error.message));
@@ -49,7 +53,8 @@ for(const mode of ['one','multi','hidden','lost-receipt','lost-both','reload','c
       const json=body=>route.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,...body})});
       if(url.pathname.endsWith('/progress-log/config.js'))return route.fulfill({contentType:'text/javascript',
         body:`window.PROGRESS_LOG_CONFIG={API_BASE_URL:'https://ducizone.ddns.net/mapping-api',DEMO_MODE:${mode==='demo'}};`});
-      if(!url.pathname.includes('/api/learning/'))return route.continue();
+      if(url.pathname.includes('/api/student-identity/'))return json({status:'empty'});
+      if(!url.pathname.includes('/api/learning/'))return url.origin===origin?route.continue():route.abort();
       calls.push(url.pathname);
       if(url.pathname.endsWith('/assignments/status'))return json({assignment:{assignmentId:uid(300),
         definitionHash:'a'.repeat(64),sessionNumber:7,class:{id:'-99'},
@@ -108,7 +113,9 @@ for(const mode of ['one','multi','hidden','lost-receipt','lost-both','reload','c
       }
       if(mode==='hidden'){
         await page.locator('#resultView').waitFor({state:'visible'});
-        assert.equal(await page.locator('#gradedResults').isVisible(),false);
+        assert.equal(await page.locator('#gradedResults').isVisible(),true);
+        assert.match(await page.locator('#gradedResults').innerText(),/4\/6/);
+        assert.equal(await page.locator('.graded-item').count(),0);
         assert.equal(await page.locator('.heading-feedback').count(),0);
       }else{
         await page.locator('.checkpoint-score').filter({hasText:'4/6'}).waitFor({state:'visible'});
