@@ -1,6 +1,6 @@
 {
   "testId": "substitute-test-2-k67-listening-makeup",
-  "build": "issue611-be59dc9bfd000cd0",
+  "build": "issue611-657199ff2860cd3f",
   "assets": [
     {
       "path": "../../recordings/assets/fonts/SourceSansPro-Bold.ttf",
@@ -268,7 +268,7 @@
     },
     {
       "path": "../substitute-skill-shared/native-listening.mjs",
-      "sha256": "01fb31a207f9f83cb7dcccd60748fee62e96e052aa589810568f2ccbcbf2229d"
+      "sha256": "e8910c11c785c68280920528ea9672ecd95e1131ec054e34b89b9a4cf1d7c32e"
     },
     {
       "path": "../substitute-skill-shared/native-shell.css",
@@ -372,5 +372,5 @@
     }
   ],
   "preparationRelease": "skills-journey-20261127-v1",
-  "previousBuild": "issue611-7d3284b01f0f09d3"
+  "previousBuild": "issue611-be59dc9bfd000cd0"
 }

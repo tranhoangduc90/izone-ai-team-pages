@@ -304,6 +304,13 @@ export function mountNativeListening({content,answers={},grid,form,heading,uiSta
         sectionNode = document.createElement('article');
         sectionNode.className = 'cbt-listening-section';
         sectionNode.innerHTML = section.html;
+        // Older server packages repeated the park question in the library discussion.
+        if (content.testId === 'substitute-test-2-k56-listening-makeup') {
+          const stem = sectionNode.querySelector('[data-question-number="22"] .cbt-question-heading > span');
+          if (stem?.textContent === "What change has recently taken place in the park?") {
+            stem.textContent = "How often does Milva go to the university library?";
+          }
+        }
         pagerHost = sectionNode;
       }
       pagerHost.append(createSectionPager(skill, sectionIndex, sectionConfig.sections.length, activateSection));

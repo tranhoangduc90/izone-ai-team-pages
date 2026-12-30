@@ -1,6 +1,6 @@
 {
   "testId": "substitute-test-2-k56-listening-makeup",
-  "build": "issue611-f15002dd6baa712f",
+  "build": "issue611-5a00a36c6eeeb142",
   "assets": [
     {
       "path": "../../recordings/assets/fonts/SourceSansPro-Bold.ttf",
@@ -200,7 +200,7 @@
     },
     {
       "path": "../substitute-skill-shared/native-listening.mjs",
-      "sha256": "01fb31a207f9f83cb7dcccd60748fee62e96e052aa589810568f2ccbcbf2229d"
+      "sha256": "e8910c11c785c68280920528ea9672ecd95e1131ec054e34b89b9a4cf1d7c32e"
     },
     {
       "path": "../substitute-skill-shared/native-shell.css",
@@ -268,7 +268,7 @@
     },
     {
       "path": "../substitute-test-2-k56-computer-based/content.js",
-      "sha256": "ad29ea40ba3f439e252b233b006b312a5689a3428fbed195808edb4d5582568b"
+      "sha256": "e8a3b37c9df18db1a05880a484336145e4d21154ebc05c0298173da132d6c2e4"
     },
     {
       "path": "../substitute-test-2-k56-computer-based/demo-reset.css",
@@ -344,5 +344,5 @@
     }
   ],
   "preparationRelease": "skills-journey-20261127-v1",
-  "previousBuild": "issue611-3533ef44d6cb4583"
+  "previousBuild": "issue611-f15002dd6baa712f"
 }

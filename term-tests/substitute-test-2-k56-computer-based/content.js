@@ -37,7 +37,7 @@
   const listeningPart3 = `
     <header class="cbt-section-intro"><span class="cbt-kicker">SECTION 3 · QUESTIONS 21–30</span><p>Questions 21–26: Choose the correct letter, <strong>A, B or C</strong>.</p></header>
     ${choiceQuestion(21,'What was the most amazing thing about the Business Negotiations course?',abc('The lecturer was helpful and knowledgeable.','The syllabus was logically designed.','The activities were exciting.'))}
-    ${choiceQuestion(22,'What change has recently taken place in the park?',abc('Twice a week','Every weekend','Every Monday, Wednesday and Friday'))}
+    ${choiceQuestion(22,'How often does Milva go to the university library?',abc('Twice a week','Every weekend','Every Monday, Wednesday and Friday'))}
     ${choiceQuestion(23,'Why was Milva confident before her presentation?',abc('She followed her tutor’s advice.','She had relevant experience.','She spent time practising.'))}
     ${choiceQuestion(24,'What was the main problem with Cahir’s presentation about competitive advantages?',abc('the amount of data','he did not follow the timeline','the examples were not representative'))}
     ${choiceQuestion(25,'What was difficult about the first group project?',abc('designing the slides','deciding on a topic','collaboration'))}
