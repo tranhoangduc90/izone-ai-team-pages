@@ -1,6 +1,6 @@
 {
   "testId": "substitute-test-1-k56-listening-makeup",
-  "build": "issue611-27321e41f0a80b11",
+  "build": "issue611-132d0869bb7339b5",
   "scopePath": "/term-tests/ic2311-listening-retake-substitute1-k56/",
   "assets": [
     {
@@ -313,7 +313,7 @@
     },
     {
       "path": "./",
-      "sha256": "30bb92e5375ad3789665adaf802f2d1272cb1d44ef45c4e8b27bf7bb7d78ab01"
+      "sha256": "f4bea105b4981c6edaef9b4c70022b63ee030f14672ede870791325f87afd4cb"
     },
     {
       "path": "app-listening-report-v1.mjs?v=20261116-listening-report-v1",
@@ -345,7 +345,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "30bb92e5375ad3789665adaf802f2d1272cb1d44ef45c4e8b27bf7bb7d78ab01"
+      "sha256": "f4bea105b4981c6edaef9b4c70022b63ee030f14672ede870791325f87afd4cb"
     },
     {
       "path": "log-contract.mjs",
@@ -454,6 +454,10 @@
     {
       "path": "../shared/preview-recovery-v3.mjs",
       "sha256": "6335ceb61324b938586e185cd80bb976fde87f4124cd5d66c0c78a5e2ab0217b"
+    },
+    {
+      "path": "../substitute-shared/listening-sections-v1.css",
+      "sha256": "850e75296c19e17b8a696b9f56cd71e921b5da466b9b67b3f92577c87eb5e4a0"
     }
   ],
   "previousBuild": "issue611-90e40c559a8b9402"

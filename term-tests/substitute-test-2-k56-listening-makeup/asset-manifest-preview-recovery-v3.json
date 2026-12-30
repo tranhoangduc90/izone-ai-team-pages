@@ -1,6 +1,6 @@
 {
   "testId": "substitute-test-2-k56-listening-makeup",
-  "build": "issue611-5a00a36c6eeeb142",
+  "build": "issue611-974147799b845653",
   "assets": [
     {
       "path": "../../recordings/assets/fonts/SourceSansPro-Bold.ttf",
@@ -292,7 +292,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "631991e35f5b079b2b1c1487df9bdb990d4d6b81b4ade93eb15c9035a757df77"
+      "sha256": "483aadc91485c446d33bc70b26bd5946f6f4b2be0ea1827ca9f628dabaf064f0"
     },
     {
       "path": "sw-close-v1.js",
@@ -341,6 +341,10 @@
     {
       "path": "../shared/preview-recovery-v3.mjs",
       "sha256": "6335ceb61324b938586e185cd80bb976fde87f4124cd5d66c0c78a5e2ab0217b"
+    },
+    {
+      "path": "../substitute-shared/listening-sections-v1.css",
+      "sha256": "850e75296c19e17b8a696b9f56cd71e921b5da466b9b67b3f92577c87eb5e4a0"
     }
   ],
   "preparationRelease": "skills-journey-20261127-v1",

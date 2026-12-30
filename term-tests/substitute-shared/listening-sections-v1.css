@@ -1,0 +1,27 @@
+/* Give the four Listening sections their own row on laptop screens. */
+@media (max-width: 1850px) {
+  body[data-substitute-exam-controls="k67"] #listeningView .cbt-test-heading {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  body[data-substitute-exam-controls="k67"] #listeningView .cbt-heading-actions {
+    margin-left: auto;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  body[data-substitute-exam-controls="k67"] #listeningView .cbt-toolbar-controls {
+    order: 1;
+    flex: 1 1 100%;
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  body[data-substitute-exam-controls="k67"] #listeningView .cbt-part-nav {
+    flex: 1 1 540px;
+    flex-wrap: wrap;
+    padding: 2px;
+  }
+  body[data-substitute-exam-controls="k67"] #listeningView .cbt-part-button {
+    padding: 6px 10px;
+    min-height: 34px;
+  }
+}
