@@ -800,7 +800,7 @@ function draftKey(){
  // Leave unverified older drafts untouched at their original key.
  return 'izone-handout67:draft:'+state.ref+(draft9?':verified9':'');
 }
-function draftStorage(){return state.lesson5IdeaSource?sessionStorage:localStorage;}
+function draftStorage(){return writingHandoff?.previewStorage||(state.lesson5IdeaSource?sessionStorage:localStorage);}
 function readDraft(){
  if(draft9){
   if(!active9())return null;
@@ -915,7 +915,7 @@ async function flush(){
    state.version=result.session.version;
    for(const [key,value] of Object.entries(changes))if(dirty[key]===value)delete dirty[key];
    // Không render khi nhập để giữ con trỏ; đọc lại trạng thái nghiệp vụ khi không còn nháp.
-   $('save-state').textContent=Object.keys(dirty).length?'Đang lưu…':'Đã lưu trên máy chủ';
+   $('save-state').textContent=Object.keys(dirty).length?'Đang lưu…':writingHandoff?.previewStorage?'Đã lưu trên bản sao':'Đã lưu trên máy chủ';
    if(state.ideaPolicy&&!outline&&!Object.keys(dirty).length){state={...result.session};updateProgress();}
    if(outline){
     state={...result.session,responses:{...result.session.responses,...dirty}};
@@ -1005,7 +1005,7 @@ function displayHandout(result){
     return result;
    })},lesson.activity);
  }
- $('save-state').textContent='Đã mở bài từ máy chủ';
+ $('save-state').textContent=writingHandoff?.previewStorage?'Đã mở bản sao':'Đã mở bài từ máy chủ';
  try{$('restore-draft').hidden=!readDraft();showEarlier9();}catch{$('restore-draft').hidden=true;}
  schedulePoll();
 }
