@@ -93,7 +93,7 @@ async function own(){if(ownerHeld)return;if(!navigator.locks)throw Object.assign
 function freeze(){ui?.disable();$('submit').disabled=true;}
 const current=(epoch,id)=>ownerHeld&&epoch===stateEpoch&&state?.identity?.attemptId===id;
 function resultView(v=state.lastServer||{}){
- show('lobby',false);show('exam',false);show('finished');const received=!!v.receipt,ready=received&&!!v.result;document.body.classList.toggle('writing-result-ready',ready);
+ $('confirm-submit').close();show('lobby',false);show('exam',false);show('finished');const received=!!v.receipt,ready=received&&!!v.result;document.body.classList.toggle('writing-result-ready',ready);
  text('receipt',received?'Mã biên nhận: '+v.receipt.receiptId:'Bản nộp đã lưu trên thiết bị · đang chờ biên nhận');
  show('change-person',received);show('check-result',false);show('retry-send',false);
  text('grading-status',ready?'':!received?'Bài đã lưu trên thiết bị · đang gửi tới hệ thống.':v.gradingState==='review_required'?'Đã nhận bài · phần chấm cần giảng viên kiểm tra. Bạn không cần nộp lại.':v.gradingState==='waiting_confirmation'?'Đã nhận bài · đang xác minh kết quả chấm. Bạn không cần nộp lại.':v.gradingState==='processing'?'Đã nhận bài · đang chấm.':'Đã nhận bài · đang chờ chấm.');
