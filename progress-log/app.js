@@ -1878,13 +1878,26 @@ async function refreshBlockReleases({background=false,source='navigation',trace}
   target.submissionWindow=assignment.submissionWindow;
   state.statusReadAt=Date.now();state.statusStale=false;
   updateSubmissionWindow(assignment.submissionWindow);
-  if(changed&&state.attempt&&!state.submitting&&!state.submissionPayload&&state.selectedStudent&&
+  const storedParts=state.thuyReadOnly?.parts||state.submissionPayload?.result?.parts;
+  if (changed && storedParts && !state.submitting && target.blockReleases.some(release=>
+      release.answersReleased && storedParts.some(p=>p.blockId===release.blockId &&
+        p.status==='scored' && p.answerRelease==='hidden'))) {
+    setNotice('Giảng viên vừa mở đáp án. Mở lại phiếu để xem bài chữa. Bạn không cần nộp lại.');
+  }
+  if(state.attempt&&!state.submitting&&!state.submissionPayload&&state.selectedStudent&&
     target.blockReleases.some(r=>r.answersReleased&&state.checkpointSubmissions.get(r.blockId)?.result?.answerRelease==='hidden')){
     const latest=await currentServerDraft(state.attempt,target,state.selectedStudent);
+    if(!current()||state.submitting||state.submissionPayload)return;
+    let refreshed=false;
     for(const read of latest.checkpointSubmissions||[]){
       const local=state.checkpointSubmissions.get(read.blockId);
       if(local?.checkpointSubmissionId&&read.checkpointSubmissionId===local.checkpointSubmissionId&&read.result?.answerRelease==='released')
-        local.result=read.result;
+        {local.result=read.result;refreshed=true;}
+    }
+    if(refreshed&&background&&!elements.formView.hidden){
+      if(THUY_UI)renderCheckpoint(true);
+      else if(state.checkpointSubmissions.has(currentBlock()?.blockId))renderCheckpoint();
+      return;
     }
   }
   if(background&&changed&&THUY_UI&&!state.submitting&&!elements.formView.hidden)renderCheckpoint(true);
@@ -1984,7 +1997,15 @@ async function continueToNextCheckpoint() {
       justSubmitted = true;
     }
     await refreshBlockReleases();
-    if (justSubmitted && (state.checkpointSubmissions.get(block.blockId)?.result?.answerRelease==='released'||state.checkpointSubmissions.get(block.blockId)?.result?.parts?.some(p=>p.status!=='unscored'))) {
+    const result=state.checkpointSubmissions.get(block.blockId)?.result;
+    const grade=result?.parts?.find(part=>part.blockId===block.blockId);
+    if (justSubmitted && ['pending','unavailable'].includes(grade?.status)) {
+      setNotice(participationNotice()+' '+partScoreText(grade)+' '+(blockIsOpen(nextBlock)
+        ? 'Bạn có thể tiếp tục phần tiếp theo.' : 'Chờ giảng viên mở phần tiếp theo.'));
+      renderCheckpoint();
+      return;
+    }
+    if (justSubmitted && (result?.answerRelease==='released'||grade?.status==='scored')) {
       setNotice(participationNotice() + ' ' + (blockIsOpen(nextBlock)
         ? 'Phần này đã được chấm. Xem kết quả rồi bấm “Tiếp tục phần tiếp theo”.'
         : 'Phần này đã được chấm. Xem kết quả và chờ giảng viên mở phần tiếp theo.'));

@@ -59,7 +59,7 @@ test('Bản Thủy thật: gạch chân, bảng điền, nháp riêng, nộp đ�
   }
   if(path==='/student/course-session-detail'){
    const s=state(body.studentRef);if(!s.final)return send({ok:false,error:'JOURNEY_SUBMISSION_NOT_READY',message:'Buổi này chưa có bài nộp cuối'},409);
-   return send({ok:true,detail:{classId:'1294',sessionNumber:11,student:person(body.studentRef),submissionId:uid(40),definition,responses:s.draft,gradingItems:result(s).items.map(item=>item.itemVersionId===uid(90)?{...item,expectedAnswer:['Tham khảo sau khi mở lại','B',uid(99)]}:item),status:'incomplete'}});
+   return send({ok:true,detail:{classId:'1294',sessionNumber:11,student:person(body.studentRef),submissionId:uid(40),definition,parts:result(s).parts,responses:s.draft,gradingItems:result(s).items.map(item=>item.itemVersionId===uid(90)?{...item,expectedAnswer:['Tham khảo sau khi mở lại','B',uid(99)]}:item),status:'incomplete'}});
   }
   if(path==='/attempts/resume'&&!started.has(body.studentRef))return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({ok:false,error:'ATTEMPT_NOT_FOUND'})});
   if(path==='/attempts/start'||path==='/attempts/resume'){
@@ -143,6 +143,9 @@ test('Bản Thủy thật: gạch chân, bảng điền, nháp riêng, nộp đ�
   const starts=requests.filter(r=>r.path==='/attempts/start').length;await page.close();page=await ctx.newPage();await page.clock.install({time:new Date('2026-01-01T12:00:00Z')});await page.goto(url);await page.locator('#formView').waitFor();
   await page.locator('#questionList .studentDetailHeader').waitFor();assert.equal(requests.filter(r=>r.path==='/attempts/start').length,starts);
   assert.equal(await page.locator('#studentDashboardSessions').isVisible(),false,'Xem lại bài chỉ đọc cũng không lặp danh sách buổi học');
+  const restoredScore=page.locator('#questionList .studentDetailScore');
+  assert.match(await restoredScore.innerText(),/8\/10/);
+  assert.match(await restoredScore.innerText(),/chưa mở đáp án/);
   const reference=page.locator('[data-review-item="'+uid(90)+'"] .reviewAnswer strong').last();
   assert.equal(await reference.textContent(),'Tham khảo sau khi mở lại / Phát âm và trọng âm / Không đối chiếu được lựa chọn');
   assert.equal(requests.filter(r=>r.path==='/attempts/submit').length,1);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
