@@ -258,6 +258,18 @@
   async function initialize(){
     access=await window.Reading67Access?.open();
     if(access?.teacher){const w=access.work;identity=w.identity;
+    if(w.content.mn2||w.content.mi2){
+      // Trang khôi phục có thể giữ cả iframe và kết luận của phiên trước.
+      window.addEventListener('pagehide',event=>{
+        if(!event.persisted)return;
+        document.body.replaceChildren();
+        document.body.inert=true;
+        document.body.hidden=true;
+      },{once:true});
+      window.addEventListener('pageshow',event=>{
+        if(event.persisted)location.reload();
+      });
+    }
     if(w.supportReport67&&!w.content.sc3){
      const note=document.createElement('aside');note.textContent=w.supportReport67;note.setAttribute('role','note');document.body.prepend(note);
     }
