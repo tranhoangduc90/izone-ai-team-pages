@@ -59,7 +59,7 @@ export async function accountTicket(scope,automatic,studentName){
    if(!current())return;
    const [config,challenge]=await Promise.all([call('config'),call('student/challenge',{...scope,challengeMode:'tab-v1',purpose:'practice-account'})]);
    if(!current())return;
-   status.textContent='Dùng tài khoản Google của người học đã chọn. Thời gian làm bài chưa bắt đầu.';
+   status.textContent=failures?'Đã tạo phiên xác minh mới. Em hãy chọn lại tài khoản Google bên dưới.':'Dùng tài khoản Google của người học đã chọn. Thời gian làm bài chưa bắt đầu.';
    const google=window.google.accounts.id;
    let submitted=false;
    google.initialize({client_id:config.googleClientId,nonce:challenge.nonce,callback:async response=>{
