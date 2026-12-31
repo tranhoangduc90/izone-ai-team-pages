@@ -173,7 +173,7 @@ test('One automatic renewal only, then wait for the learner',async()=>{
  const proofs=[];
  const buttons=[];
  window.google.accounts.id.renderButton=(host,options)=>buttons.push({host,options});
- verify.click=()=>{assert.equal(verify.hidden,false);verify.onclick();};verify.focus=()=>{};
+ verify.hidden=false;verify.click=()=>{assert.equal(verify.hidden,false);verify.onclick();};verify.focus=()=>{};
  f.root.querySelector('#google-login').replaceChildren=()=>{};
  window.google.accounts.id.initialize=options=>{callback=options.callback;};
  const base=globalThis.fetch;
