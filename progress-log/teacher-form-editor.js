@@ -273,6 +273,10 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
   }
   async function save(options={}) {
     if(!draft||reviewMode||draft.status==='published')return;
+    if(draft.definition.answerPolicyVersion===2&&!draft.definition.courseCode){
+      if(options.background){notice('Chọn trình độ để lưu bản nháp ba cấp.');return;}
+      throw Error('Chọn trình độ 5.0–6.0 hoặc 6.0–7.0 để dùng thiết lập ba cấp.');
+    }
     if(draft.scope==='izone'&&!draft.definition.courseCode){
       if(options.background)return;
       throw Error('Chọn khóa trước khi lưu nháp Kho chung.');

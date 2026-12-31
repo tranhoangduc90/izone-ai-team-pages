@@ -73,7 +73,7 @@ export function renderThuyLearner({state,elements,releaseOnly=false,blocks,build
     if(expanded.has(block.blockId)) {
       const body=node('div','','thuy-part-body'),instructions=studentInstructions(block.instructions||'');
       if(instructions)body.append(node('p',instructions,'help'));
-      const feedback=submitted?partFeedback(block,grade||outcome,state.responses):null;
+      const feedback=submitted?partFeedback(block,grade||outcome,state.responses,state.assignment.definition):null;
       if(feedback)body.append(feedback);else body.append(...buildQuestions(block.items.filter(i=>i.layoutType!=='inline_option_text')));
       const locked=submitted||!open||!canSubmit||Boolean(state.submissionPayload)||state.submitting;
       for(const control of body.querySelectorAll('input,textarea,select,button.keyword-word'))control.disabled=locked;
