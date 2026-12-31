@@ -26,5 +26,5 @@ if(!protectedEntry&&(query.has('documentId')||query.has('assignment'))){
  document.getElementById('lesson-loading').hidden=true;
  void import('../lesson4/start.mjs?v=20261211-writing-private-profile&ideas=20261215-ideas&picker=20261217c&fashion=20261225&save9=5');
 }else{
- void import('./direct.mjs?verify=3112&v=20261227-6');
+ void import('./direct.mjs?v=20261231-verify1');
 }
