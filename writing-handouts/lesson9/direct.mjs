@@ -204,7 +204,14 @@ async function start(forceGoogle=false){
         try{await identify(value.credential,challenge.challengeProof);}catch(e){
           if(version!==epoch)return;
           if(held){retry();return;}
-          status.textContent=e.status===403?'Tài khoản chưa khớp lớp này. Hãy chọn lại hoặc nhờ giáo viên kiểm tra hồ sơ.':'Chưa xác minh được. Hãy chọn lại tài khoản.';
+          status.textContent=e.status===403?'Tài khoản chưa khớp lớp này. Hãy chọn lại hoặc nhờ giáo viên kiểm tra hồ sơ.':e.status===401?'Phiên xác minh không còn hiệu lực. Hãy xác minh lại.':'Chưa nhận được kết quả xác minh. Hãy kiểm tra kết nối.';
+          if(/^[a-f0-9]{16}$/.test(challenge.supportRef||''))status.textContent+=' Mã hỗ trợ '+challenge.supportRef+'.';
+          const again=button('Xác minh lại',()=>{
+            if(version!==epoch)return;
+            again.disabled=true;forceGoogle=true;choose.disabled=false;choose.click();
+          });
+          host.replaceChildren(again,change);
+          again.focus();
         }
       }});
       window.google.accounts.id.renderButton(google,{theme:'outline',size:'large',text:'signin_with'});

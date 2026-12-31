@@ -14,6 +14,6 @@ if(activity==='lesson5'&&query.get('from')==='lesson4'){
     case 'lesson15': await import('../lesson15/start.mjs?v=course1');break;
   }
 }else{
-  if(activity==='lesson13')await import('./course-direct.mjs?verify=3112&v=20261225-course&position=8');
-  else await import('./course-direct.mjs?verify=3112&v=20261225-course');
+  if(activity==='lesson13')await import('./course-direct.mjs?verify=3112b&v=20261225-course&position=8');
+  else await import('./course-direct.mjs?verify=3112b&v=20261225-course');
 }
