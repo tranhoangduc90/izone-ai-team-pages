@@ -10,9 +10,21 @@ async function call(path,body){
  return response.json();
 }
 
+const serverMessage='Máy chủ xác minh đang bận hoặc tạm thời không phản hồi. Em hãy thử lại sau ít phút.';
+const unavailable=error=>error?.status===429||error?.status>=500;
 export async function accountTicket(scope,automatic,studentName){
  const issue=(credential,challengeProof)=>call('student/practice-account',{...scope,credential,challengeProof});
- try{return (await issue()).ticket;}catch(error){
+ let ref,attempt=0;
+ function record(stage){
+  // Local only. Never include a name, classroom, URL, proof or Google response.
+  try{console.info('LEARNER_VERIFICATION_UI',JSON.stringify({build:'20261231-feedback',stage,attempt,automatic:!!automatic,ref}));}catch{}
+ }
+ try{
+  const {ticket}=await issue();
+  record(ticket?'remembered_ticket':'missing_ticket');
+  return ticket;
+ }catch(error){
+  if(unavailable(error)){record('server_unavailable');if(!automatic)throw Error(serverMessage);}
   if(automatic)return null;
   if(error.status!==403&&error.status!==401)throw Error('Chưa kết nối được máy chủ xác minh. Hãy thử lại.');
  }
@@ -33,7 +45,7 @@ export async function accountTicket(scope,automatic,studentName){
  title.focus?.();
  return new Promise(resolve=>{
   let generation=0,failures=0;
-  function close(){generation++;box.remove();resolve(null);}
+  function close(){record('cancelled');generation++;box.remove();resolve(null);}
   cancel.onclick=close;box.oncancel=close;
   function recover(message,label,ref){
    if(!box.isConnected)return;
@@ -49,6 +61,7 @@ export async function accountTicket(scope,automatic,studentName){
    host.append(retry);retry.focus?.();
   }
   async function setup(id){
+   attempt++;ref=undefined;
    const current=()=>box.isConnected&&generation===id;
    host.replaceChildren();
    status.textContent='Đang mở đăng nhập Google…';
@@ -61,6 +74,8 @@ export async function accountTicket(scope,automatic,studentName){
    if(!current())return;
    const [config,challenge]=await Promise.all([call('config'),call('student/challenge',{...scope,challengeMode:'tab-v1',purpose:'practice-account'})]);
    if(!current())return;
+   if(/^[a-f0-9]{16}$/.test(challenge.supportRef))ref=challenge.supportRef;
+   record('prompt');
    status.textContent=failures?'Đã tạo phiên xác minh mới. Em hãy chọn lại tài khoản Google bên dưới.':'Dùng tài khoản Google của người học đã chọn. Thời gian làm bài chưa bắt đầu.';
    const google=window.google.accounts.id;
    let submitted=false;
@@ -70,12 +85,18 @@ export async function accountTicket(scope,automatic,studentName){
     host.replaceChildren();
     status.textContent='Đang đối chiếu tài khoản với lớp…';
     try{
-     if(!response?.credential)throw Error('empty');
+     if(!response?.credential){record('google_empty');recover('Google chưa trả về tài khoản. Em hãy chọn lại tài khoản Google.','Chọn lại tài khoản',ref);return;}
      const {ticket}=await issue(response.credential,challenge.challengeProof);
-     if(!ticket){if(current())close();return;}
-     if(current()){box.remove();resolve(ticket);}
+     if(!ticket){if(current()){record('missing_ticket');box.remove();resolve(null);}return;}
+     if(current()){record('ticket');box.remove();resolve(ticket);}
     }catch(error){
      if(!current())return;
+     if(unavailable(error)){record('server_unavailable');recover(serverMessage,'Thử lại',ref);return;}
+     if(error.code==='HANDOUT_MEMBER_REQUIRED'||error.code==='STUDENT_ACCESS_DENIED'){
+      record('access_denied');
+      recover('Tài khoản này chưa có quyền vào lớp hoặc bài đã chọn. Em hãy kiểm tra lớp hoặc liên hệ giáo viên.','Chọn tài khoản Google khác',ref);return;
+     }
+     record(error.status===403?'account_or_access':error.status===401?'invalid_session':'network_or_response');
      if(error.code==='GOOGLE_CHALLENGE_INVALID'&&!failures){failures++;title.focus?.();start();return;}
      if(error.status===403)recover('Tài khoản chưa khớp hoặc chưa có quyền. Hãy kiểm tra tên và lớp.','Chọn tài khoản Google khác',challenge.supportRef);
      else if(error.status===401)recover('Phiên xác minh không còn hợp lệ. Em có thể xác minh lại ngay tại đây.','Xác minh lại',challenge.supportRef);
@@ -86,7 +107,13 @@ export async function accountTicket(scope,automatic,studentName){
   }
   function start(){
    const id=++generation;
-   setup(id).catch(()=>{if(generation===id)recover('Chưa tải được đăng nhập Google. Hãy kiểm tra kết nối rồi thử lại.','Tải lại đăng nhập');});
+   setup(id).catch(error=>{
+    if(generation!==id||!box.isConnected)return;
+    if(unavailable(error)){record('server_unavailable');recover(serverMessage,'Thử lại');return;}
+    if(error instanceof TypeError&&window.google?.accounts?.id){record('network_or_response');recover('Chưa kết nối được máy chủ xác minh. Em hãy kiểm tra mạng.','Kết nối lại');return;}
+    record('google_unavailable');
+    recover('Chưa tải được đăng nhập Google. Hãy kiểm tra kết nối rồi thử lại.','Tải lại đăng nhập');
+   });
   }
   start();
  });

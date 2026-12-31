@@ -144,7 +144,10 @@ test('Homework ignores a hidden prompt, malformed support references and a late 
  error.textContent='Không đổi';
  const pending=callback({credential:'demo'});
  f.access.invalidate();
+ // A new dialog may already own an error message before the old callback resumes.
+ error.textContent='New dialog';
  await pending;
+ assert.equal(error.textContent,'New dialog');
  assert.equal(focus,4);
 });
 
