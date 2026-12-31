@@ -28,7 +28,9 @@ export async function accountTicket(scope,automatic,studentName){
  cancel.type='button';cancel.textContent='Quay lại chọn người học';cancel.className='button full';
  cancel.style.marginTop='18px';
  box.append(title,status,host,cancel);document.body.append(box);
+ title.tabIndex=-1;
  box.showModal();
+ title.focus?.();
  return new Promise(resolve=>{
   let generation=0,failures=0;
   function close(){generation++;box.remove();resolve(null);}
@@ -74,7 +76,7 @@ export async function accountTicket(scope,automatic,studentName){
      if(current()){box.remove();resolve(ticket);}
     }catch(error){
      if(!current())return;
-     if(error.code==='GOOGLE_CHALLENGE_INVALID'&&!failures){failures++;start();return;}
+     if(error.code==='GOOGLE_CHALLENGE_INVALID'&&!failures){failures++;title.focus?.();start();return;}
      if(error.status===403)recover('Tài khoản chưa khớp hoặc chưa có quyền. Hãy kiểm tra tên và lớp.','Chọn tài khoản Google khác',challenge.supportRef);
      else if(error.status===401)recover('Phiên xác minh không còn hợp lệ. Em có thể xác minh lại ngay tại đây.','Xác minh lại',challenge.supportRef);
      else recover('Chưa nhận được kết quả xác minh. Hãy kiểm tra kết nối.','Kết nối lại',challenge.supportRef);
