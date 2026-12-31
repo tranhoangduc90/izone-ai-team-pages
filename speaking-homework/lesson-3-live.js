@@ -3,7 +3,7 @@ import { focusSpeakingStart } from './journey-focus.js';
 import {startSpeakingHomeworkJournal} from './journal/speaking-homework-journal.mjs?v=20261117-cloud-r1';
 const speakingJournal=startSpeakingHomeworkJournal();
 import {renderDocsProgress,docsProgressPending} from './docs-progress.js?v=20261105-docs-recovery1';
-import { createSpeakingIdentity } from './speaking-identity.js?account=20261225&v=20261214-speaking-match&picker=20261217c';
+import { createSpeakingIdentity } from './speaking-identity.js?account=20261225&v=20261214-speaking-match&picker=20261217c&verifyBuild=3112c';
 import { createSpeakingLivePoller as createPendingPoller } from './live-tracking.js?v=20261102-speaking1';
 import { createAutoSubmit, submissionState } from './auto-submit.js?v=20261226-receipt-v3';
 import { parseShareUrl } from './logic.mjs?chain=1';

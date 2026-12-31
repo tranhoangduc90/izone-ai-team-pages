@@ -1,6 +1,6 @@
 import {nameFields} from '../../shared/verified-name-picker.mjs?v=20261217-1';
 import runtime from '../../homework-writing/runtime-config.js?v=20261111-ic2363';
-import {frontendConfiguration,createOnlineAccess} from '../../homework-writing/online-access.js?v=20261211-writing-private-profile&picker=20261217c';
+import {frontendConfiguration,createOnlineAccess} from '../../homework-writing/online-access.js?v=20261211-writing-private-profile&picker=20261217c&verifyBuild=3112c';
 import {classroomGuidedLesson} from '../../homework-writing/fast-food-dev-entry.js?v=20261205-classroom-guided';
 import { lesson7Entry } from '../shared/lesson7-context.mjs?v=20261230-lesson7';
 
@@ -69,7 +69,7 @@ if(writing&&!transferred){
   accessStyle.rel = 'stylesheet';
   accessStyle.href = new URL('../../homework-writing/workspace.css', import.meta.url).href;
   document.head.append(accessStyle);
-  void import('../lesson4/start.mjs?v=20261125-lesson7&ideas=20261215-ideas&picker=20261217c&lesson7=1');
+  void import('../lesson4/start.mjs?v=20261125-lesson7&ideas=20261215-ideas&picker=20261217c&lesson7=1&verifyBuild=3112c');
 } else {
   const message = document.createElement('p');
   message.setAttribute('role', 'alert');

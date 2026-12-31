@@ -511,7 +511,7 @@ export function createSpeakingIdentity({ apiBase, identityBase, assignmentCode, 
       }
       let ticket;
       if(!body.documentId && itemFor(code)?.accountRequired){
-        const {accountTicket}=await import('../shared/practice-account.js?v=20261231-tab1');
+        const {accountTicket}=await import('../shared/practice-account.js?v=20261231-tab1&verifyBuild=3112c');
         ticket=await accountTicket({classRef:code,studentRef,code:assignmentCode},automatic,studentName);
         if(!ticket)throw Error('Chọn đúng lớp, tên và xác minh bằng tài khoản Google của bạn.');
         if(automatic&&!resolutionIsCurrent(resolution))throw Error('Người học vừa đổi. Hãy chọn lại tên.');

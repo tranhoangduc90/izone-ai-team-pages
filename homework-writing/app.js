@@ -1,5 +1,5 @@
 import runtime from './runtime-config.js?subject=1&living=20261214-1&v=20261111-student-entry-r2&q51=1';
-import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?verify=3112b&subject=1&young=13&law=15&living=20261214-1&v=20261212-traffic-entry-title&q51=3&googlebudget=1&q51Results=1&q51Worksheet=20261210&picker=20261217c';
+import {frontendConfiguration,createOnlineAccess,retryHomeworkRead} from './online-access.js?verify=3112b&subject=1&young=13&law=15&living=20261214-1&v=20261212-traffic-entry-title&q51=3&googlebudget=1&q51Results=1&q51Worksheet=20261210&picker=20261217c&verifyBuild=3112c';
 import {setupRichReview} from './rich-review.js';
 import {mountIntegratedReview,equalReview,locateRevision} from './integrated-review.js?reviewTitles=1&subject=2&space=6&v=20261211-q51-review-parity';
 import {basicSubmissionError} from './submission-check.js';
@@ -1285,7 +1285,7 @@ window.addEventListener('beforeunload', e => {
 async function start() {
   frontend=frontendConfiguration(runtime);
   if(frontend.mode==='online'&&new URLSearchParams(location.search).get('workspace')==='k67'&&!new URLSearchParams(location.search).has('documentId')){
-    const course=await import('./course-writing.js?verify=3112&v=20261225b');
+    const course=await import('./course-writing.js?verify=3112&v=20261225b&verifyBuild=3112c');
     if(course.courseRoute(new URLSearchParams(location.search))){
       const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('./course-writing.css?v=20261225b',import.meta.url).href;
       document.head.append(css);
