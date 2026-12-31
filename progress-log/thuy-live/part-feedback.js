@@ -1,3 +1,4 @@
+import {policyFor} from '../answer-policy.js';
 // Dùng kết quả đã lọc quyền từ API. Không tự lấy key, suy đáp án hoặc chấm ở trình duyệt.
 import {questionPresentation} from './question-presentation.js?rev=20261022-parity-v1';
 import {effectiveItemKind} from '../item-kind.js?rev=20261028-the15-v1';
@@ -10,7 +11,7 @@ function answer(item,value){
   return item.layoutType==='matching_pairs'?`${item.interactionConfig.matchingPrompts[index]} → ${label}`:label;
  }).join(' · ');
 }
-export function partFeedback(block,result){
+export function partFeedback(block,result,responses={},form=null){
  if(!result)return null;
  const grades=(result.items||[]).filter(i=>block.items.some(q=>q.itemVersionId===i.itemVersionId));
  const canReview=grade=>result.answerRelease==='released'||effectiveItemKind(block.items.find(item=>item.itemVersionId===grade.itemVersionId),block)==='survey';
@@ -18,8 +19,19 @@ export function partFeedback(block,result){
  const root=node('div');root.className='thuy-part-review';
  const scored=grades.filter(g=>g.maxScore>0&&result.answerRelease==='released'),units=scored.flatMap(g=>g.slotResults||[g]),correct=units.filter(g=>g.verdict==='correct').length;
  const unit=scored.some(g=>g.slotResults)?'ô':'câu';
- root.append(node('p',units.length?`${correct} đúng · ${units.length-correct} sai / ${units.length} ${unit} đã chấm`:'Đáp án tham khảo'));
- for(const item of block.items){const survey=effectiveItemKind(item,block)==='survey',stored=grades.find(g=>g.itemVersionId===item.itemVersionId);if(!stored)continue;const grade=canReview(stored)?stored:{...stored,expectedAnswer:undefined,explanation:undefined,slotResults:undefined,referenceSlots:undefined};
+ root.append(node('p',(result.reviewCounts?'Trong các câu đã mở · ':'')+(units.length?`${correct} đúng · ${units.length-correct} sai / ${units.length} ${unit} đã chấm`:'Đáp án tham khảo')));
+ for(const item of block.items){const survey=effectiveItemKind(item,block)==='survey',stored=grades.find(g=>g.itemVersionId===item.itemVersionId);if(!stored){
+    if(result.reviewCounts){
+      const card=node('article'),display=questionPresentation(item);
+      card.append(node('h3','Câu '+display.number+' · '+display.title),node('p','Câu trả lời của em: '+answer(item,responses[item.itemVersionId])));
+      if(item.maxScore>0){
+        const mode=form?.answerPolicyVersion===2?policyFor(form,block,item):null;
+        card.append(node('p',mode==='hidden'?'Câu này không công bố đáp án.':mode==='teacher_release'?'Chờ giảng viên mở đáp án.':'Đáp án chưa được hiển thị.'));
+      }
+      root.append(card);
+    }
+    continue;
+  }const grade=canReview(stored)?stored:{...stored,expectedAnswer:undefined,explanation:undefined,slotResults:undefined,referenceSlots:undefined};
   const display=questionPresentation(item),card=node('article'),heading=node('h3',`Câu ${display.number} · ${display.title}`);
   card.append(heading);
   if(survey&&grade.referenceSlots){

@@ -1,3 +1,5 @@
+import {policyFor,modeNames,graded} from './answer-policy.js';
+import {createPolicyControls} from './answer-policy-editor.js';
 /* Nhận lớp, phiếu nguồn và API của phiên giảng viên. Soạn đúng 8 dạng đang dùng,
  * lưu nháp ở máy chủ, đối chiếu khi xung đột, xem thử tách biệt rồi duyệt/phát hành.
  * Đáp án chỉ giữ trong bộ nhớ tab; lỗi mạng giữ phần đang soạn và không báo đã lưu. */
@@ -168,7 +170,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
     input.addEventListener(options||kind==='checkbox'?'change':'input',()=>{onChange(kind==='checkbox'?input.checked:kind==='number'?Number(input.value):input.value);markDirty();});
     wrap.append(input);parent.append(wrap);return input;
   }
-  function markDirty() {dirty=true;importPreview=null;notice(libraryEnabled?'Có thay đổi chưa lưu.':'Có thay đổi chưa lưu. Đáp án đang giữ trong phiên này.');
+  function markDirty() {answerControls?.refresh();dirty=true;importPreview=null;notice(libraryEnabled?'Có thay đổi chưa lưu.':'Có thay đổi chưa lưu. Đáp án đang giữ trong phiên này.');
     for(const reviewCard of editor.querySelectorAll('[data-key-review]')){
       const id=reviewCard.closest('[data-question]')?.dataset.question;
       const item=draft?.definition.blocks.flatMap(block=>block.items).find(row=>row.itemVersionId===id);
@@ -271,6 +273,10 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
   }
   async function save(options={}) {
     if(!draft||reviewMode||draft.status==='published')return;
+    if(draft.definition.answerPolicyVersion===2&&!draft.definition.courseCode){
+      if(options.background){notice('Chọn trình độ để lưu bản nháp ba cấp.');return;}
+      throw Error('Chọn trình độ 5.0–6.0 hoặc 6.0–7.0 để dùng thiết lập ba cấp.');
+    }
     if(draft.scope==='izone'&&!draft.definition.courseCode){
       if(options.background)return;
       throw Error('Chọn khóa trước khi lưu nháp Kho chung.');
@@ -364,7 +370,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
         if(dirty||!draft.id)await save();
         if(current!==generation)return;
         const id=draft.id,revision=draft.revision;
-        previews.add(openWorksheetPreview({title:draft.definition.title,current:()=>current===generation&&draft?.id===id&&draft.revision===revision,
+        previews.add(openWorksheetPreview({title:draft.definition.title,policy:draft.definition.answerPolicyVersion,current:()=>current===generation&&draft?.id===id&&draft.revision===revision,
           prepare:async()=>{const reply=await request('/teacher/form-drafts/'+id+'/preview-grant',{method:'POST',body:{expectedRevision:revision}});return reply.grant;}}));
       });
     });
@@ -744,6 +750,20 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
       if(draft.definition.blocks.flatMap(b=>b.items).some(i=>i.interactionConfig.visibleWhenItemVersionId===item.itemVersionId)){notice('Cần bỏ hoặc đổi ô phụ thuộc trước.');return;}
       block.items.splice(index,1);removeItemKeys(item.itemVersionId);resequence();markDirty();paint();
     },readonly));for(const [i,b]of [...moves.children].entries())b.setAttribute('aria-label',(i===0?'Đưa câu lên ':i===1?'Đưa câu xuống ':'Bỏ câu ')+item.position);head.append(moves);card.append(head,skillError,modes);
+    if(!readonly&&draft.definition.answerPolicyVersion===2&&draft.definition.blocks.length>1){
+      const form=draft.definition;
+      const dest=field(card,'Chuyển câu '+item.position+' sang phần',block.blockId,id=>{
+        const to=form.blocks.find(b=>b.blockId===id);
+        dest.value=block.blockId;
+        if(!to||to===block)return;
+        if(item.interactionConfig.visibleWhenItemVersionId||form.blocks.some(b=>b.items.some(q=>q.interactionConfig.visibleWhenItemVersionId===item.itemVersionId))){
+          notice('Câu có liên kết với ô khác. Hãy gỡ liên kết trước khi chuyển.');return;
+        }
+        const before=policyFor(form,block,item),after=policyFor(form,to,item);
+        if(!confirm('Chuyển câu '+item.position+' sang '+to.title+'?'+(graded(item)?'\nXem đáp án: '+modeNames[before]+' → '+modeNames[after]:'')))return;
+        block.items.splice(index,1);to.items.push(item);resequence();markDirty();paint();
+      },{options:form.blocks.map(b=>[b.blockId,b.title])});
+    }
     const config=item.interactionConfig;
     const gap=type==='short_answer'||Boolean(config.sentenceLines);
     if(gap&&!readonly&&['short_answer','gapfill'].includes(type))item.kind??=kind;
@@ -819,21 +839,31 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
       draft.gradingKey.referenceAnswers??={};if(value.trim())draft.gradingKey.referenceAnswers[item.itemVersionId]=value.split('\n').map(s=>s.trim()).filter(Boolean);else delete draft.gradingKey.referenceAnswers[item.itemVersionId];
     },{kind:'textarea'});
     const details=el('details');details.append(el('summary','Giải thích đáp án'));const explanation=field(details,'',draft.gradingKey.explanations?.[item.itemVersionId]||'',value=>{draft.gradingKey.explanations??={};if(value.trim())draft.gradingKey.explanations[item.itemVersionId]=value;else delete draft.gradingKey.explanations[item.itemVersionId];},{kind:'textarea'});explanation.setAttribute('aria-label','Giải thích đáp án câu '+item.position);card.append(details);
+    answerControls.select(card,block,item);
     parent.append(card);
   }
+  let answerControls;
   function paintThuyEditor(){
     const readonly=reviewMode||draft.status==='published',shared=draft.scope==='izone';
     const course=draft.definition.courseCode;
     editorTitle.textContent=(reviewMode?'Duyệt bài tập':draft.id?'Sửa bài tập':'Tạo bài tập')+(shared?' · Kho chung'+(course?' · Khóa '+course:''):'');
     const info=el('section',undefined,{className:'thuy-editor-info'}),meta=el('div',undefined,{className:'thuy-editor-meta'});info.append(meta);
-    info.append(el('p',draft.definition.answerReleasePolicy==='immediate'
+    answerControls=createPolicyControls(draft,readonly,markDirty,paint);
+    answerControls.buttons(info);
+    if(draft.definition.answerPolicyVersion!==2)info.append(el('p',draft.definition.answerReleasePolicy==='immediate'
       ?'Phần tự chấm hiện điểm và đáp án ngay sau khi nộp.'
       :'Phần tự chấm hiện điểm ngay sau khi nộp. Bạn có thể mở đáp án từng phần trong Theo dõi buổi học.',{className:'help'}));
     field(meta,'Tên bài tập',draft.definition.title,value=>{draft.definition.title=value;},{disabled:readonly});
     const courses=[['34','3.0–4.0'],['45','4.0–5.0'],['56','5.0–6.0'],['67','6.0–7.0']];
     const allowed=shared?(reviewMode?[course]:library.sharedAccess().createCourses):courses.map(([code])=>code);
     field(meta,shared?'Khóa':'Trình độ',course||'',value=>{
+      if(draft.definition.answerPolicyVersion===2&&['34','45'].includes(value)){
+        if(!confirm('Thiết lập ba cấp chỉ dành cho khóa 56 và 67. Chuyển về cách mở mặc định cũ và bỏ các thiết lập riêng trong bản nháp?')){paint();return;}
+        delete draft.definition.answerPolicyVersion;draft.definition.answerReleasePolicy='hidden';
+        for(const b of draft.definition.blocks){delete b.releasePolicy;for(const q of b.items)delete q.releasePolicy}
+      }
       if(value)draft.definition.courseCode=value;else delete draft.definition.courseCode;
+      if(['34','45'].includes(course)||['34','45'].includes(value))paint();
       if(shared){editorTitle.textContent=(draft.id?'Sửa bài tập':'Tạo bài tập')+' · Kho chung'+(value?' · Khóa '+value:'');}
     },{disabled:readonly||shared&&(draft.sharedLibraryEdit||allowed.length===1),options:[['','Chọn '+(shared?'khóa':'trình độ')],...courses.filter(([code])=>allowed.includes(code))]});
     if(shared&&!reviewMode&&draft.status==='pending_review'&&library.sharedAccess().configuredReviewCourses?.includes(course)===false
@@ -841,7 +871,21 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
       info.append(el('p','Khóa này chưa có người được cấp quyền duyệt bài có điểm.'));
     const instructions=el('details');instructions.append(el('summary','Hướng dẫn toàn bài'));field(instructions,'Hướng dẫn',draft.definition.instructions||'',value=>{draft.definition.instructions=value;},{kind:'textarea',disabled:readonly});info.append(instructions);editor.append(info);
     const division=el('section',undefined,{className:'thuy-editor-division'});division.append(el('h2','Cấu trúc bài tập'));
-    const undivided=button('Không chia phần',()=>{if(draft.definition.blocks.length===1)return;if(draft.definition.blocks.slice(1).some(b=>b.items.length)){notice('Chuyển các câu về phần đầu trước khi bỏ các phần còn lại.');return;}draft.definition.blocks=draft.definition.blocks.slice(0,1);draft.definition.blocks[0].title='Bài tập';markDirty();paint();},readonly);
+    const undivided=button('Không chia phần',()=>{if(draft.definition.blocks.length===1)return;if(draft.definition.answerPolicyVersion===2){
+      const form=draft.definition,first=form.blocks[0],changes=[];
+      if(form.blocks.some(b=>b.kind!==first.kind||b.instructions?.trim()&&b!==first)){
+        notice('Hãy giữ riêng các phần khác dạng hoặc có hướng dẫn riêng.');return;
+      }
+      for(const b of form.blocks)for(const item of b.items){
+        if(graded(item)&&(!item.releasePolicy||item.releasePolicy==='inherit')&&policyFor(form,b,item)!==form.answerReleasePolicy)
+          changes.push([item,policyFor(form,b,item)]);
+      }
+      if(!confirm('Gộp thành một phần và bỏ tên các phần? Nếu chia lại, bạn cần chuyển câu và đặt tên phần thủ công. Các câu chỉnh riêng vẫn giữ nguyên. Các câu dưới đây sẽ chuyển sang chỉnh riêng để giữ cách xem hiện tại.'+
+        changes.map(([item,mode])=>'\nCâu '+item.position+' → '+modeNames[mode]).join('')))return;
+      for(const [item,mode] of changes)item.releasePolicy=mode;
+      first.items=form.blocks.flatMap(b=>b.items);delete first.releasePolicy;
+      first.title='Bài tập';form.blocks=[first];resequence();markDirty();paint();return;
+    }if(draft.definition.blocks.slice(1).some(b=>b.items.length)){notice('Chuyển các câu về phần đầu trước khi bỏ các phần còn lại.');return;}draft.definition.blocks=draft.definition.blocks.slice(0,1);draft.definition.blocks[0].title='Bài tập';markDirty();paint();},readonly);
     const divided=button('Chia phần',()=>{if(draft.definition.blocks.length>1)return;draft.definition.blocks[0].title='Ôn tập buổi trước';draft.definition.blocks.push({blockId:uuid(),kind:'exercise',checkpoint:2,title:'Bài học hôm nay',instructions:'',items:[]});markDirty();paint();},readonly);
     undivided.setAttribute('aria-pressed',String(draft.definition.blocks.length===1));divided.setAttribute('aria-pressed',String(draft.definition.blocks.length>1));division.append(undivided,divided);
     if(draft.definition.blocks.length>1){field(division,'Số phần',String(draft.definition.blocks.length),value=>{
@@ -853,6 +897,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
       const section=el('section',undefined,{className:'thuy-editor-section'}),top=el('header',undefined,{className:'thuy-editor-section-head'}),ai=button('Nhập đề có sẵn bằng AI',()=>{importTargetBlockId=block.blockId;aiPopupOpen=true;paint();},readonly);section.dataset.block=block.blockId;section.dataset.validationField='items';ai.dataset.aiTargetBlock=block.blockId;top.append(el('h2',(draft.definition.blocks.length>1?'Phần '+(index+1)+' · ':'')+block.title),ai);section.append(top);
       if(draft.definition.blocks.length>1)field(section,'Tên phần '+(index+1),block.title,value=>{block.title=value;},{disabled:readonly});
       const add=el('div',undefined,{className:'thuy-editor-add'});for(const [type,label]of PART_TYPES.survey)add.append(addButton('+ '+label,()=>{const kind=['reflection','self_reported_score'].includes(type)?'survey':'exercise';block.items.push(preparePartItem(newEditorItem(type),kind));resequence();markDirty();paint();},readonly));section.append(add);
+      if(draft.definition.blocks.length>1)answerControls.select(section,block);
       for(const item of block.items)paintThuyItem(section,item,block,readonly);if(!block.items.length)section.append(el('p','Chưa có câu hỏi.'));editor.append(section);
     }
     if(!readonly){paintImport();editor.lastElementChild.classList.add('thuy-import');if(aiPopupOpen)paintImport({aiOnly:true});}
@@ -864,6 +909,11 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
     for(const widget of gapWidgets)widget.dispose();gapWidgets=[];
     editor.replaceChildren();paintActions();paintWorkspace();session.disabled=false;if(!draft)return;
     const readonly=reviewMode||draft.status==='published';session.disabled=readonly;
+    if(!libraryEnabled&&draft.definition.answerPolicyVersion===2){
+      editor.append(el('p','Bài dùng thiết lập đáp án ba cấp. Mở Quản lý bài tập trên giao diện mới để chỉnh sửa.'));
+      for(const b of actions.querySelectorAll('button'))b.disabled=true;
+      return;
+    }
     if(!libraryEnabled)editor.append(el('h3',`${statusLabel(draft.status)} · bản ${draft.revision}${dirty?' · chưa lưu':''}`));
     if(conflict){const compare=el('section',undefined,{className:'editor-conflict'});
       const scopeLabel=conflict.scope==='personal'?'Kho cá nhân':conflict.scope==='izone'?'Kho chung':
@@ -1209,9 +1259,12 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
     header.hidden=true;
     const copies=new Map();library=createFormLibrary({host:libraryRoot,request,onAssign:entry=>assignmentDialog.open(entry),onRefresh:refreshList,
       getClassContext:()=>{const selected=classes.find(c=>String(c.class_id)===classSelect.value);return {classId:classSelect.value,className:selected?.class_name||'',courseCode:selected?.course_code};},onManagementChanged,onCreate:scope=>{
-    if(!canDiscard())return;const value=newEditorPayload('Bài tập chưa đặt tên');value.definition.blocks[0].title='Bài tập';value.definition.blocks[0].kind='exercise';value.definition.blocks[0].items=[];
+    if(!canDiscard())return;const value=newEditorPayload('Bài tập chưa đặt tên');value.definition.answerPolicyVersion=2;value.definition.answerReleasePolicy='teacher_release';value.definition.blocks[0].title='Bài tập';value.definition.blocks[0].kind='exercise';value.definition.blocks[0].items=[];
     const shared=scope==='izone',courses=library.sharedAccess().createCourses;
-    if(shared&&courses.length===1)value.definition.courseCode=courses[0];
+    if(shared&&courses.length===1){
+      value.definition.courseCode=courses[0];
+      if(['34','45'].includes(courses[0])){delete value.definition.answerPolicyVersion;value.definition.answerReleasePolicy='hidden';}
+    }
     generation++;pendingCreate=null;
     adopt({...value,id:null,scope:shared?'izone':'personal',classId:null,sessionNumber:null,status:'draft',revision:0});markDirty();paint();
   },onEditShared:async entry=>{

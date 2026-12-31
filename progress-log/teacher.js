@@ -1,3 +1,4 @@
+import {groups,breakdown} from './answer-policy.js';
 import {beginScreen} from './screen-timings.js';
 const loadClassAnalyticsView=()=>import('./class-analytics-view.js?rev=20261007-comments');
 import {commentPanel,bindDialogDismiss} from './session-comments.js?rev=20261007-comments';
@@ -1037,19 +1038,23 @@ function buildBlockControl(release) {
   if(release.partScores===true&&block?.items.some(i=>i.maxScore>0&&i.graderType!=='none')){
     const info=document.createElement('small');
     const questions=block.items.filter(i=>i.maxScore>0&&i.graderType!=='none');
+    const modern=owner.definition.answerPolicyVersion===2;
+    const by=groups(owner.definition,block);
     const eligible=questions.filter(i=>i.releasePolicy!=='hidden');
     const shown=release.answersReleased===true||eligible.every(i=>i.releasePolicy==='immediate'||
       (i.releasePolicy!=='teacher_release'&&owner.definition.answerReleasePolicy==='immediate'));
     info.textContent='Điểm hiện sau khi nộp · '+(!eligible.length?'Đáp án được đặt ẩn từng câu':shown?'Đã mở đáp án':'Đang ẩn đáp án');
+    if(modern)info.textContent=breakdown(by,release.answersReleased===true);
     copy.append(info);
-    if(managed&&eligible.length&&!shown){
+    if(managed&&(modern?by.teacher_release.length&&!release.answersReleased:eligible.length&&!shown)){
       const answers=document.createElement('button');
-      answers.type='button';answers.className='button';answers.textContent='Mở đáp án';
+      answers.type='button';answers.className='button';answers.textContent=modern?'Mở đáp án cho '+by.teacher_release.length+' câu':'Mở đáp án';
       answers.addEventListener('click',async()=>{
         if(state.dashboard?.assignmentId!==owner.assignmentId||answers.disabled||
           !canManageClass(owner.classId)||!answers.isConnected)return;
         const count=owner.students.filter(s=>s.checkpoints?.some(c=>c.blockId===release.blockId)).length;
-        const label=owner.className+' · Buổi '+owner.sessionNumber+' · '+block.title;
+        const label=owner.className+' · Buổi '+owner.sessionNumber+' · '+block.title+(modern?
+          '\nMở câu '+by.teacher_release.join(', ')+(by.hidden.length?'\nTiếp tục ẩn câu '+by.hidden.join(', '):''):'');
         if(!window.confirm(label+'\n'+count+'/'+owner.students.length+' đã nộp. Mở đáp án cho học viên đã nộp phần này và những bạn nộp sau? Không thể thu lại đáp án đã xem.'))return;
         answers.disabled=true;
         try{

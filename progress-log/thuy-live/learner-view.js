@@ -73,7 +73,7 @@ export function renderThuyLearner({state,elements,releaseOnly=false,blocks,build
     if(expanded.has(block.blockId)) {
       const body=node('div','','thuy-part-body'),instructions=studentInstructions(block.instructions||'');
       if(instructions)body.append(node('p',instructions,'help'));
-      const feedback=submitted?partFeedback(block,grade||outcome):null;
+      const feedback=submitted?partFeedback(block,grade||outcome,state.responses,state.assignment.definition):null;
       if(feedback)body.append(feedback);else body.append(...buildQuestions(block.items.filter(i=>i.layoutType!=='inline_option_text')));
       const locked=submitted||!open||!canSubmit||Boolean(state.submissionPayload)||state.submitting;
       for(const control of body.querySelectorAll('input,textarea,select,button.keyword-word'))control.disabled=locked;
@@ -100,7 +100,7 @@ export function renderThuyLearner({state,elements,releaseOnly=false,blocks,build
       part.append(body);
       const collapse=node('button','Thu gọn','button text-button');collapse.type='button';collapse.addEventListener('click',()=>{expanded.delete(block.blockId);onRefresh();});part.append(collapse);
     } else if(submitted||open) {
-      const start=node('button',submitted?(grade?.answerRelease==='released'&&grade.status==='scored'?'Xem chữa bài':'Xem bài đã nộp'):canSubmit?'Tiếp tục làm':'Xem nháp đã giữ',submitted?'button':'button primary');start.type='button';
+      const start=node('button',submitted?(grade?.answerRelease==='released'&&grade.status==='scored'?(grade.reviewCounts?'Xem chữa bài · '+grade.reviewCounts.visible+'/'+grade.reviewCounts.total+' câu':'Xem chữa bài'):'Xem bài đã nộp'):canSubmit?'Tiếp tục làm':'Xem nháp đã giữ',submitted?'button':'button primary');start.type='button';
       if(!submitted&&!Object.keys(state.responses).some(id=>block.items.some(i=>i.itemVersionId===id)))start.textContent=canSubmit?'Bắt đầu làm':'Xem phần này';
       start.addEventListener('click',()=>openPart(block));part.append(start);
     } else part.append(node('p','Chờ giảng viên mở phần này.','muted'));
