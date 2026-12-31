@@ -24,7 +24,7 @@
   const prepared=selection?course.automaticContext(selection):course.prepare(studentRef,chosen.classCode);
   let headers={};
   if(config.accountRequired){
-   const {accountTicket}=await import('../shared/practice-account.js?v=20261225-1');
+   const {accountTicket}=await import('../shared/practice-account.js?v=20261231-tab1');
    verifyChoice?.();
    const ticket=await accountTicket({classRef:chosen.classCode,studentRef,code:config.code},!!selection);
    if(!ticket)throw Error('Hãy chọn đúng lớp, tên và xác minh tài khoản Google để mở bài.');

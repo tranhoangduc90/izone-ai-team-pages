@@ -199,7 +199,7 @@ async function login(classId,studentRef,automatic=false,selection=null){
   const selected=automatic?memory.automaticContext(selection):memory.prepare(studentRef,$('class').selectedOptions[0]?.textContent||'');
   let headers={};
   if(config.accountRequired){
-   const {accountTicket}=await import('../shared/practice-account.js?v=20261225-1');
+   const {accountTicket}=await import('../shared/practice-account.js?v=20261231-tab1');
    const ticket=await accountTicket({classRef:automatic?selection.alias.classCode:$('class').selectedOptions[0]?.textContent,studentRef,code:config.code},automatic);
    if(!ticket)throw Error('Hãy chọn đúng lớp, tên và xác minh tài khoản Google để mở bài.');
    headers={Authorization:'Bearer '+ticket};

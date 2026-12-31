@@ -6,7 +6,7 @@ const start=read('lesson9/start.mjs');
 test('Lesson 9 launches the guarded editor from both entry points',()=>{
  assert.match(read('lesson9/index.html'),/start\.mjs\?[^"]*save9=5&amp;direct=6/);
  assert.match(start,/lesson4\/start\.mjs\?[^']*&save9=5'/);
- assert.match(start,/direct\.mjs\?v=20261227-6'/);
+ assert.match(start,/direct\.mjs\?v=20261231-verify1'/);
  for(const file of ['lesson9/direct.mjs','lesson4/start.mjs']){
   const source=read(file);
   assert.match(source,/shared\/lesson9-draft\.mjs\?v=2'/);

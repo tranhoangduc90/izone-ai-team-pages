@@ -176,8 +176,8 @@ export async function mountCourse(root,base){
         select.disabled=true;go.disabled=true;status.textContent='Đang xác minh…';
         const change=btn('Chọn lại lớp',()=>choose(false));
         const google=btn('Đổi tài khoản Google',()=>choose(true));
-        async function enter(credential){
-          const session=await call('student/writing',{code,classRef,credential});
+        async function enter(credential,challengeProof){
+          const session=await call('student/writing',{code,classRef,credential,challengeProof});
           if(seq!==epoch)return;
           if(session.code!==code||session.classRef!==classRef||!session.name||!session.ticket)throw Error('scope');
           status.textContent=session.name+' · '+classRef;
@@ -192,7 +192,7 @@ export async function mountCourse(root,base){
         }
         try{
           if(!force)try{await enter();return}catch(e){if(![401,403].includes(e.status))throw e}
-          const [config,challenge]=await Promise.all([call('config'),call('student/challenge',{})]);
+          const [config,challenge]=await Promise.all([call('config'),call('student/challenge',{challengeMode:'tab-v1',purpose:'writing'})]);
           if(!window.google?.accounts?.id)await new Promise((ok,no)=>{
             const script=node('script','',{src:'https://accounts.google.com/gsi/client',onload:ok,onerror:no});document.head.append(script);
           });
@@ -203,7 +203,7 @@ export async function mountCourse(root,base){
           window.google.accounts.id.initialize({client_id:config.googleClientId,nonce:challenge.nonce,callback:result=>{
             if(used||seq!==epoch)return;
             used=true;host.hidden=true;status.textContent='Đang xác minh…';
-            enter(result.credential).catch(e=>{if(seq===epoch){status.textContent=e.message||'Chưa xác minh được.';card.replaceChildren(...baseNodes,google,change)}});
+            enter(result.credential,challenge.challengeProof).catch(e=>{if(seq===epoch){status.textContent=e.message||'Chưa xác minh được.';card.replaceChildren(...baseNodes,google,change)}});
           }});
           window.google.accounts.id.renderButton(host,{theme:'outline',size:'large',text:'signin_with'});
         }catch(e){if(seq===epoch)failure(e)}

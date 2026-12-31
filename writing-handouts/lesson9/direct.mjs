@@ -173,8 +173,8 @@ async function start(forceGoogle=false){
     status.textContent='Đang kiểm tra tài khoản…';
     const change=button('Chọn lại lớp',()=>start().catch(retry));
     const account=button('Đổi tài khoản Google',()=>start(true).catch(retry));
-    async function identify(credential){
-      const result=await access('/access/student/handout9',{classRef,credential});
+    async function identify(credential,challengeProof){
+      const result=await access('/access/student/handout9',{classRef,credential,challengeProof});
       if(version!==epoch)return;
       const {ticket,room}=result;
       if(!ticket||room.classRef!==classRef||room.students.length!==1||!room.students[0].studentRef)throw Error('MISMATCH');
@@ -190,7 +190,7 @@ async function start(forceGoogle=false){
     }
     try{
       if(!forceGoogle)try{await identify();return;}catch(e){if(![401,403].includes(e.status))throw e;}
-      const [config,challenge]=await Promise.all([access('/access/config'),access('/access/student/challenge',{})]);
+      const [config,challenge]=await Promise.all([access('/access/config'),access('/access/student/challenge',{challengeMode:'tab-v1',purpose:'handout9'})]);
       if(!window.google?.accounts?.id)await new Promise((resolve,reject)=>{
         const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';
         script.onload=resolve;script.onerror=reject;document.head.append(script);
@@ -201,7 +201,7 @@ async function start(forceGoogle=false){
       window.google.accounts.id.initialize({client_id:config.googleClientId,nonce:challenge.nonce,callback:async value=>{
         if(version!==epoch||google.hidden)return;
         google.hidden=true;
-        try{await identify(value.credential);}catch(e){
+        try{await identify(value.credential,challenge.challengeProof);}catch(e){
           if(version!==epoch)return;
           if(held){retry();return;}
           status.textContent=e.status===403?'Tài khoản chưa khớp lớp này. Hãy chọn lại hoặc nhờ giáo viên kiểm tra hồ sơ.':'Chưa xác minh được. Hãy chọn lại tài khoản.';
