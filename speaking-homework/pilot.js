@@ -49,6 +49,7 @@ export function pilot(input,session){
  details.querySelector('textarea').before(hint);
  copy.after(fallback);
  function selectMessage(){
+  hint.textContent='Sao chép toàn bộ tin. Nếu thấy tệp khi dán, chọn “Hiện trong ô văn bản” trước khi gửi.';
   const field=details.querySelector('textarea');
   details.open=true;hint.hidden=false;manual.hidden=false;
   field.focus({preventScroll:true});field.select();field.setSelectionRange(0,field.value.length);
@@ -74,13 +75,13 @@ export function pilot(input,session){
   sel.selectedIndex=/Android/.test(navigator.userAgent)?2:/iPhone|iPad/.test(navigator.userAgent)?1:0;
   let page=0;
   function paint(){
-   const items=paste?[['Dán toàn bộ tin vào chat trống. Nếu thành tệp, chọn “Hiện trong ô văn bản” rồi gửi.','noi-chat/prepared.jpg']]:slides[sel.selectedIndex];
+   const items=paste?[['Dán đủ các đoạn vào cùng một ô trong chat trống. Nếu thành tệp, chọn “Hiện trong ô văn bản” rồi gửi.','noi-chat/prepared.jpg']]:slides[sel.selectedIndex];
    const [label,file]=items[page];
    dialog.querySelector('h3').textContent=(paste?'':'Bước '+(page+1)+'/'+items.length+' · ')+label;
    img.alt=label;img.src=new URL('./assets/'+file,import.meta.url).href;
    prev.disabled=!page;
    next.textContent=page<items.length-1?'Tiếp →':paste?'Quay lại':'Quay lại dán link';
-   next.onclick=()=>{if(page<items.length-1){page++;paint();}else{dialog.close();(paste?(ready.hidden?make:copy):list.querySelector('input'))?.focus();}};
+   next.onclick=()=>{if(page<items.length-1){page++;paint();}else{dialog.close();(paste?(ready.hidden?make:(pieces.hidden?copy:pieces.querySelector('button'))):list.querySelector('input'))?.focus();}};
   }
   sel.onchange=()=>{page=0;paint();};prev.onclick=()=>{if(page){page--;paint();}};
   close.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();
@@ -118,7 +119,7 @@ export function pilot(input,session){
   heading.hidden=!!reuse;
   list.hidden=cont&&(!ready.hidden||reuse);
   tip.hidden=!reuse||!ready.hidden;
-  tip.textContent='Sau đó, chọn “Sao chép và mở ChatGPT”, dán tin vào chat mới rồi gửi.';
+  tip.textContent='Dán đủ nội dung vào một tin trong chat mới. Kiểm tra tin hiện bằng chữ trước khi gửi.';
   if(ready.hidden)tip.after(pictures);else fallback.after(pictures);
   pictures.hidden=!reuse&&ready.hidden;
   make.textContent=reuse?'Lấy lại tin nối để luyện tiếp':'Tạo tin để luyện tiếp';
@@ -146,7 +147,68 @@ export function pilot(input,session){
   if(cont&&links.length>=3)message('Đã có 3 đoạn. Nếu vẫn chưa xong, hãy giữ link và báo giảng viên.');
   if(focus){title.tabIndex=-1;title.focus({preventScroll:true});title.scrollIntoView({block:'start'});}
  }
+ const pieces=document.createElement('div');
+ pieces.hidden=true;
+ ready.prepend(pieces);
+ function resetPieces(){
+  hint.hidden=true;
+  ready.insertBefore(manual,details);
+  pieces.replaceChildren();
+  pieces.hidden=true;
+  copy.hidden=fallback.hidden=false;
+ }
+ function prepareCopy(value){
+  resetPieces();
+  if(value.length<=9000)return false;
+  const note=document.createElement('p');
+  note.textContent='Tin dài dễ thành tệp. Mở một chat trống. Dán lần lượt từng đoạn vào cuối cùng một ô soạn tin, chưa gửi. Nếu thấy tệp, chọn “Hiện trong ô văn bản”. Chỉ gửi một lần khi đã thấy đủ chữ.';
+  pieces.append(note);
+  pieces.append(manual);
+  const blocks=[];
+  for(let i=0;i<value.length;){
+   let end=Math.min(i+8000,value.length);
+   if(end<value.length){
+    const line=value.lastIndexOf('\n',end-1);
+    if(line>i+6000)end=line+1;
+    else if(/[\uD800-\uDBFF]/.test(value[end-1]))end--;
+   }
+   blocks.push(value.slice(i,end));
+   i=end;
+  }
+  const epoch=seq;
+  let busy=false;
+  for(const [index,part] of blocks.entries()){
+   const button=document.createElement('button');
+   button.type='button';button.className='button button-primary';
+   const label='đoạn '+(index+1)+'/'+blocks.length;
+   button.textContent='Sao chép '+label;
+   button.style.marginBlock='4px';
+   button.onclick=async()=>{
+    if(busy||epoch!==seq||ready.hidden||area.hidden||input.disabled||conflict||!button.isConnected)return;
+    busy=true;
+    const active=()=>epoch===seq&&button.isConnected&&!ready.hidden&&!area.hidden&&!input.disabled&&!conflict;
+    hint.hidden=true;
+    message('Đang sao chép '+label+'…');
+    try{
+     await navigator.clipboard.writeText(part);
+     if(!active())return;
+     message('Đã sao chép '+label+'. '+(index===blocks.length-1?'Dán vào cuối ô, kiểm tra đủ chữ rồi gửi một lần.':'Dán vào ô, chưa gửi. Quay lại sao chép đoạn tiếp theo.'));
+    }catch{
+     if(!active())return;
+     details.open=true;hint.hidden=false;
+     hint.textContent='Tự sao chép vùng đã chọn cho '+label+'. Dán theo thứ tự, chỉ gửi khi đủ tất cả các đoạn.';
+     const offset=blocks.slice(0,index).join('').length;
+     text.focus();text.setSelectionRange(offset,offset+part.length);
+     message(hint.textContent);
+    }finally{busy=false;}
+   };
+   pieces.append(button);
+  }
+  pieces.hidden=false;copy.hidden=fallback.hidden=true;manual.hidden=false;
+  return true;
+ }
  function invalidate(){
+  resetPieces();
   seq++;ready.hidden=true;manual.hidden=true;details.open=false;recap.textContent=text.value='';make.disabled=false;
  }
  function write(){
@@ -284,14 +346,14 @@ export function pilot(input,session){
   try{
    const d=await session.prepare(p.url);if(t!==seq)return;if(!d.message||!d.recap)throw Error('Chưa đọc đủ nội dung. Hãy thử lại.');
    saved=links.length;await save();if(t!==seq||conflict)return;
-   text.value=d.message;recap.textContent=d.recap;ready.hidden=false;draw();show('resume');message('Bấm nút bên dưới, dán tin vào chat mới rồi gửi. Luyện xong, quay lại đây.');
+   text.value=d.message;recap.textContent=d.recap;ready.hidden=false;draw();show('resume');message(prepareCopy(text.value)?'Dán các đoạn theo thứ tự vào cùng một tin.':'Dán vào chat mới. Nếu thấy tệp, chọn “Hiện trong ô văn bản” trước khi gửi.');
   }catch(e){if(t===seq)message(e.message);}
   finally{if(t===seq)make.disabled=false;}
  };
  copy.onclick=async()=>{
   const t=seq;
   try{await navigator.clipboard.writeText(text.value);if(t!==seq)return;
-   manual.hidden=false;message('Đã sao chép. Dán tin vào ChatGPT rồi gửi. Nếu tab chưa mở, chọn “Mở ChatGPT”.');
+   manual.hidden=false;message('Đã sao chép. Nếu dán thành tệp, chọn “Hiện trong ô văn bản” trước khi gửi. Nếu tab chưa mở, chọn “Mở ChatGPT”.');
    window.open(manual.href,'_blank','noopener,noreferrer');
   }catch{if(t!==seq)return;selectMessage();message('Chưa sao chép tự động. Hãy sao chép phần đã chọn.');}
  };
