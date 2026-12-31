@@ -62,7 +62,7 @@ test('Server points only, old and new notes, matching block only',()=>{
  }
  assert.equal(partScoreText(scored),'Chưa xác nhận được điểm');
  for(const scoreEarned of [0,8,10])assert.equal(partScoreText({...scored,summary:{scoreEarned,maxScore:10}}),scoreEarned+'/10 điểm');
- assert.deepEqual(partSummary(undefined,[]),[]);
+ assert.deepEqual(partSummary(undefined,[{title:'Chưa ghép'}]),[]);
  assert.deepEqual(partSummary([{blockId:2},{blockId:3},{...pending,blockId:1}],[{blockId:1,title:'L'},{blockId:2,title:'R'}]),['R · Đã nộp','L · Đã nhận bài · Đang chấm điểm']);
  assert.equal(partScoreNote(scored),'Giảng viên chưa mở đáp án.');
  assert.equal(partScoreNote({...scored,answerRelease:'released'}),'Đã mở đáp án');

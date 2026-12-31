@@ -9,7 +9,7 @@ export function createPolicyControls(draft,readonly,changed,repaint){
   function buttons(host){
     if(form.answerPolicyVersion!==2){
       const old=node('p','Phiếu cũ · Giữ nguyên cách công bố đáp án khi lưu.');
-      if(!readonly){
+      if(!readonly&&!['34','45'].includes(form.courseCode)){
         const migrate=node('button','Thiết lập ba cấp');migrate.className='button';migrate.type='button';
         migrate.onclick=()=>{
           const next={...form,answerPolicyVersion:2,answerReleasePolicy:form.answerReleasePolicy==='immediate'?'immediate':'teacher_release'};
@@ -65,7 +65,7 @@ export function createPolicyControls(draft,readonly,changed,repaint){
     observe(()=>{
       const own=select.value!=='inherit';
       const actual=policyFor(form,block,item||{});
-      const source=own?'chỉnh riêng':'theo '+parent;
+      const source=own?'chỉnh riêng':item&&block.releasePolicy&&block.releasePolicy!=='inherit'?'theo phần '+block.title:'theo phiếu';
       summary.textContent='Xem đáp án · '+modeNames[actual]+' ('+source+')';
       note.textContent=item?'Chọn “Theo '+parent+'” để dùng lại mặc định.':modeNames[actual]+' · '+source+' · '+breakdown(groups(form,block));
     });
