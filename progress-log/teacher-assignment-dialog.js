@@ -34,7 +34,7 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
           const line=node('div');
           line.append(node('strong',block.title||'Phần '+(index+1)),node('p',breakdown(by),'help'));
           if(by.immediate.length)line.append(node('small','Hiện ngay sau khi nộp câu '+by.immediate.join(', ')+'. '));
-          if(by.hidden.length)line.append(node('small','Luôn ẩn câu '+by.hidden.join(', ')+'.'));
+          if(by.hidden.length)line.append(node('small','Luôn ẩn câu '+by.hidden.join(', ')+'. Các câu này vẫn tính điểm nên học viên có thể suy ra đúng sai từ điểm tổng.'));
           rules.append(line);
         }
         summary.append(rules);

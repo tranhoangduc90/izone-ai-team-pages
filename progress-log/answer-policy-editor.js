@@ -34,7 +34,8 @@ export function createPolicyControls(draft,readonly,changed,repaint){
     detail.append(title,report);
     observe(()=>{
       const immediate=form.blocks.flatMap(b=>groups(form,b).immediate);
-      note.textContent='Điểm tự chấm hiện sau khi nộp phần. '+(immediate.length?'Mở ngay '+immediate.length+' câu ('+immediate.join(', ')+'). ':'')+'Thiết lập riêng của phần và câu được giữ khi đổi mặc định.';
+      note.textContent='Điểm tự chấm hiện sau khi nộp phần. '+(immediate.length?'Mở ngay '+immediate.length+' câu ('+immediate.join(', ')+'). ':'')+'Thiết lập riêng của phần và câu được giữ khi đổi mặc định.'+
+        (form.blocks.some(b=>groups(form,b).hidden.length)?' Câu luôn ẩn vẫn tính điểm. Học viên có thể suy ra đúng sai từ điểm tổng.':'');
       report.replaceChildren();
       for(const block of form.blocks){
         const line=node('p',block.title+' · '+breakdown(groups(form,block)));

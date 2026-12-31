@@ -880,7 +880,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
         if(graded(item)&&(!item.releasePolicy||item.releasePolicy==='inherit')&&policyFor(form,b,item)!==form.answerReleasePolicy)
           changes.push([item,policyFor(form,b,item)]);
       }
-      if(!confirm('Gộp thành một phần và bỏ tên các phần? Giữ cách xem đáp án hiện tại.'+
+      if(!confirm('Gộp thành một phần và bỏ tên các phần? Nếu chia lại, bạn cần chuyển câu và đặt tên phần thủ công. Các câu chỉnh riêng vẫn giữ nguyên. Các câu dưới đây sẽ chuyển sang chỉnh riêng để giữ cách xem hiện tại.'+
         changes.map(([item,mode])=>'\nCâu '+item.position+' → '+modeNames[mode]).join('')))return;
       for(const [item,mode] of changes)item.releasePolicy=mode;
       first.items=form.blocks.flatMap(b=>b.items);delete first.releasePolicy;
