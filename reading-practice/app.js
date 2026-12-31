@@ -202,7 +202,7 @@ async function loginSelected(id,classCode,{selection=null,remember=true}={}){
  const generation=rosterGeneration,form=document.querySelector('#login-form');
  const currentSelection=()=>generation===rosterGeneration&&(selection?courseIdentity.isCurrent(selection):
   form?.isConnected&&form.querySelector('#student-select').value===id&&form.querySelector('#class-select').value===classCode);
- const {accountTicket}=await import('../shared/practice-account.js?v=20261231-tab1');
+ const {accountTicket}=await import('../shared/practice-account.js?v=20261231-tab1&verifyBuild=3112c');
  if(!currentSelection())return false;
  const ticket=await accountTicket({classRef:expectedClass,studentRef:id,code:LESSON.code},Boolean(selection),selection?undefined:form.querySelector('#student-select').selectedOptions?.[0]?.textContent);
  if(!ticket||!currentSelection())return false;

@@ -365,7 +365,7 @@ for(const product of ['reading','listening'])for(const mode of ['denied','stale'
     return response;
    },
    loadAccount:async spec=>{
-    assert.equal(spec,'../shared/practice-account.js?v=20261231-tab1');
+    assert.equal(spec,'../shared/practice-account.js?v=20261231-tab1&verifyBuild=3112c');
     return {accountTicket:async(payload,automatic)=>{
      assert.equal(payload.classRef,klass);assert.equal(payload.studentRef,id);assert.equal(automatic,false);
      return mode==='denied'?null:'synthetic-ticket';

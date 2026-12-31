@@ -1,5 +1,5 @@
 import runtime from '../../homework-writing/runtime-config.js';
-import {frontendConfiguration,createOnlineAccess} from '../../homework-writing/online-access.js';
+import {frontendConfiguration,createOnlineAccess} from '../../homework-writing/online-access.js?verifyBuild=3112c';
 import {rememberApprovedOutline} from '../../homework-writing/fast-food-dev-entry.js';
 
 const root=document.getElementById('lesson-access');
