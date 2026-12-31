@@ -290,6 +290,16 @@
     }
     backupKey='reading67-web-backup:'+identity.ownerId+':'+(['tfng','green-roofs','matching_people','sentence_completion'].includes(content.type)?identity.courseId+':':'')+content.code+':'+(lesson.storageVersion||content.version);
     submitKey=backupKey+':submit';
+    // Bản cũ có thể chưa ghi được lên máy chủ lần nào. Xét đúng người, lớp và lượt.
+    const informationState=content.mi2?await information():null;
+    const openInformation=()=>({content,identity,learningSupport:lesson.learningSupport,
+      draft:{body:{},revision:informationState.revision},history:informationState.state.history});
+    if(informationState){
+      let candidate=false;
+      try{for(let i=0;i<localStorage.length;i++)if(localStorage.key(i)?.startsWith(writerPrefix())){candidate=true;break}}
+      catch{throw Error('Chưa đọc được nháp trên thiết bị. Giữ thẻ đang làm và cho phép lưu trữ để tiếp tục.')}
+      if(!candidate)return openInformation();
+    }
     const [draftReceipt,history]=await Promise.all([request(prefix+'/draft'),request(prefix+'/attempts')]);
     const {readingJournal,...draft}=draftReceipt;
     content=contentFor(draft.contentVersion);
@@ -305,6 +315,17 @@
         state.error='Có bản chưa lưu trên thiết bị cần đối chiếu.';
       }
     }catch{}
+    if((lesson.content.mn2||informationState)&&(restored||oldCopies.length)){
+      const started=informationState?informationState.revision:(await request(prefix+'/mn2/state',{cache:'no-store'},false)).draft.revision;
+      if(started){
+        pending=null;restoring=[];restored=false;state.status='saved';
+        window.alert('Có nháp cũ chưa gửi trên thiết bị. Bài mới đã có dữ liệu. Nháp cũ vẫn được giữ riêng để giáo viên hỗ trợ đối chiếu.');
+      }else{
+        content={...content,mn2:false,mi2:false};
+        contentRevisions.set(content.version,content);
+      }
+    }
+    if(informationState&&content.mi2!==false)return openInformation();
     emit();refreshHomework();return {content,identity,draft,history:history.attempts,restored,config:access?.config,learningSupport:lesson.learningSupport&&lesson.gloss67?.length?
       {...lesson.learningSupport,assignedGloss:true,glossary:{spans:{}}}:lesson.learningSupport,
       butterflies:lesson.butterflies&&lesson.gloss67?.length?
@@ -576,5 +597,22 @@
     if(!observer&&!observerStarting)restartObservation();
     return ()=>{if(practiceWatch===watch)practiceWatch=null;};
   }
-  window.ReadingServerClient={initialize,schedule,flush,submit,readSubmitted,submitReviewed,pendingSubmission,checkSubmission,observeSubmission,peerReceived,draftNotice,acknowledgeDraft,draftCopies,getAttempt,getDraft,getHistory,historyDetail,poll,stopPoll,changePerson,changeIdentity,reset,practice,savePractice,watchPractice,annotationFits,contentFor,state,get identity(){return identity;},get revision(){return revision;},get runNo(){return runNo;},get initialHistory(){return initialHistory;},get access(){return access;}};
+  function information(action){
+    if(content?.mi2!==true||!identity||access?.teacher&&action)throw Error('MI2_READ_ONLY');
+    const path=access?.teacher?'/teacher/work/'+encodeURIComponent(identity.courseId)+'/'+encodeURIComponent(identity.ownerId):'';
+    return request(prefix+path+'/mi2',action?json('POST',{...action,owner:identity.ownerId,course:identity.courseId}):{cache:'no-store'},false);
+  }
+  const reviewModule=new URL('./matching-review.mjs?review=1',document.currentScript?.src||location.href).href;
+  async function compressionPanel(root){
+    if(!access?.teacher||!identity||(!content?.mn2&&!content?.mi2))return;
+    const path=prefix+'/teacher/reviews/'+encodeURIComponent(identity.courseId)+'/'+encodeURIComponent(identity.ownerId)+'/compressions/current';
+    const active=identity;
+    const load=action=>{
+      if(active!==identity||!access?.teacher)throw Object.assign(Error('REVIEW_DENIED'),{status:403});
+      return request(path,action?{...json('POST',action),headers:{'X-Izone-Csrf':'1'}}:{cache:'no-store'},false);
+    };
+    try{await (await import(reviewModule)).showReview(root,load)}
+    catch{const notice=root.ownerDocument.createElement('p');notice.textContent='Chưa tải được chức năng phân xử. Hãy tải lại trang.';root.prepend(notice)}
+  }
+  window.ReadingServerClient={initialize,compressionPanel,information,schedule,flush,submit,readSubmitted,submitReviewed,pendingSubmission,checkSubmission,observeSubmission,peerReceived,draftNotice,acknowledgeDraft,draftCopies,getAttempt,getDraft,getHistory,historyDetail,poll,stopPoll,changePerson,changeIdentity,reset,practice,savePractice,watchPractice,annotationFits,contentFor,state,get identity(){return identity;},get revision(){return revision;},get runNo(){return runNo;},get initialHistory(){return initialHistory;},get access(){return access;}};
 }());

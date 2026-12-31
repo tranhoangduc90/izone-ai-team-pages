@@ -1,0 +1,36 @@
+/* Phần DEMO chưa có: trạng thái chờ AI, highlight tự do, trang giảng viên. */
+.opening{max-width:620px;margin:18vh auto 0;text-align:center;font-size:19px;color:var(--navy)}
+#names .syncFoot #saved.bad{color:#9c2338;font-weight:650}
+#names #error:empty{display:none}
+.rc-item p+p{margin-top:8px}
+.rc-item.waiting{background:#eef4fa;color:#405776}
+.compressionPart header .waiting,.cellNote .waiting{color:#49617e}
+.compressionPart header .partial{color:#794300}
+.cellNote{margin:6px 0 12px;font-size:15px;color:#405776}
+.cellNote b.passed{color:#116453}.cellNote b.needs{color:#a33e17}
+.waitActions{display:flex;justify-content:center;padding:0 20px 26px}
+#pop.gradeWait .waitActions button{position:static;font-size:17px;line-height:1.3;background:#142850;color:white;padding:9px 18px;border-radius:8px}
+.docsLine{margin:14px 0 0;font-size:15px;color:#405776}
+.paragraph .ann{background:#fff0a8;border-bottom:2px solid #c99a00;cursor:pointer}
+.paragraph .ann.noted{border-bottom-style:double;border-bottom-width:4px}
+.paragraph .ann:focus-visible{outline:3px solid #2767a2;outline-offset:2px}
+.annBar{position:fixed;z-index:20;display:flex;gap:6px;padding:6px;background:white;border:1px solid var(--line);border-radius:9px;box-shadow:0 8px 24px #14285033}
+.annBar button{min-height:44px;padding:4px 12px}
+.annQuote{margin:0 0 14px;padding:10px 13px;background:#eef4fa;border-radius:8px;overflow-wrap:anywhere}
+#annNote{display:block;width:100%;border:1px solid #9aaec3;border-radius:7px;padding:9px 11px;font-size:18px}
+.gv{max-width:1080px;margin:0 auto;padding:0 18px 48px;font-size:18px;line-height:1.45}
+.gv .syncHead{position:sticky;top:0;background:#f4f6f9;padding:8px 0;z-index:3}
+.gv section{background:white;border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:16px}
+.gv section>h2{margin-bottom:12px}
+.gv .cell{padding:13px 0;border-top:1px solid var(--line)}
+.gv .cell:first-of-type{border-top:0}
+.gv .cell p{margin:4px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.gv h1{font-size:26px;margin:14px 0 0}
+.gv .cell>header{display:flex;justify-content:space-between;gap:12px}
+.gv .cell>header .passed{color:#116453}.gv .cell>header .needs{color:#a33e17}.gv .cell>header .partial{color:#794300}.gv .cell>header .waiting{color:#49617e}
+.gv .pair{display:inline-block;margin-right:18px}
+.gv .src{color:#405776;font-size:16px}
+.gv .round{margin-top:10px;padding-left:13px;border-left:3px solid #c8d6e6}
+.gv .facts{display:flex;flex-wrap:wrap;gap:8px 26px;margin:0;padding:0;list-style:none}
+.gv summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:650;color:#174265}
+@media(max-width:800px){.gv{padding:0 10px 36px;font-size:17px}.gv section{padding:14px}.gv .syncHead strong{display:block;font-size:17px}}
