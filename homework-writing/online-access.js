@@ -30,6 +30,15 @@ export function frontendConfiguration(config,location=globalThis.location){
   if((api.protocol!=='https:'&&!(api.protocol==='http:'&&api.hostname==='127.0.0.1'&&location.hostname==='127.0.0.1'))||api.username||api.password||api.search||api.hash||!api.pathname.endsWith('/api'))throw Error('API Homework online chưa đúng phạm vi.');
   return {mode:'online',studentEntry:config.studentEntry===true,studentEntryMemory:config.studentEntryMemory,apiBase:api.href.replace(/\/$/,''),ssoScript:new URL(config.ssoScript||'../shared/teacher-single-sign-on.js',location.href).href};
 }
+// A new click must obtain a fresh transaction. Never reuse the failed Google callback.
+function offerVerificationRetry(root,verify,error,challenge){
+  root.querySelector('#google-login').replaceChildren();
+  verify.hidden=false;
+  verify.textContent='Xác minh lại';
+  if(/^[a-f0-9]{16}$/.test(challenge.supportRef||''))error.textContent+=' Mã hỗ trợ '+challenge.supportRef+'.';
+  verify.focus();
+}
+
 export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=>{},onReady=()=>{},showOpening,compactStudentEntry=false,docsContext=null}={}){
   const query=new URLSearchParams(location.search);let context=query.has('documentId')?{documentId:query.get('documentId'),assignmentId:query.get('assignment')}:docsContext;
   const lesson5Selection=(()=>{
@@ -203,6 +212,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
     return new Promise((resolve,reject)=>{
       pendingReject=reject;roleListener(root,reject);const error=root.querySelector('#online-error'),profiles=root.querySelector('#owned-profiles');let busy=false,credential='',challengeProof,restore=!!initial.restore;
       const verify=root.querySelector('#verify-student');
+      let renewed=false,expired=false;
       async function accept(value,selected){
         if(stamp!==epoch)throw changed();
         if(value.choiceRequired){showProfiles(value.choices,value.classroomConfirmation===true);return;}
@@ -215,7 +225,9 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
         const session=await completeStudent(value,stamp,{remember:true});
         credential='';pendingReject=null;resolve(session);
       }
-      async function submit(selection={}){if(busy||stamp!==epoch)return;busy=true;error.textContent='';try{const value=await raw(restore?'/access/student/restore':'/access/student/login',{...selection,...(lesson5Selection?{lesson5Selection}:{}),...(!restore?{credential,challengeProof}:{})});await accept(value,!!selection.studentRef);}catch(e){if(stamp===epoch)error.textContent=e.message;}finally{busy=false;}}
+      async function submit(selection={}){if(busy||stamp!==epoch)return;busy=true;error.textContent='';try{const value=await raw(restore?'/access/student/restore':'/access/student/login',{...selection,...(lesson5Selection?{lesson5Selection}:{}),...(!restore?{credential,challengeProof}:{})});await accept(value,!!selection.studentRef);}catch(e){
+        if(stamp===epoch){expired=e.code==='GOOGLE_CHALLENGE_INVALID';error.textContent=e.message;}
+      }finally{busy=false;}}
       function showProfiles(choices,classroomConfirmation=false,verified=null){
         if(!Array.isArray(choices)||!choices.length)throw Error('Chưa có hồ sơ thuộc Google này.');
         root.querySelector('#verify-profile').hidden=true;
@@ -233,9 +245,27 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
         if(!publicConfig.googleClientId)throw Error('Chưa cấu hình đăng nhập Google riêng cho Homework.');
         const challenge=await raw('/access/student/challenge',{challengeMode:'tab-v1',purpose:'login'});if(stamp!==epoch)return;
         if(!window.google?.accounts?.id)await script('https://accounts.google.com/gsi/client');if(stamp!==epoch)return;
-        window.google.accounts.id.initialize({client_id:publicConfig.googleClientId,nonce:challenge.nonce,callback:async value=>{if(stamp!==epoch||busy||root.querySelector('#verify-profile').hidden)return;challengeProof=challenge.challengeProof;credential=value.credential;restore=false;await submit();}});
+        let used=false;
+        window.google.accounts.id.initialize({client_id:publicConfig.googleClientId,nonce:challenge.nonce,callback:async value=>{
+          if(stamp!==epoch||busy||used||root.querySelector('#verify-profile').hidden)return;
+          used=true;
+          challengeProof=challenge.challengeProof;credential=value?.credential;restore=false;
+          await submit();
+          if(stamp===epoch&&error.textContent){
+            credential='';challengeProof=undefined;
+            if(expired&&!renewed){
+              renewed=true;expired=false;
+              root.querySelector('#google-login').replaceChildren();
+              verify.hidden=false;
+              verify.click();
+              return;
+            }
+            offerVerificationRetry(root,verify,error,challenge);
+          }
+        }});
         window.google.accounts.id.renderButton(root.querySelector('#google-login'),{theme:'outline',size:'large',text:'signin_with'});
         verify.hidden=true;
+        if(renewed)error.textContent='Đã tạo phiên mới. Bấm nút đăng nhập Google để tiếp tục.';
       })().catch(e=>{if(stamp===epoch)error.textContent=e.message;}).finally(()=>{verify.disabled=false;});};
     });
   }
@@ -276,6 +306,8 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
         })
       });
       const error=root.querySelector('#online-error');
+      const subtitle=root.querySelector('.hw-login-subtitle');
+      if(subtitle)subtitle.textContent='Xác minh Google trước để hiện lớp và tên của bạn.';
       function teacherUrl(){
         const u=new URL(location.href);
         u.searchParams.set('mode','teacher');
@@ -284,6 +316,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
       function display(value){
         if(stamp!==epoch)return;
         ready=value;
+        if(subtitle)subtitle.textContent='Kiểm tra lớp và tên của bạn trước khi vào bài.';
         if(value.choiceRequired){
           const match=value.selfMatch;
           if(match&&(!/^[\w-]{43}$/.test(match.token)||typeof match.account!=='string'||match.account.length>320))
@@ -302,6 +335,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
         try{await action();}
         catch(e){
           if(stamp!==epoch)return;
+          expired=e.code==='GOOGLE_CHALLENGE_INVALID';
           error.textContent=e.code==='GOOGLE_OWNER_MISMATCH'
             ? (publicConfig.practice01NamePicker===true||publicConfig.classroomIdeasNamePicker===true
                 ? 'Hồ sơ đã chọn chưa khớp với bài được giao. Hãy mở lại từ Docs cá nhân.'
@@ -311,17 +345,36 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
       }
       if(initial){try{display(initial);}catch(e){error.textContent=e.message;}return;}
       const verify=root.querySelector('#verify-student');
+      let renewed=false,expired=false;
       verify.onclick=()=>run(async()=>{
         if(!publicConfig.googleClientId)throw Error('Chưa cấu hình xác minh Google cho Homework.');
         const challenge=await raw('/access/student/challenge',{challengeMode:'tab-v1',purpose:'login'});
         if(stamp!==epoch)return;
         if(!window.google?.accounts?.id)await script('https://accounts.google.com/gsi/client');
         if(stamp!==epoch)return;
-        window.google.accounts.id.initialize({client_id:publicConfig.googleClientId,nonce:challenge.nonce,callback:value=>{
-          void run(async()=>{challengeProof=challenge.challengeProof;credential=value.credential;display(await raw('/access/student/login',{credential,challengeProof}));});
+        let used=false;
+        window.google.accounts.id.initialize({client_id:publicConfig.googleClientId,nonce:challenge.nonce,callback:async value=>{
+          if(stamp!==epoch||busy||used)return;
+          used=true;
+          await run(async()=>{
+            challengeProof=challenge.challengeProof;credential=value?.credential;
+            display(await raw('/access/student/login',{credential,challengeProof}));
+          });
+          if(stamp===epoch&&error.textContent){
+            credential='';challengeProof=undefined;
+            if(expired&&!renewed){
+              renewed=true;expired=false;
+              root.querySelector('#google-login').replaceChildren();
+              verify.hidden=false;
+              verify.click();
+              return;
+            }
+            offerVerificationRetry(root,verify,error,challenge);
+          }
         }});
         window.google.accounts.id.renderButton(root.querySelector('#google-login'),{theme:'outline',size:'large',text:'signin_with'});
         verify.hidden=true;
+        if(renewed)error.textContent='Đã tạo phiên mới. Bấm nút đăng nhập Google để tiếp tục.';
       });
     });
   }
