@@ -3,18 +3,21 @@ async function call(path,body){
  const response=await fetch(api+path,{method:body?'POST':'GET',credentials:'include',cache:'no-store',redirect:'error',
   headers:{'Content-Type':'application/json','X-HW-Access':'1','X-HW-Csrf':'1'},
   signal:AbortSignal.timeout(14000),...(body?{body:JSON.stringify(body)}:{})});
- if(!response.ok)throw Object.assign(Error('Chưa xác minh được tài khoản.'),{status:response.status});
+ if(!response.ok){
+  const data=await response.json().catch(()=>null);
+  throw Object.assign(Error('Chưa xác minh được tài khoản.'),{status:response.status,code:data?.code});
+ }
  return response.json();
 }
 
 export async function accountTicket(scope,automatic,studentName){
- const issue=credential=>call('student/practice-account',{...scope,credential});
+ const issue=(credential,challengeProof)=>call('student/practice-account',{...scope,credential,challengeProof});
  try{return (await issue()).ticket;}catch(error){
   if(automatic)return null;
   if(error.status!==403&&error.status!==401)throw Error('Chưa kết nối được máy chủ xác minh. Hãy thử lại.');
  }
  const box=document.createElement('dialog');
- box.style.cssText='color:#123259;border:1px solid #c7d4e4;border-radius:16px;padding:24px;width:min(380px,calc(100% - 28px));box-sizing:border-box';
+ box.style.cssText='color:#123259;border:1px solid #c7d4e4;border-radius:16px;padding:24px;width:min(380px,calc(100% - 28px));box-sizing:border-box;max-height:90dvh;overflow:auto';
  const title=document.createElement('h2'),status=document.createElement('p');
  title.textContent='Xác minh tài khoản · '+scope.classRef+(studentName?' · '+studentName:'');
  title.style.overflowWrap='anywhere';
@@ -27,32 +30,62 @@ export async function accountTicket(scope,automatic,studentName){
  box.append(title,status,host,cancel);document.body.append(box);
  box.showModal();
  return new Promise(resolve=>{
-  function close(){box.remove();resolve(null);}
+  let generation=0,failures=0;
+  function close(){generation++;box.remove();resolve(null);}
   cancel.onclick=close;box.oncancel=close;
-  async function setup(){
+  function recover(message,label,ref){
+   if(!box.isConnected)return;
+   host.replaceChildren();
+   failures++;
+   status.textContent=message;
+   if(failures>=2){
+    status.textContent+=' Nếu vẫn gặp lỗi, hãy báo giáo viên'+(/^[a-f0-9]{16}$/.test(ref)?' mã hỗ trợ '+ref:' và giờ mở bài')+'.';
+   }
+   const retry=document.createElement('button');
+   retry.type='button';retry.className='button full';retry.textContent=label;
+   retry.onclick=()=>{retry.disabled=true;start();};
+   host.append(retry);retry.focus?.();
+  }
+  async function setup(id){
+   const current=()=>box.isConnected&&generation===id;
+   host.replaceChildren();
    status.textContent='Đang mở đăng nhập Google…';
    if(!window.google?.accounts?.id)await new Promise((done,no)=>{
-    const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';
-    script.onload=done;script.onerror=no;document.head.append(script);
+    const script=document.createElement('script');
+    const timer=setTimeout(()=>no(Error('timeout')),14000);
+    script.src='https://accounts.google.com/gsi/client';
+    script.onload=()=>{clearTimeout(timer);done()};script.onerror=()=>{clearTimeout(timer);no()};document.head.append(script);
    });
-   if(!box.isConnected)return;
-   const [config,challenge]=await Promise.all([call('config'),call('student/challenge',{})]);
-   if(!box.isConnected)return;
+   if(!current())return;
+   const [config,challenge]=await Promise.all([call('config'),call('student/challenge',{...scope,challengeMode:'tab-v1',purpose:'practice-account'})]);
+   if(!current())return;
    status.textContent='Dùng tài khoản Google của người học đã chọn. Thời gian làm bài chưa bắt đầu.';
    const google=window.google.accounts.id;
+   let submitted=false;
    google.initialize({client_id:config.googleClientId,nonce:challenge.nonce,callback:async response=>{
-    if(!box.isConnected)return;
+    if(!current()||submitted)return;
+    submitted=true;
     host.replaceChildren();
     status.textContent='Đang đối chiếu tài khoản với lớp…';
     try{
-     const {ticket}=await issue(response.credential);
-     if(box.isConnected){box.remove();resolve(ticket);}
+     if(!response?.credential)throw Error('empty');
+     const {ticket}=await issue(response.credential,challenge.challengeProof);
+     if(!ticket){if(current())close();return;}
+     if(current()){box.remove();resolve(ticket);}
     }catch(error){
-     status.textContent=error.status===403?'Tài khoản chưa khớp. Bấm “Quay lại chọn người học” để kiểm tra tên, rồi mở bài và chọn đúng tài khoản Google.':'Chưa xác minh được. Hãy quay lại và thử mở bài lần nữa.';
+     if(!current())return;
+     if(error.code==='GOOGLE_CHALLENGE_INVALID'&&!failures){failures++;start();return;}
+     if(error.status===403)recover('Tài khoản chưa khớp hoặc chưa có quyền. Hãy kiểm tra tên và lớp.','Chọn tài khoản Google khác',challenge.supportRef);
+     else if(error.status===401)recover('Phiên xác minh không còn hợp lệ. Em có thể xác minh lại ngay tại đây.','Xác minh lại',challenge.supportRef);
+     else recover('Chưa nhận được kết quả xác minh. Hãy kiểm tra kết nối.','Kết nối lại',challenge.supportRef);
     }
    }});
    google.renderButton(host,{theme:'outline',size:'large',text:'signin_with',width:Math.min(310,host.clientWidth)});
   }
-  setup().catch(()=>{status.textContent='Chưa tải được đăng nhập Google. Hãy kiểm tra kết nối rồi mở lại bài.';});
+  function start(){
+   const id=++generation;
+   setup(id).catch(()=>{if(generation===id)recover('Chưa tải được đăng nhập Google. Hãy kiểm tra kết nối rồi thử lại.','Tải lại đăng nhập');});
+  }
+  start();
  });
 }
