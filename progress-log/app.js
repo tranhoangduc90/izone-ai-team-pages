@@ -1881,17 +1881,21 @@ async function refreshBlockReleases({background=false,source='navigation',trace}
   const storedParts=state.thuyReadOnly?.parts||state.submissionPayload?.result?.parts;
   if (changed && storedParts && !state.submitting && target.blockReleases.some(release=>
       release.answersReleased && storedParts.some(p=>p.blockId===release.blockId &&
-        p.status==='scored' && p.answerRelease==='hidden'))) {
+        p.status==='scored' && (p.reviewCounts?p.reviewCounts.waiting>0:p.answerRelease==='hidden')))) {
     setNotice('Giảng viên vừa mở đáp án. Mở lại phiếu để xem bài chữa. Bạn không cần nộp lại.');
   }
   if(state.attempt&&!state.submitting&&!state.submissionPayload&&state.selectedStudent&&
-    target.blockReleases.some(r=>r.answersReleased&&state.checkpointSubmissions.get(r.blockId)?.result?.answerRelease==='hidden')){
+    target.blockReleases.some(r=>{
+      const res=state.checkpointSubmissions.get(r.blockId)?.result;
+      const counts=res?.parts?.find(p=>p.blockId===r.blockId)?.reviewCounts;
+      return r.answersReleased&&(counts?counts.waiting>0:res?.answerRelease==='hidden');
+    })){
     const latest=await currentServerDraft(state.attempt,target,state.selectedStudent);
     if(!current()||state.submitting||state.submissionPayload)return;
     let refreshed=false;
     for(const read of latest.checkpointSubmissions||[]){
       const local=state.checkpointSubmissions.get(read.blockId);
-      if(local?.checkpointSubmissionId&&read.checkpointSubmissionId===local.checkpointSubmissionId&&read.result?.answerRelease==='released')
+      if(local?.checkpointSubmissionId&&read.checkpointSubmissionId===local.checkpointSubmissionId&&(read.result?.answerRelease==='released'||read.result?.parts?.some(p=>p.blockId===read.blockId&&p.reviewCounts?.visible>0&&p.reviewCounts.waiting===0)))
         {local.result=read.result;refreshed=true;}
     }
     if(refreshed&&background&&!elements.formView.hidden){

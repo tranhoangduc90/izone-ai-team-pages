@@ -1,3 +1,4 @@
+import {createPolicyControls} from './answer-policy-editor.js';
 /* Nhận lớp, phiếu nguồn và API của phiên giảng viên. Soạn đúng 8 dạng đang dùng,
  * lưu nháp ở máy chủ, đối chiếu khi xung đột, xem thử tách biệt rồi duyệt/phát hành.
  * Đáp án chỉ giữ trong bộ nhớ tab; lỗi mạng giữ phần đang soạn và không báo đã lưu. */
@@ -168,7 +169,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
     input.addEventListener(options||kind==='checkbox'?'change':'input',()=>{onChange(kind==='checkbox'?input.checked:kind==='number'?Number(input.value):input.value);markDirty();});
     wrap.append(input);parent.append(wrap);return input;
   }
-  function markDirty() {dirty=true;importPreview=null;notice(libraryEnabled?'Có thay đổi chưa lưu.':'Có thay đổi chưa lưu. Đáp án đang giữ trong phiên này.');
+  function markDirty() {answerControls?.refresh();dirty=true;importPreview=null;notice(libraryEnabled?'Có thay đổi chưa lưu.':'Có thay đổi chưa lưu. Đáp án đang giữ trong phiên này.');
     for(const reviewCard of editor.querySelectorAll('[data-key-review]')){
       const id=reviewCard.closest('[data-question]')?.dataset.question;
       const item=draft?.definition.blocks.flatMap(block=>block.items).find(row=>row.itemVersionId===id);
@@ -364,7 +365,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
         if(dirty||!draft.id)await save();
         if(current!==generation)return;
         const id=draft.id,revision=draft.revision;
-        previews.add(openWorksheetPreview({title:draft.definition.title,current:()=>current===generation&&draft?.id===id&&draft.revision===revision,
+        previews.add(openWorksheetPreview({title:draft.definition.title,policy:draft.definition.answerPolicyVersion,current:()=>current===generation&&draft?.id===id&&draft.revision===revision,
           prepare:async()=>{const reply=await request('/teacher/form-drafts/'+id+'/preview-grant',{method:'POST',body:{expectedRevision:revision}});return reply.grant;}}));
       });
     });
@@ -819,14 +820,18 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
       draft.gradingKey.referenceAnswers??={};if(value.trim())draft.gradingKey.referenceAnswers[item.itemVersionId]=value.split('\n').map(s=>s.trim()).filter(Boolean);else delete draft.gradingKey.referenceAnswers[item.itemVersionId];
     },{kind:'textarea'});
     const details=el('details');details.append(el('summary','Giải thích đáp án'));const explanation=field(details,'',draft.gradingKey.explanations?.[item.itemVersionId]||'',value=>{draft.gradingKey.explanations??={};if(value.trim())draft.gradingKey.explanations[item.itemVersionId]=value;else delete draft.gradingKey.explanations[item.itemVersionId];},{kind:'textarea'});explanation.setAttribute('aria-label','Giải thích đáp án câu '+item.position);card.append(details);
+    answerControls.select(card,block,item);
     parent.append(card);
   }
+  let answerControls;
   function paintThuyEditor(){
     const readonly=reviewMode||draft.status==='published',shared=draft.scope==='izone';
     const course=draft.definition.courseCode;
     editorTitle.textContent=(reviewMode?'Duyệt bài tập':draft.id?'Sửa bài tập':'Tạo bài tập')+(shared?' · Kho chung'+(course?' · Khóa '+course:''):'');
     const info=el('section',undefined,{className:'thuy-editor-info'}),meta=el('div',undefined,{className:'thuy-editor-meta'});info.append(meta);
-    info.append(el('p',draft.definition.answerReleasePolicy==='immediate'
+    answerControls=createPolicyControls(draft,readonly,markDirty,paint);
+    answerControls.buttons(info);
+    if(draft.definition.answerPolicyVersion!==2)info.append(el('p',draft.definition.answerReleasePolicy==='immediate'
       ?'Phần tự chấm hiện điểm và đáp án ngay sau khi nộp.'
       :'Phần tự chấm hiện điểm ngay sau khi nộp. Bạn có thể mở đáp án từng phần trong Theo dõi buổi học.',{className:'help'}));
     field(meta,'Tên bài tập',draft.definition.title,value=>{draft.definition.title=value;},{disabled:readonly});
@@ -853,6 +858,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
       const section=el('section',undefined,{className:'thuy-editor-section'}),top=el('header',undefined,{className:'thuy-editor-section-head'}),ai=button('Nhập đề có sẵn bằng AI',()=>{importTargetBlockId=block.blockId;aiPopupOpen=true;paint();},readonly);section.dataset.block=block.blockId;section.dataset.validationField='items';ai.dataset.aiTargetBlock=block.blockId;top.append(el('h2',(draft.definition.blocks.length>1?'Phần '+(index+1)+' · ':'')+block.title),ai);section.append(top);
       if(draft.definition.blocks.length>1)field(section,'Tên phần '+(index+1),block.title,value=>{block.title=value;},{disabled:readonly});
       const add=el('div',undefined,{className:'thuy-editor-add'});for(const [type,label]of PART_TYPES.survey)add.append(addButton('+ '+label,()=>{const kind=['reflection','self_reported_score'].includes(type)?'survey':'exercise';block.items.push(preparePartItem(newEditorItem(type),kind));resequence();markDirty();paint();},readonly));section.append(add);
+      if(draft.definition.blocks.length>1)answerControls.select(section,block);
       for(const item of block.items)paintThuyItem(section,item,block,readonly);if(!block.items.length)section.append(el('p','Chưa có câu hỏi.'));editor.append(section);
     }
     if(!readonly){paintImport();editor.lastElementChild.classList.add('thuy-import');if(aiPopupOpen)paintImport({aiOnly:true});}
@@ -864,6 +870,11 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
     for(const widget of gapWidgets)widget.dispose();gapWidgets=[];
     editor.replaceChildren();paintActions();paintWorkspace();session.disabled=false;if(!draft)return;
     const readonly=reviewMode||draft.status==='published';session.disabled=readonly;
+    if(!libraryEnabled&&draft.definition.answerPolicyVersion===2){
+      editor.append(el('p','Bài dùng thiết lập đáp án ba cấp. Mở Quản lý bài tập trên giao diện mới để chỉnh sửa.'));
+      for(const b of actions.querySelectorAll('button'))b.disabled=true;
+      return;
+    }
     if(!libraryEnabled)editor.append(el('h3',`${statusLabel(draft.status)} · bản ${draft.revision}${dirty?' · chưa lưu':''}`));
     if(conflict){const compare=el('section',undefined,{className:'editor-conflict'});
       const scopeLabel=conflict.scope==='personal'?'Kho cá nhân':conflict.scope==='izone'?'Kho chung':
@@ -1209,7 +1220,7 @@ export function createFormDraftEditor({host,apiRequest,readDelivered,onPublished
     header.hidden=true;
     const copies=new Map();library=createFormLibrary({host:libraryRoot,request,onAssign:entry=>assignmentDialog.open(entry),onRefresh:refreshList,
       getClassContext:()=>{const selected=classes.find(c=>String(c.class_id)===classSelect.value);return {classId:classSelect.value,className:selected?.class_name||'',courseCode:selected?.course_code};},onManagementChanged,onCreate:scope=>{
-    if(!canDiscard())return;const value=newEditorPayload('Bài tập chưa đặt tên');value.definition.blocks[0].title='Bài tập';value.definition.blocks[0].kind='exercise';value.definition.blocks[0].items=[];
+    if(!canDiscard())return;const value=newEditorPayload('Bài tập chưa đặt tên');value.definition.answerPolicyVersion=2;value.definition.answerReleasePolicy='teacher_release';value.definition.blocks[0].title='Bài tập';value.definition.blocks[0].kind='exercise';value.definition.blocks[0].items=[];
     const shared=scope==='izone',courses=library.sharedAccess().createCourses;
     if(shared&&courses.length===1)value.definition.courseCode=courses[0];
     generation++;pendingCreate=null;

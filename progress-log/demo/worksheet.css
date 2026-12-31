@@ -6,3 +6,5 @@ body[data-worksheet-preview=true] #reflectionForm{padding:0;margin:0;border:0;ba
 body[data-worksheet-preview=true] .panel-heading>.fine-print{display:none}
 body[data-worksheet-preview=true] #notice:not(.error):empty{display:none}
 body[data-worksheet-preview=true] #notice{position:static;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal;margin:0 0 12px}
+.demo-review-switch{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;background:#fff;border-bottom:1px solid #d9e2ee}
+.demo-review-switch strong{width:100%}

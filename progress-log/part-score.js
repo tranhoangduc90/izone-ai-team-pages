@@ -11,6 +11,12 @@ export function partScoreText(part) {
 
 export function partScoreNote(part) {
   if (part?.status !== 'scored') return '';
+  const c=part.reviewCounts;
+  if(c?.total){
+    if(!c.visible)return c.waiting?'Giảng viên chưa mở đáp án.':'Phần này không công bố đáp án.';
+    if(c.visible===c.total)return 'Đã mở toàn bộ đáp án.';
+    return 'Đã mở '+c.visible+'/'+c.total+' câu.'+(c.waiting?' Còn '+c.waiting+' câu chờ giảng viên mở.':'')+(c.hidden?' '+c.hidden+' câu luôn ẩn.':'');
+  }
   return part.answerRelease === 'released' ? 'Đã mở đáp án' : 'Giảng viên chưa mở đáp án.';
 }
 

@@ -1,3 +1,4 @@
+import {groups,breakdown} from './answer-policy.js';
 // Giao đúng bản đã xuất bản; giữ từng dòng đích và mã retry khi có lỗi một phần.
 import {bindDialogDismiss,node} from './session-comments.js';
 import {reviewJumpLabel} from './docs-import-review.js?rev=20261130-answer-review-v1';
@@ -25,6 +26,19 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
       const close=button('Đóng',()=>dialog.close());head.append(node('h2','Giao bài tập'),close);
       const body=node('div','','thuy-management-body'),summary=node('section','','thuy-assignment-summary'),tags=node('div','','thuy-assignment-skills');
       summary.append(node('h2',entry.title));for(const skill of new Set((entry.definition?.blocks||[]).flatMap(b=>b.items.flatMap(i=>i.skillCodes||[]))))tags.append(node('span',({general:'Chung',listening:'Listening',reading:'Reading',speaking:'Speaking',writing:'Writing'})[skill]||skill));summary.append(tags);
+      if(entry.definition?.answerPolicyVersion===2){
+        const rules=node('section','','pl-policy');
+        rules.append(node('strong','Kiểm tra đáp án trước khi giao'));
+        for(const [index,block] of entry.definition.blocks.entries()){
+          const by=groups(entry.definition,block);
+          const line=node('div');
+          line.append(node('strong',block.title||'Phần '+(index+1)),node('p',breakdown(by),'help'));
+          if(by.immediate.length)line.append(node('small','Hiện ngay sau khi nộp câu '+by.immediate.join(', ')+'. '));
+          if(by.hidden.length)line.append(node('small','Luôn ẩn câu '+by.hidden.join(', ')+'.'));
+          rules.append(line);
+        }
+        summary.append(rules);
+      }
       const targets=node('div','','thuy-assignment-targets'),status=node('p','','notice');status.setAttribute('role','status');
       const receipts=node('div','','thuy-delivery-receipt'),inspection=node('div');
       inspection.setAttribute('role','status');

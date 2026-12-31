@@ -10,7 +10,7 @@ function answer(item,value){
   return item.layoutType==='matching_pairs'?`${item.interactionConfig.matchingPrompts[index]} → ${label}`:label;
  }).join(' · ');
 }
-export function partFeedback(block,result){
+export function partFeedback(block,result,responses={}){
  if(!result)return null;
  const grades=(result.items||[]).filter(i=>block.items.some(q=>q.itemVersionId===i.itemVersionId));
  const canReview=grade=>result.answerRelease==='released'||effectiveItemKind(block.items.find(item=>item.itemVersionId===grade.itemVersionId),block)==='survey';
@@ -19,7 +19,15 @@ export function partFeedback(block,result){
  const scored=grades.filter(g=>g.maxScore>0&&result.answerRelease==='released'),units=scored.flatMap(g=>g.slotResults||[g]),correct=units.filter(g=>g.verdict==='correct').length;
  const unit=scored.some(g=>g.slotResults)?'ô':'câu';
  root.append(node('p',units.length?`${correct} đúng · ${units.length-correct} sai / ${units.length} ${unit} đã chấm`:'Đáp án tham khảo'));
- for(const item of block.items){const survey=effectiveItemKind(item,block)==='survey',stored=grades.find(g=>g.itemVersionId===item.itemVersionId);if(!stored)continue;const grade=canReview(stored)?stored:{...stored,expectedAnswer:undefined,explanation:undefined,slotResults:undefined,referenceSlots:undefined};
+ for(const item of block.items){const survey=effectiveItemKind(item,block)==='survey',stored=grades.find(g=>g.itemVersionId===item.itemVersionId);if(!stored){
+    if(result.reviewCounts){
+      const card=node('article'),display=questionPresentation(item);
+      card.append(node('h3','Câu '+display.number+' · '+display.title),node('p','Câu trả lời của em: '+answer(item,responses[item.itemVersionId])));
+      if(item.maxScore>0)card.append(node('p','Đáp án chưa được hiển thị.'));
+      root.append(card);
+    }
+    continue;
+  }const grade=canReview(stored)?stored:{...stored,expectedAnswer:undefined,explanation:undefined,slotResults:undefined,referenceSlots:undefined};
   const display=questionPresentation(item),card=node('article'),heading=node('h3',`Câu ${display.number} · ${display.title}`);
   card.append(heading);
   if(survey&&grade.referenceSlots){

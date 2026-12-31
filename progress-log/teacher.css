@@ -218,3 +218,15 @@ dialog h2 { margin: 8px 0 25px; font-size: 28px; font-weight: 500; letter-spacin
 .docs-batch-unit input, .docs-batch-question input { flex: none; width: 18px; height: 18px; margin-top: 2px; }
 .docs-batch-body pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 650px) { .docs-batch-dialog { width: calc(100% - 12px); max-height: 96dvh; } .docs-batch-head { padding: 10px; } .docs-batch-body { margin: 10px; } }
+
+.pl-policy {display:grid;gap:10px;margin:16px 0 8px;padding:16px;border:1px solid #d9e2ee;border-radius:12px;background:#f8fafc;color:#14354e;min-width:0;overflow-wrap:anywhere}
+.pl-policy .pl-rule-options {display:flex;flex-wrap:wrap;gap:8px}
+.pl-policy .pl-rule-options label {display:flex;align-items:center;gap:7px;background:white;border:1px solid #c4d2e2;border-radius:10px;cursor:pointer;padding:10px 14px}
+.pl-policy .pl-rule-options label:has(:checked) {color:#b20a32;background:#fff6f8;border-color:#c81038}
+.pl-policy label input[type=radio] {width:16px;height:16px;min-height:0;margin:0;accent-color:#c81038}
+.pl-policy summary {cursor:pointer;font-weight:600}
+.pl-policy .help {font-size:14px;line-height:1.5;color:#405770;margin:0}
+.pl-policy-small label {display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.pl-policy-small select {width:min(100%,240px)}
+details.pl-policy-small:not([open]) {display:block}
+.pl-policy-small[open] summary {margin-bottom:12px}
