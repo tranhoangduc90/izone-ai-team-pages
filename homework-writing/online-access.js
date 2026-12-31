@@ -201,7 +201,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
   function studentGoogle(root,stamp,initial={}){
     root.innerHTML='<div class="login-layout compact-login"><section class="card login-card"><h1>Chọn tên của bạn</h1>'+roleField()+'<div id="owned-profiles"><label class="field">Lớp<select disabled><option>Chọn lớp của bạn</option></select></label><label class="field">Học viên<select disabled><option>Chọn tên của bạn</option></select></label></div><div id="verify-profile"><p>Xác minh tài khoản được giao bài để hiện đúng tên của bạn.</p><button type="button" class="primary" id="verify-student">Xác minh để hiện tên</button><div id="google-login"></div></div><div id="online-error" role="alert"></div>'+lesson5DraftLink()+'</section></div>';
     return new Promise((resolve,reject)=>{
-      pendingReject=reject;roleListener(root,reject);const error=root.querySelector('#online-error'),profiles=root.querySelector('#owned-profiles');let busy=false,credential='',restore=!!initial.restore;
+      pendingReject=reject;roleListener(root,reject);const error=root.querySelector('#online-error'),profiles=root.querySelector('#owned-profiles');let busy=false,credential='',challengeProof,restore=!!initial.restore;
       const verify=root.querySelector('#verify-student');
       async function accept(value,selected){
         if(stamp!==epoch)throw changed();
@@ -215,7 +215,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
         const session=await completeStudent(value,stamp,{remember:true});
         credential='';pendingReject=null;resolve(session);
       }
-      async function submit(selection={}){if(busy||stamp!==epoch)return;busy=true;error.textContent='';try{const value=await raw(restore?'/access/student/restore':'/access/student/login',{...selection,...(lesson5Selection?{lesson5Selection}:{}),...(!restore?{credential}:{})});await accept(value,!!selection.studentRef);}catch(e){if(stamp===epoch)error.textContent=e.message;}finally{busy=false;}}
+      async function submit(selection={}){if(busy||stamp!==epoch)return;busy=true;error.textContent='';try{const value=await raw(restore?'/access/student/restore':'/access/student/login',{...selection,...(lesson5Selection?{lesson5Selection}:{}),...(!restore?{credential,challengeProof}:{})});await accept(value,!!selection.studentRef);}catch(e){if(stamp===epoch)error.textContent=e.message;}finally{busy=false;}}
       function showProfiles(choices,classroomConfirmation=false,verified=null){
         if(!Array.isArray(choices)||!choices.length)throw Error('Chưa có hồ sơ thuộc Google này.');
         root.querySelector('#verify-profile').hidden=true;
@@ -231,9 +231,9 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
       if(initial.choices)showProfiles(initial.choices,initial.classroomConfirmation===true);
       verify.onclick=()=>{if(stamp!==epoch||busy||verify.disabled)return;verify.disabled=true;error.textContent='';void(async()=>{
         if(!publicConfig.googleClientId)throw Error('Chưa cấu hình đăng nhập Google riêng cho Homework.');
-        const challenge=await raw('/access/student/challenge',{});if(stamp!==epoch)return;
+        const challenge=await raw('/access/student/challenge',{challengeMode:'tab-v1',purpose:'login'});if(stamp!==epoch)return;
         if(!window.google?.accounts?.id)await script('https://accounts.google.com/gsi/client');if(stamp!==epoch)return;
-        window.google.accounts.id.initialize({client_id:publicConfig.googleClientId,nonce:challenge.nonce,callback:async value=>{if(stamp!==epoch||busy||root.querySelector('#verify-profile').hidden)return;credential=value.credential;restore=false;await submit();}});
+        window.google.accounts.id.initialize({client_id:publicConfig.googleClientId,nonce:challenge.nonce,callback:async value=>{if(stamp!==epoch||busy||root.querySelector('#verify-profile').hidden)return;challengeProof=challenge.challengeProof;credential=value.credential;restore=false;await submit();}});
         window.google.accounts.id.renderButton(root.querySelector('#google-login'),{theme:'outline',size:'large',text:'signin_with'});
         verify.hidden=true;
       })().catch(e=>{if(stamp===epoch)error.textContent=e.message;}).finally(()=>{verify.disabled=false;});};
@@ -242,7 +242,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
   function chooseStudent(root,stamp,initial){
     return new Promise((resolve,reject)=>{
       pendingReject=reject;
-      let ready=initial,credential='';
+      let ready=initial,credential='',challengeProof;
       const verifiedPrivateProfile=Boolean(context&&publicConfig.privateDocsEntry===true&&
         publicConfig.selfMatchAssignment===context.assignmentId&&initial?.person?.role==='student'&&initial.identity?.erpId);
       const picker=mountStudentEntry(root,{
@@ -267,7 +267,7 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
             ...(ready?.selfMatch?{selfMatchToken:ready.selfMatch.token}:{})};
           const value=ready?.choiceRequired
             ? await raw(publicConfig.privateDocsEntry?'/access/student/link':credential?'/access/student/login':'/access/student/restore',
-              {...selection,...(credential?{credential}:{})})
+              {...selection,...(credential?{credential,challengeProof}:{})})
             : ready;
           if(value?.identity?.ownerId!==row.studentRef||value.identity.courseId!==row.classId)
             throw Error('Phiên Homework chưa khớp tên đã chọn. Hãy mở lại từ Docs của bạn.');
@@ -313,12 +313,12 @@ export function createOnlineAccess(config,{onWarning=()=>{},onTeacherChanged=()=
       const verify=root.querySelector('#verify-student');
       verify.onclick=()=>run(async()=>{
         if(!publicConfig.googleClientId)throw Error('Chưa cấu hình xác minh Google cho Homework.');
-        const challenge=await raw('/access/student/challenge',{});
+        const challenge=await raw('/access/student/challenge',{challengeMode:'tab-v1',purpose:'login'});
         if(stamp!==epoch)return;
         if(!window.google?.accounts?.id)await script('https://accounts.google.com/gsi/client');
         if(stamp!==epoch)return;
         window.google.accounts.id.initialize({client_id:publicConfig.googleClientId,nonce:challenge.nonce,callback:value=>{
-          void run(async()=>{credential=value.credential;display(await raw('/access/student/login',{credential}));});
+          void run(async()=>{challengeProof=challenge.challengeProof;credential=value.credential;display(await raw('/access/student/login',{credential,challengeProof}));});
         }});
         window.google.accounts.id.renderButton(root.querySelector('#google-login'),{theme:'outline',size:'large',text:'signin_with'});
         verify.hidden=true;

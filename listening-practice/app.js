@@ -310,9 +310,9 @@ async function loginSelected(id,classCode,{selection=null,remember=true}={}){
  const generation=rosterGeneration,form=document.querySelector('#login-form');
  const currentSelection=()=>generation===rosterGeneration&&(selection?courseIdentity.isCurrent(selection):
   form?.isConnected&&form.querySelector('#student-select').value===id&&form.querySelector('#class-select').value===classCode);
- const {accountTicket}=await import('../shared/practice-account.js?v=20261225-1');
+ const {accountTicket}=await import('../shared/practice-account.js?v=20261231-tab1');
  if(!currentSelection())return false;
- const ticket=await accountTicket({classRef:expectedClass,studentRef:id,code:CODE},Boolean(selection));
+ const ticket=await accountTicket({classRef:expectedClass,studentRef:id,code:CODE},Boolean(selection),selection?undefined:form.querySelector('#student-select').selectedOptions?.[0]?.textContent);
  if(!ticket||!currentSelection())return false;
  const context=selection?courseIdentity.automaticContext(selection):courseIdentity.prepare(id,expectedClass);
  const response=sharedEntry?await request('/shared-login',{code:CODE,classId:classCode,studentRef:id},false,false,{ticket}):await request('/login',{entryToken,studentRef:id,classCode},false,false,{ticket});
