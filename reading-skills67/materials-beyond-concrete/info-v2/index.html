@@ -769,12 +769,12 @@ function restore(){$('#article').scrollTop=state.scroll;$('#cards').scrollTop=st
 
 function finalAttempt(){return !!latest()&&(latest().round===2||score(latest())===4||(!latest().round&&state.history.length>1))&&same()}
 function openFeedback(){result(state.history.length-1,!finalAttempt())}
-function progress(){
+function progress(missingAnswers=[]){
 let prep=state.step===1,n=prep?state.texts.filter(valid).length:state.answers.filter(Boolean).length;
 $('#status').textContent=prep?'Đã nén '+n+'/4':same()?'Đã nộp bài':(n+4)+'/8 mục · '+n+'/4 đã chọn';
 $('#meter i').style.width=(same()&&!prep?score(latest()):n)*25+'%';
 $('#next').hidden=false;$('#next').disabled=!prep&&infoWaiting(latest());$('#next').textContent=$('#next').disabled?'Đang chấm bài…':prep?prepAction():same()?(finalAttempt()?'Xem kết quả':'Sửa bài'):latest()?'Nộp lại':'Rà soát bài';
-$('#tally').textContent=same()?`Lượt ${latest().round||state.history.length}`:'Câu 1–4';
+$('#tally').textContent=missingAnswers.length?'Thiếu câu '+missingAnswers.join(', '):same()?`Lượt ${latest().round||state.history.length}`:'Câu 1–4';
 if(!prep){
  const locked=finalAttempt();
  $('#goPrep').hidden=locked;
@@ -849,10 +849,22 @@ function prepCards(i){
 
 function back(){remember();state.step=1;render()}
 $('#goPrep').onclick=back;
-function render(){let prep=state.step===1;$('#goPrep').hidden=prep;$('#study').classList.toggle('preparing',prep);$('#prep').hidden=!prep;for(let s of ['#passage','#work','.splitter'])$(s).hidden=prep;$('#tools').hidden=true;if(prep)question(state.index);else cards();progress()}
-function editText(i){dialog('Sửa câu nén '+(i+1),data.questions[i],[['Hủy']],state.texts[i]);let validEdit=()=>{let n=count($('#edit').value);$('#warning').textContent=valid($('#edit').value)?'':n<20?'Còn thiếu '+(20-n)+' ký tự, không tính khoảng trắng.':'Hãy viết lại thành ý.'};$('#edit').oninput=validEdit;$('#actions').append(button('Lưu',()=>{if(!valid($('#edit').value)){validEdit();$('#edit').focus();return}state.texts[i]=$('#edit').value.trim();modal.close();cards();progress();locate(i)},'primary'))}
+function render(){let prep=state.step===1;$('#goPrep').hidden=prep;$('#study').classList.toggle('preparing',prep);$('#prep').hidden=!prep;for(let s of ['#passage','#work','.splitter'])$(s).hidden=prep;$('#tools').hidden=true;if(prep){question(state.index);progress()}else cards()}
+function editText(i){dialog('Sửa câu nén '+(i+1),data.questions[i],[['Hủy']],state.texts[i]);let validEdit=()=>{let n=count($('#edit').value);$('#warning').textContent=valid($('#edit').value)?'':n<20?'Còn thiếu '+(20-n)+' ký tự, không tính khoảng trắng.':'Hãy viết lại thành ý.'};$('#edit').oninput=validEdit;$('#actions').append(button('Lưu',()=>{if(!valid($('#edit').value)){validEdit();$('#edit').focus();return}state.texts[i]=$('#edit').value.trim();modal.close();cards();locate(i)},'primary'))}
 function picker(i,answer,fn){let s=document.createElement('select');s.className='pick'+(answer?' chosen':'');s.setAttribute('aria-label','Đáp án câu '+(i+1));s.add(new Option('Chọn đoạn',''));letters.forEach(x=>s.add(new Option('Đoạn '+x,x)));s.value=answer;s.onchange=()=>{s.classList.toggle('chosen',!!s.value);fn(s.value)};return s}
-function decorate(){all('#cards .resultline').forEach(el=>{el.hidden=true;el.textContent='';el.className='resultline'});progress()}
+let reviewedAnswers=null;
+function decorate(){
+ const show=reviewedAnswers===state.answers;
+ const missing=[];
+ all('#cards .resultline').forEach((el,i)=>{
+  const warn=show&&!state.answers[i];
+  el.hidden=!warn;
+  el.textContent=warn?'Chọn đoạn cho câu '+(i+1)+' trước khi nộp.':'';
+  el.className=warn?'resultline bad':'resultline';
+  if(warn)missing.push(i+1);
+ });
+ progress(missing);
+}
 function cards(){$('#cards').replaceChildren(...data.questions.map((q,i)=>{let el=div('','match');let line=div('','original');line.append(div(i+1,'badge'),div(q));let comp=div('','comparison'),n=div('','ntext'),label=document.createElement('small');label.textContent='Bản nén của em';n.append(label,button('Sửa bản nén',()=>editText(i),'mini quiet'),div(state.texts[i]));comp.append(n,picker(i,state.answers[i],a=>{state.answers[i]=a;decorate()}));el.append(line,comp,div('','resultline'));return el}));decorate()}
 function sheet(open){$('#study').classList.toggle('sheet',open);$('#toggle').textContent=open?'Thu gọn ↓':'Đối chiếu ↑';$('#toggle').setAttribute('aria-expanded',open);if(open&&state)$('#cards').scrollTop=state.side}
 $('#toggle').onclick=()=>{remember();sheet(!$('#study').classList.contains('sheet'))};
@@ -930,10 +942,22 @@ function watchInfo(){
 
 function review(){if(infoWaiting(latest()))return;
  let i=state.answers.indexOf('');
- if(i!==-1){locate(i);$('#tally').textContent='Thiếu câu '+(i+1);let x=all('.resultline')[i];x.hidden=false;x.textContent='Chọn đoạn cho câu '+(i+1)+' trước khi nộp.';x.className='resultline bad';locate(i);return}
+ if(i!==-1){reviewedAnswers=state.answers;decorate();locate(i);return}
  if(same())return openFeedback();
- dialog('Rà soát trước khi nộp','Chọn một dòng để xem lại câu hỏi. Chỉ 4 đáp án A–H được chấm trên máy chủ.',[['Quay lại'],[latest()?'Nộp bản sửa':'Nộp bài',submit,'primary']]);
- state.answers.forEach((a,i)=>$('#extras').append(button('Câu '+(i+1)+' · Đoạn '+a+' — '+state.texts[i],()=>locate(i))));
+ const h=latest();
+ if(h){
+  const wrong=h.ok.flatMap((ok,j)=>ok?[]:[j]),left=wrong.filter(j=>h.answers[j]===state.answers[j]);
+  const cells=h.compression.flatMap((kind,j)=>['incorrect','partial'].includes(kind)?[j]:[]);
+  const unchanged=cells.filter(j=>state.texts[j].trim()===h.texts[j].trim());
+  const message='Em đã thay đổi '+(wrong.length-left.length)+'/'+wrong.length+' câu cần sửa. '+
+   (left.length?'Câu '+left.map(j=>j+1).join(', ')+' vẫn giữ nguyên. ':'')+
+   (cells.length?'Bản nén đã thay đổi '+(cells.length-unchanged.length)+'/'+cells.length+'. ':'')+
+   (unchanged.length?'Bản nén còn nguyên ở câu '+unchanged.map(j=>j+1).join(', ')+'. ':'')+
+   'Sau khi nộp, em có thể xem lời giải và không thể sửa thêm trong lần làm này.';
+  dialog('Đây là lượt nộp cuối cùng',message,[['Quay lại'],[left.length||unchanged.length?'Vẫn nộp bài':'Xác nhận nộp',submit,'primary']]);
+  for(const j of left)$('#extras').append(button('Xem câu '+(j+1),()=>{modal.close();locate(j)}));
+ }else dialog('Rà soát trước khi nộp','Chọn một dòng để xem lại câu hỏi. Chỉ 4 đáp án A–H được chấm trên máy chủ.',[['Quay lại'],['Nộp bài',submit,'primary']]);
+ state.answers.forEach((a,i)=>$('#extras').append(button('Câu '+(i+1)+' · Đoạn '+a+' — '+state.texts[i],()=>{modal.close();locate(i)})));
 }
 $('#review').onclick=review;
 
@@ -958,7 +982,24 @@ function result(k,editing=false,i=null,fromHistory=false){if(infoWaiting(state.h
  body.append(top,div('Bản nén · '+h.compression.filter(x=>x==='correct').length+'/4 đạt · '+h.compression.filter(x=>x==='pending').length+' chờ kiểm'+(fromHistory?' · Chỉ xem':''),'rc-caption'),tabs,card);
  let label=document.createElement('strong');label.textContent='Câu '+(i+1);line.append(label,div((good?'Đúng':repair?'Cần sửa':'Sai')+(editing?' · lượt đã nộp':''),good?'passed':'needs'));
  let box=div('','rc-item '+(good?'correct':'incorrect')),marked=document.createElement('strong');marked.textContent='Em đã chọn đoạn '+h.answers[i];let key=document.createElement('strong');key.textContent='Đáp án đúng · Đoạn '+h.keys[i];box.append(marked);key.style.color="var(--navy)";card.dataset.good=String(good);let answer=div('','answerDetail');answer.append(key,div('Đáp án chi tiết','keyTitle'));(h.details[i]||'').split('\n').filter(Boolean).forEach(x=>answer.append(div(x,x.includes('Phân tích bẫy')?'keyTitle':'')));card.append(line,div(data.questions[i],'rc-stem'),box);if(reveal)card.append(answer);
- const see=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Đọc lại đoạn '+h.answers[i]+' đã chọn';see.append(summary,div(data.paras[letters.indexOf(h.answers[i])],'explain'));card.append(see);
+ function passageDetail(letter,caption){
+  const see=document.createElement('details'),summary=document.createElement('summary');
+  summary.textContent='Đọc lại đoạn '+letter+' · '+caption;
+  see.append(summary,div(data.paras[letters.indexOf(letter)],'explain'));
+  return see;
+ }
+ const submitted=passageDetail(h.answers[i],'Đã nộp');
+ card.append(submitted);
+ let selectedDetail;
+ function updatePassage(){
+  selectedDetail?.remove();
+  const a=state.answers[i];
+  if(editing&&a&&a!==h.answers[i]){
+   selectedDetail=passageDetail(a,'Đang chọn');
+   submitted.after(selectedDetail);
+  }
+ }
+ updatePassage();
  let nav=div('','rc-nav'),act=div('','rc-actions'),prev=button('← Trước',()=>move(i-1)),next=button('Tiếp →',()=>move(i+1));
  prev.disabled=i===0;next.disabled=i===3;nav.append(prev,div('Thẻ '+(i+1)+'/4'),next);$('#actions').append(nav,act);
  act.append(button('Lịch sử',historyList,'quiet'));
@@ -971,7 +1012,7 @@ function result(k,editing=false,i=null,fromHistory=false){if(infoWaiting(state.h
   t.oninput=()=>{state.texts[i]=t.value;cnt.textContent=count(t.value)+'/20 ký tự';all('.ntext')[i].lastChild.textContent=t.value;dirty()};
   field.append(t,cnt);
   let choice=div('Chọn đoạn cho câu '+(i+1),'fixbox');
-  choice.append(picker(i,state.answers[i],a=>{state.answers[i]=a;let el=all('#cards .pick')[i];el.value=a;el.classList.toggle('chosen',!!a);dirty()}));card.append(choice,field);
+  choice.append(picker(i,state.answers[i],a=>{state.answers[i]=a;let el=all('#cards .pick')[i];el.value=a;el.classList.toggle('chosen',!!a);updatePassage();dirty()}));card.append(choice,field);
   act.append(retry);$('#actions').append(status);dirty();
  }else{
   let own=div('','self');own.append(div('Bản nén của em'),div(h.texts[i],'explain'));card.append(own);

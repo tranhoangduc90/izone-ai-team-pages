@@ -1,5 +1,5 @@
 // Open only after the current teacher session and the assigned subject are checked.
-export function mountReviews(root,request){
+export function mountReviews(root,request,{compression=false}={}){
  const list=document.createElement('section');
  list.className='rh-queue';
  root.prepend(list);
@@ -43,18 +43,43 @@ export function mountReviews(root,request){
    const id=++epoch;
    board.replaceChildren();el(board,'h2','Ca cần đối chiếu');
    try{
-     const data=await request('/teacher/reviews');
+     const data=await request(compression?'/teacher/reviews?includeCompression=1':'/teacher/reviews');
      if(!list.isConnected||epoch!==id)return;
-     if(!data.cases.length)el(board,'p','Hiện không có ca cần xử lý.');
-     for(const item of data.cases){
+     if(compression&&data.compressionIncluded!==true)
+       el(board,'p','Chưa xác nhận được danh sách bản nén. Hãy cập nhật lại danh sách.','rh-alert');
+     else if(!data.cases.length)el(board,'p','Hiện không có ca cần xử lý.');
+     for(const [index,item] of data.cases.entries()){
+       const valid=value=>typeof value==='string'&&value.trim()&&value!=='undefined'&&value!=='null';
+       if(!valid(item?.classId)||!valid(item.studentRef)||
+          (item.compression?(!compression||!Number.isSafeInteger(item.pending)||item.pending<1):!valid(item.id))){
+         el(board,'p','Ca thiếu thông tin. Hãy cập nhật lại danh sách.','rh-alert');
+         continue;
+       }
        const row=el(board,'div',null,'rh-card');
        const text=el(row,'div');
+       if(item.compression){
+         el(text,'strong','Ca '+(index+1)+' · Bản nén · '+item.pending+' ô cần đối chiếu');
+         const link=el(row,'a','Mở bài học viên','secondary');
+         link.href='./?'+new URLSearchParams({server:'1',teacher:'1',classId:item.classId,studentRef:item.studentRef});
+         continue;
+       }
        el(text,'strong',labels[item.status]+' · '+(item.classLabel||'Reading')+' · '+age(item.opened)+' · '+workAge(item.opened));
        if(item.reason==='MISSING_EVIDENCE')el(text,'p','Thiếu căn cứ. Mở nháp để bổ sung.');
        el(text,'p','Nhận từ '+date(item.opened)+' · Hạn '+(item.status==='waiting'?'nhận '+date(item.claimBy):'cập nhật '+date(item.updateBy)));
        button(row,'Mở ca',()=>open(item));
      }
-   }catch(e){if(denied(e)){dispose();return;}el(board,'p','Chưa tải được danh sách ca.');}
+   }catch(e){
+     if(!list.isConnected||epoch!==id)return;
+     if(denied(e)){
+       dispose();
+       if(compression){
+         const warning=el(root,'p',e.status===401?'Phiên đã hết. ':'Chưa có quyền xem danh sách ca. ','rh-alert');
+         el(warning,'a','Tải lại và kiểm tra phiên').href=location.href;
+       }
+       return;
+     }
+     el(board,'p','Chưa tải được danh sách ca.');
+   }
    if(epoch===id)button(board,'Cập nhật danh sách',refresh,'quiet');
  }
  async function open(item,notice=''){

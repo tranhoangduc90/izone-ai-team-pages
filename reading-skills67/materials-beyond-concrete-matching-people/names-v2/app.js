@@ -213,6 +213,7 @@ function openBatch(q,k){
  const score=items.filter(good).length,pend=items.filter(c=>c.kind==='pending').length,bad=5-score-pend,repair=!set.open&&bad>0;
  k=k??Math.max(0,names.findIndex((_,j)=>!pass(j)&&!waits(j)));
  const nav=names.map((name,j)=>btn('batchCard:'+j,name+(pass(j)?' ✓':waits(j)?' …':' !'),'rc-tab '+(pass(j)?'passed':waits(j)?'':'needs'),'aria-pressed="'+(k===j)+'" aria-label="'+(q?'Câu ':'Nhân vật ')+name+(pass(j)?' đạt':waits(j)?' chờ kiểm':' chưa đạt')+'"')).join('');
+ const fixes=repair?of(k).filter(i=>!settled(items[i])):[];
  const parts=of(k).sort((a,b)=>Number(good(items[a]))-Number(good(items[b]))).map(i=>{
   const item=items[i],ix=offset+i,[tone,word]=badge[item.kind];
   const heading=q?'Câu '+names[k]:'Lời phát biểu · Đoạn '+L[loc(i)];
@@ -221,13 +222,22 @@ function openBatch(q,k){
  }).join('');
  const rest=[bad&&bad+(q?' câu':' lời')+(repair?' cần sửa':' có mẫu'),pend&&pend+' ô chờ kiểm'].filter(Boolean).join(' · ')||'Đã hoàn thành';
  const caption=repair?'Em còn '+set.roundsLeft+' lượt kiểm tra.':score<5?'Em có thể chuyển bước ngay.':'Em có thể sang bước tiếp theo.';
- const content='<div class="rc-top"><b>'+score+'/5 '+(q?'câu':'lời')+' đạt</b><span>'+rest+'</span></div>'+'<div class="rc-caption">'+caption+'</div>'+'<nav class="rc-tabs">'+nav+'</nav><article class="rc-card">'+(q?'':'<h3>'+names[k]+' · '+esc(people[k])+'</h3>')+parts+'</article>';
+ const content='<div class="rc-top"><b>'+score+'/5 '+(q?'câu':'lời')+' đạt</b><span>'+rest+'</span></div>'+'<div class="rc-caption">'+caption+'</div>'+'<nav class="rc-tabs">'+nav+'</nav><article class="rc-card">'+(q?'':'<h3>'+names[k]+' · '+esc(people[k])+(of(k).length>1?' · '+of(k).length+' lời':'')+'</h3>')+parts+'</article>';
  const action=repair?btn('checkAgain','Kiểm tra lại','primary'):(pend&&set.canCheck&&!current()?btn('checkAgain','Kiểm tra lại'):'')+btn('continueBatch',r.step===5?'Về bài làm':nextLabel(q),'primary');
  modal('Phản hồi nén '+(q?'câu hỏi':'lời phát biểu')+' · Lượt '+n,content,
- '<div class="rc-nav">'+btn('batchCard:'+(k-1),'← Trước','secondary',k===0?'disabled':'')+'<strong>Thẻ '+(k+1)+'/'+names.length+'</strong>'+btn('batchCard:'+(k+1),'Tiếp →','secondary',k===names.length-1?'disabled':'')+'</div><div class="rc-actions">'+btn('close','Về bản nháp','quiet')+action+'</div>'+(repair?'<small id="retryNote" role="status"></small>':''));
- deck={batch:true,questions:q,q:k};
+ '<div class="rc-nav">'+btn('batchMove:-1','← Trước','secondary',k===0?'disabled':'')+'<strong>Thẻ '+(k+1)+'/'+names.length+'</strong>'+btn('batchMove:1','Tiếp →','secondary',k===names.length-1?'disabled':'')+'</div><div class="rc-actions">'+btn('close','Về bản nháp','quiet')+action+'</div>'+(repair?'<small id="retryNote" role="status"></small>':''));
+ deck={batch:true,questions:q,q:k,fixes,position:0};
  pop.classList.add('cards','compressionDialog');pop.style.setProperty('--tabs',names.length);updateRetry(q);
- pop.querySelector('[aria-pressed="true"]').focus({preventScroll:true})
+ pop.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+ if(!q&&of(k).length>1&&fixes.length)focusSpeech(0);
+}
+function focusSpeech(position){
+ deck.position=position;
+ const field=pop.querySelector('[data-rewrite="'+deck.fixes[position]+'"]');
+ field.focus({preventScroll:true});
+ field.scrollIntoView({block:'center',behavior:'instant'});
+ pop.querySelector('[data-do="batchMove:-1"]').disabled=!position&&!deck.q;
+ pop.querySelector('.rc-nav strong').textContent='Thẻ '+L[deck.q]+' · Lời '+L[loc(deck.fixes[position])];
 }
 function saveRewrite(el){
  const ix=+el.dataset.rewrite,q=ix>=5;
@@ -294,7 +304,7 @@ function passage(){
  ${r.step===2?`<div class="target"><strong class="current">Đang tìm · ${esc(people[r.person])}</strong><label for="person">Tìm tên</label><select id="person">${people.map((p,i)=>`<option value="${i}" ${i===r.person?'selected':''}>${L[i]} · ${esc(p)}</option>`).join('')}</select></div>`:''}
  <div class="pane-scroll" id="reader"><h2>${esc(title)}</h2><p class="intro">${esc(intro)}</p>
  ${paragraphs.map((_,p)=>`<article class="paragraph" id="para${p}"><h3>${L[p]}</h3><p lang="en" data-p="${p}">${highlighted(p)}</p></article>`).join('')}</div>
- ${r.step===2?`<div id="pick" class="pick" aria-live="polite">${tip}</div>`:''}</section>`;
+ ${r.step===2?`<div class="pickSlot"><div id="pick" class="pick" aria-live="polite">${tip}</div></div>`:''}</section>`;
 }
 function jump(p,fromStart=false){
  if(!$('#reader'))return;
@@ -322,7 +332,6 @@ function floatPick(p,start,end){
   range.setStart(t,start);range.setEnd(t,Math.min(end,t.length));
   const rect=range.getClientRects()[0],area=reader.getBoundingClientRect();
   if(!rect||rect.bottom<area.top||rect.top>area.bottom){clearPick();return}
-  pick.classList.add('floating');
   const x=Math.max(6,Math.min(rect.left,innerWidth-pick.offsetWidth-6));
   const above=rect.top-pick.offsetHeight-6;
   pick.style.left=x+'px';
@@ -332,7 +341,7 @@ function floatPick(p,start,end){
 }
 function clearPick(msg=tip){
  selection=null;getSelection().removeAllRanges();
- const pick=$('#pick');if(!pick)return;pick.classList.remove('floating');pick.textContent=msg;
+ const pick=$('#pick');if(!pick)return;pick.classList.remove('floating');pick.parentElement.style.height='';pick.textContent=msg;
 }
 function choose(p,start,end,tap=false){
  const str=paragraphs[p];
@@ -343,9 +352,12 @@ function choose(p,start,end,tap=false){
  while(end<str.length&&/[a-z]/i.test(str[end]))end++;
  // Chạm vào từ có gạch nối thì lấy cả từ.
  if(tap){while(str[start-1]==='-'&&/[a-z]/i.test(str[start-2]||'')){start--;while(start>0&&/[a-z]/i.test(str[start-1]))start--}while(str[end]==='-'&&/[a-z]/i.test(str[end+1]||'')){end++;while(end<str.length&&/[a-z]/i.test(str[end]))end++}}
- if(end-start>90){selection=null;modal('Em tìm chưa đúng','Hãy chọn từng cụm chỉ nhân vật.');return}
+ if(end-start>90){clearPick();modal('Em tìm chưa đúng','Hãy chọn từng cụm chỉ nhân vật.');return}
  selection={p,start,end,person:r.person,tap};report('');
- $('#pick').innerHTML=`<span>${L[p]} · <strong>${esc(str.slice(start,end))}</strong> → ${L[r.person]}</span>${btn('mark','Highlight','primary')}${btn('cancelPick','Hủy','quiet')}`;
+ const pick=$('#pick');
+ if(!pick.classList.contains('floating'))pick.parentElement.style.height=pick.offsetHeight+'px';
+ pick.classList.add('floating');
+ pick.innerHTML=`<span>${L[p]} · <strong>${esc(str.slice(start,end))}</strong> → ${L[r.person]}</span>${btn('mark','Highlight','primary')}${btn('cancelPick','Hủy','quiet')}`;
  floatPick(p,start,end);
 }
 function wordClick(e){
@@ -450,7 +462,7 @@ function refresh(){
  const s=current(),host=$('#checkStatus');
  if(!s){host.innerHTML='';return}
  const wrong=5-s.score,canFix=!s.final&&wrong>0;
- host.innerHTML=`<div role="status"><b>Lượt ${s.no} đã chấm</b><span>${s.score}/5 đúng${wrong?' · '+wrong+(s.final?' chưa đúng':' cần sửa'):' · Đã hoàn thành'}</span></div>`+btn('feedback',canFix?'Xem phần cần sửa':'Xem kết quả','primary');
+ host.innerHTML=`<div role="status"><b>Lượt ${s.no} đã chấm</b><span>${s.score}/5 đúng${wrong?' · '+wrong+(s.final?' chưa đúng · Đã hoàn thành':' cần sửa'):' · Đã hoàn thành'}</span></div>`+btn('feedback',canFix?'Xem phần cần sửa':'Xem kết quả','primary');
  if(r.step===5){next.hidden=!canFix||!draftChanged();next.textContent='Nộp bản sửa'}
 }
 function confirmSend(fromCard=false){
@@ -459,7 +471,20 @@ function confirmSend(fromCard=false){
  if(repair&&!draftChanged())return report('Hãy sửa nháp trước khi nộp lại.');
  for(const n of [2,3,4])if(missing(n)&&(!fromCard||n===2)){if(n===4)r.q=Math.max(0,shortIndex(true));if(n===3)r.row=Math.max(0,shortIndex(false));go(n);report(missing(n));return}
  if(missing(5)){if(r.step!==5)go(5);report(missing(5));setMode('work');focusQuestion(r.pairs.indexOf(null),true);return}
- modal(repair?'Nộp bản sửa để chấm?':'Nộp bài để chấm?','<p>Hệ thống sẽ lưu nội dung hiện tại thành một lượt riêng.</p>'+(repair?'<p>Sau lượt này, các câu còn sai sẽ có đáp án và lời giải. Em có thể hoàn thành bài.</p>':'<p>Nếu còn câu sai, em được sửa và nộp thêm một lượt.</p>'),btn(fromCard?'returnCard':'close','Quay lại')+btn('confirmSend','Xác nhận nộp','primary'))
+ if(repair){
+  const s=current(),wrong=codes.filter(j=>!s.answers[j].correct);
+  const left=wrong.filter(j=>L[r.pairs[j]]===s.answers[j].chosen);
+  const cells=s.cells.flatMap((c,j)=>['incorrect','partial'].includes(c.kind)?[j]:[]);
+  const unchanged=cells.filter(j=>same(r.texts[j],s.cells[j].value));
+  const summary='<p>Em đã thay đổi '+(wrong.length-left.length)+'/'+wrong.length+' câu cần sửa. '+
+   (left.length?'Câu '+left.map(j=>j+9).join(', ')+' vẫn giữ nguyên.':'')+'</p>'+
+   left.map(j=>btn('unchanged:'+j,'Xem câu '+(j+9))).join('')+
+   (cells.length?'<p>Bản nén đã thay đổi '+(cells.length-unchanged.length)+'/'+cells.length+'. '+
+    (unchanged.length?'Còn nguyên: '+unchanged.map(j=>j<5?'lời '+label(j):'câu '+(j+4)).join(', ')+'.':'')+'</p>':'');
+  return modal('Đây là lượt nộp cuối cùng',summary+'<p>Sau khi nộp, em vẫn có thể chỉnh bản nháp. Em không thể nộp thêm trong lần làm này. Chỉnh nháp không thay đổi điểm đã chấm.</p>',
+   btn(fromCard?'returnCard':'close','Quay lại')+btn('confirmSend',left.length||unchanged.length?'Vẫn nộp bài':'Xác nhận nộp','primary'));
+ }
+ modal('Nộp bài để chấm?','<p>Hệ thống sẽ lưu nội dung hiện tại thành một lượt riêng.</p><p>Nếu còn câu sai, em được sửa và nộp thêm một lượt.</p>',btn('close','Quay lại')+btn('confirmSend','Xác nhận nộp','primary'))
 }
 function submit(){
  run(async()=>{
@@ -486,14 +511,15 @@ function showCards(j,editingNow=false,q,archived=false){
  const c=cards[q],chosen=L.indexOf(c.chosen),first=k=>sp.findIndex(x=>x.person===k);
  const now=edit&&r.pairs[q]!=null?r.pairs[q]:chosen,moved=now!==chosen,active=!moved&&c.correct?c.speech:first(now);
  const okCells=s.cells.filter(good).length,waits=s.cells.filter(x=>x.kind==='running').length,pend=s.cells.filter(x=>x.kind==='pending').length;
- const nav=cards.map((item,k)=>btn('card:'+k,`${k+9} ${item.correct?'✓':'!'}`,'rc-tab '+(item.correct?'passed':'needs'),`aria-pressed="${q===k}" aria-label="Câu ${k+9} · ${item.correct?'Đúng':'Cần sửa'}"`)).join('');
+ const statusLabel=item=>item.correct?'Đúng':canEdit?'Cần sửa':'Chưa đúng';
+ const nav=cards.map((item,k)=>btn('card:'+k,`${k+9} ${item.correct?'✓':'!'}`,'rc-tab '+(item.correct?'passed':'needs'),`aria-pressed="${q===k}" aria-label="Câu ${k+9} · ${statusLabel(item)}"`)).join('');
  const fix=edit&&(!c.correct||moved)?`<div class="fixbox"><label for="chooseLink">Nối câu ${q+9} với nhân vật</label>
  <select id="chooseLink">${r.pairs[q]==null?'<option value="">Chọn đáp án</option>':''}${personOptions(r.pairs[q])}</select><small>Chỉ thay đổi câu này. Điểm cập nhật sau khi nộp.</small></div>`:'';
  const text=i=>paragraphs[sp[i].p].slice(sp[i].start,sp[i].end);
- const content=`<div class="rc-top"><b>${s.score}/5 đáp án đúng</b><span>${errors?errors+(s.final?' thẻ có lời giải để đối chiếu':' thẻ cần sửa'):'Cả 5 thẻ đều đúng'}</span></div>
+ const content=`<div class="rc-top"><b>${s.score}/5 đáp án đúng</b><span>${errors?errors+(canEdit?' thẻ cần sửa':' thẻ chưa đúng'):'Cả 5 thẻ đều đúng'}</span></div>
  <div class="rc-caption" id="cellSummary">Bản nén đạt ${okCells}/10${waits?' · đang kiểm '+waits+' ô':''}${pend?' · '+pend+' ô chờ kiểm':''}</div>
  <nav class="rc-tabs">${nav}</nav><article class="rc-card">
- <header><h3>Câu ${q+9}</h3><b class="${c.correct?'passed':'needs'}">${c.correct?'Đúng':s.final?'Chưa đúng':'Cần sửa'}${edit?' · lượt đã nộp':''}</b></header>
+ <header><h3>Câu ${q+9}</h3><b class="${c.correct?'passed':'needs'}">${statusLabel(c)}${edit?' · lượt đã nộp':''}</b></header>
  <p class="rc-stem" lang="en">${esc(questions[q].text)}</p>
  <div class="rc-item ${c.correct?'correct':'incorrect'}"><strong>Em đã chọn ${c.chosen} · ${esc(people[chosen])}</strong>
  <p class="submitted">${c.correct?'Đúng người':'Chưa đúng người'}</p>
@@ -503,8 +529,8 @@ function showCards(j,editingNow=false,q,archived=false){
  ${edit?editableText(q+5,'Bản nén câu '+(q+9)):'<div class="self"><strong>Bản nén câu '+(q+9)+'</strong><p>'+esc(s.cells[q+5].value)+'</p></div>'}${verdictLine(s.cells[q+5])}
  ${sp.flatMap((x,i)=>x.person===now?[i]:[]).map(t=>'<details '+(t===active?'open':'')+'><summary>Lời gốc · Đoạn '+L[sp[t].p]+'</summary><p lang="en" class="sourceText">'+esc(text(t))+'</p>'+(edit?editableText(t,'Bản nén lời ở đoạn '+L[sp[t].p]):'<div class="self"><strong>Bản nén của em</strong><p>'+esc(s.cells[t].value)+'</p></div>')+verdictLine(s.cells[t])+'<details><summary>Đọc lại đoạn '+L[sp[t].p]+'</summary><p class="original" lang="en">'+esc(paragraphs[sp[t].p])+'</p></details></details>').join('')}
  ${s.notes?`<details><summary>Ghi chú khi nộp</summary><p>${esc(s.notes)}</p></details>`:''}</article>`;
- const action=edit?btn('regrade','Nộp bản sửa','primary'):btn('close',archived?'Đóng':'Về bản nháp','primary');
- modal(`${attemptName(s)} · ${edit?'Xem phần cần sửa':s.no>1?'Kết quả sau khi sửa':'Phản hồi bài làm'}`,content,
+ const action=edit?btn('regrade','Nộp bản sửa','primary'):btn('close',archived?'Đóng':s.final?'Đóng kết quả':'Về bản nháp','primary');
+ modal(`${attemptName(s)} · ${edit?'Xem phần cần sửa':s.final?'Đã hoàn thành':s.no>1?'Kết quả sau khi sửa':'Phản hồi bài làm'}`,content,
  `<div class="rc-nav">${btn('card:'+(q-1),'← Trước','secondary',q===0?'disabled':'')}<strong>Thẻ ${q+1}/5</strong>${btn('card:'+(q+1),'Tiếp →','secondary',q===4?'disabled':'')}</div>
  <div class="rc-actions">${btn('history','Lịch sử','quiet')}${edit?btn('close','Về bản nháp','quiet'):''}${action}</div>${edit?'<small id="repairState" role="status"></small>':''}`);
  pop.classList.add('cards');deck={j,editing:edit,q,archived};
@@ -538,7 +564,10 @@ pop.addEventListener('touchend',e=>{
 });
 function moveCard(delta){
  if(!deck)return;const q=deck.q+delta;
- if(deck.batch){if(q>=0&&q<(deck.questions?5:people.length))openBatch(deck.questions,q);return}
+ if(deck.batch){
+  const next=deck.position+delta;
+  if(!deck.questions&&deck.fixes.length>1&&next>=0&&next<deck.fixes.length)return focusSpeech(next);
+  if(q>=0&&q<(deck.questions?5:people.length))openBatch(deck.questions,q);return}
  if(q>=0&&q<5)showCards(deck.j,deck.editing,q,deck.archived);
 }
 pop.addEventListener('keydown',e=>{
@@ -617,12 +646,35 @@ function bindDivider(){
  el.onpointermove=e=>{if(el.hasPointerCapture(e.pointerId))set((e.clientX-study.getBoundingClientRect().left)*100/study.clientWidth)};
  el.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();set(width+(e.key==='ArrowLeft'?-3:3))}};
 }
-document.addEventListener('selectionchange',()=>{
- if(!ready||pop.open)return;
- if($('#pick')){const s=selected();if(s?.split){selection=null;$('#pick').textContent='Chọn trong một đoạn duy nhất.'}else if(s&&!busy)choose(s.p,s.start,s.end)}
- else placeBar();
+let draggingName=null;
+document.addEventListener('pointerdown',e=>{
+ if($('#pick')&&e.target.closest('#reader')&&!pop.open){
+  if(selection)clearPick();
+  draggingName=e.pointerId;
+ }
 });
+function updateSelection(){
+ if(!ready||pop.open||draggingName!==null)return;
+ if($('#pick')){
+  const s=selected();
+  if(s?.split)clearPick('Chọn trong một đoạn duy nhất.');
+  else if(s&&!busy)choose(s.p,s.start,s.end);
+ }else placeBar();
+}
+document.addEventListener('pointerup',e=>{
+ if(e.pointerId!==draggingName)return;
+ draggingName=null;
+ if(!getSelection().isCollapsed)updateSelection();
+});
+document.addEventListener('pointercancel',e=>{if(e.pointerId===draggingName)draggingName=null});
+document.addEventListener('selectionchange',updateSelection);
 document.addEventListener('keydown',e=>{const a=e.target.closest?.('[data-ann]');if(a&&['Enter',' '].includes(e.key)){e.preventDefault();editAnn(+a.dataset.ann)}});
+pop.addEventListener('focusin',e=>{
+ if(deck?.batch&&!deck.questions&&deck.fixes.length>1&&e.target.matches('[data-rewrite]')){
+  const pos=deck.fixes.indexOf(+e.target.dataset.rewrite);
+  if(pos>=0&&pos!==deck.position)focusSpeech(pos);
+ }
+});
 document.addEventListener('input',e=>{
  const el=e.target;if(!ready)return;
  if(el.dataset.rewrite!=null){saveRewrite(el);return}
@@ -646,7 +698,7 @@ document.addEventListener('click',e=>{
  if(selection&&$('#pick')&&!el.closest('#pick'))clearPick();
  const [a,b]=el.dataset.do.split(':'),i=+b,on=deck;
  const noteText=$('#annNote')?.value,textEl=pop.open?pop.querySelector('[data-text]'):null;
- if(pop.open&&!['accept','zoom'].includes(a))pop.close();
+ if(pop.open&&!['accept','zoom','batchMove'].includes(a))pop.close();
  switch(a){
  case 'keepMine':solveConflict(true);break;
  case 'takeServer':solveConflict(false);break;
@@ -661,6 +713,7 @@ document.addEventListener('click',e=>{
  case 'feedback':showCards(0,true);break;
  case 'card':showCards(on.j,on.editing,i,on.archived);break;
  case 'regrade':if(draftChanged()){back5=on.q;confirmSend(true)}break;
+ case 'unchanged':showCards(0,true,i);$('#chooseLink')?.focus();break;
  case 'returnCard':showCards(0,true,back5);break;
  case 'confirmSend':submit();break;
  case 'mode':setMode(b);if(r.step===3&&b==='passage')jump(loc(r.row));break;
@@ -671,6 +724,7 @@ document.addEventListener('click',e=>{
  case 'person':changePerson(i);break;
  case 'search':setMode('passage');break;
  case 'openBatch':openBatch(r.step===4);break;
+ case 'batchMove':moveCard(i);break;
  case 'batchCard':openBatch(on.questions,i);break;
  case 'checkAgain':runBatch(on.questions);break;
  case 'continueBatch':if(r.step<5)go((b===undefined?on.questions:i)?5:4);break;

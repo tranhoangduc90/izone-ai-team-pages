@@ -12,7 +12,7 @@
  const entryHeaders=()=>entryDocument&&!teacher?{'X-Reading-Homework-Document':entryDocument}:{};
  const sameEntry=(classId,studentRef)=>!entryContext||entryContext.classId===classId&&entryContext.studentRef===studentRef;
  async function request(route,options={}){
-  const r=await fetch(prefix+route,{credentials:'include',...options,headers:{'Content-Type':'application/json',...entryHeaders(),...(token&&!teacher?{Authorization:'Bearer '+token}:{}),...options.headers},signal:AbortSignal.timeout(30000)});
+  const r=await fetch(prefix+route,{credentials:'include',...(route.startsWith('/teacher/work/')?{cache:'no-store'}:{}),...options,headers:{'Content-Type':'application/json',...entryHeaders(),...(token&&!teacher?{Authorization:'Bearer '+token}:{}),...options.headers},signal:AbortSignal.timeout(30000)});
   const value=await r.json();if(!r.ok)throw Object.assign(new Error(errors[value.error]||entryErrors[value.error]||value.error||'Chưa mở được bài.'),{status:r.status,code:value.error});return value;
  }
  const post=(route,value)=>request(route,{method:'POST',body:JSON.stringify(value)});
