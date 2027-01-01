@@ -115,15 +115,19 @@ export function mountPreparation({listen,app,hero,identityBar,footer,ui,request,
      const el=q('[data-unlock]');if(el)el.textContent=text;
    }
    p.onplaying=()=>hint('Đang phát… Nghe hết để mở Đối chiếu.');
-   p.onwaiting=()=>hint('Đang tải âm thanh…');
+   p.onwaiting=()=>hint('Đang tải… Nghe hết để mở Đối chiếu.');
    p.onended=()=>{if(ok()){hint('Đang mở Đối chiếu…');onPlaybackEnd();}};
    let fallback=false;
    function showFailure(){
-     hint('Thử tải lại audio để tiếp tục.');
+     if(ok()&&playLabel)playLabel.textContent='Audio chưa sẵn sàng';
+     hint('Nghe hết để mở Đối chiếu. Chọn Thử lại bên dưới.');
      if(!ok())return;
      q('[data-study-notice]').innerHTML='Chưa tải được audio. '+link('Thử lại','reload-audio');
    }
+   const playLabel=q('[data-study="play"]');
+   if(playLabel)playLabel.dataset.readyLabel ??= playLabel.textContent;
    async function load(backup){
+    if(playLabel)playLabel.textContent='Đang tải audio…';
     fallback=backup;
     try{
       const bytes=await clip(audio.id,backup,signal);
@@ -137,7 +141,7 @@ export function mountPreparation({listen,app,hero,identityBar,footer,ui,request,
         if(!ok())return;
         if(mini&&s.seek>0)p.currentTime=Math.min(s.seek,p.duration);
         const note=q('[data-study-notice]');if(note)note.textContent='';
-        const play=q('[data-study="play"]');if(play)play.disabled=false;
+        const play=q('[data-study="play"]');if(play){play.disabled=false;play.textContent=play.dataset.readyLabel;}
       };
       p.src=blobUrl;
     }catch(error){
@@ -158,7 +162,7 @@ export function mountPreparation({listen,app,hero,identityBar,footer,ui,request,
    player.play().catch(e=>{if(live()&&e.name!=='AbortError')notify('Chưa phát được. Hãy thử nghe lại.');});
  }
  function intro(){
-   const body=`<section class="card study-card">${heading('01','Pre-homework · 8–10 phút')}<div class="jump"><p class="prep-limit"><strong>Tối đa 15 phút</strong> cho cả hai vòng ôn.<br>Không tính vào điểm bài chính.</p>${button('Bắt đầu ôn →','start')}</div><div class="method-grid">
+   const body=`<section class="card study-card">${heading('01','Ôn tập · Dự kiến 8–10 phút')}<div class="jump"><p class="prep-limit"><strong>Tối đa 15 phút</strong> cho cả hai vòng ôn.<br>Không tính vào điểm bài chính.</p>${button('Bắt đầu ôn →','start')}</div><div class="method-grid">
     <section><h3>Vòng 1 · Học từng cụm</h3><p>Nghe và điền 4 cụm từ. Đối chiếu rồi chọn cách hiểu đúng bằng tiếng Việt.</p></section>
     <section><h3>Vòng 2 · Mini Listening</h3><p>Nghe một đoạn hội thoại và ghép 4 tài liệu với nhận xét. Bạn có thể nghe lại và tua tùy ý.</p></section>
    </div>
@@ -172,7 +176,7 @@ export function mountPreparation({listen,app,hero,identityBar,footer,ui,request,
    let body=row(`<strong>Cụm ${s.index+1}/4</strong>`,countDown())+`<progress value="${s.index}" max="4" aria-label="Tiến độ vòng 1"></progress>`;
    if(s.stage==='fill'){
     body+=`<p class="study-en">${esc(s.prompt)}</p><p>Điền ${s.wordCount} từ.${s.index===1?' Từ có dấu gạch nối tính là một từ.':''}</p>
-     ${playButton}<span role="status" data-unlock>Nghe hết một lượt để mở Đối chiếu.</span><input data-word class="study-word" maxlength="140" autocomplete="off" spellcheck="false" aria-label="Cụm nghe được" placeholder="Nhập cụm bạn nghe được" value="${esc(s.typed)}">
+     ${playButton}<span role="status" data-unlock>Nghe hết để mở Đối chiếu.</span><input data-word class="study-word" maxlength="140" autocomplete="off" spellcheck="false" aria-label="Cụm nghe được" placeholder="Nhập cụm bạn nghe được" value="${esc(s.typed)}">
      <div data-after-play class="study-line">${button('Đối chiếu','compare','',true)}</div>`;
    }else if(s.stage==='compare'){
     const exact=norm(s.typed)===norm(s.phrase), attempted=!!s.typed.trim();
