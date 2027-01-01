@@ -15,7 +15,7 @@ import { setupTeacherComments } from './teacher-comments.js';
 import { setupTeacherFilters } from './teacher-filters.js';
 import {lesson3Status} from './assignment-status.js';
 import { setupStudentFilters } from './student-filters.js?space=4';
-import { setupHandoutPreview } from './handout-preview.js?subject=2&living=20261214-1&v=20261211-traffic-labels&prior=20261119-lesson5-full-outline&ideas=20261215-ideas';
+import { setupHandoutPreview } from './handout-preview.js?subject=2&living=20261214-1&v=20261211-traffic-labels&prior=20261119-lesson5-full-outline&ideas=20261215-ideas&chain=20270101ff1';
 import {handoutReadOnlyHtml,setupReadOnlyHandout} from './handout-view.js?subject=2&ideas=20261215-ideas';
 import {setupStudentAlignment,alignmentTeacherQueueHtml,alignmentTeacherViewHtml} from './handout-alignment.js';
 import {setWriting67Scope} from './master170-writing67.js';
@@ -116,6 +116,7 @@ function account() {
   };
 }
 async function loginView(options={}) {
+  if(window.fastFood){document.body.replaceChildren();location.replace(options.forceChoose?location.href:window.fastFood.back);return;}
   if(!personalAssignment)document.title=initialPageTitle;
   clearTeacherComments();
   if(onlineAccess){account();try{await completeOnlineSession(await onlineAccess.open($('#app'),options));}catch(e){if(!e.stale)onlineAccess.showError($('#app'),e);}return;}
@@ -228,12 +229,43 @@ async function showPractice01RoundOne(query) {
   await render();
 }
 
+function fastFoodCards(gen,rows){
+  if(!me?.fastFood)return;
+  const current=()=>generation===gen;
+  const initial=!rows.length?[...document.querySelectorAll('#app .page-heading,#app .teacher-controls,#app .queue-summary,#app #teacher-queue,#app .student-home-controls,#app .student-lessons')].filter(n=>!n.hidden):[];
+  const busy=document.createElement('p');
+  if(initial.length){
+    busy.setAttribute('role','status');busy.textContent='Đang tải danh sách Fast Food…';
+    initial.forEach(n=>n.hidden=true);$('#app').prepend(busy);
+  }
+  import('./fast-food/launch.js?v=20270101ff1').then(m=>current()&&m.list(api,$('#app'),current,rows.length))
+    .catch(()=>{if(current())notice('Chưa tải được Fast Food. Hãy làm mới danh sách.');})
+    .finally(()=>{busy.remove();initial.forEach(n=>n.hidden=false)});
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible')handoutEditor?.refreshChain?.();
+});
 async function home() {
   clearTeacherComments();
   generation++; model = null; teacherView = null; account();
   setLesson3Chrome(!!runtime.richReviewDemo);
   $('#app').innerHTML = '<p class="loading">Đang mở không gian của bạn…</p>';
   try {
+    const queryFood=new URLSearchParams(location.search);
+    if(queryFood.has('fastFood') || (me.fastFood && me.role==='student' && onlineAccess?.personal && queryFood.get('workspace')==='k67')){
+      const gen=generation;
+      const {resolveEntry}=await import('./fast-food/docs-entry.js?v=20270101ff1');
+      if(gen!==generation)return;
+      let entry;
+      try{entry=await resolveEntry(queryFood,me,onlineAccess,api);}
+      catch(e){if(gen!==generation)return;throw e;}
+      if(gen!==generation)return;
+      if(entry){
+        const launch=await import('./fast-food/launch.js?v=20270101ff1');
+        if(gen===generation)await launch.open(api,entry,()=>generation===gen);
+        return;
+      }
+    }
     if(new URLSearchParams(location.search).get('view')==='handout'){const q=new URLSearchParams(location.search);q.delete('view');setRoute(Object.fromEntries(q));}
     const entryQuery=new URLSearchParams(location.search);
     if(q51AssignmentPattern.test(entryQuery.get('assignment')??'')&&entryQuery.get('documentId')&&entryQuery.get('q51View')==='result')
@@ -282,6 +314,7 @@ async function studentHome() {
   if (gen !== generation) return;
   model = null; setRoute({});
   $('#app').innerHTML = studentHomeHtml(rows, me, {compactStatus:runtime.richReviewDemo});
+  fastFoodCards(gen,rows);
   $('#refresh-home').onclick = () => studentHome().catch(showPageError);
   if (!studentFilterStates.has(me.id)) studentFilterStates.set(me.id, {});
   setupStudentFilters($('#app'), {rows,compactStatus:runtime.richReviewDemo,state:studentFilterStates.get(me.id),onOpen:id=>openStudent(id).catch(showPageError)});
@@ -505,9 +538,13 @@ async function openStudent(id, { resultSubmissionId = null, fromDocs = false } =
   const lesson5=guidedWritingExperience(state.assignment);
   if(onlineAccess&&(onlineAccess.personal||lesson5)&&!state.submission&&(linked||isDevWritingEntry(me,id,documentId))){
     const version=lesson5?(state.outlineConfirmation?.version??null):approvedOutlineVersion(documentId);
-    if(version!==null)confirmedOutline=await api('/student/assignments/'+encodeURIComponent(id)+'/handout');
+    const candidate=linked&&!lesson5&&me.fastFood===true&&state.assignment.experience==='fast-food-introduction-v1';
+    if(candidate||version!==null)confirmedOutline=await api('/student/assignments/'+encodeURIComponent(id)+'/handout');
     if(gen!==generation)return;
-    if(lesson5&&state.outlineConfirmation&&confirmedOutline?.status==='source_unavailable'){
+    if(candidate&&confirmedOutline?.assignmentId===id&&confirmedOutline.fastFoodChain){
+      // Only the server may select the reference path. The submission gate stays authoritative.
+      if(confirmedOutline.fastFoodChain.confirmed!==true)confirmedOutline=null;
+    }else if(lesson5&&state.outlineConfirmation&&confirmedOutline?.status==='source_unavailable'){
       // A confirmed writer can keep drafting through a temporary read outage.
       confirmedOutline={sourceVersion:version,sourceSessionRef:state.outlineConfirmation.sessionRef};
     }else if(confirmedOutline?.status!=='ready'||confirmedOutline.assignmentId!==id||confirmedOutline.sourceVersion!==version||
@@ -763,8 +800,13 @@ function renderStudent() {
     loadHandout:async({refresh=false,isCurrent=()=>true}={})=>{
       const confirmed=handoutModel.confirmedOutline;
       const retryingSource=guidedWritingExperience(a)&&refresh;
-      if(confirmed&&(!guidedWritingExperience(a)||confirmed.status==='ready'&&!retryingSource))return confirmed;
+      if(confirmed&&!confirmed.fastFoodChain&&(!guidedWritingExperience(a)||confirmed.status==='ready'&&!retryingSource))return confirmed;
       const result=await api('/student/assignments/'+encodeURIComponent(a.id)+'/handout');
+      if(confirmed?.fastFoodChain||result.fastFoodChain){
+        if(!isCurrent()||result.assignmentId!==a.id||!result.fastFoodChain)throw Error('Hãy mở lại đúng lượt giao.');
+        handoutModel.confirmedOutline=result.fastFoodChain.confirmed===true?result:null;
+        return result;
+      }
       if(twoRoundId(a.id)&&!handoutModel.state.submission&&result.status==='ready'){
         const stamp=handoutModel.state.outlineConfirmation;
         if(!stamp||result.sourceVersion!==stamp.version||result.sourceSessionRef!==stamp.sessionRef||!result.outlineApproved)
@@ -781,7 +823,7 @@ function renderStudent() {
     },
     saveHandout:body=>api('/student/assignments/'+encodeURIComponent(a.id)+'/handout',body,'PUT'),
     onHandoutChange:()=>{handoutModel.pendingSubmit=null;studentAlignment.draw(null);void persist();},
-    isCurrent:()=>model===handoutModel && me?.id===handoutPerson});
+    isCurrent:()=>model===handoutModel && me?.id===handoutPerson && generation===alignmentGeneration});
   setupSplitPanes($('#app'));
   if (state.publication) {
     setupPublicationHistory($('#app'),state,'student',state.submission.id,generation);
@@ -1007,7 +1049,9 @@ async function submitDraft() {
       await persist();
       const documentId=new URLSearchParams(location.search).get('documentId');
       if(trafficExperience(model.state.assignment))return openTrafficPreparation(model.id,documentId,++generation);
-      location.assign(linkedHandoutUrl(model.id,documentId));
+      const back=linkedHandoutUrl(model.id,documentId);
+      if(model.confirmedOutline?.fastFoodChain)back.searchParams.set('ffChain','1');
+      location.assign(back);
       return;
     }
     if (e.network && phase === 'save') e.message = 'Bài chưa được gửi. Chưa xác nhận lưu nháp. Em giữ nguyên nội dung, thử lưu lại rồi mới nộp.';
@@ -1035,6 +1079,7 @@ async function teacherList() {
   if (gen !== generation) return;
   setWriting67Scope(scopes.map(a => a.classId));
   $('#app').innerHTML = teacherListHtml(rows, me, scopes);
+  fastFoodCards(gen,rows);
   $('#app').insertAdjacentHTML('beforeend',alignmentTeacherQueueHtml(alignmentRows));
   document.querySelectorAll('[data-alignment-review]').forEach(b=>b.onclick=()=>openAlignmentReview(b.dataset.alignmentReview).catch(showPageError));
   if (!teacherFilterStates.has(me.id)) teacherFilterStates.set(me.id, {});

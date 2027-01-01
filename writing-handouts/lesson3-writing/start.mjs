@@ -7,6 +7,8 @@ const root=document.getElementById('lesson-access');
 const config=frontendConfiguration(runtime);
 const query=new URLSearchParams(location.search);
 const assignment=query.get('assignment'),documentId=query.get('documentId');
+const chain=query.getAll('ffChain').length===1&&query.get('ffChain')==='1'&&
+  ['assignment','documentId','mode','workspace'].every(key=>query.getAll(key).length===1);
 const fastFoodAssignment=/^hw-(?:k67-fast-food-intro-[0-9]+|classroom-fast-food-intro-[1-9][0-9]{0,19}-[1-9][0-9]{0,19})$/;
 const writing=new URL('../../homework-writing/',import.meta.url);
 writing.search=new URLSearchParams({mode:'student',assignment,documentId,workspace:'k67'}).toString();
@@ -18,24 +20,93 @@ async function boot(){
   async function enter(session){
     const studentRef=access.verifiedDocsOwner(),stamp=access.stamp();
     if(session.person?.role!=='student'||!studentRef)throw Error('Link này dùng cho học viên đã xác minh.');
-    const apiBase=config.apiBase+'/student/assignments/'+encodeURIComponent(assignment)+'/handout-editor';
-    const request=(input,options={})=>{
+    const base=config.apiBase+'/student/assignments/'+encodeURIComponent(assignment);
+    const apiBase=base+'/handout-editor';
+    let revoked=false,dispose,editor;
+    const current=()=>!revoked&&access.isCurrent(stamp);
+    const denied=()=>Object.assign(Error('SESSION'),{status:403});
+    function revoke(){
+      if(revoked)return;
+      revoked=true;
+      dispose?.();
+      editor?.stop();
+      if(editor){
+        const host=document.createElement('main');
+        document.body.replaceChildren(host);
+        showOpeningError(host,denied());
+      }
+    }
+    const request=async(input,options={})=>{
       const url=new URL(input);
-      if(!url.href.startsWith(apiBase+'/'))throw Error('Đường dẫn Handout chưa khớp bài.');
-      if(!access.isCurrent(stamp))throw Object.assign(Error('Phiên Homework đã đổi.'),{status:401});
+      if(!url.href.startsWith(apiBase+'/')&&!(chain&&url.href===base+'/brainstorm'&&options.method==='POST'))
+        throw Error('Đường dẫn Handout chưa khớp bài.');
+      if(!current()){if(chain)revoke();throw denied();}
       const headers=new Headers(options.headers);
       const native=headers.get('Authorization');
       if(native)headers.set('X-HW-Handout',native);
       for(const [name,value]of Object.entries(access.headers()))headers.set(name,value);
       headers.set('X-HW-Csrf',session.csrf);
-      return fetch(url,{...options,headers});
+      const response=await fetch(url,{...options,headers});
+      if(chain&&(!current()||[401,403].includes(response.status))){
+        revoke();
+        throw denied();
+      }
+      return response;
     };
+    let integration={};
+    if(chain){
+      const {mountBrainstorm}=await import('./brainstorm.mjs?v=20270101ff1');
+      if(!current())throw denied();
+      const css=document.createElement('link');
+      css.rel='stylesheet';
+      css.href=new URL('./brainstorm.css?v=20270101ff1',import.meta.url).href;
+      document.head.append(css);
+      const resume=()=>{if(!current())revoke();else if(!document.hidden)void dispose?.refresh();};
+      document.addEventListener('visibilitychange',resume);
+      window.addEventListener('pageshow',resume);
+      integration={isCurrent:current,refresh:()=>dispose?.refresh(),attach(next){
+        if(!current()){next.stop();return;}
+        dispose?.();
+        editor=next;
+        const panel=document.createElement('div');
+        panel.id='brainstorm';
+        document.getElementById('prompt').after(panel);
+        dispose=mountBrainstorm(panel,{
+          async call(body){
+            if(!current()){revoke();throw denied();}
+            const write=body.op!=='read';
+            if(write)next.lock(body.version);
+            try{
+              const response=await request(base+'/brainstorm',{method:'POST',cache:'no-store',
+                credentials:'include',redirect:'error',signal:AbortSignal.timeout(15000),
+                headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+              const result=await response.json();
+              if(!current()){revoke();throw denied();}
+              if(!response.ok||result?.ok===false)throw Error(result?.code||result?.error||'HTTP_'+response.status);
+              if(!result?.ref||result.ref!==next.ref){revoke();throw denied();}
+              return result;
+            }finally{
+              if(write&&current())next.unlock();
+            }
+          },
+          onChange:snapshot=>next.update(snapshot),
+          onIntro(version){
+            if(!current()){revoke();return;}
+            if(!next.canLeave(version))return;
+            const reference=new URL(writing);
+            reference.searchParams.set('ffChain','1');
+            location.assign(reference.href);
+          }
+        });
+      }};
+    }
     globalThis.handout67WritingHandoff=Object.freeze({
+      ...integration,
       apiBase,request,writingUrl:writing.href,verifiedDocsStudent:studentRef,showOpeningError,
       fixedWritingBar:true,
       rememberVersion:version=>rememberApprovedOutline(documentId,version)
     });
-    await import('../shared/loader.mjs?v=20261202-lesson3-fixed-cta&ideas=20261215-ideas');
+    await import('../shared/loader.mjs?v=20261202-lesson3-fixed-cta&ideas=20261215-ideas&chain=20270101ff1');
   }
   await enter(await access.open(root));
 }

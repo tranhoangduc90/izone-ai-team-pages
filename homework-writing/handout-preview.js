@@ -11,6 +11,18 @@ export function handoutPreviewHtml(assignment, person, result = {tables:[]}) {
     ${handoutTablesHtml(result.tables,esc)}</div></div>`;
 }
 
+function handoutDestination(value,assignmentId){
+  if(typeof value!=='string'||!value)return null;
+  let url;
+  try{url=new URL(value,location.href);}catch{return null;}
+  if(url.origin!==location.origin||url.username||url.password||url.hash||
+    !url.pathname.endsWith('/writing-handouts/lesson3-writing/'))return null;
+  const q=url.searchParams;
+  if(q.size!==5||q.get('mode')!=='student'||q.get('workspace')!=='k67'||
+    q.get('assignment')!==assignmentId||!q.get('documentId')?.trim()||q.get('ffChain')!=='1')return null;
+  return url.href;
+}
+
 export function setupHandoutPreview(root,{assignment,person,initialMode='handout',onModeChange,loadHandout,saveHandout,onHandoutChange,revisitOutline,isCurrent = () => root.isConnected}) {
   const layout=root.querySelector('.student-layout'), side=root.querySelector('.study-context');
   const handout=root.querySelector('#handout-preview'), feedback=root.querySelector('#approved-feedback');
@@ -32,15 +44,50 @@ export function setupHandoutPreview(root,{assignment,person,initialMode='handout
   }
   copyEditor=setupHandoutEditor(handout,{person,assignment,save:saveHandout,isCurrent,onChange:onHandoutChange});
   const positions={feedback:0,handout:0};
+  let chainActive=false,chainMarkup,chainFingerprint,returnLink;
+  function showChain(result,content,status){
+    const chain=result.fastFoodChain;
+    const destination=handoutDestination(chain.url,assignment.id);
+    const changed=chain.changed===true;
+    const confirmed=chain.confirmed===true&&chain.changed===false&&result.tables.length>0;
+    const message=confirmed?'Dàn ý chỉ để tham khảo. Em tự viết mở bài vào ô bài làm.':
+      changed?'Dàn ý đã thay đổi. Em cần xác nhận lại trong Handout để xem bản mới. Mở bài của em vẫn được giữ nguyên.':
+      'Em chưa xác nhận dàn ý. Em vẫn có thể viết và lưu mở bài.';
+    const markup=confirmed?handoutTablesHtml(result.tables,esc):'';
+    if(!returnLink&&destination){
+      returnLink=document.createElement('a');
+      returnLink.target='_blank';
+      returnLink.rel='noopener noreferrer';
+      returnLink.textContent='Về Handout Lesson 3';
+      returnLink.setAttribute('aria-label','Về Handout Lesson 3 (mở trong thẻ mới)');
+      handout.querySelector('.handout-actions').prepend(returnLink);
+    }
+    if(destination)returnLink.href=destination;
+    else {returnLink?.remove();returnLink=null;}
+    const badge=handout.querySelector('.handout-person .badge');
+    const label=confirmed?'Đã xác nhận':changed?'Cần xác nhận lại':'Chưa xác nhận';
+    if(badge.textContent!==label)badge.textContent=label;
+    if(status.textContent!==message)status.textContent=message;
+    if(chainMarkup!==markup){content.innerHTML=markup;chainMarkup=markup;}
+    chainFingerprint=confirmed?(result.fingerprint??result.sourceVersion??markup):null;
+    chainActive=true;
+  }
   const current = id => id === request && mode === 'handout' && isCurrent() && handout.isConnected;
   async function reload({refresh=false}={}) {
     const id=++request, status=handout.querySelector('#handout-status'), content=handout.querySelector('#handout-content');
-    status.textContent='Đang mở kết quả handout…'; handout.setAttribute('aria-busy','true');
-    if(!lesson5&&!copyEditor.isDirty())content.innerHTML='';
+    if(!chainActive)status.textContent='Đang mở kết quả handout…';
+    handout.setAttribute('aria-busy','true');
+    if(!chainActive&&!lesson5&&!copyEditor.isDirty())content.innerHTML='';
     try {
       const result=await loadHandout({refresh,isCurrent:()=>current(id)});
       if(!current(id))return;
       if(result.assignmentId !== assignment.id || !Array.isArray(result.tables))throw Error('Kết quả handout không khớp bài đang mở.');
+      if(assignment.experience==='fast-food-introduction-v1'&&result.fastFoodChain&&result.readMode!=='submission-snapshot'){
+        showChain(result,content,status);
+        return;
+      }
+      if(chainActive&&result.readMode!=='submission-snapshot')throw Error('Chưa xác minh được dàn ý của lượt này.');
+      if(chainActive){returnLink?.remove();returnLink=null;chainActive=false;chainMarkup=undefined;}
       if(lesson5&&shownOutline&&result.status!=='ready')throw Error(result.message||'Chưa tải được dàn ý mới.');
       const snapshot=result.readMode==='snapshot';
       const retained=['confirmed-outline','subject-choices'].includes(result.readMode);
@@ -55,6 +102,7 @@ export function setupHandoutPreview(root,{assignment,person,initialMode='handout
       }
     } catch(e) {
       if(!current(id))return;
+      if(chainActive){returnLink?.remove();returnLink=null;chainMarkup=undefined;chainFingerprint=null;}
       if(lesson5&&shownOutline){
         status.textContent='Đang giữ dàn ý đang xem. '+e.message;
         return;
@@ -102,5 +150,11 @@ export function setupHandoutPreview(root,{assignment,person,initialMode='handout
   // Vào bài mới/reload luôn mở handout; cập nhật trạng thái trong cùng lượt
   // xem giữ lựa chọn đóng/đọc phản hồi của HV, không tự bật lại khi đang viết.
   select(['handout','closed',...(feedback?['feedback']:[])].includes(initialMode)?initialMode:'handout');
-  return copyEditor;
+  if(assignment.experience!=='fast-food-introduction-v1')return copyEditor;
+  return {
+    backup:copyEditor.backup,flush:copyEditor.flush,isDirty:copyEditor.isDirty,receive:copyEditor.receive,
+    get revision(){return copyEditor.revision;},
+    get fingerprint(){return chainActive?chainFingerprint:copyEditor.fingerprint;},
+    refreshChain(){if(chainActive&&current(request))void reload({refresh:true});}
+  };
 }

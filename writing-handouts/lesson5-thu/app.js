@@ -815,6 +815,7 @@ if(draft9){
  for(const event of ['storage','focus','pageshow','visibilitychange'])window.addEventListener(event,recheck,true);
 }
 function entryCurrent(){
+ if(writingHandoff?.attach&&!writingHandoff.isCurrent())return false;
  if(!draft9||active9())return true;
  handoutAccessLost();
  return false;
@@ -878,10 +879,12 @@ function keepDraft(){try{
  if(draft9){owned9=raw;$('restore-draft').hidden=true;showEarlier9();}
  return true;}catch{message('Thiết bị chưa giữ được nháp. Hãy sao chép nội dung trước khi đóng trang.');return false;}}
 function enqueue(action){const result=serial.then(action);serial=result.catch(()=>{});return result;}
-function apply(value){
+function apply(value,fromBrainstorm=false){
  const target=finishJump(value);
+ const refreshIdeas=!fromBrainstorm&&lesson.activity==='lesson3'&&writingHandoff?.attach&&state.version!==value.version;
  state=value;
  render();
+ if(refreshIdeas)void writingHandoff.refresh();
  if(target)jumpTo(target);
 }
 function currentEditStored9(){
@@ -985,6 +988,7 @@ async function flush(){
     }
    }
    if(!Object.keys(dirty).length&&(!draft9||active9())){try{if(!draft9||draftStorage().getItem(draftKey())===owned9)draftStorage().removeItem(draftKey());owned9=null;}catch{}note('');}
+   if(!Object.keys(dirty).length)void writingHandoff?.refresh?.();
    return true;
   }catch(error){if(epoch===generation)failure(error);return false;}
   finally{if(epoch===generation){busy=false;saveInFlight=false;}}
@@ -1108,6 +1112,66 @@ async function enter({selection=null,pinned=false,transfer=null}={}){
  }
  finally{button.disabled=false;}
 }
+// Only for the verified Lesson 3 entry which opts into Brainstorm.
+function attachBrainstorm(){
+ const blocked=()=>conflict||busy||editingLocked||saveInFlight||writingHandoffInFlight||
+  outlineWritingAccessLost||Object.keys(dirty).length||featureDialog?.open||hasReplyDraft()||
+  document.querySelector('.inline-edit-box,#writing-check-dialog')||!entryCurrent();
+ const ref=state.ref;
+ writingHandoff.attach({
+  ref,
+  lock(version){
+   if(conflict||version!==state.version)throw Error('VERSION_CONFLICT');
+   if(blocked())throw Error('DIRTY');
+   busy=editingLocked=true;
+   mutationVersion++;
+   $('sections').inert=true;
+   syncFixedWritingBar(false);
+  },
+  unlock(){
+   busy=editingLocked=false;
+   $('sections').inert=false;
+   syncWritingPrompt();
+  },
+  async update(snapshot){
+   if(snapshot.ref!==ref||state.ref!==ref||!Number.isSafeInteger(snapshot.version))throw Error('SESSION');
+   if(snapshot.version===state.version)return;
+   if(snapshot.version<state.version)throw Error('VERSION_CONFLICT');
+   // A changed outline may invalidate Check. Read the whole native session before
+   // restoring the official CTA instead of splicing new answers onto old results.
+   const epoch=generation;
+   this.lock(state.version);
+   try{
+    const {session}=await api.read(ref);
+    if(epoch!==generation||!entryCurrent()||session?.ref!==ref||state.ref!==ref||
+       session.studentRef!==state.studentRef||session.classRef!==state.classRef||
+       session.activity!==lesson.activity)throw Error('SESSION');
+    if(!Number.isSafeInteger(session.version)||session.version<snapshot.version)throw Error('VERSION_CONFLICT');
+    pollEtag=undefined;
+    apply(session,true);
+    $('save-state').textContent='Đã lưu trên máy chủ';
+    schedulePoll();
+    if(session.version!==snapshot.version)void writingHandoff.refresh();
+   }catch(error){
+    if(epoch===generation&&entryCurrent())failure({status:409});
+    throw error;
+   }finally{
+    if(epoch===generation&&entryCurrent())this.unlock();
+   }
+  },
+  canLeave(version){
+   if(!blocked()&&state.ref===ref&&version===state.version)return true;
+   message(conflict||version!==state.version?'Đọc bản đã lưu trước khi tiếp tục.':'Hãy lưu xong nội dung đang chỉnh trước khi tiếp tục.');
+   return false;
+  },
+  stop(){
+   generation++;
+   clearTimeout(pollTimer);clearTimeout(saveTimer);
+   api.setToken('');
+   student='';conflict=true;outlineWritingAccessLost=true;
+  }
+ });
+}
 async function openVerifiedHandout(){
  const epoch=++generation;
  verifiedOpening.querySelector('button')?.setAttribute('disabled','');
@@ -1134,6 +1198,7 @@ async function openVerifiedHandout(){
    if(classLabel)classLabel.textContent=(room.className||room.classRef)+' · Lesson '+lesson.number;
   }
   displayHandout(result);
+  if(lesson.activity==='lesson3'&&writingHandoff.attach)attachBrainstorm();
   if(writingHandoff.finishOpening)writingHandoff.finishOpening();
   else verifiedOpening.hidden=true;
   $('logout').hidden=true;

@@ -97,6 +97,10 @@ function renderHandout(item, classRef) {
     }
   },enabled));
   actions.append(button('Xem dashboard','button-quiet',()=>window.open(handoutUrl(item,classRef,true),'_blank','noopener'),enabled));
+  if (number===3 && enabled && /fast[- ]food/i.test([lesson.title,lesson.topic].join(' '))) {
+    const homework = new URL('../homework-writing/?workspace=k67&mode=teacher',location.href);
+    actions.append(button('Mở Homework Fast Food','button-secondary',()=>window.open(homework.href,'_blank','noopener')));
+  }
   body.append(actions);
   card.append(count,body);
   return card;

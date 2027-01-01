@@ -1,0 +1,88 @@
+.ff-brainstorm {
+  margin-block: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.ff-brainstorm .ff-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  justify-items: start;
+}
+.ff-brainstorm .ff-actions,
+.ff-brainstorm .ff-choice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.ff-brainstorm .ff-choice {
+  cursor: pointer;
+  min-height: 44px;
+  margin: 0;
+}
+.ff-brainstorm .ff-choice input[type=checkbox] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--m170-primary, #152b4e);
+}
+.ff-brainstorm button,
+.ff-brainstorm select {
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  white-space: normal;
+}
+.ff-brainstorm .ff-pair {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-block-start: 1px solid var(--m170-border, #dce1e7);
+  gap: 12px;
+  padding-block-start: 12px;
+}
+.ff-brainstorm .ff-pair > div { padding: 12px; }
+.ff-brainstorm .ff-pair > div:first-child {
+  background: var(--m170-option-bank-bg, #f6f9fc);
+  border-radius: 8px;
+}
+.ff-brainstorm .ff-value {
+  margin-block: 4px;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.ff-brainstorm .ff-alert { color: #8a5300; }
+.ff-brainstorm .ff-status {
+  margin: 12px 0 0;
+  font-weight: 600;
+  scroll-margin-block: 100px;
+}
+.ff-brainstorm .ff-status:empty { display: none; }
+.ff-brainstorm .instruction { margin: 0; }
+.ff-brainstorm .ff-panel > *,
+.ff-brainstorm .ff-pair > div,
+.ff-brainstorm .ff-actions > * {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+.ff-brainstorm .ff-undo {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  scroll-margin-block: 96px calc(24px + var(--lesson7-writing-height, 0px));
+}
+.ff-brainstorm .ff-undo button { flex: none; }
+.ff-brainstorm .ff-import-source { flex: 1 0 100%; min-width: 0; }
+.ff-brainstorm .ff-undo .instruction { flex: 1 1 180px; }
+.ff-brainstorm .ff-trial { color: var(--m170-primary, #152b4e); }
+@container (max-width: 540px) {
+  .ff-brainstorm .ff-pair { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .ff-brainstorm .ff-actions { gap: 4px 12px; }
+  .ff-brainstorm .ff-undo button { width: 100%; }
+}
