@@ -583,6 +583,39 @@ function start(mode){exampleMode=mode;state.stage=exampleMode?'models':'practice
 }
 function rec(){return exampleMode?state.samples[ix]:state.selections[state.question]}
 function setText(a,t){a.textContent=t}
+function evidenceReview(index, part, refs) {
+ if (progress.passed?.mini?.[index] !== true || !progress.explanations?.mini?.[index]?.trim() ||
+     !Array.isArray(refs) || !refs.length) return null
+ const choices=lines.filter(([key])=>refs.includes(key))
+ if(choices.length!==refs.length)return null
+ const panel=block('details','','inset')
+ panel.append(block('summary','Thử bỏ dẫn chứng · không đổi bài làm'),block('p',part,'fragment'))
+ const note=block('p','')
+ note.setAttribute('role','status')
+ const inputs=choices.map(([key,text])=>{
+   const label=block('label','')
+   const input=document.createElement('input')
+   input.type='checkbox'
+   input.checked=true
+   input.addEventListener('change',update)
+   label.append(input,document.createTextNode(' '+key+' · '+text))
+   label.style.display='block'
+   panel.append(label)
+   return input
+ })
+ function update(){
+   const removed=choices.filter((_,i)=>!inputs[i].checked).map(([key])=>key)
+   note.textContent=removed.length
+     ? 'Đã bỏ '+removed.join(', ')+'. Phần còn lại có đủ để kết luận về mảnh này không? Chọn lại để so sánh.'
+     : 'Đang giữ các câu em đã chọn. Thử bỏ một câu rồi đối chiếu với lời giải.'
+ }
+ panel.append(note,action('Khôi phục dẫn chứng','secondary',()=>{
+   inputs.forEach(input=>{input.checked=true})
+   update()
+ }))
+ update()
+ return panel
+}
 function renderPractice(){
  const i=exampleMode?ix:state.question, d=questions[i],s=rec(),parts=exampleMode?sampleParts:d[3],solved=exampleMode?s.done:state.completed[i],count=exampleMode?3:4
  if(exampleMode){byId('passage').replaceChildren(block('h3','Ví dụ '+(i+1)),block('p',tutorial[i][0],'english'),block('p',i===0?'Tìm nội dung cùng nghĩa trước. Khi ý đã khớp, em có thể chọn TRUE ngay.':i===1?'Nếu chưa khớp nghĩa, hãy kiểm tra xem bài có cho biết giờ xe đến hay không.':'Nếu chưa có giờ đến, dò tới vùng câu kế tiếp. Với ví dụ chỉ có một câu, hãy dò tới hết bài.','inset'))}
@@ -606,6 +639,10 @@ function renderPractice(){
  }
  const input=select(j,box)
  if(!solved) box.append(action('Khó chọn T/F/NG? Bấm vào đây','ask',()=>trial(part,(exampleMode?'Ví dụ ':'Câu ')+(i+1)+' · Mảnh '+(j+1),exampleMode?sampleNeeds[j]:d[4][j],exampleMode?'':questions[i+1]?.[0],s.paths[j]||'',(v,p)=>{s.paths[j]=p;input.value=v;s.a[j]=v;storeState();updateChoices()},()=>{s.paths[j]='11';storeState();showPane('reading');byId('reading-body').focus()},false)))
+ if(!exampleMode && solved){
+   const comparison=evidenceReview(i,part,s.ref[j]?.evidence)
+   if(comparison)box.append(comparison)
+ }
  root.append(box)
  })
  if(!exampleMode&&i===2){select(4,root,['C2','C3','D1'],'Chốt chặn của câu này');select(5,root,['Giờ chiếu','Thời lượng phim','Lý do đổi giờ'],'Loại thông tin còn thiếu')}
