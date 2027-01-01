@@ -3,3 +3,28 @@
 html body.homework-demo .demo-banner{display:flex!important}
 html body.homework-demo.demo-practice #app.demo-shell{height:calc(100dvh - var(--demo-banner-height,56px));padding:0;max-width:none;margin:0}
 html body.homework-demo.demo-practice #readingView.demo-content{height:auto;flex:1;min-height:0}
+html body.homework-demo.demo-practice #app.demo-shell:has(.demo-mobile-tabs){
+ height:calc(100dvh - var(--demo-banner-height,56px))!important;
+ min-height:0!important;overflow:auto
+}
+.reading-demo-info{width:100%}
+@media(min-width:801px){
+ .reading-demo-info summary{display:none}
+ .reading-demo-info[open]{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+}
+@media(max-height:530px){
+ html body.demo-practice #app:has(.demo-mobile-tabs) #readingView.demo-content{min-height:155px}
+ html body.demo-practice #app:has(.demo-mobile-tabs) .demo-note{padding-block:3px;font-size:12px}
+}
+.reading-demo-info summary{cursor:pointer;font-weight:700;padding:8px 0}
+.reading-demo-info nav{margin-top:8px}
+@media(max-width:800px){
+ html body.demo-practice:has(.demo-mobile-tabs) .demo-banner{min-height:0;padding:0 12px}
+ html body.demo-practice:has(.demo-mobile-tabs) #app .topbar{padding:4px 12px;gap:4px 8px}
+ html body.demo-practice:has(.demo-mobile-tabs) #app .topbar img{height:28px;width:84px;object-fit:contain}
+ html body.demo-practice:has(.demo-mobile-tabs) #app .demo-tools{gap:6px;display:flex;flex-wrap:wrap;align-items:center}
+ html body.demo-practice:has(.demo-mobile-tabs) #app .demo-tools button{font-size:14px;min-height:36px;padding:4px 6px}
+ html body.demo-practice #app .demo-mobile-tabs{padding:4px 12px}
+ html body.demo-practice #app .demo-mobile-tabs button{flex:1;min-height:40px}
+ html body.demo-practice #app .demo-mobile-tabs button[aria-pressed=true]{background:#152b4e;color:white;border-color:#152b4e;font-weight:700}
+}

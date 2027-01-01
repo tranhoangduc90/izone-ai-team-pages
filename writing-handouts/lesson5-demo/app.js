@@ -10,6 +10,12 @@ const descriptions={topic:{title:'Chốt idea và Topic sentence',kicker:'01 · 
 const statusLabels={draft:'Chưa check',revision:'Cần sửa',passed:'Đã đạt',pending:'Đang chấm…',technical_error:'Chưa chấm xong'};
 let generation=1, state=createState(generation), student='',sampleRequested=false,saveTimer,toastTimer;
 function storageKey(){return 'izone-lesson5-demo:v1:demo67:'+student;}
+// Mirror the existing status without making another save decision.
+const saveStatus=$('save-state');
+function mirrorStatus(){
+  document.querySelectorAll('.field-save-state').forEach(node=>{node.textContent=saveStatus.textContent;});
+}
+new MutationObserver(mirrorStatus).observe(saveStatus,{childList:true,characterData:true,subtree:true});
 function save(){
   try{localStorage.setItem(storageKey(),JSON.stringify(state));$('save-state').textContent='Đã giữ trên thiết bị';}
   catch{$('save-state').textContent='Chưa lưu được · giữ trang này mở';}
@@ -37,7 +43,7 @@ try{const value=localStorage.getItem('izone-lesson5-demo:remember');if(names[val
 function field(name,disabled){
   const isTopic=name==='topicSentence',idea=/^idea/.test(name);
   const placeholder=idea?'Ghi ngắn gọn ý bạn muốn triển khai…':isTopic?'Viết câu chủ đề bao quát cả hai idea…':'Bạn có thể ghi ý bằng tiếng Việt hoặc tiếng Anh…';
-  return `<label class="student-field">${labels[name]}<textarea id="field-${name}" data-field="${name}" maxlength="4000" ${disabled?'disabled':''} placeholder="${placeholder}" ${isTopic?'lang="en"':''}>${escape(state.responses[name])}</textarea>${idea?'<small>Chọn tác hại bạn sẽ bàn luận trong thân bài này.</small>':''}</label>`;
+  return `<label class="student-field">${labels[name]}<span aria-hidden="true" class="field-save-state">${escape(saveStatus.textContent)}</span><textarea id="field-${name}" data-field="${name}" maxlength="4000" ${disabled?'disabled':''} placeholder="${placeholder}" ${isTopic?'lang="en"':''}>${escape(state.responses[name])}</textarea>${idea?'<small>Chọn tác hại bạn sẽ bàn luận trong thân bài này.</small>':''}</label>`;
 }
 function snapshot(history,key){return FIELDS[key].map(f=>labels[f]+': '+history.snapshot[f]).join('\n\n');}
 function comments(key){
