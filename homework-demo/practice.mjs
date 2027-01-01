@@ -32,9 +32,10 @@ export async function mount(data){
   document.querySelector('#demo-notes-open').onclick=openNotes;document.querySelector('#demo-feedback-open').onclick=openFeedback;
   document.querySelector('#demo-notes textarea').oninput=e=>{state.notes=e.target.value;save();};
   document.querySelector('#demo-clock').onclick=e=>{if(clock){stopClock();return;}e.target.textContent='Tạm dừng đồng hồ';let last=performance.now();clock=setInterval(()=>{const now=performance.now();remaining=Math.max(0,remaining-(now-last));last=now;document.querySelector('#demo-timer').textContent=fmt(remaining);if(!remaining)stopClock();},250);};
-  main.querySelectorAll('[data-demo-pane]').forEach(b=>b.onclick=()=>{document.body.dataset.activePane=b.dataset.demoPane;});
+  main.querySelectorAll('[data-demo-pane]').forEach(b=>b.onclick=()=>showPane(b.dataset.demoPane));
+  if(!listening)showPane(document.body.dataset.activePane||'questions');
   main.querySelectorAll('[data-demo-passage]').forEach(b=>b.onclick=()=>{currentPassage=lesson.passages.find(p=>p.id===b.dataset.demoPassage);for(const t of main.querySelectorAll('[data-demo-passage]'))t.setAttribute('aria-pressed',String(t===b));questions();});
-  main.querySelectorAll('[data-demo-jump]').forEach(b=>b.onclick=()=>{const n=+b.dataset.demoJump;const p=lesson.passages?.find(p=>n>=p.start&&n<=p.end);if(p&&p.id!==currentPassage?.id){currentPassage=p;questions();for(const t of main.querySelectorAll('[data-demo-passage]'))t.setAttribute('aria-pressed',String(t.dataset.demoPassage===p.id));}document.body.dataset.activePane='questions';const target=document.querySelector(`#q-${n}`);target?.scrollIntoView({block:'center'});target?.querySelector('input,select')?.focus({preventScroll:true});});
+  main.querySelectorAll('[data-demo-jump]').forEach(b=>b.onclick=()=>{const n=+b.dataset.demoJump;const p=lesson.passages?.find(p=>n>=p.start&&n<=p.end);if(p&&p.id!==currentPassage?.id){currentPassage=p;questions();for(const t of main.querySelectorAll('[data-demo-passage]'))t.setAttribute('aria-pressed',String(t.dataset.demoPassage===p.id));}showPane('questions');const target=document.querySelector(`#q-${n}`);target?.scrollIntoView({block:'center'});target?.querySelector('input,select')?.focus({preventScroll:true});});
   questions();if(listening){document.querySelector('#demo-audio-prepare').onclick=prepareAudio;if(audioUrl)document.querySelector('#demo-audio').src=audioUrl;}
  }
  async function prepareAudio(){
@@ -47,7 +48,25 @@ export async function mount(data){
    audioUrl=URL.createObjectURL(blob);const audio=document.querySelector('#demo-audio');audio.src=audioUrl;await new Promise((resolve,reject)=>{audio.addEventListener('loadedmetadata',resolve,{once:true});audio.addEventListener('error',()=>reject(Error('Trình duyệt chưa đọc được audio')),{once:true});});status.textContent='Audio sẵn sàng · Nhấn phát để nghe thử.';button.hidden=true;
   }catch(error){status.textContent=error.message+' · Bấm chuẩn bị để thử lại.';status.className='demo-audio-error';}finally{button.disabled=false;audioTask=null;}})();return audioTask;
  }
- window.ReadingInteractionBridge={current:()=>state,scope:()=>data.code+':demo',writable:()=>true,save,showPane:p=>document.body.dataset.activePane=p,closeGeneralNotes:()=>{}};
- render();installBanner(reset);await loadScript(new URL('../reading-practice/annotations.js?v=20261024-master170-notes6',import.meta.url).href);
+ window.ReadingInteractionBridge={current:()=>state,scope:()=>data.code+':demo',writable:()=>true,save,showPane,closeGeneralNotes:()=>{}};
+ function showPane(pane){
+  document.body.dataset.activePane=pane;
+  main.querySelectorAll('[data-demo-pane]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.demoPane===pane)));
+ }
+ render();installBanner(reset);
+ if(!listening){
+
+  const banner=document.querySelector('.demo-banner');
+  const menu=document.createElement('details');
+  menu.className='reading-demo-info';
+  menu.innerHTML='<summary>Demo · Không ghi bài học viên</summary>';
+  menu.append(...banner.children);
+  banner.append(menu);
+  const compact=matchMedia('(max-width:800px)');
+  const resize=()=>{menu.open=!compact.matches;};
+  compact.addEventListener('change',resize);
+  resize();
+ }
+ await loadScript(new URL('../reading-practice/annotations.js?v=20261024-master170-notes6',import.meta.url).href);
  document.addEventListener('visibilitychange',()=>{if(document.hidden){stopClock();document.querySelector('#demo-audio')?.pause();}});
 }

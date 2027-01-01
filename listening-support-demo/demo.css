@@ -50,3 +50,13 @@
 .listening-study [data-unlock]{display:block;margin:6px 0;color:#354f70;font-size:15px;line-height:1.4}
 .listening-study .prep-given{overflow-wrap:anywhere}
 .listening-study .study-card mark{background:#ffedb5;color:#493200;text-decoration:underline;text-underline-offset:3px}
+/* A previous action can leave the pointer above a newly rendered answer. */
+html body #app button.study-choice:not(.is-right):not(.is-wrong):not(:disabled):hover {
+  background:#f8fafc;
+  border-color:#c8d4e5;
+  box-shadow:none;
+}
+html body #app button.study-choice:focus-visible {
+  outline:3px solid #1656a3;
+  outline-offset:2px;
+}
