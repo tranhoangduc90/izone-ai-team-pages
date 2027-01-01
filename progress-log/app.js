@@ -2674,6 +2674,7 @@ function showSubmissionReceipt(payload) {
   elements.resultTitle.textContent = isDemo
     ? 'Bản dùng thử đã nhận phiếu. Không ghi điểm danh lớp thật.' : receipt.message;
   elements.attendanceResult.textContent = isDemo ? 'Chỉ ghi nhận trong bản dùng thử'
+    : receipt.attendanceStatus==="makeup_exempt" ? "Phiếu giao bù · Giữ nguyên chuyên cần và điểm danh Portal"
     : ['self_confirmed', 'teacher_confirmed'].includes(receipt.attendanceStatus)
       ? 'Đã ghi nhận tham gia; xem trạng thái Portal ở giảng viên' : 'Giữ theo trạng thái giảng viên xác nhận';
   elements.completenessResult.textContent = receipt.completeness === 'complete' ? 'Đã nộp phiếu · đủ câu trả lời' : 'Đã nộp phiếu · còn mục chưa trả lời đủ';

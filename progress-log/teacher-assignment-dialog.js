@@ -7,7 +7,10 @@ const button=(label,action)=>{const b=node('button',label,'button');b.type='butt
 const scheduleLabels={empty:'Portal chưa có lịch cho lớp này.',unavailable:'Chưa đọc được lịch Portal của lớp.',
   needs_review:'Lịch trên Portal có buổi chưa rõ thứ tự hoặc trạng thái. Hãy đối chiếu tại Portal.'};
 const rosterLabels={empty:'Lớp chưa có học viên hợp lệ.',unverified:'Danh sách học viên của lớp cần đối chiếu ERP.'};
-const rosterSourceLabels={stale:'Danh sách Portal đang là bản đã xác minh gần nhất. Chưa thể giao bài.',
+const rosterSourceLabels={stale:"Danh sách đã hết hạn xác minh. Chọn Xác minh lại ngay trước khi giao.",
+  incomplete:"Portal thiếu đăng ký đã xác minh. Hãy kiểm tra biến động học viên rồi xác minh lại.",
+  unavailable:"Chưa kết nối được với Portal. Hãy xác minh lại trước khi giao.",
+  verification_failed:"Chưa xác minh được người nhận. Hãy thử lại hoặc báo vận hành kèm tên lớp và buổi.",
   awaiting_sync:'Đang đối chiếu danh sách từ lượt ERP mới. Chưa thể giao bài.',
   source_changed:'Danh sách đã đổi trong lúc đối chiếu. Hãy đọc lại trước khi giao.',
   identity_conflict:'Có định danh học viên cần đối chiếu. Chưa thể giao bài.'};
@@ -51,7 +54,21 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
       body.append(summary,classNotice,targets,add);
       footer.append(status,receipts,back,submit);dialog.append(head,body,footer);bindDialogDismiss(dialog);
       const rows=[],reads=new Map(),operationId=crypto.randomUUID();let busy=false,opener=null,sourceUnavailable=false,answerBlocked=false;
-      let scheduleTimer;
+      let scheduleTimer,reasonFrame;
+      function revealFocusedReason(){
+        cancelAnimationFrame(reasonFrame);
+        reasonFrame=requestAnimationFrame(()=>{
+          const field=document.activeElement;
+          if(!dialog.open||!rows.some(row=>row.reason===field))return;
+          const viewport=window.visualViewport;
+          const top=viewport?.offsetTop??0;
+          const bottom=top+(viewport?.height??window.innerHeight);
+          const box=field.getBoundingClientRect(),panel=body.getBoundingClientRect();
+          if(box.top<Math.max(top,panel.top)+4||box.bottom>Math.min(bottom,panel.bottom)-4)
+            field.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+        });
+      }
+      dialog.addEventListener('focusin',revealFocusedReason);
       const pendingRow=row=>!row.done&&!row.unknown;
       const uncertain=()=>rows.some(row=>row.unknown);
       const unconfirmed=()=>uncertain()&&!rows.some(pendingRow);
@@ -122,7 +139,8 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
         for(const row of rows)if(row.classes.value&&!row.loading&&pendingRow(row))void row.refresh(row.sessions.value,true);
         schedulePoll();
       }
-      const canSend=row=>Boolean(row.classes.value&&row.sessions.value&&!row.loading&&!row.sessions.disabled&&!row.sessions.selectedOptions[0]?.disabled);
+      const isMakeup=row=>row.sessions.selectedOptions[0]?.dataset.makeup==="yes";
+      const canSend=row=>Boolean(row.classes.value&&row.sessions.value&&!row.loading&&!row.sessions.disabled&&!row.sessions.selectedOptions[0]?.disabled&&(!isMakeup(row)||row.reason.value.trim()));
       function syncTargets(){
         const positions=new Map();
         for(const [i,row] of rows.entries()){
@@ -179,13 +197,14 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
         submit.textContent=unconfirmed()?'Chờ đối soát':busy?'Đang giao…':!active.length?'Đã giao':
           active.every(row=>row.failed)?'Thử lại '+active.length+' lớp':'Giao bài';
       }
-      function getAvailability(classId){
-        if(!reads.has(classId)){
-          const task=request('/teacher/assignment-sessions?classId='+encodeURIComponent(classId)+'&source=portal',{timeoutMs:20000})
-            .finally(()=>reads.delete(classId));
-          reads.set(classId,task);
+      function getAvailability(classId,fresh){
+        const key=classId+(fresh?'#fresh':'');
+        if(!reads.has(key)){
+          const task=request('/teacher/assignment-sessions?classId='+encodeURIComponent(classId)+'&source=portal'+(fresh?'&refresh=1':''),{timeoutMs:20000})
+            .finally(()=>reads.delete(key));
+          reads.set(key,task);
         }
-        return reads.get(classId);
+        return reads.get(key);
       }
       function fillClassChoices(select,preferred){
         const available=getClasses();
@@ -211,7 +230,7 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
         }
         const row=node('div','','thuy-assignment-target'),classLabel=node('label','Chọn lớp'),sessionLabel=node('label','Chọn buổi học'),classes=node('select'),sessions=node('select'),message=node('small');
         const controls=node('div','','thuy-assignment-schedule'),availabilityNote=node('small');availabilityNote.setAttribute('role','status');
-        const retry=button('Đọc lại lịch và danh sách',()=>void readPlan(sessions.value));
+        const retry=button('Xác minh lại ngay',()=>void readPlan(sessions.value,false,true));
         const single=button('Giao riêng lớp này',()=>void assign(state));single.hidden=true;
         const remove=button('Bỏ dòng',()=>removeTarget(state)),warning=node('small');
         warning.setAttribute('role','status');
@@ -219,9 +238,25 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
         classes.setAttribute('aria-label','Chọn lớp nhận bài '+(rows.length+1));sessions.setAttribute('aria-label','Chọn buổi học '+(rows.length+1));
         fillClassChoices(classes,String(preferred||''));
         classLabel.append(classes);sessionLabel.append(sessions);row.append(classLabel,sessionLabel,controls,message);targets.append(row);
-        const state={classes,sessions,message,retry,remove,warning,single,element:row,portalTargets:new Map(),generation:0,done:false,loading:false,refresh:readPlan,
+        const reasonLabel=node("label","Lý do giao bù · Bắt buộc"),reason=node("textarea");
+        reason.maxLength=300;reason.rows=2;reason.style.cssText="width:100%;box-sizing:border-box;font:inherit;scroll-margin-block:6rem";
+        reasonLabel.style.gridColumn="1 / -1";reasonLabel.hidden=true;reasonLabel.style.display="none";
+        const help=node("small","Học viên có 24 giờ để nộp từ lúc giao. Giữ nguyên chuyên cần và điểm danh Portal.");
+        reasonLabel.append(reason,help);row.append(reasonLabel);
+        reason.addEventListener("input",()=>{reason.removeAttribute("aria-invalid");resetFailure();syncSubmit();});
+        function updateReason(){
+          const slot=state.portalTargets.get(sessions.value);
+          const key=isMakeup(state)?classes.value+":"+slot?.id+":"+slot?.startsAt:"";
+          if(key&&key!==state.reasonKey)reason.value="";
+          if(!key&&state.reasonKey)state.savedReason={key:state.reasonKey,text:reason.value};
+          if(key&&state.savedReason?.key===key&&state.reasonKey!==key){
+            reason.value=state.savedReason.text;state.savedReason=null;
+          }
+          state.reasonKey=key;reasonLabel.hidden=!key;reasonLabel.style.display=key?"":"none";reason.required=Boolean(key);
+        }
+        const state={classes,sessions,message,retry,remove,warning,single,reason,reasonKey:"",element:row,portalTargets:new Map(),generation:0,done:false,loading:false,refresh:readPlan,
           nextCheckAt:Infinity,renderKey:null,rosterRevision:null,rosterCount:null};rows.push(state);
-        async function readPlan(preferredSession='',background=false){
+        async function readPlan(preferredSession='',background=false,fresh=false){
           const generation=++state.generation,classId=classes.value;
           const current=()=>run===lifecycle&&rows.includes(state)&&state.generation===generation&&classes.value===classId&&pendingRow(state)&&(!background||dialog.open);
           const prior=state.portalTargets.get(preferredSession);
@@ -229,13 +264,14 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
           if(!preferredSession&&!background){state.rosterRevision=null;state.rosterCount=null;}
           state.nextCheckAt=Infinity;
           if(!background){
-            state.portalTargets.clear();state.renderKey=null;state.loading=Boolean(classId);
-            sessions.replaceChildren(new Option(classId?'Đang đọc lịch…':'Chọn lớp trước',''));sessions.disabled=true;
-            availabilityNote.textContent='';retry.hidden=true;syncSubmit();
+            if(!prior)state.portalTargets.clear();state.renderKey=null;state.loading=Boolean(classId);
+            if(!prior)sessions.replaceChildren(new Option(classId?'Đang đọc lịch…':'Chọn lớp trước',''));
+            sessions.disabled=true;
+            availabilityNote.textContent=classId?'Đang xác minh lịch và người nhận trên Portal…':'';retry.hidden=true;syncSubmit();
           }
           if(!classId)return;
           try{
-            const {availability}=await getAvailability(classId);
+            const {availability}=await getAvailability(classId,fresh);
             if(!current())return;
             if(String(availability?.classId)!==classId||!Array.isArray(availability.sessions))throw Error('Lịch trả về chưa khớp lớp.');
             state.nextCheckAt=Date.now()+(Number.isFinite(availability.scheduleRefreshInMs)?availability.scheduleRefreshInMs:30000);
@@ -251,13 +287,15 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
             const options=availability.sessions.map(slot=>{
               const time=slot.portalTarget?.startsAt?.slice(11,16);
               const option=new Option('Buổi '+slot.sessionNumber+displayDate(slot.date)+(time?' · '+time:''),String(slot.sessionNumber));
-              option.disabled=availability.scheduleStale===true||slot.status!=='available'||!slot.portalTarget?.id||availability.rosterStatus!=='verified';
+              if(slot.makeup){option.dataset.makeup="yes";option.textContent="Giao bù buổi trước · "+option.textContent;}
+              option.disabled=availability.scheduleStatus==='unavailable'||availability.scheduleStale===true||slot.status!=='available'||!slot.portalTarget?.id||availability.rosterStatus!=='verified';
               if(slot.portalTarget?.id)state.portalTargets.set(option.value,slot.portalTarget);
               return option;
             });
             const selectable=options.some(option=>!option.disabled);
             const notes=[scheduleLabels[availability.scheduleStatus],rosterSourceLabels[availability.rosterSourceStatus]||rosterLabels[availability.rosterStatus]];
-            if(rosterChanged)notes.push(`Danh sách đã đổi (${previousCount} → ${state.rosterCount} học viên). Hãy chọn lại buổi để xác nhận.`);
+            if(rosterChanged&&previousCount===state.rosterCount)notes.push('Người nhận đã thay đổi dù sĩ số giữ nguyên. Kiểm tra danh sách lớp và chọn lại buổi để xác nhận.');
+            else if(rosterChanged)notes.push(`Danh sách đã đổi (${previousCount} → ${state.rosterCount} học viên). Hãy chọn lại buổi để xác nhận.`);
             else if(availability.rosterCheckedAt&&availability.rosterStatus==='verified'){
               const time=new Date(availability.rosterCheckedAt).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'});
               notes.push(`Danh sách ${state.rosterCount} học viên đã xác minh lúc ${time}.`);
@@ -266,19 +304,24 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
             if(['unavailable','empty'].includes(availability.scheduleStatus)){
               notes.push('Kiểm tra lịch trên Portal hoặc đổi lớp.');
             }
+            if(availability.rosterStatus!=="verified"&&availability.rosterCheckedAt){
+              const checked=new Date(availability.rosterCheckedAt);
+              if(Number.isFinite(+checked))notes.push("Xác minh gần nhất lúc "+checked.toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh"})+".");
+            }
             availabilityNote.textContent=notes.filter(Boolean).join(' ');
             const emptyLabel=availability.scheduleStatus==='ready'?'Không còn buổi để giao':'Chưa có buổi chọn được';
             sessions.replaceChildren(new Option(options.length?'Chọn buổi học':emptyLabel,''),...options);
             sessions.disabled=sessions.options.length<=1;
             const selection=currentTarget?[...state.portalTargets].find(([,target])=>currentTarget.id===target.id&&currentTarget.startsAt===target.startsAt)?.[0]:currentSelection;
             if(!rosterChanged&&state.portalTargets.has(selection))sessions.value=selection;
-            retry.hidden=!['unavailable','empty'].includes(availability.scheduleStatus)&&!rosterLabels[availability.rosterStatus];
+            updateReason();
+            retry.hidden=selectable&&!rosterChanged&&availability.rosterStatus==="verified";
           }catch(error){
             if(!current())return;
             state.nextCheckAt=Date.now()+30000;
             if(busy&&background)return;
             state.renderKey=null;
-            if(!background||sessions.options.length<=1){
+            if(!prior&&(!background||sessions.options.length<=1)){
               state.portalTargets.clear();sessions.replaceChildren(new Option('Chưa đọc được lịch',''));
             }
             sessions.disabled=true;
@@ -292,8 +335,8 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
           state.failed=false;message.textContent='';if(!uncertain())status.textContent='';
           classes.removeAttribute('aria-invalid');sessions.removeAttribute('aria-invalid');
         }
-        classes.addEventListener('change',()=>{resetFailure();void readPlan();});
-        sessions.addEventListener('change',()=>{resetFailure();syncSubmit();});
+        classes.addEventListener('change',()=>{reason.value="";reason.required=false;reasonLabel.hidden=true;reasonLabel.style.display="none";state.reasonKey="";state.savedReason=null;resetFailure();void readPlan();});
+        sessions.addEventListener('change',()=>{updateReason();resetFailure();syncSubmit();});
         await readPlan(String(entry.sessionNumber||''));
       }
       function addReceipt(row,delivery){
@@ -324,14 +367,16 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
         if(uncertain()&&(!singleRow||!rows.includes(singleRow)||!pendingRow(singleRow)||!independent(singleRow)))return;
         const active=uncertain()?[singleRow]:rows.filter(pendingRow),choices=active.map(row=>({classId:row.classes.value,
           sessionNumber:Number(row.sessions.value),portalTarget:row.portalTargets.get(row.sessions.value),
+          ...(isMakeup(row)?{makeupReason:row.reason.value.trim()}:{}),
           ...(row.rosterRevision?{rosterRevision:row.rosterRevision}:{})}));
         if(!choices.length)return;
         status.className='notice';
         for(const row of active){row.classes.removeAttribute('aria-invalid');row.sessions.removeAttribute('aria-invalid');}
         const missing=active.find(row=>!canSend(row));
+        if(missing&&isMakeup(missing)&&!missing.reason.value.trim()){missing.message.textContent="Nhập lý do giao bù tại dòng này.";missing.reason.setAttribute("aria-invalid","true");missing.reason.focus();return;}
         if(missing){const control=missing.classes.value?missing.sessions:missing.classes;control.setAttribute('aria-invalid','true');missing.message.textContent='Chọn đủ lớp và buổi học.';status.textContent='Chọn đủ lớp và buổi học cho từng dòng.';control.focus();return;}
         busy=true;submit.disabled=add.disabled=close.disabled=back.disabled=true;
-        for(const row of rows){row.classes.disabled=true;row.sessions.disabled=true;row.retry.disabled=true;}
+        for(const row of rows){row.classes.disabled=true;row.sessions.disabled=true;row.retry.disabled=true;row.reason.disabled=true;}
         syncSubmit();dialog.setAttribute('aria-busy','true');
         let transportFailure=false;
         status.textContent='Đang giao và đối chiếu từng lớp…';
@@ -360,8 +405,8 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
               }
               if(['LIBRARY_SOURCE_STALE','CATALOG_ARCHIVED'].includes(result.error))sourceUnavailable=true;
               if(refreshErrors.has(result.error)){
-                const selectAgain=['ERP_SESSION_NOT_CONFIRMED','ERP_SESSION_REVIEW_REQUIRED','ASSIGNMENT_SESSION_CONFLICT'].includes(result.error);
-                void row.refresh(selectAgain?'':row.sessions.value);
+                const selectAgain=['MAKEUP_EXPIRED','MAKEUP_NOT_ALLOWED','ERP_SESSION_NOT_CONFIRMED','ERP_SESSION_REVIEW_REQUIRED','ASSIGNMENT_SESSION_CONFLICT'].includes(result.error);
+                void row.refresh(selectAgain?'':row.sessions.value,false,true);
               }
             }
           }
@@ -395,6 +440,7 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
             row.classes.disabled=uncertain()||row.done;
             row.sessions.disabled=!pendingRow(row)||row.loading||row.sessions.options.length<=1;
             row.retry.disabled=!pendingRow(row);
+            row.reason.disabled=!pendingRow(row);
           }
           if(uncertain())showUncertain(transportFailure);
           syncSubmit();schedulePoll();
@@ -473,9 +519,14 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
         }
       dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
       dialog.addEventListener('close',()=>{if(dialog.open)return;clearTimeout(scheduleTimer);
+        cancelAnimationFrame(reasonFrame);
+        window.removeEventListener('resize',revealFocusedReason);
+        window.visualViewport?.removeEventListener('resize',revealFocusedReason);
         document.removeEventListener('visibilitychange',resumeSchedule);window.removeEventListener('focus',resumeSchedule);
         dialog.remove();if(opener?.isConnected)opener.focus({preventScroll:true});});
       view={dialog,show(){if(dialog.open)return;opener=document.activeElement;document.body.append(dialog);dialog.showModal();void checkAi();
+        window.addEventListener('resize',revealFocusedReason);
+        window.visualViewport?.addEventListener('resize',revealFocusedReason);
         document.addEventListener('visibilitychange',resumeSchedule);window.addEventListener('focus',resumeSchedule);schedulePoll();},
         refresh(){if(!busy&&!uncertain())for(const row of rows)if(pendingRow(row)){
           const previous=row.classes.value;
