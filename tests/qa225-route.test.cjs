@@ -4,6 +4,10 @@ for(const [product,lesson] of Object.entries({reading:'67-practice-reading_c20_t
  test(product+' separate entry and storage',()=>{
   const source=read(product+'-practice/app.js')
   new vm.Script(source)
+  const adapter=source.slice(source.indexOf('const courseIdentity=qa225?'),source.indexOf('}:createCourseStudentIdentity(')+1)
+  const identity=vm.runInNewContext(adapter+':null;courseIdentity',{qa225:true})
+  for(const [,name] of source.matchAll(/courseIdentity\.(\w+)\(/g))assert.equal(typeof identity[name],'function',name)
+  assert.equal(identity.read().status,'empty')
   const start=source.indexOf('const qa225=')
   const init=source.slice(start,source.indexOf(';',source.indexOf('const MEMORY=',start))+1)
   for(const [query,hash,ok] of [['','',false],['&qa225=1','',true],['&qa225=1&documentId=x','',false],['&qa225=1','#classroom=x',false]]){

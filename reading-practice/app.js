@@ -40,7 +40,7 @@ const SESSION=`reading-practice67-session:${docId}`,ENTRY=`reading-practice67-en
 const {createCourseStudentIdentity,requestMappingStudentIdentity}=await import('../shared/course-student-identity.js?v=20261018-identity-v1');
 // QA never reads or modifies the browser's remembered production learner.
 const courseIdentity=qa225?{
- subscribe(){},async resolve(){return null},pin(){},prepare(){return null},async commit(){return {status:'empty'}},
+ read(){return {status:'empty'}},subscribe(){},isCurrent(){return false},automaticContext(){return null},async resolve(){return null},pin(){},prepare(){return null},async commit(){return {status:'empty'}},
  async forget(){return {status:'ok'}},canRestoreSession(){return true}
 }:createCourseStudentIdentity({product:'reading-practice',entry:docId,requestIdentity:requestMappingStudentIdentity});
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
