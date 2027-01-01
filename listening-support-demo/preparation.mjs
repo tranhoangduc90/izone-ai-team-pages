@@ -1,3 +1,4 @@
+import {contrast} from './comparison.mjs?v=1';
 // Mỗi lần mở phần ôn có trình phát và hàng đợi riêng. Máy chủ giữ bước, chấm và giới hạn thời gian.
 export function mountPreparation({listen,app,hero,identityBar,footer,ui,request,clip,clock,ready,notify,cancel}){
  const esc=ui.esc;
@@ -78,6 +79,7 @@ export function mountPreparation({listen,app,hero,identityBar,footer,ui,request,
  }
  function heardUpdate(){
   if(!s.heard)return;
+  q('[data-unlock]')?.remove();
   const play=q('[data-study="play"]');if(play)play.textContent='▶ Nghe lại';
   const bar=q('[data-after-play]');
   if(!bar)return;
@@ -108,9 +110,16 @@ export function mountPreparation({listen,app,hero,identityBar,footer,ui,request,
      p.onpause=()=>{if(ok()){listenStatus();scheduleDraft();}};
      p.onplay=()=>{if(ok())listenStatus();if(ok()&&!s.heard)void requestStep('heard',{},true);};
    }
-   p.onended=()=>{if(ok())onPlaybackEnd();};
+   function hint(text){
+     if(!ok())return;
+     const el=q('[data-unlock]');if(el)el.textContent=text;
+   }
+   p.onplaying=()=>hint('Đang phát… Nghe hết để mở Đối chiếu.');
+   p.onwaiting=()=>hint('Đang tải âm thanh…');
+   p.onended=()=>{if(ok()){hint('Đang mở Đối chiếu…');onPlaybackEnd();}};
    let fallback=false;
    function showFailure(){
+     hint('Thử tải lại audio để tiếp tục.');
      if(!ok())return;
      q('[data-study-notice]').innerHTML='Chưa tải được audio. '+link('Thử lại','reload-audio');
    }
@@ -149,10 +158,10 @@ export function mountPreparation({listen,app,hero,identityBar,footer,ui,request,
    player.play().catch(e=>{if(live()&&e.name!=='AbortError')notify('Chưa phát được. Hãy thử nghe lại.');});
  }
  function intro(){
-   const body=`<section class="card study-card">${heading('01','Pre-homework · 8–10 phút')}<div class="jump">${button('Bắt đầu ôn →','start')}</div><div class="method-grid">
+   const body=`<section class="card study-card">${heading('01','Pre-homework · 8–10 phút')}<div class="jump"><p class="prep-limit"><strong>Tối đa 15 phút</strong> cho cả hai vòng ôn.<br>Không tính vào điểm bài chính.</p>${button('Bắt đầu ôn →','start')}</div><div class="method-grid">
     <section><h3>Vòng 1 · Học từng cụm</h3><p>Nghe và điền 4 cụm từ. Đối chiếu rồi chọn cách hiểu đúng bằng tiếng Việt.</p></section>
     <section><h3>Vòng 2 · Mini Listening</h3><p>Nghe một đoạn hội thoại và ghép 4 tài liệu với nhận xét. Bạn có thể nghe lại và tua tùy ý.</p></section>
-   </div><p class="muted">Bạn có tối đa 15 phút cho cả hai vòng. Phần ôn không tính vào điểm bài chính.</p>
+   </div>
    ${button('Bắt đầu ôn →','start')}${msg()}</section>
    <section class="card study-card section">${heading('02','Homework chính · Part 3 và Part 4')}
    <p>20 câu · Khoảng 16 phút 40 giây. Bạn có thêm 30 giây đọc Part 3 trước khi nghe.</p></section>`;
@@ -163,12 +172,14 @@ export function mountPreparation({listen,app,hero,identityBar,footer,ui,request,
    let body=row(`<strong>Cụm ${s.index+1}/4</strong>`,countDown())+`<progress value="${s.index}" max="4" aria-label="Tiến độ vòng 1"></progress>`;
    if(s.stage==='fill'){
     body+=`<p class="study-en">${esc(s.prompt)}</p><p>Điền ${s.wordCount} từ.${s.index===1?' Từ có dấu gạch nối tính là một từ.':''}</p>
-     ${playButton}<input data-word class="study-word" maxlength="140" autocomplete="off" spellcheck="false" aria-label="Cụm nghe được" placeholder="Nhập cụm bạn nghe được" value="${esc(s.typed)}">
+     ${playButton}<span role="status" data-unlock>Nghe hết một lượt để mở Đối chiếu.</span><input data-word class="study-word" maxlength="140" autocomplete="off" spellcheck="false" aria-label="Cụm nghe được" placeholder="Nhập cụm bạn nghe được" value="${esc(s.typed)}">
      <div data-after-play class="study-line">${button('Đối chiếu','compare','',true)}</div>`;
    }else if(s.stage==='compare'){
-    body+=`<p><strong>${norm(s.typed)===norm(s.phrase)?'✓ Chính xác':'Đối chiếu với cụm bên dưới'}</strong></p>
-     <p>Bạn nghe được <b>${esc(s.typed||'Chưa nghe ra')}</b></p>
-     <div class="study-tip"><strong class="study-en">${esc(s.phrase)}</strong><p>${esc(s.translation)}</p>${esc(s.note)}</div>
+    const exact=norm(s.typed)===norm(s.phrase), attempted=!!s.typed.trim();
+    const [given,expected]=exact||!attempted?[esc(s.typed),esc(s.phrase)]:contrast(s.typed,s.phrase,esc);
+    body+=`<p role="status"><strong>${exact?'✓ Chính xác':attempted?'Chưa khớp. Xem phần được tô sáng.':'Cùng nghe lại cụm này nhé.'}</strong></p>
+     ${attempted?'<p class="prep-given">Bạn nhập <b>'+given+'</b></p>':''}
+     <div class="study-tip">Cụm đúng<br><strong class="study-en">${expected}</strong><p>${esc(s.translation)}</p>${esc(s.note)}</div>
      <p class="study-en">${esc(s.prompt.replace('_____',s.phrase))}</p>${row(playButton,'<span data-after-play>Nghe và nhìn cụm in đậm.</span>')}`;
    }else{
     body+=`<h3>Chọn cách hiểu đúng</h3><p>${esc(s.question)}</p>${playButton}`+

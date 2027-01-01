@@ -45,3 +45,8 @@
 .guided .listen-bar{box-shadow:0 -5px white;z-index:12}
 .guided .repair [data-choice]:empty{display:none}
 .guided .repair [data-choice]{font-size:15px}
+
+.listening-study .study-card .prep-limit{margin:0 0 12px;line-height:1.45}
+.listening-study [data-unlock]{display:block;margin:6px 0;color:#354f70;font-size:15px;line-height:1.4}
+.listening-study .prep-given{overflow-wrap:anywhere}
+.listening-study .study-card mark{background:#ffedb5;color:#493200;text-decoration:underline;text-underline-offset:3px}
