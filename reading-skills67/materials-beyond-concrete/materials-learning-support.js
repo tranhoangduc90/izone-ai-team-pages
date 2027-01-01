@@ -216,7 +216,19 @@
     if (type === 'save' && progress && typeof progress === 'object') {
       const serialized = JSON.stringify(progress);
       if (serialized.length > 64000) return;
+      const previous=support.progress?.completed;
       support.progress = progress;
+      // Only a new completion from this frame, never restored historical storage.
+      if (support.bundle.receiptKey && Array.isArray(progress.completed) && progress.completed.length===4 &&
+          [0,1,2,3].every(i=>progress.completed[i]===true) &&
+          !(previous?.length===4 && [0,1,2,3].every(i=>previous[i]===true))) {
+        const prefix=window.READING67_API_BASE||new URL('../api/reading-skills67',location.href).pathname;
+        const body=JSON.stringify({key:support.bundle.receiptKey,completed:progress.completed});
+        fetch(prefix+'/materials-receipt',{method:'POST',credentials:'include',keepalive:true,
+          headers:{...window.Reading67Access?.headers,'Content-Type':'application/json','X-Izone-Csrf':'1'},body})
+          .then(r=>{if(!r.ok)console.warn('materials_receipt_unconfirmed');})
+          .catch(()=>console.warn('materials_receipt_unconfirmed'));
+      }
       try { localStorage.setItem(support.key, serialized); } catch { /* the open frame is still usable */ }
     }
   });
