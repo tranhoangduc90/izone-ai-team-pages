@@ -1,0 +1,38 @@
+.recovery-shell{box-sizing:border-box;width:min(1200px,100vw);height:min(94dvh,1000px);max-width:none;max-height:none;padding:0;border:1px solid #cbd8e8;border-radius:14px;color:#152d50;background:#f5f7fa;font:16px/1.5 Source,"Segoe UI",sans-serif;overflow:hidden}
+.recovery-shell::backdrop{background:#0a203a99}
+.recovery-shell *{box-sizing:border-box}
+.recovery-shell .recovery-head{display:flex;align-items:center;justify-content:space-between;gap:16px;background:#fff;border-top:4px solid #e80028;border-bottom:1px solid #d7e0ed;padding:12px 22px}
+.recovery-shell h1,.recovery-shell h2,.recovery-shell p{margin:0}
+.recovery-shell h1{font-size:26px;line-height:1.2}
+.recovery-shell h2{font-size:20px;line-height:1.25;margin-bottom:10px}
+.recovery-shell .recovery-eyebrow{font-size:12px;font-weight:700;color:#a6263f;text-transform:uppercase}
+.recovery-shell .recovery-identity{font-size:14px;color:#506886}
+.recovery-shell .recovery-body{height:calc(100% - 120px);overflow:auto;padding:18px 22px 36px;overscroll-behavior:contain}
+.recovery-shell .recovery-message{min-height:40px;padding:8px 22px;background:#eaf1fb;color:#152d50;font-weight:600}
+.recovery-shell .recovery-message[data-kind=error]{background:#fff1e8;color:#8c330f}
+.recovery-shell .recovery-message[data-kind=success]{background:#e6f6ef;color:#096a4c}
+.recovery-shell .recovery-panel{min-width:0;background:#fff;border:1px solid #d7e0ed;border-top:3px solid #152d50;border-radius:12px;padding:16px;margin-bottom:16px}
+.recovery-shell .recovery-note{color:#506886;margin:5px 0 10px}
+.recovery-shell .recovery-columns{display:grid;grid-template-columns:minmax(220px,.8fr) minmax(0,1.7fr);gap:16px;align-items:start}
+.recovery-shell .recovery-list{list-style:none;padding:0;margin:0;max-height:60dvh;overflow:auto}
+.recovery-shell .recovery-list li+li{margin-top:7px}
+.recovery-shell button{font:inherit;font-weight:650;color:#152d50;background:#fff;border:1px solid #b9c9df;border-radius:8px;min-height:44px;padding:9px 13px;cursor:pointer;text-align:left}
+.recovery-shell button:hover{background:#eaf1fb}
+.recovery-shell button:focus-visible,.recovery-shell input:focus-visible,.recovery-shell select:focus-visible,.recovery-shell textarea:focus-visible{outline:3px solid #e80028;outline-offset:2px}
+.recovery-shell .recovery-primary{background:#152d50;color:#fff;border-color:#152d50;margin-top:12px}
+.recovery-shell .recovery-primary:hover{background:#24496f}
+.recovery-shell .recovery-list button{width:100%}
+.recovery-shell .recovery-list button[aria-current=true]{background:#e1eaf7;border-color:#5075ac}
+.recovery-shell .recovery-diff{border-top:1px solid #d7e0ed;padding:15px 0}
+.recovery-shell .recovery-pick{display:flex;gap:9px;align-items:start;margin:0 0 10px;cursor:pointer}
+.recovery-shell .recovery-pick input{width:20px;height:20px;flex:none;accent-color:#152d50}
+.recovery-shell .recovery-compare{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.recovery-shell .recovery-compare>div{background:#f5f7fa;border:1px solid #d7e0ed;border-radius:8px;padding:10px;min-width:0}
+.recovery-shell .recovery-compare small{display:block;color:#506886;font-weight:700;margin-bottom:5px}
+.recovery-shell .recovery-compare p,.recovery-shell .recovery-change p{white-space:pre-wrap;overflow-wrap:anywhere}
+.recovery-shell .recovery-position,.recovery-shell .recovery-reason{display:block;margin:12px 0;font-weight:650}
+.recovery-shell select,.recovery-shell textarea{display:block;width:100%;font:inherit;color:#152d50;background:#fff;border:1px solid #96acc6;border-radius:8px;padding:9px;margin-top:5px}
+.recovery-shell .recovery-preview{background:#f0f7ff;margin:18px 0 0}
+.recovery-shell .recovery-change,.recovery-shell .recovery-action{border-top:1px solid #d7e0ed;padding:10px 0}
+.recovery-shell .recovery-action button{margin-top:6px}
+@media(max-width:760px){.recovery-shell{width:100vw;height:100dvh;border:0;border-radius:0}.recovery-shell .recovery-head{padding:10px 12px;align-items:start}.recovery-shell h1{font-size:21px}.recovery-shell .recovery-body{padding:12px;height:calc(100% - 130px)}.recovery-shell .recovery-message{padding:7px 12px}.recovery-shell .recovery-columns,.recovery-shell .recovery-compare{grid-template-columns:1fr}.recovery-shell .recovery-list{max-height:32dvh}.recovery-shell .recovery-panel{padding:13px}.recovery-shell textarea{font-size:16px}}
