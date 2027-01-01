@@ -54,7 +54,21 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
       body.append(summary,classNotice,targets,add);
       footer.append(status,receipts,back,submit);dialog.append(head,body,footer);bindDialogDismiss(dialog);
       const rows=[],reads=new Map(),operationId=crypto.randomUUID();let busy=false,opener=null,sourceUnavailable=false,answerBlocked=false;
-      let scheduleTimer;
+      let scheduleTimer,reasonFrame;
+      function revealFocusedReason(){
+        cancelAnimationFrame(reasonFrame);
+        reasonFrame=requestAnimationFrame(()=>{
+          const field=document.activeElement;
+          if(!dialog.open||!rows.some(row=>row.reason===field))return;
+          const viewport=window.visualViewport;
+          const top=viewport?.offsetTop??0;
+          const bottom=top+(viewport?.height??window.innerHeight);
+          const box=field.getBoundingClientRect(),panel=body.getBoundingClientRect();
+          if(box.top<Math.max(top,panel.top)+4||box.bottom>Math.min(bottom,panel.bottom)-4)
+            field.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+        });
+      }
+      dialog.addEventListener('focusin',revealFocusedReason);
       const pendingRow=row=>!row.done&&!row.unknown;
       const uncertain=()=>rows.some(row=>row.unknown);
       const unconfirmed=()=>uncertain()&&!rows.some(pendingRow);
@@ -505,9 +519,14 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
         }
       dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
       dialog.addEventListener('close',()=>{if(dialog.open)return;clearTimeout(scheduleTimer);
+        cancelAnimationFrame(reasonFrame);
+        window.removeEventListener('resize',revealFocusedReason);
+        window.visualViewport?.removeEventListener('resize',revealFocusedReason);
         document.removeEventListener('visibilitychange',resumeSchedule);window.removeEventListener('focus',resumeSchedule);
         dialog.remove();if(opener?.isConnected)opener.focus({preventScroll:true});});
       view={dialog,show(){if(dialog.open)return;opener=document.activeElement;document.body.append(dialog);dialog.showModal();void checkAi();
+        window.addEventListener('resize',revealFocusedReason);
+        window.visualViewport?.addEventListener('resize',revealFocusedReason);
         document.addEventListener('visibilitychange',resumeSchedule);window.addEventListener('focus',resumeSchedule);schedulePoll();},
         refresh(){if(!busy&&!uncertain())for(const row of rows)if(pendingRow(row)){
           const previous=row.classes.value;
