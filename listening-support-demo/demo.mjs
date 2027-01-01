@@ -1,5 +1,5 @@
 import {coverage} from './coverage.mjs';
-import {mountPreparation} from './preparation.mjs?v=4&retry=2712c';
+import {mountPreparation} from './preparation.mjs?v=5';
 import * as ui from '../listening-practice/authored-ui.js';
 import {study} from './study.mjs?v=4';
 
