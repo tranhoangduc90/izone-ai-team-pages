@@ -405,8 +405,8 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
               }
               if(['LIBRARY_SOURCE_STALE','CATALOG_ARCHIVED'].includes(result.error))sourceUnavailable=true;
               if(refreshErrors.has(result.error)){
-                const selectAgain=['ERP_SESSION_NOT_CONFIRMED','ERP_SESSION_REVIEW_REQUIRED','ASSIGNMENT_SESSION_CONFLICT'].includes(result.error);
-                void row.refresh(selectAgain?'':row.sessions.value);
+                const selectAgain=['MAKEUP_EXPIRED','MAKEUP_NOT_ALLOWED','ERP_SESSION_NOT_CONFIRMED','ERP_SESSION_REVIEW_REQUIRED','ASSIGNMENT_SESSION_CONFLICT'].includes(result.error);
+                void row.refresh(selectAgain?'':row.sessions.value,false,true);
               }
             }
           }
