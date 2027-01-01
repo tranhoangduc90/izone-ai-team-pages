@@ -226,15 +226,19 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
         classLabel.append(classes);sessionLabel.append(sessions);row.append(classLabel,sessionLabel,controls,message);targets.append(row);
         const reasonLabel=node("label","Lý do giao bù · Bắt buộc"),reason=node("textarea");
         reason.maxLength=300;reason.rows=2;reason.style.cssText="width:100%;box-sizing:border-box;font:inherit;scroll-margin-block:6rem";
-        reasonLabel.style.gridColumn="1 / -1";reasonLabel.hidden=true;
+        reasonLabel.style.gridColumn="1 / -1";reasonLabel.hidden=true;reasonLabel.style.display="none";
         const help=node("small","Học viên có 24 giờ để nộp từ lúc giao. Giữ nguyên chuyên cần và điểm danh Portal.");
         reasonLabel.append(reason,help);row.append(reasonLabel);
         reason.addEventListener("input",()=>{reason.removeAttribute("aria-invalid");resetFailure();syncSubmit();});
         function updateReason(){
           const slot=state.portalTargets.get(sessions.value);
           const key=isMakeup(state)?classes.value+":"+slot?.id+":"+slot?.startsAt:"";
-          if(key!==state.reasonKey)reason.value="";
-          state.reasonKey=key;reasonLabel.hidden=!key;reason.required=Boolean(key);
+          if(key&&key!==state.reasonKey)reason.value="";
+          if(!key&&state.reasonKey)state.savedReason={key:state.reasonKey,text:reason.value};
+          if(key&&state.savedReason?.key===key&&state.reasonKey!==key){
+            reason.value=state.savedReason.text;state.savedReason=null;
+          }
+          state.reasonKey=key;reasonLabel.hidden=!key;reasonLabel.style.display=key?"":"none";reason.required=Boolean(key);
         }
         const state={classes,sessions,message,retry,remove,warning,single,reason,reasonKey:"",element:row,portalTargets:new Map(),generation:0,done:false,loading:false,refresh:readPlan,
           nextCheckAt:Infinity,renderKey:null,rosterRevision:null,rosterCount:null};rows.push(state);
@@ -246,8 +250,9 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
           if(!preferredSession&&!background){state.rosterRevision=null;state.rosterCount=null;}
           state.nextCheckAt=Infinity;
           if(!background){
-            state.portalTargets.clear();state.renderKey=null;state.loading=Boolean(classId);
-            sessions.replaceChildren(new Option(classId?'Đang đọc lịch…':'Chọn lớp trước',''));sessions.disabled=true;
+            if(!prior)state.portalTargets.clear();state.renderKey=null;state.loading=Boolean(classId);
+            if(!prior)sessions.replaceChildren(new Option(classId?'Đang đọc lịch…':'Chọn lớp trước',''));
+            sessions.disabled=true;
             availabilityNote.textContent=classId?'Đang xác minh lịch và người nhận trên Portal…':'';retry.hidden=true;syncSubmit();
           }
           if(!classId)return;
@@ -269,7 +274,7 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
               const time=slot.portalTarget?.startsAt?.slice(11,16);
               const option=new Option('Buổi '+slot.sessionNumber+displayDate(slot.date)+(time?' · '+time:''),String(slot.sessionNumber));
               if(slot.makeup){option.dataset.makeup="yes";option.textContent="Giao bù buổi trước · "+option.textContent;}
-              option.disabled=availability.scheduleStale===true||slot.status!=='available'||!slot.portalTarget?.id||availability.rosterStatus!=='verified';
+              option.disabled=availability.scheduleStatus==='unavailable'||availability.scheduleStale===true||slot.status!=='available'||!slot.portalTarget?.id||availability.rosterStatus!=='verified';
               if(slot.portalTarget?.id)state.portalTargets.set(option.value,slot.portalTarget);
               return option;
             });
@@ -296,13 +301,13 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
             const selection=currentTarget?[...state.portalTargets].find(([,target])=>currentTarget.id===target.id&&currentTarget.startsAt===target.startsAt)?.[0]:currentSelection;
             if(!rosterChanged&&state.portalTargets.has(selection))sessions.value=selection;
             updateReason();
-            retry.hidden=!['unavailable','empty'].includes(availability.scheduleStatus)&&!rosterLabels[availability.rosterStatus];
+            retry.hidden=selectable&&!rosterChanged&&availability.rosterStatus==="verified";
           }catch(error){
             if(!current())return;
             state.nextCheckAt=Date.now()+30000;
             if(busy&&background)return;
             state.renderKey=null;
-            if(!background||sessions.options.length<=1){
+            if(!prior&&(!background||sessions.options.length<=1)){
               state.portalTargets.clear();sessions.replaceChildren(new Option('Chưa đọc được lịch',''));
             }
             sessions.disabled=true;
@@ -316,7 +321,7 @@ export function createAssignmentDialog({request,readDelivered,getClasses,getPref
           state.failed=false;message.textContent='';if(!uncertain())status.textContent='';
           classes.removeAttribute('aria-invalid');sessions.removeAttribute('aria-invalid');
         }
-        classes.addEventListener('change',()=>{reason.value="";reasonLabel.hidden=true;state.reasonKey="";resetFailure();void readPlan();});
+        classes.addEventListener('change',()=>{reason.value="";reason.required=false;reasonLabel.hidden=true;reasonLabel.style.display="none";state.reasonKey="";state.savedReason=null;resetFailure();void readPlan();});
         sessions.addEventListener('change',()=>{updateReason();resetFailure();syncSubmit();});
         await readPlan(String(entry.sessionNumber||''));
       }
