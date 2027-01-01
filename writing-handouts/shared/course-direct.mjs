@@ -1,6 +1,7 @@
 import {responseAction} from './course-route.mjs?v=1';
 import {nameFields} from '../../shared/verified-name-picker.mjs?v=20261217-1';
-const base='https://ducizone.ddns.net/homework-writing67-api/api';
+const qa225=document.body.dataset.activity==='lesson15'&&new URLSearchParams(location.search).get('qa225')==='1';
+const base=qa225?'https://ducizone.ddns.net/qa225-journey/writing/api':'https://ducizone.ddns.net/homework-writing67-api/api';
 const activity=document.body.dataset.activity;
 if(!/^lesson(3|4|5|6|7|8|11|13|15)$/.test(activity))throw Error('UNSUPPORTED_ACTIVITY');
 const number=activity.slice(6);
@@ -87,14 +88,14 @@ async function start(forceGoogle=false){
   for(const code of classes)group.add(new Option(code,code));
   group.disabled=false;
   let prior;
-  try{prior=sessionStorage.getItem('writing67:practice:'+activity+':class');}catch{}
+  try{prior=sessionStorage.getItem((qa225?'qa225:':'writing67:practice:')+activity+':class');}catch{}
   const requested=new URLSearchParams(location.search).get('class')||prior;
   if(classes.includes(requested))group.value=requested;
   status.textContent='Chọn lớp rồi xác minh tài khoản để hiện tên của bạn.';
   const choose=button('Xác minh để hiện tên',async()=>{
     if(!group.value){status.textContent='Hãy chọn lớp của bạn.';group.focus();return;}
     const classRef=group.value;
-    try{sessionStorage.setItem('writing67:practice:'+activity+':class',classRef);}catch{}
+    try{sessionStorage.setItem((qa225?'qa225:':'writing67:practice:')+activity+':class',classRef);}catch{}
     group.disabled=true;choose.disabled=true;
     status.textContent='Đang kiểm tra tài khoản…';
     const change=button('Chọn lại lớp',()=>start().catch(retry));

@@ -21,8 +21,12 @@ let CODE='67-practice-listening_mcq_flowchart',FULL_TIME=579207;const TAB=crypto
 let AUDIO_DURATION=459.207, REVIEW_TIME=120000;const audio=document.querySelector('#listening-audio');
 let audioBlob='',audioBlobAttempt='',seekingAudio=false,playbackGeneration=0,audioStarted=false,audioFetchController=null;
 const app=document.querySelector('#app'),modal=document.querySelector('#modal');
-const API=window.LISTENING_CONFIG.apiBase.replace(/\/$/,'');
-const MEMORY='listening-practice67-identity';
+const qa225=new URLSearchParams(location.search).get('qa225')==='1'
+ && location.pathname.endsWith('/listening-practice/')
+ && new URLSearchParams(location.search).get('lesson')==='67-practice-listening_c21_t1_full_test'
+ && !new URLSearchParams(location.search).has('documentId') && !location.hash.includes('classroom=');
+const API=qa225?'https://ducizone.ddns.net/qa225-journey/listening/api':window.LISTENING_CONFIG.apiBase.replace(/\/$/,'');
+const MEMORY=qa225?'qa225:listening':'listening-practice67-identity';
 const classroomRoute=/(?:^|[?&])classroom=/.test(location.hash.slice(1));
 const ClassroomUI=classroomRoute?await import('../shared/classroom-practice-entry.mjs?v=20261205-practice2&picker=20261217'):null;
 const classroomBinding=ClassroomUI?.classroomBindingFromHash(location.hash);
@@ -37,14 +41,18 @@ if(requestedLesson===null){
  app.textContent='Mã bài trong đường dẫn bị thiếu hoặc không khớp. Hãy kiểm tra lại đường dẫn của bài bạn muốn mở.';
  return;
 }
-const docId=classroomBinding?'classroom:'+classroomBinding:entryQuery.get('documentId')||`lesson:${requestedLesson}`;
+const docId=qa225?'qa225:listening':classroomBinding?'classroom:'+classroomBinding:entryQuery.get('documentId')||`lesson:${requestedLesson}`;
 const personalEntry=entryQuery.has('documentId');
 const forceNamePicker=!personalEntry&&entryQuery.get('fresh')==='1';
 let entryValidated=false;
 let sharedEntry=false,CLASSES=[],selectedClassId='',rosterGeneration=0;
 const SESSION=`listening-practice67-session:${docId}`,ENTRY=`listening-practice67-entry:${docId}`;
 const {createCourseStudentIdentity,requestMappingStudentIdentity}=await import('../shared/course-student-identity.js?v=20261018-identity-v1');
-const courseIdentity=createCourseStudentIdentity({product:'listening-practice',entry:docId,requestIdentity:requestMappingStudentIdentity});
+// QA never reads or modifies the browser's remembered production learner.
+const courseIdentity=qa225?{
+ subscribe(){},async resolve(){return null},pin(){},prepare(){return null},async commit(){return {status:'empty'}},
+ async forget(){return {status:'ok'}},canRestoreSession(){return true}
+}:createCourseStudentIdentity({product:'listening-practice',entry:docId,requestIdentity:requestMappingStudentIdentity});
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const btn=(label,action,style='',extra='')=>`<button type="button" class="button ${style}" data-action="${action}" ${extra}>${label}</button>`;
 const textBtn=(label,action,extra='')=>`<button type="button" class="text-button" data-action="${action}" ${extra}>${label}</button>`;
@@ -310,7 +318,7 @@ async function loginSelected(id,classCode,{selection=null,remember=true}={}){
  const generation=rosterGeneration,form=document.querySelector('#login-form');
  const currentSelection=()=>generation===rosterGeneration&&(selection?courseIdentity.isCurrent(selection):
   form?.isConnected&&form.querySelector('#student-select').value===id&&form.querySelector('#class-select').value===classCode);
- const {accountTicket}=await import('../shared/practice-account.js?v=20261231-tab1&verifyBuild=3112c');
+ const {accountTicket}=await import(qa225?'../shared/practice-account.js?tenant=qa225-listening':'../shared/practice-account.js?v=20261231-tab1&verifyBuild=3112c');
  if(!currentSelection())return false;
  const ticket=await accountTicket({classRef:expectedClass,studentRef:id,code:CODE},Boolean(selection),selection?undefined:form.querySelector('#student-select').selectedOptions?.[0]?.textContent);
  if(!ticket||!currentSelection())return false;

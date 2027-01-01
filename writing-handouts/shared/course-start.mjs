@@ -14,6 +14,7 @@ if(activity==='lesson5'&&query.get('from')==='lesson4'){
     case 'lesson15': await import('../lesson15/start.mjs?v=course1');break;
   }
 }else{
-  if(activity==='lesson13')await import('./course-direct.mjs?verify=3112b&v=20261225-course&position=8&verifyBuild=3112c');
+  if(activity==='lesson15'&&query.get('qa225')==='1')await import('./course-direct.mjs?tenant=qa225a');
+  else if(activity==='lesson13')await import('./course-direct.mjs?verify=3112b&v=20261225-course&position=8&verifyBuild=3112c');
   else await import('./course-direct.mjs?verify=3112b&v=20261225-course&verifyBuild=3112c');
 }

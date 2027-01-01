@@ -12,8 +12,12 @@ let AUTHORED_DEF=null;
 // Nhận bài từ API sau bắt đầu. Nháp giữ trên máy; điểm, lượt và thời gian do máy chủ xác nhận.
 let FULL_TIME=1200000;const TAB=crypto.randomUUID();
 const app=document.querySelector('#app'),modal=document.querySelector('#modal'),explanationDialog=document.querySelector('#explanation-dialog');
-const API=window.READING_CONFIG.apiBase.replace(/\/$/,'');
-const MEMORY='reading-practice67-identity';
+const qa225=new URLSearchParams(location.search).get('qa225')==='1'
+ && location.pathname.endsWith('/reading-practice/')
+ && new URLSearchParams(location.search).get('lesson')==='67-practice-reading_c20_t3_p1_frozen_food'
+ && !new URLSearchParams(location.search).has('documentId') && !location.hash.includes('classroom=');
+const API=qa225?'https://ducizone.ddns.net/qa225-journey/reading/api':window.READING_CONFIG.apiBase.replace(/\/$/,'');
+const MEMORY=qa225?'qa225:reading':'reading-practice67-identity';
 const classroomRoute=/(?:^|[?&])classroom=/.test(location.hash.slice(1));
 const ClassroomUI=classroomRoute?await import('../shared/classroom-practice-entry.mjs?v=20261205-practice2&picker=20261217'):null;
 const classroomBinding=ClassroomUI?.classroomBindingFromHash(location.hash);
@@ -27,14 +31,18 @@ if(requestedLesson===null){
  app.textContent='Mã bài trong đường dẫn bị thiếu hoặc không khớp. Hãy kiểm tra lại đường dẫn của bài bạn muốn mở.';
  return;
 }
-const docId=classroomBinding?'classroom:'+classroomBinding:entryQuery.get('documentId')||`lesson:${requestedLesson}`;
+const docId=qa225?'qa225:reading':classroomBinding?'classroom:'+classroomBinding:entryQuery.get('documentId')||`lesson:${requestedLesson}`;
 const personalEntry=entryQuery.has('documentId');
 const forceNamePicker=!personalEntry&&entryQuery.get('fresh')==='1';
 let entryValidated=false;
 let sharedEntry=false,CLASSES=[],selectedClassId='',rosterGeneration=0;
 const SESSION=`reading-practice67-session:${docId}`,ENTRY=`reading-practice67-entry:${docId}`;
 const {createCourseStudentIdentity,requestMappingStudentIdentity}=await import('../shared/course-student-identity.js?v=20261018-identity-v1');
-const courseIdentity=createCourseStudentIdentity({product:'reading-practice',entry:docId,requestIdentity:requestMappingStudentIdentity});
+// QA never reads or modifies the browser's remembered production learner.
+const courseIdentity=qa225?{
+ subscribe(){},async resolve(){return null},pin(){},prepare(){return null},async commit(){return {status:'empty'}},
+ async forget(){return {status:'ok'}},canRestoreSession(){return true}
+}:createCourseStudentIdentity({product:'reading-practice',entry:docId,requestIdentity:requestMappingStudentIdentity});
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const btn=(label,action,style='',extra='')=>`<button type="button" class="button ${style}" data-action="${action}" ${extra}>${label}</button>`;
 const textBtn=(label,action,extra='')=>`<button type="button" class="text-button" data-action="${action}" ${extra}>${label}</button>`;
@@ -202,7 +210,7 @@ async function loginSelected(id,classCode,{selection=null,remember=true}={}){
  const generation=rosterGeneration,form=document.querySelector('#login-form');
  const currentSelection=()=>generation===rosterGeneration&&(selection?courseIdentity.isCurrent(selection):
   form?.isConnected&&form.querySelector('#student-select').value===id&&form.querySelector('#class-select').value===classCode);
- const {accountTicket}=await import('../shared/practice-account.js?v=20261231-tab1&verifyBuild=3112c');
+ const {accountTicket}=await import(qa225?'../shared/practice-account.js?tenant=qa225-reading':'../shared/practice-account.js?v=20261231-tab1&verifyBuild=3112c');
  if(!currentSelection())return false;
  const ticket=await accountTicket({classRef:expectedClass,studentRef:id,code:LESSON.code},Boolean(selection),selection?undefined:form.querySelector('#student-select').selectedOptions?.[0]?.textContent);
  if(!ticket||!currentSelection())return false;

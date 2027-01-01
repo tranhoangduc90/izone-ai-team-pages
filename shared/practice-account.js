@@ -1,4 +1,6 @@
-const api='https://ducizone.ddns.net/homework-writing67-api/api/access/';
+const tenant=new URL(import.meta.url).searchParams.get('tenant');
+const api=tenant==='qa225-reading'?'https://ducizone.ddns.net/qa225-journey/reading/api/access/':
+ tenant==='qa225-listening'?'https://ducizone.ddns.net/qa225-journey/listening/api/access/':'https://ducizone.ddns.net/homework-writing67-api/api/access/';
 async function call(path,body){
  const response=await fetch(api+path,{method:body?'POST':'GET',credentials:'include',cache:'no-store',redirect:'error',
   headers:{'Content-Type':'application/json','X-HW-Access':'1','X-HW-Csrf':'1'},
